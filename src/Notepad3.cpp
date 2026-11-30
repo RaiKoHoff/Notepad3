@@ -12951,8 +12951,10 @@ bool FileLoad(const HPATHL hfile_pth, const FileLoadFlags fLoadFlags, const DocP
             pszBookMarks = Globals.pFileMRU->pszBookMarks[idx];
         }
         if (!(Flags.bDoRelaunchElevated || s_IsThisAnElevatedRelaunch)) {
-            MRU_AddPath(Globals.pFileMRU, Paths.CurrentFile, Flags.RelativeFileMRU, Flags.PortableMyDocs, fioStatus.iEncoding, iCaretPos, iAnchorPos, pszBookMarks);
-            pszBookMarks = Globals.pFileMRU->pszBookMarks[0]; // MRU_AddPath freed the old pointer; slot 0 has the fresh copy
+            if (MRU_AddPathChecked(Globals.pFileMRU, Paths.CurrentFile, Flags.RelativeFileMRU, Flags.PortableMyDocs,
+                                   fioStatus.iEncoding, iCaretPos, iAnchorPos, pszBookMarks, NULL)) {
+                pszBookMarks = Globals.pFileMRU->pszBookMarks[0];
+            }
             AddFilePathToRecentDocs(Paths.CurrentFile);
         }
 

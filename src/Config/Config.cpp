@@ -2108,6 +2108,20 @@ void LoadSettings()
   }
 
 
+static bool _SavePathSetting(LPCWSTR section, LPCWSTR key, const HPATHL value, bool relative)
+{
+    LPCWSTR const text = Path_Get(value) ? Path_Get(value) : L"";
+    HPATHL const path = Path_Allocate(text);
+    bool const copied = path && Path_Get(path) && wcscmp(Path_Get(path), text) == 0;
+    bool const prepared = copied && (relative
+        ? Path_RelativeToAppChecked(path, false, true, Flags.PortableMyDocs)
+        : Path_CanonicalizeEx(path, Paths.ModuleDirectory));
+    bool const saved = prepared && IniSectionSetString(section, key, Path_Get(path));
+    if (!saved) { DiagLog(L"Settings path: unable to prepare or store %s\n", key); }
+    Path_Release(path);
+    return saved;
+}
+
 static bool _SaveSettings(bool bForceSaveSettings)
 {
     if (!IsIniFileCached()) {
@@ -2191,30 +2205,21 @@ static bool _SaveSettings(bool bForceSaveSettings)
         IniSectionDelete(IniSecSettings, L"efrData_fuFlags", false);
     }
 
-    HPATHL hpth = Path_Allocate(NULL);
     if (StringCchCompareXI(Path_Get(Settings.OpenWithDir), Path_Get(Defaults.OpenWithDir)) != 0) {
-        Path_Reset(hpth, Path_Get(Settings.OpenWithDir));
-        Path_RelativeToApp(hpth, false, true, Flags.PortableMyDocs);
-        IniSectionSetString(IniSecSettings, L"OpenWithDir", Path_Get(hpth));
+        _SavePathSetting(IniSecSettings, L"OpenWithDir", Settings.OpenWithDir, true);
     } else {
         IniSectionDelete(IniSecSettings, L"OpenWithDir", false);
     }
     if (StringCchCompareXI(Path_Get(Settings.FavoritesDir), Path_Get(Defaults.FavoritesDir)) != 0) {
-        Path_Reset(hpth, Path_Get(Settings.FavoritesDir));
-        Path_RelativeToApp(hpth, false, true, Flags.PortableMyDocs);
-        IniSectionSetString(IniSecSettings, L"Favorites", Path_Get(hpth));
+        _SavePathSetting(IniSecSettings, L"Favorites", Settings.FavoritesDir, true);
     } else {
         IniSectionDelete(IniSecSettings, L"Favorites", false);
     }
     if (Path_IsNotEmpty(Settings.DefaultDirectoryOverride)) {
-        Path_Reset(hpth, Path_Get(Settings.DefaultDirectoryOverride));
-        Path_CanonicalizeEx(hpth, Paths.ModuleDirectory);
-        IniSectionSetString(IniSecSettings, L"DefaultDirectoryOverride", Path_Get(hpth));
+        _SavePathSetting(IniSecSettings, L"DefaultDirectoryOverride", Settings.DefaultDirectoryOverride, false);
     } else {
         IniSectionDelete(IniSecSettings, L"DefaultDirectoryOverride", false);
     }
-    Path_Release(hpth);
-
     SAVE_VALUE_IF_NOT_EQ_DEFAULT(Int, PathNameFormat);
     SAVE_VALUE_IF_NOT_EQ_DEFAULT(Bool, WordWrap);
     SAVE_VALUE_IF_NOT_EQ_DEFAULT(Bool, TabsAsSpaces);
@@ -2730,83 +2735,116 @@ bool MRU_Add(LPMRULIST pmru, LPCWSTR pszNew, cpi_enc_t iEnc, DocPos iPos, DocPos
 }
 
 
-bool MRU_FindPath(LPMRULIST pmru, const HPATHL hpth, int* iIndex)
+static bool _MRU_FindPathChecked(LPMRULIST pmru, const HPATHL hpth, int* iIndex, bool* found)
 {
     *iIndex = 0;
-    bool res = false;
-    if (pmru) {
-
-        HPATHL hcpy = Path_Copy(hpth);
-        Path_AbsoluteFromApp(hcpy, true);
-
-        HPATHL hcmp = Path_Allocate(NULL);
-        int    i = 0;
-        for (i = 0; i < pmru->iSize; ++i) {
-            if (pmru->pszItems[i] == NULL) {
+    *found = false;
+    if (!pmru) { return true; }
+    if (!hpth) { return false; }
+    LPCWSTR const text = Path_Get(hpth) ? Path_Get(hpth) : L"";
+    HPATHL const hcpy = Path_Allocate(text);
+    HPATHL const hcmp = Path_Allocate(NULL);
+    bool complete = hcpy && hcmp && Path_Get(hcpy) && wcscmp(Path_Get(hcpy), text) == 0 &&
+        Path_AbsoluteFromAppChecked(hcpy, true);
+    if (complete) {
+        int i = 0;
+        for (; i < pmru->iSize; ++i) {
+            LPCWSTR const item = pmru->pszItems[i];
+            if (!item) { break; }
+            if (Path_Reset(hcmp, item) <= 0 || !Path_Get(hcmp) || wcscmp(Path_Get(hcmp), item) != 0 ||
+                !Path_AbsoluteFromAppChecked(hcmp, true)) {
+                complete = false;
                 break;
             }
-            Path_Reset(hcmp, pmru->pszItems[i]);
-            Path_AbsoluteFromApp(hcmp, true);
             if (StringCchCompareXI(Path_Get(hcmp), Path_Get(hcpy)) == 0) {
-                res = true;
+                *found = true;
                 break;
             }
         }
         *iIndex = i;
-
-        Path_Release(hcmp);
-        Path_Release(hcpy);
     }
-    return res;
+    Path_Release(hcmp);
+    Path_Release(hcpy);
+    if (!complete) { DiagLog(L"MRU path: lookup preparation failed\n"); }
+    return complete;
 }
 
+bool MRU_FindPath(LPMRULIST pmru, const HPATHL hpth, int* iIndex)
+{
+    bool found = false;
+    return _MRU_FindPathChecked(pmru, hpth, iIndex, &found) && found;
+}
+
+
+static bool _MRU_StorePath(LPMRULIST pmru, int i, const HPATHL hpth, bool bRelativePath, bool bUnexpandMyDocs,
+                          cpi_enc_t iEnc, DocPos iPos, DocPos iSelAnc, LPCWSTR pszBookMarks)
+{
+    LPCWSTR const text = Path_Get(hpth) ? Path_Get(hpth) : L"";
+    LPWSTR newItem = NULL;
+    if (bRelativePath) {
+        HPATHL const hpth_cpy = Path_Allocate(text);
+        if (Path_Get(hpth_cpy) && wcscmp(Path_Get(hpth_cpy), text) == 0 &&
+            Path_RelativeToAppChecked(hpth_cpy, true, true, bUnexpandMyDocs)) {
+            newItem = StrDupW(Path_Get(hpth_cpy));
+        }
+        Path_Release(hpth_cpy);
+    } else {
+        newItem = StrDupW(text);
+    }
+    if (!newItem) {
+        DiagLog(L"MRU path: storage preparation failed\n");
+        return false;
+    }
+    // The incoming bookmarks may alias the entry being replaced.
+    LPWSTR const newBookMarks = pszBookMarks ? StrDupW(pszBookMarks) : NULL;
+    if (pszBookMarks && !newBookMarks) {
+        LocalFree(newItem);
+        DiagLog(L"MRU path: bookmark allocation failed\n");
+        return false;
+    }
+    i = min_i(i, pmru->iSize - 1);
+    if (pmru->pszItems[i]) { LocalFree(pmru->pszItems[i]); }
+    if (pmru->pszBookMarks[i]) { LocalFree(pmru->pszBookMarks[i]); }
+
+    for (; i > 0; --i) {
+        pmru->pszItems[i] = pmru->pszItems[i - 1];
+        pmru->iEncoding[i] = pmru->iEncoding[i - 1];
+        pmru->iCaretPos[i] = pmru->iCaretPos[i - 1];
+        pmru->iSelAnchPos[i] = pmru->iSelAnchPos[i - 1];
+        pmru->pszBookMarks[i] = pmru->pszBookMarks[i - 1];
+        pmru->bDirty[i] = pmru->bDirty[i - 1];
+    }
+
+    pmru->pszItems[0] = newItem;
+    pmru->iEncoding[0] = iEnc;
+    pmru->iCaretPos[0] = (Settings.PreserveCaretPos ? iPos : -1);
+    pmru->iSelAnchPos[0] = (Settings.PreserveCaretPos ? iSelAnc : -1);
+    pmru->pszBookMarks[0] = newBookMarks;
+    pmru->bDirty[0] = true;
+    return true;
+}
+
+extern "C++" bool MRU_AddPathChecked(LPMRULIST pmru, const HPATHL hpth, bool bRelativePath, bool bUnexpandMyDocs,
+                 cpi_enc_t iEnc, DocPos iPos, DocPos iSelAnc, LPCWSTR pszBookMarks, bool* alreadyInList)
+{
+    if (alreadyInList) { *alreadyInList = false; }
+    int index = 0;
+    bool found = false;
+    if (!pmru || pmru->iSize <= 0 ||
+        !_MRU_FindPathChecked(pmru, hpth, &index, &found) ||
+        !_MRU_StorePath(pmru, index, hpth, bRelativePath, bUnexpandMyDocs, iEnc, iPos, iSelAnc, pszBookMarks)) {
+        return false;
+    }
+    if (alreadyInList) { *alreadyInList = found; }
+    return true;
+}
 
 bool MRU_AddPath(LPMRULIST pmru, const HPATHL hpth, bool bRelativePath, bool bUnexpandMyDocs,
                  cpi_enc_t iEnc, DocPos iPos, DocPos iSelAnc, LPCWSTR pszBookMarks)
 {
-    if (pmru) {
-        int i = 0;
-        bool const bAlreadyInList = MRU_FindPath(pmru, hpth, &i);
-        if (!bAlreadyInList) {
-            i = (i < pmru->iSize) ? i : (pmru->iSize - 1);
-        }
-        // Detach the outgoing entry at slot i (deferred free — pszBookMarks parameter
-        // may alias pmru->pszBookMarks[i], so we must not free until after StrDupW).
-        LPWSTR pszOldItem      = pmru->pszItems[i];
-        pmru->pszItems[i]      = NULL;
-        LPWSTR pszOldBookMarks = pmru->pszBookMarks[i];
-        pmru->pszBookMarks[i]  = NULL;
-
-        for (; i > 0; i--) {
-            pmru->pszItems[i] = pmru->pszItems[i - 1];
-            pmru->iEncoding[i] = pmru->iEncoding[i - 1];
-            pmru->iCaretPos[i] = pmru->iCaretPos[i - 1];
-            pmru->iSelAnchPos[i] = pmru->iSelAnchPos[i - 1];
-            pmru->pszBookMarks[i] = pmru->pszBookMarks[i - 1];
-            pmru->bDirty[i] = pmru->bDirty[i - 1];
-        }
-
-        HPATHL hpth_cpy = Path_Copy(hpth);
-
-        if (bRelativePath) {
-            Path_RelativeToApp(hpth_cpy, true, true, bUnexpandMyDocs);
-        }
-        pmru->pszItems[0] = StrDupW(Path_Get(hpth_cpy)); // LocalAlloc()
-        pmru->iEncoding[0] = iEnc;
-        pmru->iCaretPos[0] = (Settings.PreserveCaretPos ? iPos : -1);
-        pmru->iSelAnchPos[0] = (Settings.PreserveCaretPos ? iSelAnc : -1);
-        pmru->pszBookMarks[0] = (pszBookMarks ? StrDupW(pszBookMarks) : NULL);  // LocalAlloc()
-        pmru->bDirty[0] = true;
-
-        Path_Release(hpth_cpy);
-
-        // Now safe to free old pointers (StrDupW above made independent copies)
-        if (pszOldItem) { LocalFree(pszOldItem); }
-        if (pszOldBookMarks) { LocalFree(pszOldBookMarks); }
-
-        return bAlreadyInList;
-    }
-    return false;
+    bool alreadyInList = false;
+    return MRU_AddPathChecked(pmru, hpth, bRelativePath, bUnexpandMyDocs,
+        iEnc, iPos, iSelAnc, pszBookMarks, &alreadyInList) && alreadyInList;
 }
 
 
@@ -2945,7 +2983,8 @@ bool MRU_Load(LPMRULIST pmru, bool bFileProps)
             MRU_Empty(pmru, false, false);
 
             const WCHAR* const RegKey_Section = pmru->szRegKey;
-            int n = 0; 
+            int n = 0;
+            bool complete = true;
             for (int i = 0; i < pmru->iSize; ++i) {
                 WCHAR tchName[32] = { L'\0' };
                 StringCchPrintf(tchName, COUNTOF(tchName), L"%.2i", i + 1);
@@ -2957,6 +2996,10 @@ bool MRU_Load(LPMRULIST pmru, bool bFileProps)
                         tchItem[len - 2] = L'\0'; // clear dangling '"'
                     }
                     pmru->pszItems[n] = StrDup(tchItem);
+                    if (!pmru->pszItems[n]) {
+                        complete = false;
+                        break;
+                    }
 
                     StringCchPrintf(tchName, COUNTOF(tchName), L"ENC%.2i", i + 1);
                     auto const iCP = (cpi_enc_t)IniSectionGetInt(RegKey_Section, tchName, 0);
@@ -2973,13 +3016,19 @@ bool MRU_Load(LPMRULIST pmru, bool bFileProps)
                     WCHAR wchBookMarks[MRU_BMRK_SIZE] = { L'\0' };
                     IniSectionGetString(RegKey_Section, tchName, L"", wchBookMarks, COUNTOF(wchBookMarks));
                     pmru->pszBookMarks[n] = bFileProps ? StrDup(wchBookMarks) : nullptr;
+                    if (bFileProps && !pmru->pszBookMarks[n]) {
+                        LocalFree(pmru->pszItems[n]);
+                        pmru->pszItems[n] = NULL;
+                        complete = false;
+                        break;
+                    }
 
                     ++n;
                 }
             }
             CloseSettingsFile(__func__, false); // read only
+            return complete;
         }
-        return true;
     }
     return false;
 }
@@ -3033,35 +3082,35 @@ bool MRU_MergeSave(LPMRULIST pmru, bool bAddFiles, bool bRelativePath, bool bUne
         if (OpenSettingsFile(__func__)) {
 
             LPMRULIST pmruBase = MRU_Create(pmru->szRegKey, pmru->iFlags, pmru->iSize);
-            MRU_Load(pmruBase, bAddFiles);
+            if (!pmruBase || !MRU_Load(pmruBase, bAddFiles)) {
+                MRU_Destroy(pmruBase);
+                CloseSettingsFile(__func__, false);
+                DiagLog(L"MRU: merge base unavailable\n");
+                return false;
+            }
 
             if (bAddFiles) {
                 HPATHL hpth = Path_Allocate(NULL);
                 for (int i = pmru->iSize - 1; i >= 0; i--) {
                     if (pmru->pszItems[i]) {
-                        Path_Reset(hpth, pmru->pszItems[i]);
-                        Path_AbsoluteFromApp(hpth, true);
+                        if (!hpth || Path_Reset(hpth, pmru->pszItems[i]) <= 0 || !Path_Get(hpth) ||
+                            wcscmp(Path_Get(hpth), pmru->pszItems[i]) != 0 ||
+                            !Path_AbsoluteFromAppChecked(hpth, true)) {
+                            DiagLog(L"MRU path: merge preparation failed\n");
+                            continue;
+                        }
 
                         int  idxInBase  = 0;
-                        bool bInBase    = MRU_FindPath(pmruBase, hpth, &idxInBase);
+                        bool bInBase = false;
+                        if (!_MRU_FindPathChecked(pmruBase, hpth, &idxInBase, &bInBase)) { continue; }
 
-                        if (!bInBase || pmru->bDirty[i]) {
-                            // New entry not in INI, or entry whose metadata was updated
-                            // during this session (visited file): use in-memory props.
-                            MRU_AddPath(pmruBase, hpth, bRelativePath, bUnexpandMyDocs,
-                                        pmru->iEncoding[i], pmru->iCaretPos[i],
-                                        pmru->iSelAnchPos[i], pmru->pszBookMarks[i]);
-                        } else {
-                            // File is in INI and was NOT visited this session:
-                            // its INI props may have been updated by another instance.
-                            // Preserve the INI values so only ordering is updated.
-                            cpi_enc_t const iBaseEnc   = pmruBase->iEncoding[idxInBase];
-                            DocPos    const iBasePos   = pmruBase->iCaretPos[idxInBase];
-                            DocPos    const iBaseAnc   = pmruBase->iSelAnchPos[idxInBase];
-                            LPCWSTR   const pBaseMarks = pmruBase->pszBookMarks[idxInBase];
-                            MRU_AddPath(pmruBase, hpth, bRelativePath, bUnexpandMyDocs,
-                                        iBaseEnc, iBasePos, iBaseAnc, pBaseMarks);
-                        }
+                        // Preserve metadata from the INI if this session did not visit the file.
+                        bool const useBase = bInBase && !pmru->bDirty[i];
+                        LPMRULIST const props = useBase ? pmruBase : pmru;
+                        int const slot = useBase ? idxInBase : i;
+                        _MRU_StorePath(pmruBase, idxInBase, hpth, bRelativePath, bUnexpandMyDocs,
+                                       props->iEncoding[slot], props->iCaretPos[slot],
+                                       props->iSelAnchPos[slot], props->pszBookMarks[slot]);
                     }
                 }
                 Path_Release(hpth);

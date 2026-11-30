@@ -23,6 +23,7 @@ static int shortPathMode;
 static int shortPathCalls;
 static int expandMode;
 static int expandReads;
+static int persistenceMode;
 
 void TestSetEnvMode(int mode) { envMode = mode; }
 void TestSetSearchMode(int mode) { searchMode = mode; searchCalls = 0; }
@@ -35,6 +36,7 @@ void TestSetShortPathMode(int mode) { shortPathMode = mode; shortPathCalls = 0; 
 int TestShortPathCalls() { return shortPathCalls; }
 void TestSetExpandMode(int mode) { expandMode = mode; expandReads = 0; }
 int TestExpandReads() { return expandReads; }
+void TestSetPersistenceMode(int mode) { persistenceMode = mode; }
 void TestFailNew(int at) { failNewAt = at; failNewMinimum = 0; }
 void TestFailLargeNew() { failNewAt = 1; failNewMinimum = PATHLONG_MAX_CCH * sizeof(wchar_t); }
 bool TestNewFailed() { return !failNewAt; }
@@ -56,6 +58,33 @@ LPVOID WINAPI TestHeapReAlloc(HANDLE heap, DWORD flags, LPVOID memory, SIZE_T si
 }
 BOOL WINAPI TestHeapFree(HANDLE heap, DWORD flags, LPVOID memory) { return HeapFree(heap, flags, memory); }
 void WINAPI TestPathOutputDebugStringW(LPCWSTR) { ++diagnostics; SetLastError(ERROR_INVALID_FUNCTION); }
+
+DWORD WINAPI TestPathGetModuleFileNameW(HMODULE module, LPWSTR output, DWORD size)
+{
+    if (!persistenceMode) { return GetModuleFileNameW(module, output, size); }
+    LPCWSTR const value = L"D:\\app\\Notepad3.exe";
+    if (FAILED(StringCchCopyW(output, size, value))) { return size; }
+    return static_cast<DWORD>(wcslen(value));
+}
+
+HRESULT WINAPI TestPathGetKnownFolderPath(REFKNOWNFOLDERID folder, DWORD flags, HANDLE token, PWSTR* output)
+{
+    if (!persistenceMode) { return SHGetKnownFolderPath(folder, flags, token, output); }
+    *output = nullptr;
+    if (persistenceMode == 2) { return E_FAIL; }
+    if (persistenceMode == 3) { return E_OUTOFMEMORY; }
+    LPCWSTR value = nullptr;
+    if (IsEqualGUID(folder, FOLDERID_Documents)) { value = L"D:\\users\\documents"; }
+    else if (IsEqualGUID(folder, FOLDERID_Desktop)) { value = L"D:\\users\\desktop"; }
+    else if (IsEqualGUID(folder, FOLDERID_Favorites)) { value = L"D:\\users\\favorites"; }
+    else if (IsEqualGUID(folder, FOLDERID_ProgramFiles) || IsEqualGUID(folder, FOLDERID_ProgramFilesX86)) { value = L"C:\\Program Files"; }
+    if (!value) { return E_FAIL; }
+    size_t const bytes = (wcslen(value) + 1) * sizeof(wchar_t);
+    *output = static_cast<PWSTR>(CoTaskMemAlloc(bytes));
+    if (!*output) { return E_OUTOFMEMORY; }
+    memcpy(*output, value, bytes);
+    return S_OK;
+}
 
 DWORD WINAPI TestPathGetEnvironmentVariableW(LPCWSTR name, LPWSTR output, DWORD size)
 {
@@ -153,6 +182,12 @@ DWORD WINAPI TestExpandEnvironmentStringsW(LPCWSTR input, LPWSTR output, DWORD s
 bool TestKnownFolderCpp(HPATHL path)
 {
     return Path_GetKnownFolder(FOLDERID_Profile, path);
+}
+bool TestExpandPathChecked(HPATHL path) { return Path_ExpandEnvStringsChecked(path); }
+bool TestAbsolutePathChecked(HPATHL path, bool expand) { return Path_AbsoluteFromAppChecked(path, expand); }
+bool TestRelativePathChecked(HPATHL path, bool isFile, bool unexpandEnv, bool unexpandDocs)
+{
+    return Path_RelativeToAppChecked(path, isFile, unexpandEnv, unexpandDocs);
 }
 }
 

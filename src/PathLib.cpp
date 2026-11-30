@@ -152,6 +152,7 @@
 #include <new>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 
 extern "C" {
 
@@ -386,10 +387,45 @@ static bool _PathReplaceWithCopy(HPATHL destination, LPCWSTR value)
     return complete;
 }
 
-static void _UnExpandEnvStrgs(HSTRINGW hstr_in_out)
+struct PathDeleter {
+    using pointer = HPATHL;
+    void operator()(HPATHL path) const noexcept { Path_Release(path); }
+};
+using OwnedPath = std::unique_ptr<void, PathDeleter>;
+
+static bool _PathAppendChecked(HPATHL path, LPCWSTR more)
+{
+    if (!path || !more) { return false; }
+    if (!*more) { return true; }
+    try {
+        std::wstring joined(PathGet(path) ? PathGet(path) : L"");
+        if (!joined.empty() && joined.back() != L'/' && joined.back() != L'\\' &&
+            more[0] != L'/' && more[0] != L'\\') {
+            joined.push_back(L'\\');
+        }
+        joined.append(more);
+        OwnedPath const candidate(Path_Allocate(joined.c_str()));
+        if (!candidate || !PathGet(candidate.get()) || wcscmp(PathGet(candidate.get()), joined.c_str()) != 0 ||
+            !Path_Canonicalize(candidate.get())) {
+            _LogPathFailure(L"Path append: preparation failed\n");
+            return false;
+        }
+        Path_Swap(path, candidate.get());
+        return true;
+    }
+    catch (const std::bad_alloc&) {
+        _LogPathFailure(L"Path append: allocation failed\n");
+    }
+    catch (const std::length_error&) {
+        _LogPathFailure(L"Path append: length limit exceeded\n");
+    }
+    return false;
+}
+
+static bool _UnExpandEnvStrgs(HSTRINGW hstr_in_out)
 {
     if (!hstr_in_out) {
-        return;
+        return false;
     }
     LPCWSTR env_var_list[] = {
         L"ALLUSERSPROFILE",
@@ -423,7 +459,7 @@ static void _UnExpandEnvStrgs(HSTRINGW hstr_in_out)
                         StringCchPrintfW(var_strg, COUNTOF(var_strg), L"%%%s%%", env_var_list[i]);
                         if (!StrgReplace(hstr_in_out, buf.c_str(), var_strg)) {
                             _LogPathFailure(L"Path environment unexpansion: replacement failed\n");
-                            return;
+                            return false;
                         }
                     }
                 }
@@ -432,10 +468,13 @@ static void _UnExpandEnvStrgs(HSTRINGW hstr_in_out)
     }
     catch (const std::bad_alloc&) {
         _LogPathFailure(L"Path environment unexpansion: out of memory\n");
+        return false;
     }
     catch (const std::length_error&) {
         _LogPathFailure(L"Path environment unexpansion: length limit exceeded\n");
+        return false;
     }
+    return true;
 }
 
 // ----------------------------------------------------------------------------
@@ -1072,51 +1111,87 @@ bool PTHAPI Path_RenameExtension(HPATHL hpth_in_out, LPCWSTR ext)
 // ----------------------------------------------------------------------------
 
 
-// Resolve a single %CSIDL:xxx% token in the given HSTRINGW.
-// If bPrefixOnly is true, only resolve the token when found at position 0.
-static void _Path_ResolveCsidlToken(HSTRINGW hstr_io, LPCWSTR token,
-                                     const KNOWNFOLDERID *pfolderId,
-                                     bool bFallbackToCurrentDir,
-                                     bool bPrefixOnly)
-{
-    ptrdiff_t const pos = StrgFind(hstr_io, token, 0);
-    if (bPrefixOnly ? (pos == 0) : (pos >= 0)) {
-        HPATHL hfld_pth = Path_Allocate(NULL);
-        if (!Path_GetKnownFolder(*pfolderId, hfld_pth)) {
-            if (bFallbackToCurrentDir) {
-                if (!Path_GetCurrentDirectory(hfld_pth)) {
-                    Path_GetAppDirectory(hfld_pth);
-                }
-            }
-            else {
-                Path_GetAppDirectory(hfld_pth);
-            }
-        }
-        StrgReplace(hstr_io, token, PathGet(hfld_pth));
-        Path_Release(hfld_pth);
-    }
-}
+static bool _PathGetFolderWithFallback(REFKNOWNFOLDERID folder, HPATHL output, bool currentFallback);
 
-// Resolve all %CSIDL:xxx% tokens in the given HSTRINGW.
-// If bPrefixOnly is true, only resolve tokens found at position 0.
-static void _Path_ResolveCsidlTokens(HSTRINGW hstr_io, bool bPrefixOnly)
+// In prefix-only mode, a token at the start still triggers replacement of all its occurrences.
+static bool _Path_ResolveCsidlTokens(HSTRINGW hstr_io, bool bPrefixOnly)
 {
-    _Path_ResolveCsidlToken(hstr_io, PATH_CSIDL_MYDOCUMENTS, &FOLDERID_Documents, true, bPrefixOnly);
-    _Path_ResolveCsidlToken(hstr_io, PATH_CSIDL_DESKTOP, &FOLDERID_Desktop, false, bPrefixOnly);
-    _Path_ResolveCsidlToken(hstr_io, PATH_CSIDL_FAVORITES, &FOLDERID_Favorites, false, bPrefixOnly);
+    if (!hstr_io) { return false; }
+    struct KnownFolderToken {
+        LPCWSTR token;
+        const KNOWNFOLDERID* folder;
+        bool currentDirectoryFallback;
+    };
+    const KnownFolderToken tokens[] = {
+        { PATH_CSIDL_MYDOCUMENTS, &FOLDERID_Documents, true },
+        { PATH_CSIDL_DESKTOP, &FOLDERID_Desktop, false },
+        { PATH_CSIDL_FAVORITES, &FOLDERID_Favorites, false }
+    };
+
+    try {
+        LPCWSTR const text = StrgGet(hstr_io);
+        std::wstring_view const input(text ? text : L"");
+        std::wstring result;
+        bool changed = false;
+        for (const auto& entry : tokens) {
+            size_t pos = (changed ? std::wstring_view(result) : input).find(entry.token);
+            if (pos == std::wstring::npos || (bPrefixOnly && pos != 0)) { continue; }
+
+            OwnedPath const folder(Path_Allocate(NULL));
+            if (!folder || !_PathGetFolderWithFallback(*entry.folder, folder.get(), entry.currentDirectoryFallback)) {
+                _LogPathFailure(L"Path token: folder preparation failed\n");
+                return false;
+            }
+
+            LPCWSTR const replacement = PathGet(folder.get());
+            size_t const replacementLength = Path_GetLength(folder.get());
+            size_t const tokenLength = wcslen(entry.token);
+            if (!changed) { result.assign(input); }
+            do {
+                result.replace(pos, tokenLength, replacement, replacementLength);
+                pos = result.find(entry.token, pos + replacementLength);
+            } while (pos != std::wstring::npos);
+            changed = true;
+        }
+        if (changed && !_PathReplaceWithCopy((HPATHL)hstr_io, result.c_str())) {
+            _LogPathFailure(L"Path token: result copy failed\n");
+            return false;
+        }
+        return true;
+    }
+    catch (const std::bad_alloc&) {
+        _LogPathFailure(L"Path token: allocation failed\n");
+    }
+    catch (const std::length_error&) {
+        _LogPathFailure(L"Path token: length limit exceeded\n");
+    }
+    return false;
 }
 // ----------------------------------------------------------------------------
 
 
+static bool _ExpandEnvironmentStrgs(HSTRINGW hstr_in_out, bool bStripQ);
+
+extern "C++" bool Path_ExpandEnvStringsChecked(HPATHL hpth_in_out)
+{
+    if (!hpth_in_out) { return false; }
+    LPCWSTR const input = PathGet(hpth_in_out) ? PathGet(hpth_in_out) : L"";
+    OwnedPath const candidate(Path_Allocate(input));
+    if (!candidate || !PathGet(candidate.get()) || wcscmp(PathGet(candidate.get()), input) != 0) {
+        _LogPathFailure(L"Path expansion: input copy failed\n");
+        return false;
+    }
+    if (!_Path_ResolveCsidlTokens(ToHStrgW(candidate.get()), false) ||
+        !_ExpandEnvironmentStrgs(ToHStrgW(candidate.get()), true)) {
+        return false;
+    }
+    Path_Swap(hpth_in_out, candidate.get());
+    return true;
+}
+
 void PTHAPI Path_ExpandEnvStrings(HPATHL hpth_in_out)
 {
-    HSTRINGW hstr_io = ToHStrgW(hpth_in_out);
-    if (!hstr_io)
-        return;
-
-    _Path_ResolveCsidlTokens(hstr_io, false);
-    
-    ExpandEnvironmentStrgs(hstr_io, true);
+    Path_ExpandEnvStringsChecked(hpth_in_out);
 }
 // ----------------------------------------------------------------------------
 
@@ -1220,28 +1295,34 @@ extern "C++" DWORD Path_ExpandCommandLine(std::wstring& command)
 }
 // ----------------------------------------------------------------------------
 
-extern "C++" DWORD Path_ExpandEnvironment(std::wstring& text)
+static DWORD _ExpandEnvironment(LPCWSTR input, std::wstring& output)
 {
-    DWORD required = ExpandEnvironmentStringsW(text.c_str(), NULL, 0);
+    DWORD required = ExpandEnvironmentStringsW(input, NULL, 0);
     if (!required) {
         DWORD const error = GetLastError();
         return error ? error : ERROR_INVALID_DATA;
     }
+    std::wstring result;
     for (int attempt = 0; attempt < 3; ++attempt) {
-        std::wstring result(required, L'\0');
-        DWORD const length = ExpandEnvironmentStringsW(text.c_str(), result.data(), required);
+        result.resize(required);
+        DWORD const length = ExpandEnvironmentStringsW(input, result.data(), required);
         if (!length) {
             DWORD const error = GetLastError();
             return error ? error : ERROR_INVALID_DATA;
         }
         if (length <= required) {
             result.resize(length - 1);
-            text.swap(result);
+            output.swap(result);
             return ERROR_SUCCESS;
         }
         required = length;
     }
     return ERROR_INSUFFICIENT_BUFFER;
+}
+
+extern "C++" DWORD Path_ExpandEnvironment(std::wstring& text)
+{
+    return _ExpandEnvironment(text.c_str(), text);
 }
 // ----------------------------------------------------------------------------
 
@@ -1330,12 +1411,23 @@ void PTHAPI Path_GetAppDirectory(HPATHL hpth_out)
     }
 
     if (!happdir_path) {
-        happdir_path = Path_Allocate(NULL);
-        Path_GetModuleFilePath(happdir_path);
-        Path_RemoveFileSpec(happdir_path);
+        HPATHL const candidate = Path_Allocate(NULL);
+        if (!candidate) {
+            _LogPathFailure(L"Application directory: allocation failed\n");
+            return;
+        }
+        Path_GetModuleFilePath(candidate);
+        if (Path_IsEmpty(candidate) || !Path_RemoveFileSpec(candidate) || Path_IsEmpty(candidate)) {
+            Path_Release(candidate);
+            _LogPathFailure(L"Application directory: module path unavailable\n");
+            return;
+        }
+        happdir_path = candidate;
     }
 
-    Path_Reset(hpth_out, PathGet(happdir_path));
+    if (!_PathReplaceWithCopy(hpth_out, PathGet(happdir_path))) {
+        _LogPathFailure(L"Application directory: result copy failed\n");
+    }
 }
 // ----------------------------------------------------------------------------
 
@@ -1701,16 +1793,41 @@ bool PTHAPI Path_GetCurrentDirectory(HPATHL hpth_out)
     }
 
     if (!wrk_path) {
-        wrk_path = Path_Allocate(NULL);
-        HSTRINGW const hwrk_str = ToHStrgW(wrk_path);
-        LPWSTR const buf = StrgWriteAccessBuf(hwrk_str, PATHLONG_MAX_CCH);
-        GetCurrentDirectoryW(PATHLONG_MAX_CCH, buf);
-        StrgSanitize(hwrk_str);
-        StrgFreeExtra(hwrk_str, 0);
+        try {
+            std::wstring buffer(PATHLONG_MAX_CCH, L'\0');
+            DWORD const length = GetCurrentDirectoryW(PATHLONG_MAX_CCH, buffer.data());
+            if (!length || length >= buffer.size()) {
+                if (length >= buffer.size()) { SetLastError(ERROR_INSUFFICIENT_BUFFER); }
+                _LogPathFailure(L"Current directory: lookup failed or result exceeds buffer\n");
+                return false;
+            }
+            HPATHL const candidate = Path_Allocate(buffer.c_str());
+            if (Path_IsEmpty(candidate) || wcscmp(PathGet(candidate), buffer.c_str()) != 0) {
+                Path_Release(candidate);
+                SetLastError(ERROR_NOT_ENOUGH_MEMORY);
+                _LogPathFailure(L"Current directory: cache copy failed\n");
+                return false;
+            }
+            wrk_path = candidate;
+        }
+        catch (const std::bad_alloc&) {
+            SetLastError(ERROR_NOT_ENOUGH_MEMORY);
+            _LogPathFailure(L"Current directory: allocation failed\n");
+            return false;
+        }
+        catch (const std::length_error&) {
+            SetLastError(ERROR_INSUFFICIENT_BUFFER);
+            _LogPathFailure(L"Current directory: length limit exceeded\n");
+            return false;
+        }
     }
 
-    Path_Reset(hpth_out, PathGet(wrk_path));
-    return (Path_GetLength(wrk_path) != 0);
+    if (!_PathReplaceWithCopy(hpth_out, PathGet(wrk_path))) {
+        SetLastError(ERROR_NOT_ENOUGH_MEMORY);
+        _LogPathFailure(L"Current directory: result copy failed\n");
+        return false;
+    }
+    return true;
 }
 // ----------------------------------------------------------------------------
 
@@ -2157,28 +2274,36 @@ bool PTHAPI Path_BrowseDirectory(HWND hwndParent, LPCWSTR lpszTitle, HPATHL hpth
 //
 bool PTHAPI Path_CanonicalizeEx(HPATHL hpth_in_out, const HPATHL hdir_rel_base)
 {
-    HSTRINGW hstr_io = ToHStrgW(hpth_in_out);
-    if (!hstr_io)
+    if (!hpth_in_out) { return false; }
+    LPCWSTR const input = PathGet(hpth_in_out) ? PathGet(hpth_in_out) : L"";
+    OwnedPath const candidate(Path_Allocate(input));
+    if (!candidate || !PathGet(candidate.get()) || wcscmp(PathGet(candidate.get()), input) != 0) {
+        _LogPathFailure(L"Path canonicalization: input copy failed\n");
         return false;
-    
-    Path_FixBackslashes(hpth_in_out);
-
-    _Path_ResolveCsidlTokens(hstr_io, true);
-
-    ExpandEnvironmentStrgs(hstr_io, true);
-
-    bool res = false;
-    if (!Path_IsEmpty(hdir_rel_base) && _Path_IsRelative(hpth_in_out)) {
-        HPATHL hmod_pth = Path_Copy(hdir_rel_base);
-        res = Path_Append(hmod_pth, Path_Get(hpth_in_out));
-        Path_Swap(hpth_in_out, hmod_pth);
-        Path_Release(hmod_pth);
-    }
-    else {
-        res = Path_Canonicalize(hpth_in_out);
     }
 
-    return res;
+    Path_FixBackslashes(candidate.get());
+    if (!_Path_ResolveCsidlTokens(ToHStrgW(candidate.get()), true) ||
+        !_ExpandEnvironmentStrgs(ToHStrgW(candidate.get()), true)) {
+        return false;
+    }
+
+    HPATHL const base = hdir_rel_base == hpth_in_out ? candidate.get() : hdir_rel_base;
+    if (!Path_IsEmpty(base) && _Path_IsRelative(candidate.get())) {
+        OwnedPath const combined(Path_Copy(base));
+        if (Path_IsEmpty(combined.get()) || wcscmp(PathGet(combined.get()), PathGet(base)) != 0 ||
+            !_PathAppendChecked(combined.get(), PathGet(candidate.get()))) {
+            _LogPathFailure(L"Path canonicalization: relative path preparation failed\n");
+            return false;
+        }
+        Path_Swap(candidate.get(), combined.get());
+    }
+    else if (!Path_Canonicalize(candidate.get())) {
+        _LogPathFailure(L"Path canonicalization: canonicalization failed\n");
+        return false;
+    }
+    Path_Swap(hpth_in_out, candidate.get());
+    return true;
 }
 // ----------------------------------------------------------------------------
 
@@ -2306,8 +2431,9 @@ size_t PTHAPI Path_NormalizeEx(HPATHL hpth_in_out, const HPATHL hpth_wrkdir, boo
 //
 //  Path_RelativePathTo()
 //
-static bool _Path_RelativePathTo(HPATHL hrecv, const HPATHL hfrom, DWORD attr_from, const HPATHL hto, DWORD attr_to)
+static bool _Path_RelativePathTo(HPATHL hrecv, const HPATHL hfrom, DWORD attr_from, const HPATHL hto, DWORD attr_to, bool* failed_out = NULL)
 {
+    if (failed_out) { *failed_out = true; }
     if (!hrecv || Path_IsEmpty(hfrom) || Path_IsEmpty(hto)) {
         _LogPathFailure(L"Relative path: invalid or empty input\n");
         return false;
@@ -2425,6 +2551,7 @@ static bool _Path_RelativePathTo(HPATHL hrecv, const HPATHL hfrom, DWORD attr_fr
     Path_Release(hto_cpy);
     Path_Release(hfrom_cpy);
 
+    if (failed_out) { *failed_out = !complete; }
     return (same_root && complete);
 }
 
@@ -2434,92 +2561,147 @@ bool PTHAPI Path_RelativePathTo(HPATHL hrecv, const HPATHL hfrom, DWORD attr_fro
 }
 // ----------------------------------------------------------------------------
 
+static bool _PathGetKnownFolderChecked(REFKNOWNFOLDERID rfid, HPATHL output, bool* failed)
+{
+    *failed = false;
+    PWSTR folder = NULL;
+    HRESULT const hr = SHGetKnownFolderPath(rfid, KF_FLAG_NO_ALIAS, NULL, &folder);
+    bool result = false;
+    if (SUCCEEDED(hr) && folder) {
+        result = output && _PathReplaceWithCopy(output, folder);
+        *failed = !result;
+    }
+    else if (hr == E_OUTOFMEMORY || hr == HRESULT_FROM_WIN32(ERROR_NOT_ENOUGH_MEMORY)) {
+        *failed = true;
+    }
+    CoTaskMemFree(folder);
+    return result;
+}
+
+static bool _PathIsPrefixChecked(HPATHL prefix, HPATHL path, bool* result)
+{
+    LPCWSTR const prefixText = PathGet(prefix) ? PathGet(prefix) : L"";
+    LPCWSTR const pathText = PathGet(path) ? PathGet(path) : L"";
+    OwnedPath const prefixCopy(Path_Allocate(prefixText));
+    OwnedPath const pathCopy(Path_Allocate(pathText));
+    if (!prefixCopy || !pathCopy || !PathGet(prefixCopy.get()) || !PathGet(pathCopy.get()) ||
+        wcscmp(PathGet(prefixCopy.get()), prefixText) != 0 || wcscmp(PathGet(pathCopy.get()), pathText) != 0 ||
+        !Path_Canonicalize(prefixCopy.get()) || !Path_Canonicalize(pathCopy.get())) {
+        _LogPathFailure(L"Path prefix: preparation failed\n");
+        return false;
+    }
+    size_t const length = Path_GetLength(prefixCopy.get());
+    *result = length > 0 && Path_GetLength(pathCopy.get()) >= length &&
+        _wcsnicmp(PathGet(pathCopy.get()), PathGet(prefixCopy.get()), length) == 0;
+    return true;
+}
+
+static bool _PathGetFolderWithFallback(REFKNOWNFOLDERID folder, HPATHL output, bool currentFallback)
+{
+    bool failed = false;
+    if (_PathGetKnownFolderChecked(folder, output, &failed)) { return true; }
+    if (failed) {
+        return false;
+    }
+    if (currentFallback) {
+        if (Path_GetCurrentDirectory(output)) { return true; }
+        DWORD const error = GetLastError();
+        if (error == ERROR_OUTOFMEMORY || error == ERROR_NOT_ENOUGH_MEMORY || error == ERROR_INSUFFICIENT_BUFFER) {
+            return false;
+        }
+    }
+    Path_GetAppDirectory(output);
+    return Path_IsNotEmpty(output);
+}
+
 
 // ============================================================================
 //
 //  PathRelativeToApp()
 //
+extern "C++" bool Path_RelativeToAppChecked(HPATHL hpth_in_out, bool bSrcIsFile, bool bUnexpandEnv, bool bUnexpandMyDocs)
+{
+    if (!hpth_in_out) { return false; }
+    LPCWSTR const input = PathGet(hpth_in_out) ? PathGet(hpth_in_out) : L"";
+    OwnedPath const candidate(Path_Allocate(input));
+    OwnedPath const app(Path_Allocate(NULL));
+    OwnedPath const documents(Path_Allocate(NULL));
+    OwnedPath const desktop(Path_Allocate(NULL));
+    OwnedPath const favorites(Path_Allocate(NULL));
+    OwnedPath const programs(Path_Allocate(NULL));
+    OwnedPath const relative(Path_Allocate(NULL));
+    if (!candidate || !PathGet(candidate.get()) || wcscmp(PathGet(candidate.get()), input) != 0 ||
+        !app || !documents || !desktop || !favorites || !programs || !relative) {
+        _LogPathFailure(L"Relative path: input allocation failed\n");
+        return false;
+    }
+    Path_GetAppDirectory(app.get());
+    if (Path_IsEmpty(app.get()) ||
+        !_PathGetFolderWithFallback(FOLDERID_Documents, documents.get(), true) ||
+        !_PathGetFolderWithFallback(FOLDERID_Desktop, desktop.get(), false) ||
+        !_PathGetFolderWithFallback(FOLDERID_Favorites, favorites.get(), false)) {
+        _LogPathFailure(L"Relative path: folder preparation failed\n");
+        return false;
+    }
+#ifdef _WIN64
+    auto const& programsFolder = FOLDERID_ProgramFiles;
+#else
+    auto const& programsFolder = FOLDERID_ProgramFilesX86;
+#endif
+    if (!_PathGetFolderWithFallback(programsFolder, programs.get(), false)) {
+        _LogPathFailure(L"Relative path: Program Files preparation failed\n");
+        return false;
+    }
+
+    bool appDoc, pathDoc, appDesktop, pathDesktop, appFavorites, pathFavorites;
+    if (!_PathIsPrefixChecked(documents.get(), app.get(), &appDoc) ||
+        !_PathIsPrefixChecked(documents.get(), candidate.get(), &pathDoc) ||
+        !_PathIsPrefixChecked(desktop.get(), app.get(), &appDesktop) ||
+        !_PathIsPrefixChecked(desktop.get(), candidate.get(), &pathDesktop) ||
+        !_PathIsPrefixChecked(favorites.get(), app.get(), &appFavorites) ||
+        !_PathIsPrefixChecked(favorites.get(), candidate.get(), &pathFavorites)) {
+        return false;
+    }
+    bool const isRelative = _Path_IsRelative(candidate.get());
+    DWORD const attributes = bSrcIsFile ? FILE_ATTRIBUTE_NORMAL : FILE_ATTRIBUTE_DIRECTORY;
+    struct FolderMatch { HPATHL folder; LPCWSTR token; bool appPrefix; bool pathPrefix; };
+    const FolderMatch folders[] = {
+        { documents.get(), PATH_CSIDL_MYDOCUMENTS, appDoc, pathDoc },
+        { desktop.get(), PATH_CSIDL_DESKTOP, appDesktop, pathDesktop },
+        { favorites.get(), PATH_CSIDL_FAVORITES, appFavorites, pathFavorites }
+    };
+    bool converted = false;
+    bool failed = false;
+    for (const auto& entry : folders) {
+        if (bUnexpandMyDocs && !isRelative && !entry.appPrefix && entry.pathPrefix) {
+            if (_Path_RelativePathTo(relative.get(), entry.folder, FILE_ATTRIBUTE_DIRECTORY,
+                candidate.get(), attributes, &failed)) {
+                if (!_PathReplaceWithCopy(candidate.get(), entry.token) ||
+                    !_PathAppendChecked(candidate.get(), PathGet(relative.get()))) {
+                    _LogPathFailure(L"Relative path: token preparation failed\n");
+                    return false;
+                }
+                converted = true;
+                break;
+            }
+            if (failed) { return false; }
+        }
+    }
+    if (!converted && !isRelative && !Path_CommonPrefix(app.get(), programs.get(), NULL)) {
+        if (_Path_RelativePathTo(relative.get(), app.get(), FILE_ATTRIBUTE_DIRECTORY,
+            candidate.get(), attributes, &failed)) {
+            Path_Swap(candidate.get(), relative.get());
+        }
+        else if (failed) { return false; }
+    }
+    if (bUnexpandEnv && !_UnExpandEnvStrgs(ToHStrgW(candidate.get()))) { return false; }
+    Path_Swap(hpth_in_out, candidate.get());
+    return true;
+}
+
 void PTHAPI Path_RelativeToApp(HPATHL hpth_in_out, bool bSrcIsFile, bool bUnexpandEnv, bool bUnexpandMyDocs)
 {
-    if (!hpth_in_out) {
-        return;
-    }
-
-    HPATHL const happdir_pth = Path_Allocate(NULL);
-    Path_GetAppDirectory(happdir_pth);
-
-    HPATHL const husrdoc_pth = Path_Allocate(NULL);
-    if (!Path_GetKnownFolder(FOLDERID_Documents, husrdoc_pth)) {
-        if (!Path_GetCurrentDirectory(husrdoc_pth)) {
-            Path_GetAppDirectory(husrdoc_pth);
-        }
-    }
-
-    HPATHL const hdesktop_pth = Path_Allocate(NULL);
-    if (!Path_GetKnownFolder(FOLDERID_Desktop, hdesktop_pth)) {
-        Path_GetAppDirectory(hdesktop_pth);
-    }
-
-    HPATHL const hfavorites_pth = Path_Allocate(NULL);
-    if (!Path_GetKnownFolder(FOLDERID_Favorites, hfavorites_pth)) {
-        Path_GetAppDirectory(hfavorites_pth);
-    }
-
-    HPATHL const hprgs_pth = Path_Allocate(NULL);
-#ifdef _WIN64
-    if (!Path_GetKnownFolder(FOLDERID_ProgramFiles, hprgs_pth)) {
-        Path_GetAppDirectory(hprgs_pth);
-    }
-#else
-    if (!Path_GetKnownFolder(FOLDERID_ProgramFilesX86, hprgs_pth)) {
-        Path_GetAppDirectory(hprgs_pth);
-    }
-#endif
-    //~HPATHL const hwindows_pth = Path_Allocate(NULL);
-    //~Path_GetKnownFolder(&FOLDERID_Windows, hwindows_pth); // deprecated
-
-    bool const bPathIsRelative = _Path_IsRelative(hpth_in_out);
-    bool const bAppPathIsUsrDoc = Path_IsPrefix(husrdoc_pth, happdir_pth);
-    bool const bPathIsPrefixUsrDoc = Path_IsPrefix(husrdoc_pth, hpth_in_out);
-    bool const bAppPathIsDesktop = Path_IsPrefix(hdesktop_pth, happdir_pth);
-    bool const bPathIsPrefixDesktop = Path_IsPrefix(hdesktop_pth, hpth_in_out);
-    bool const bAppPathIsFavorites = Path_IsPrefix(hfavorites_pth, happdir_pth);
-    bool const bPathIsPrefixFavorites = Path_IsPrefix(hfavorites_pth, hpth_in_out);
-    DWORD      dwAttrTo = (bSrcIsFile) ? FILE_ATTRIBUTE_NORMAL : FILE_ATTRIBUTE_DIRECTORY;
-
-    HPATHL htmp_pth = Path_Allocate(NULL);
-    if (bUnexpandMyDocs && !bPathIsRelative && !bAppPathIsUsrDoc && bPathIsPrefixUsrDoc
-        && _Path_RelativePathTo(htmp_pth, husrdoc_pth, FILE_ATTRIBUTE_DIRECTORY, hpth_in_out, dwAttrTo)) {
-        Path_Reset(hpth_in_out, PATH_CSIDL_MYDOCUMENTS);
-        Path_Append(hpth_in_out, Path_Get(htmp_pth));
-    }
-    else if (bUnexpandMyDocs && !bPathIsRelative && !bAppPathIsDesktop && bPathIsPrefixDesktop
-        && _Path_RelativePathTo(htmp_pth, hdesktop_pth, FILE_ATTRIBUTE_DIRECTORY, hpth_in_out, dwAttrTo)) {
-        Path_Reset(hpth_in_out, PATH_CSIDL_DESKTOP);
-        Path_Append(hpth_in_out, Path_Get(htmp_pth));
-    }
-    else if (bUnexpandMyDocs && !bPathIsRelative && !bAppPathIsFavorites && bPathIsPrefixFavorites
-        && _Path_RelativePathTo(htmp_pth, hfavorites_pth, FILE_ATTRIBUTE_DIRECTORY, hpth_in_out, dwAttrTo)) {
-        Path_Reset(hpth_in_out, PATH_CSIDL_FAVORITES);
-        Path_Append(hpth_in_out, Path_Get(htmp_pth));
-    }
-    else if (!bPathIsRelative && !Path_CommonPrefix(happdir_pth, hprgs_pth, NULL)) {
-        if (_Path_RelativePathTo(htmp_pth, happdir_pth, FILE_ATTRIBUTE_DIRECTORY, hpth_in_out, dwAttrTo)) {
-            Path_Swap(hpth_in_out, htmp_pth);
-        }
-    }
-
-    Path_Release(htmp_pth);
-    Path_Release(hprgs_pth);
-    Path_Release(hfavorites_pth);
-    Path_Release(hdesktop_pth);
-    Path_Release(husrdoc_pth);
-    Path_Release(happdir_pth);
-
-    if (bUnexpandEnv) {
-        Path_UnExpandEnvStrings(hpth_in_out);
-    }
-
+    Path_RelativeToAppChecked(hpth_in_out, bSrcIsFile, bUnexpandEnv, bUnexpandMyDocs);
 }
 // ----------------------------------------------------------------------------
 
@@ -2530,17 +2712,8 @@ void PTHAPI Path_RelativeToApp(HPATHL hpth_in_out, bool bSrcIsFile, bool bUnexpa
 //
 bool PTHAPI Path_GetKnownFolder(REFKNOWNFOLDERID rfid, HPATHL hpth_out)
 {
-    HSTRINGW    hstr_out = ToHStrgW(hpth_out);
-    PWSTR       pszPath = NULL;
-    const DWORD dwFlags = KF_FLAG_NO_ALIAS;
-    //(KF_FLAG_DEFAULT_PATH | KF_FLAG_NOT_PARENT_RELATIVE | KF_FLAG_NO_ALIAS);
-    HRESULT const hr = SHGetKnownFolderPath(rfid, dwFlags, NULL, &pszPath);
-    if (SUCCEEDED(hr) && pszPath) {
-        StrgReset(hstr_out, pszPath);
-        CoTaskMemFree(pszPath);
-        return true;
-    }
-    return false;
+    bool failed = false;
+    return _PathGetKnownFolderChecked(rfid, hpth_out, &failed);
 }
 // ----------------------------------------------------------------------------
 
@@ -2549,49 +2722,33 @@ bool PTHAPI Path_GetKnownFolder(REFKNOWNFOLDERID rfid, HPATHL hpth_out)
 //
 //  (Path_)ExpandEnvironmentStrings()
 //
-void PTHAPI ExpandEnvironmentStrgs(HSTRINGW hstr_in_out, bool bStripQ)
+static bool _ExpandEnvironmentStrgs(HSTRINGW hstr_in_out, bool bStripQ)
 {
     if (!hstr_in_out) {
-        return;
+        return false;
     }
     if (bStripQ) {
         StrgTrim(hstr_in_out, L'"');
         StrgTrim(hstr_in_out, L'\'');
         if (!StrgGet(hstr_in_out)) {
             _LogPathFailure(L"Path environment expansion: input preparation failed\n");
-            return;
+            return false;
         }
     }
     LPCWSTR const input = StrgGet(hstr_in_out) ? StrgGet(hstr_in_out) : L"";
-    DWORD length = ExpandEnvironmentStringsW(input, NULL, 0);
-    if (!length) {
-        _LogPathFailure(L"Path environment expansion: size query failed\n");
-        return;
-    }
     try {
         std::wstring expanded;
-        for (int attempt = 0; attempt < 3; ++attempt) {
-            expanded.resize(length);
-            DWORD const written = ExpandEnvironmentStringsW(input, expanded.data(), length);
-            if (!written) {
-                _LogPathFailure(L"Path environment expansion: expansion failed\n");
-                return;
-            }
-            if (written <= length) {
-                expanded.resize(written - 1);
-                HSTRINGW const copy = StrgCreate(expanded.c_str());
-                if (!copy || !StrgGet(copy) || wcscmp(StrgGet(copy), expanded.c_str()) != 0) {
-                    StrgDestroy(copy);
-                    _LogPathFailure(L"Path environment expansion: result copy failed\n");
-                    return;
-                }
-                StrgSwap(hstr_in_out, copy);
-                StrgDestroy(copy);
-                return;
-            }
-            length = written;
+        DWORD const error = _ExpandEnvironment(input, expanded);
+        if (error != ERROR_SUCCESS) {
+            SetLastError(error);
+            _LogPathFailure(L"Path environment expansion: expansion failed\n");
+            return false;
         }
-        _LogPathFailure(L"Path environment expansion: result grew repeatedly\n");
+        if (!_PathReplaceWithCopy((HPATHL)hstr_in_out, expanded.c_str())) {
+            _LogPathFailure(L"Path environment expansion: result copy failed\n");
+            return false;
+        }
+        return true;
     }
     catch (const std::bad_alloc&) {
         _LogPathFailure(L"Path environment expansion: buffer allocation failed\n");
@@ -2599,6 +2756,12 @@ void PTHAPI ExpandEnvironmentStrgs(HSTRINGW hstr_in_out, bool bStripQ)
     catch (const std::length_error&) {
         _LogPathFailure(L"Path environment expansion: buffer length exceeded\n");
     }
+    return false;
+}
+
+void PTHAPI ExpandEnvironmentStrgs(HSTRINGW hstr_in_out, bool bStripQ)
+{
+    _ExpandEnvironmentStrgs(hstr_in_out, bStripQ);
 }
 // ----------------------------------------------------------------------------
 
@@ -2655,39 +2818,62 @@ bool PTHAPI PathIsExistingFile(LPCWSTR pszPath)
 //
 //  PathAbsoluteFromApp()
 //
+extern "C++" bool Path_AbsoluteFromAppChecked(HPATHL hpth_in_out, bool bExpandEnv)
+{
+    if (!hpth_in_out) { return false; }
+    LPCWSTR const input = PathGet(hpth_in_out) ? PathGet(hpth_in_out) : L"";
+    OwnedPath const candidate(Path_Allocate(input));
+    if (!candidate || !PathGet(candidate.get()) || wcscmp(PathGet(candidate.get()), input) != 0) {
+        _LogPathFailure(L"Absolute path: input copy failed\n");
+        return false;
+    }
+
+    if (!_Path_ResolveCsidlTokens(ToHStrgW(candidate.get()), true) ||
+        (bExpandEnv && !Path_ExpandEnvStringsChecked(candidate.get()))) {
+        return false;
+    }
+
+    if (_Path_IsRelative(candidate.get())) {
+        OwnedPath const base(Path_Allocate(NULL));
+        if (!base) {
+            _LogPathFailure(L"Absolute path: base allocation failed\n");
+            return false;
+        }
+        Path_GetAppDirectory(base.get());
+        if (Path_IsEmpty(base.get()) || !_PathAppendChecked(base.get(), PathGet(candidate.get()))) {
+            _LogPathFailure(L"Absolute path: base preparation failed\n");
+            return false;
+        }
+        Path_Swap(candidate.get(), base.get());
+    }
+    else if (!Path_Canonicalize(candidate.get())) {
+        _LogPathFailure(L"Absolute path: canonicalization failed\n");
+        return false;
+    }
+    Path_Swap(hpth_in_out, candidate.get());
+    return true;
+}
+
 void PTHAPI Path_AbsoluteFromApp(HPATHL hpth_in_out, bool bExpandEnv)
 {
-    HSTRINGW hstr_in_out = ToHStrgW(hpth_in_out); // inplace hpth_in_out
-    if (!hstr_in_out) {
-        return;
-    }
-
-    HPATHL   htmp_pth = Path_Allocate(PathGet(hpth_in_out));
-    HSTRINGW htmp_str = ToHStrgW(htmp_pth);
-
-    _Path_ResolveCsidlTokens(htmp_str, true);
-
-    if (bExpandEnv) {
-        Path_ExpandEnvStrings(htmp_pth);
-    }
-
-    if (_Path_IsRelative(htmp_pth)) {
-        Path_GetAppDirectory(hpth_in_out);
-        Path_Append(hpth_in_out, Path_Get(htmp_pth)); // does Path_Canonicalize()
-    }
-    else {
-        Path_Swap(hpth_in_out, htmp_pth);
-        Path_Canonicalize(hpth_in_out);
-    }
-    Path_Release(htmp_pth);
+    Path_AbsoluteFromAppChecked(hpth_in_out, bExpandEnv);
 }
 
 void PTHAPI PathAbsoluteFromApp(LPWSTR lpszPath, const size_t cchPath, bool bExpandEnv)
 {
-    HPATHL hpth_in_out = Path_Allocate(lpszPath);
-    Path_AbsoluteFromApp(hpth_in_out, bExpandEnv);
-    StringCchCopyW(lpszPath, ((cchPath == 0) ? PATHLONG_MAX_CCH : cchPath), PathGet(hpth_in_out));
-    Path_Release(hpth_in_out);
+    if (!lpszPath) { return; }
+    OwnedPath const path(Path_Allocate(lpszPath));
+    if (!path || !PathGet(path.get()) || wcscmp(PathGet(path.get()), lpszPath) != 0 ||
+        !Path_AbsoluteFromAppChecked(path.get(), bExpandEnv)) {
+        _LogPathFailure(L"Absolute path: output preparation failed\n");
+        return;
+    }
+    size_t const capacity = cchPath == 0 ? PATHLONG_MAX_CCH : cchPath;
+    if (Path_GetLength(path.get()) >= capacity) {
+        _LogPathFailure(L"Absolute path: output buffer too small\n");
+        return;
+    }
+    StringCchCopyW(lpszPath, capacity, PathGet(path.get()));
 }
 
 }

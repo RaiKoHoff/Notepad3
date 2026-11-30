@@ -25,6 +25,25 @@ try {
     & (Join-Path $temp 'TestPathLib.exe')
     if ($LASTEXITCODE -ne 0) { throw 'PathLib tests failed' }
 
+    $config = Get-Content -LiteralPath (Join-Path $root 'src\Config\Config.cpp') -Raw
+    $functions = @('static bool _SavePathSetting(', 'static bool _MRU_FindPathChecked(', 'bool MRU_FindPath(',
+        'static bool _MRU_StorePath(', 'extern "C++" bool MRU_AddPathChecked(', 'bool MRU_AddPath(',
+        'bool MRU_Load(', 'bool MRU_MergeSave(')
+    $extracted = foreach ($name in $functions) {
+        $marker = $config.IndexOf($name, [StringComparison]::Ordinal)
+        if ($marker -lt 0) { throw "Missing $name" }
+        $start = $config.LastIndexOf("`n", $marker) + 1
+        $body = $config.IndexOf('{', $marker)
+        $end = [regex]::Match($config.Substring($body), '(?m)^}')
+        if (!$end.Success) { throw "Missing end for $name" }
+        $config.Substring($start, $body + $end.Index + 1 - $start)
+    }
+    Set-Content -LiteralPath (Join-Path $temp 'Persistence.inc') -Encoding utf8 -Value ($extracted -join "`n`n")
+    & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl $flags /std:c++20 /EHsc /I`"$temp`" `"$PSScriptRoot\TestPathPersistence.cpp`" PathLib.obj DynStrg.obj TestPathLibCpp.obj /Fe:TestPathPersistence.exe /link /OPT:REF shell32.lib shlwapi.lib ole32.lib uuid.lib user32.lib"
+    if ($LASTEXITCODE -ne 0) { throw 'Persistence test build failed' }
+    & (Join-Path $temp 'TestPathPersistence.exe')
+    if ($LASTEXITCODE -ne 0) { throw 'Persistence tests failed' }
+
     $source = Get-Content -LiteralPath $PathLibSource -Raw
     $start = $source.IndexOf('bool PTHAPI Path_CreateDeskLnk(', [StringComparison]::Ordinal)
     if ($start -lt 0) { throw 'Missing Path_CreateDeskLnk' }

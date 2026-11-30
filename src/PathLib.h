@@ -28,6 +28,9 @@ extern "C++" {
 // Return Win32 errors and leave input unchanged on failure; string allocation can throw.
 DWORD Path_ExpandCommandLine(std::wstring& command);
 DWORD Path_ExpandEnvironment(std::wstring& text);
+bool Path_ExpandEnvStringsChecked(HPATHL path);
+bool Path_AbsoluteFromAppChecked(HPATHL path, bool expand);
+bool Path_RelativeToAppChecked(HPATHL path, bool sourceIsFile, bool unexpandEnv, bool unexpandMyDocs);
 }
 #endif
 

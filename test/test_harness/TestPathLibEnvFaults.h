@@ -2,6 +2,7 @@
 #define CINTERFACE
 #endif
 #include <windows.h>
+#include <shlobj.h>
 
 extern "C" DWORD WINAPI TestPathGetEnvironmentVariableW(LPCWSTR, LPWSTR, DWORD);
 extern "C" void WINAPI TestPathOutputDebugStringW(LPCWSTR);
@@ -10,6 +11,8 @@ extern "C" DWORD WINAPI TestFinalPathW(HANDLE, LPWSTR, DWORD, DWORD);
 extern "C" DWORD WINAPI TestLongPathW(LPCWSTR, LPWSTR, DWORD);
 extern "C" DWORD WINAPI TestShortPathW(LPCWSTR, LPWSTR, DWORD);
 extern "C" DWORD WINAPI TestExpandEnvironmentStringsW(LPCWSTR, LPWSTR, DWORD);
+extern "C" DWORD WINAPI TestPathGetModuleFileNameW(HMODULE, LPWSTR, DWORD);
+extern "C" HRESULT WINAPI TestPathGetKnownFolderPath(REFKNOWNFOLDERID, DWORD, HANDLE, PWSTR*);
 #define GetEnvironmentVariableW TestPathGetEnvironmentVariableW
 #define OutputDebugStringW TestPathOutputDebugStringW
 #define SearchPathW TestSearchPathW
@@ -17,3 +20,5 @@ extern "C" DWORD WINAPI TestExpandEnvironmentStringsW(LPCWSTR, LPWSTR, DWORD);
 #define GetLongPathNameW TestLongPathW
 #define GetShortPathNameW TestShortPathW
 #define ExpandEnvironmentStringsW TestExpandEnvironmentStringsW
+#define GetModuleFileNameW TestPathGetModuleFileNameW
+#define SHGetKnownFolderPath TestPathGetKnownFolderPath

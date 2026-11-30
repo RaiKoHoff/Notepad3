@@ -5,6 +5,9 @@
 
 SETTINGS_T Settings = { 0 };
 bool TestKnownFolderCpp(HPATHL path);
+bool TestExpandPathChecked(HPATHL path);
+bool TestAbsolutePathChecked(HPATHL path, bool expand);
+bool TestRelativePathChecked(HPATHL path, bool isFile, bool unexpandEnv, bool unexpandDocs);
 void TestSetEnvMode(int mode);
 void TestSetSearchMode(int mode);
 void TestSetFinalMode(int mode);
@@ -16,6 +19,7 @@ void TestSetShortPathMode(int mode);
 int TestShortPathCalls(void);
 void TestSetExpandMode(int mode);
 int TestExpandReads(void);
+void TestSetPersistenceMode(int mode);
 void TestFailNew(int at);
 void TestFailLargeNew(void);
 bool TestNewFailed(void);
@@ -39,6 +43,112 @@ int main(void)
     CHECK(path && other && empty);
     if (!path || !other || !empty) return 1;
 
+    TestSetPersistenceMode(1);
+    CHECK(Path_Reset(path, L"docs\\item.txt") > 0);
+    Path_AbsoluteFromApp(path, false);
+    CHECK(wcscmp(Path_Get(path), L"D:\\app\\docs\\item.txt") == 0);
+    WCHAR smallOutput[12] = L"docs\\a.txt";
+    PathAbsoluteFromApp(smallOutput, ARRAYSIZE(smallOutput), false);
+    CHECK(wcscmp(smallOutput, L"docs\\a.txt") == 0);
+    Path_RelativeToApp(path, true, false, false);
+    CHECK(wcscmp(Path_Get(path), L"docs\\item.txt") == 0);
+    Path_AbsoluteFromApp(path, false);
+    CHECK(wcscmp(Path_Get(path), L"D:\\app\\docs\\item.txt") == 0);
+    CHECK(Path_Reset(path, L"D:\\users\\documents\\item.txt") > 0);
+    Path_RelativeToApp(path, true, false, true);
+    CHECK(wcscmp(Path_Get(path), L"%CSIDL:MYDOCUMENTS%\\item.txt") == 0);
+    Path_AbsoluteFromApp(path, false);
+    CHECK(wcscmp(Path_Get(path), L"D:\\users\\documents\\item.txt") == 0);
+    CHECK(Path_Reset(path, L"%CSIDL:DESKTOP%\\one\\%CSIDL:DESKTOP%") > 0);
+    Path_ExpandEnvStrings(path);
+    CHECK(wcscmp(Path_Get(path), L"D:\\users\\desktop\\one\\D:\\users\\desktop") == 0);
+    CHECK(Path_Reset(path, L"D:\\prefix\\%CSIDL:DESKTOP%") > 0);
+    Path_AbsoluteFromApp(path, false);
+    CHECK(wcscmp(Path_Get(path), L"D:\\prefix\\%CSIDL:DESKTOP%") == 0);
+    TestSetPersistenceMode(2);
+    CHECK(Path_Reset(path, L"%CSIDL:DESKTOP%\\item.txt") > 0);
+    Path_AbsoluteFromApp(path, false);
+    CHECK(wcscmp(Path_Get(path), L"D:\\app\\item.txt") == 0);
+    WCHAR persistenceCwd[MAX_PATH];
+    DWORD const persistenceCwdLen = GetCurrentDirectoryW(ARRAYSIZE(persistenceCwd), persistenceCwd);
+    CHECK(persistenceCwdLen > 0 && persistenceCwdLen < ARRAYSIZE(persistenceCwd));
+    CHECK(Path_Reset(path, L"%CSIDL:MYDOCUMENTS%") > 0);
+    Path_AbsoluteFromApp(path, false);
+    CHECK(wcscmp(Path_Get(path), persistenceCwd) == 0);
+    CHECK(Path_Reset(path, L"retain-current") > 0);
+    TestFailHeap(1);
+    CHECK(!Path_GetCurrentDirectory(path));
+    CHECK(TestHeapFailed() && wcscmp(Path_Get(path), L"retain-current") == 0);
+    CHECK(GetLastError() == ERROR_NOT_ENOUGH_MEMORY);
+    CHECK(Path_Reset(path, L"retain-app") > 0);
+    TestFailHeap(1);
+    Path_GetAppDirectory(path);
+    CHECK(TestHeapFailed() && wcscmp(Path_Get(path), L"retain-app") == 0);
+    TestSetPersistenceMode(3);
+    CHECK(Path_Reset(path, L"%CSIDL:DESKTOP%\\item.txt") > 0);
+    CHECK(!TestExpandPathChecked(path));
+    CHECK(wcscmp(Path_Get(path), L"%CSIDL:DESKTOP%\\item.txt") == 0);
+    CHECK(!TestAbsolutePathChecked(path, true));
+    CHECK(wcscmp(Path_Get(path), L"%CSIDL:DESKTOP%\\item.txt") == 0);
+    CHECK(Path_Reset(path, L"D:\\users\\documents\\item.txt") > 0);
+    CHECK(!TestRelativePathChecked(path, true, true, true));
+    CHECK(wcscmp(Path_Get(path), L"D:\\users\\documents\\item.txt") == 0);
+    TestSetPersistenceMode(1);
+    CHECK(Path_Reset(path, L"\"%CSIDL:DESKTOP%\\item.txt\"") > 0);
+    TestSetExpandMode(1);
+    CHECK(!TestExpandPathChecked(path));
+    CHECK(wcscmp(Path_Get(path), L"\"%CSIDL:DESKTOP%\\item.txt\"") == 0);
+    TestSetExpandMode(0);
+    for (int kind = 0; kind < 3; ++kind) {
+        LPCWSTR const source = kind == 0 ? L"%CSIDL:DESKTOP%\\item.txt"
+            : kind == 1 ? L"long-relative-directory\\item.txt" : L"D:\\users\\documents\\item.txt";
+        bool reachedEnd = false;
+        for (int failure = 1; failure <= 128; ++failure) {
+            CHECK(Path_Reset(path, source) > 0);
+            TestFailHeap(failure);
+            bool const complete = kind == 0 ? TestExpandPathChecked(path)
+                : kind == 1 ? TestAbsolutePathChecked(path, true)
+                : TestRelativePathChecked(path, true, true, true);
+            bool const consumed = TestHeapFailed();
+            TestFailHeap(0);
+            if (!consumed) {
+                CHECK(complete);
+                reachedEnd = true;
+                break;
+            }
+            CHECK(!complete);
+            CHECK(wcscmp(Path_Get(path), source) == 0);
+        }
+        CHECK(reachedEnd);
+    }
+    for (int kind = 0; kind < 3; ++kind) {
+        LPCWSTR const source = kind == 0 ? L"%CSIDL:DESKTOP%\\long-fixture-item.txt"
+            : kind == 1 ? L"long-relative-directory\\item.txt" : L"D:\\users\\documents\\item.txt";
+        bool reachedEnd = false;
+        for (int failure = 1; failure <= 64; ++failure) {
+            CHECK(Path_Reset(path, source) > 0);
+            TestFailNew(failure);
+            bool const complete = kind == 0 ? TestExpandPathChecked(path)
+                : kind == 1 ? TestAbsolutePathChecked(path, true)
+                : TestRelativePathChecked(path, true, true, true);
+            bool const consumed = TestNewFailed();
+            TestFailNew(0);
+            if (!consumed) {
+                CHECK(complete);
+                reachedEnd = true;
+                break;
+            }
+            CHECK(!complete);
+            CHECK(wcscmp(Path_Get(path), source) == 0);
+        }
+        CHECK(reachedEnd);
+    }
+    Path_GetCurrentDirectory(NULL);
+    Path_GetAppDirectory(NULL);
+    Path_GetModuleFilePath(NULL);
+    TestSetPersistenceMode(0);
+
+    CHECK(Path_Reset(path, L"C:\\work\\folder") > 0);
     CHECK(Path_StrgComparePath(path, other, NULL, false) == 0);
     CHECK(Path_StrgComparePath(empty, empty, NULL, false) == -1);
     CHECK(Path_StrgComparePath(path, empty, NULL, false) == 1);
