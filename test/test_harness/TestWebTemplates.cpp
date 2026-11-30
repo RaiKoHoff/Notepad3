@@ -42,7 +42,7 @@ void* operator new(size_t size) {
 void operator delete(void* memory) noexcept { std::free(memory); }
 void operator delete(void* memory, size_t) noexcept { std::free(memory); }
 
-// Production DynStrg and extracted settings/commands/environment expansion; INI, editor, paths, saves and launches are stubbed.
+// Extracted settings and commands; INI, editor, paths, saves and launches are stubbed.
 struct TestPath {
     std::wstring value;
 };
@@ -64,6 +64,8 @@ bool rectangularSelection = false;
 bool multiSelectionAllocationFails = false;
 std::wstring savedPath;
 bool saveResult = true;
+bool reloadDuringSave = false;
+bool reloadDuringLaunch = false;
 bool fileExists = true;
 bool launchResult = true;
 HRESULT conversionError = S_OK;
@@ -100,6 +102,7 @@ bool failNewInstanceAllocation = false;
 bool failNewInstanceWithoutFileAllocation = false;
 bool enabled[CMD_WEBACTION3 + 1]{};
 std::map<std::wstring, std::wstring> iniValues;
+LPCWSTR failSettingKey = nullptr;
 struct Launch {
     std::wstring file;
     std::wstring arguments;
@@ -111,6 +114,8 @@ struct Launch {
 std::vector<Launch> launches;
 
 bool StrIsNotEmpty(LPCWSTR value) { return value && *value; }
+void StrgReset(std::wstring& value, LPCWSTR text) { value.assign(text); }
+LPCWSTR StrgGet(const std::wstring& value) { return value.c_str(); }
 #if !WEB_TEMPLATE_STD_BROWSER
 LPWSTR TestStrgWriteAccessBuf(HSTRINGW value, size_t count) {
     LPWSTR buffer = browserBufferGrowthFails ? nullptr : StrgWriteAccessBuf(value, count);
@@ -144,8 +149,6 @@ DWORD TestExpandEnvironmentStringsW(LPCWSTR input, LPWSTR output, DWORD size) {
     return result;
 }
 #define ExpandEnvironmentStringsW TestExpandEnvironmentStringsW
-#define PTHAPI __stdcall
-#include "WebTemplateEnvironment.inc"
 std::wstring& PathValue(HPATHL value) { return reinterpret_cast<TestPath*>(value)->value; }
 LPCWSTR Path_Get(HPATHL value) { return PathValue(value).c_str(); }
 bool Path_IsEmpty(HPATHL value) { return PathValue(value).empty(); }
@@ -204,6 +207,11 @@ char* SciCall_GetRangePointer(DocPos start, DocPos) {
 bool FileSave(int) {
     ++saves;
     if (saveResult && !savedPath.empty()) { PathValue(Paths.CurrentFile) = savedPath; }
+    if (reloadDuringSave) {
+        Settings2.WebTemplate3.assign(256, L'x');
+        Settings2.HyperlinkShellExURLWithApp.assign(256, L'y');
+        Settings2.HyperlinkShellExURLCmdLnArgs.assign(256, L'z');
+    }
     return saveResult;
 }
 DWORD InfoBoxLastError(LPCWSTR context, DWORD error) {
@@ -213,6 +221,7 @@ DWORD InfoBoxLastError(LPCWSTR context, DWORD error) {
     return reportedError;
 }
 BOOL TestShellExecuteExW(SHELLEXECUTEINFOW* info) {
+    if (reloadDuringLaunch) { Settings2.HyperlinkShellExURLWithApp.assign(256, L'y'); }
     launches.push_back({ info->lpFile, info->lpParameters ? info->lpParameters : L"",
                         info->lpDirectory ? info->lpDirectory : L"",
                         info->lpClass ? info->lpClass : L"", info->fMask, info->nShow });
@@ -274,11 +283,24 @@ void EnableCmd(HMENU menu, int id, bool state) {
 void IniSectionGetStringNoQuotes(int, LPCWSTR key, LPCWSTR fallback, LPWSTR output, size_t count) {
     const auto value = iniValues.find(key);
     wcscpy_s(output, count, value == iniValues.end() ? fallback : value->second.c_str());
+    if (failSettingKey && wcscmp(failSettingKey, key) == 0) {
+        failSettingKey = nullptr;
+        failNextNew = true;
+    }
 }
+int settingsDiagnostics = 0;
+void DiagLog(LPCWSTR, ...) { ++settingsDiagnostics; }
+#include "AdvancedSettingAssignment.inc"
+
 void LoadWebTemplateSettings() {
     const int IniSecSettings2 = 0;
     WCHAR pPathBuffer[PATHLONG_MAX_CCH]{};
 #include "WebTemplateSettings.inc"
+}
+void LoadFileFilterSettings() {
+    const int IniSecSettings2 = 0;
+    WCHAR pPathBuffer[PATHLONG_MAX_CCH]{};
+#include "FileFilterSettings.inc"
 }
 
 #include "WebTemplateHelpers.inc"
@@ -288,7 +310,7 @@ void LoadWebTemplateSettings() {
 #undef IsWindow
 
 #if WEB_TEMPLATE_SHARED_ARGS
-#define PrepareTestBrowserArguments(url, arguments) _PrepareBrowserArguments(url, arguments, L"WebTemplate")
+#define PrepareTestBrowserArguments(url, arguments) _PrepareBrowserArguments(url, Settings2.HyperlinkShellExURLCmdLnArgs, arguments, L"WebTemplate")
 #else
 #define PrepareTestBrowserArguments(url, arguments) _PrepareWebTemplateArguments(url, arguments)
 #endif
@@ -347,15 +369,13 @@ std::wstring MenuText(HMENU menu, UINT id) {
 int wmain() {
     TestPath current{};
     TestPath working{ L"C:\\Work" };
-    HSTRINGW first = StrgCreate(nullptr), second = StrgCreate(nullptr), third = StrgCreate(nullptr);
-    HSTRINGW app = StrgCreate(nullptr), arguments = StrgCreate(nullptr);
+    std::wstring& first = Settings2.WebTemplate1;
+    std::wstring& second = Settings2.WebTemplate2;
+    std::wstring& third = Settings2.WebTemplate3;
+    std::wstring& app = Settings2.HyperlinkShellExURLWithApp;
+    std::wstring& arguments = Settings2.HyperlinkShellExURLCmdLnArgs;
     Paths.CurrentFile = reinterpret_cast<HPATHL>(&current);
     Paths.WorkingDirectory = reinterpret_cast<HPATHL>(&working);
-    Settings2.WebTemplate1 = first;
-    Settings2.WebTemplate2 = second;
-    Settings2.WebTemplate3 = third;
-    Settings2.HyperlinkShellExURLWithApp = app;
-    Settings2.HyperlinkShellExURLCmdLnArgs = arguments;
     Globals.hMainMenu = CreateActionMenu(true);
     const auto reset = [&] {
         current.value = L"C:\\Notes\\readme.md";
@@ -374,6 +394,9 @@ int wmain() {
         multiSelectionAllocationFails = false;
         savedPath.clear();
         saveResult = fileExists = launchResult = true;
+        reloadDuringSave = false;
+        reloadDuringLaunch = false;
+        failSettingKey = nullptr;
         conversionError = S_OK;
         associationError = S_OK;
         associationFailureOnRead = false;
@@ -743,18 +766,9 @@ int wmain() {
         !PrepareTestBrowserArguments(L"https://example.test/long-url", unchangedArguments)
         && unchangedArguments == L"unchanged" && !failNextNew && reportedError == ERROR_OUTOFMEMORY);
     reset();
-    Settings2.HyperlinkShellExURLCmdLnArgs = nullptr;
-    unchangedArguments = L"unchanged";
-    check("invalid argument handle reports failure rather than an empty value",
-        !PrepareTestBrowserArguments(L"https://example.test/", unchangedArguments)
-        && unchangedArguments == L"unchanged" && reportedError == ERROR_OUTOFMEMORY);
-    HSTRINGW lazyArguments = StrgCreate(nullptr);
-    Settings2.HyperlinkShellExURLCmdLnArgs = lazyArguments;
-    check("valid uninitialized argument text is treated as empty",
-        lazyArguments && !StrgGet(lazyArguments)
-        && PrepareTestBrowserArguments(L"https://example.test/", unchangedArguments) && unchangedArguments.empty());
-    Settings2.HyperlinkShellExURLCmdLnArgs = arguments;
-    StrgDestroy(lazyArguments);
+    arguments.clear();
+    check("empty argument text is treated as empty",
+        PrepareTestBrowserArguments(L"https://example.test/", unchangedArguments) && unchangedArguments.empty());
     reset();
 #else
     browserArgumentReplacementFails = true;
@@ -788,14 +802,15 @@ int wmain() {
         !RunHyperlinkBrowser(L"https://example.test/", Paths.CurrentFile, SW_SHOWNORMAL)
         && launches.size() == 1 && reportedErrors == 0);
     launchResult = true;
-    Settings2.HyperlinkShellExURLCmdLnArgs = nullptr;
     launches.clear();
-    check("invalid hyperlink browser arguments report failure without launching",
-        !RunHyperlinkBrowser(L"https://example.test/", Paths.CurrentFile, SW_SHOWNORMAL)
-        && launches.empty() && reportedError == ERROR_OUTOFMEMORY && reportedErrors == 1
-        && reportedContext && wcscmp(reportedContext, L"Hyperlink") == 0);
-    Settings2.HyperlinkShellExURLCmdLnArgs = arguments;
 #if WEB_TEMPLATE_SHARED_ARGS
+    reportedError = 0;
+    reportedErrors = 0;
+    failNextNew = true;
+    check("hyperlink browser snapshot allocation failure reports without launching",
+        !RunHyperlinkBrowser(L"https://example.test/", Paths.CurrentFile, SW_SHOWNORMAL)
+        && launches.empty() && !failNextNew && reportedError == ERROR_OUTOFMEMORY && reportedErrors == 1);
+    app = L"browser";
     reportedError = 0;
     reportedErrors = 0;
     StrgReset(arguments, L"${URL}");
@@ -811,17 +826,19 @@ int wmain() {
         !RunHyperlinkBrowser(L"https://example.test/", Paths.CurrentFile, SW_SHOWNORMAL)
         && launches.empty() && !failNextNew && reportedError == ERROR_OUTOFMEMORY && reportedErrors == 1);
 #endif
-    HSTRINGW lazyHyperlinkArguments = StrgCreate(nullptr);
-    Settings2.HyperlinkShellExURLCmdLnArgs = lazyHyperlinkArguments;
+    arguments.clear();
     reportedError = 0;
     reportedErrors = 0;
-    check("uninitialized hyperlink arguments fall back to the URL",
-        lazyHyperlinkArguments && !StrgGet(lazyHyperlinkArguments)
-        && RunHyperlinkBrowser(L"https://example.test/", Paths.CurrentFile, SW_SHOWNORMAL)
+    check("empty hyperlink arguments fall back to the URL",
+        RunHyperlinkBrowser(L"https://example.test/", Paths.CurrentFile, SW_SHOWNORMAL)
         && launches.size() == 1 && launches[0].arguments == L"https://example.test/"
         && reportedErrors == 0);
-    Settings2.HyperlinkShellExURLCmdLnArgs = arguments;
-    StrgDestroy(lazyHyperlinkArguments);
+    app = L"C:\\Browser\\browser.exe";
+    launches.clear();
+    reloadDuringLaunch = true;
+    check("hyperlink browser path survives a reentrant settings reload",
+        RunHyperlinkBrowser(L"https://example.test/", Paths.CurrentFile, SW_SHOWNORMAL)
+        && launches.size() == 1 && launches[0].file == L"C:\\Browser\\browser.exe");
     reset();
     UpdateMenu(false, false, true, false);
     check("legacy menu selection available", enabled[CMD_WEBACTION1] && enabled[CMD_WEBACTION2]);
@@ -1007,12 +1024,12 @@ int wmain() {
     std::wstring target = L"old";
     failNextNew = true;
     check("target allocation failure preserves the previous value",
-        !_PrepareWebTemplate(StrgGet(first), target) && target == L"old" && !failNextNew
+        !_PrepareWebTemplate(StrgGet(first), target, app, arguments) && target == L"old" && !failNextNew
         && saves == 0 && conversionCalls == 0 && reportedError == ERROR_OUTOFMEMORY);
     preview();
     std::wstring alias = L"${FILE_URL}";
     check("target may alias the source template",
-        _PrepareWebTemplate(alias.c_str(), alias) && alias == L"file:///C:/Notes/readme.md");
+        _PrepareWebTemplate(alias.c_str(), alias, app, arguments) && alias == L"file:///C:/Notes/readme.md");
 #endif
     preview();
     StrgReset(app, L"");
@@ -1256,6 +1273,16 @@ int wmain() {
         !enabled[CMD_WEBACTION1] && !enabled[CMD_WEBACTION2] && enabled[CMD_WEBACTION3]
         && launches.size() == 1 && launches[0].file == L"file:///C:/Notes/readme.md"
         && launches[0].className == defaultBrowserClass && launches[0].arguments.empty());
+    reset();
+    Settings.SaveBeforeRunningTools = true;
+    reloadDuringSave = true;
+    app = L"C:\\Browser\\browser.exe";
+    RunAction(CMD_WEBACTION3);
+    check("web action snapshots template and browser settings across a reentrant save",
+        saves == 1 && launches.size() == 1 && launches[0].file == L"C:\\Browser\\browser.exe"
+        && launches[0].arguments == L"\"file:///C:/Notes/readme.md\"");
+    reset();
+    LoadWebTemplateSettings();
     launches.clear();
     selection = L"needle";
     RunAction(CMD_WEBACTION1);
@@ -1299,6 +1326,34 @@ int wmain() {
     RunAction(CMD_WEBACTION3);
     check("explicitly empty third template stays disabled",
         !enabled[CMD_WEBACTION3] && launches.empty() && associationQueries == 0);
+    reset();
+    iniValues[L"FileDlgFilters"] = L"Text|*.txt";
+    LoadFileFilterSettings();
+    iniValues[L"FileDlgFilters"] = L"";
+    LoadFileFilterSettings();
+    check("empty file filters on reload preserve the previous setting",
+        Settings2.FileDlgFilters == L"Text|*.txt");
+    const std::wstring oversizedSetting(1024, L'x');
+    first = L"prior";
+    iniValues[L"WebTemplate1"] = oversizedSetting;
+    failSettingKey = L"WebTemplate1";
+    LoadWebTemplateSettings();
+    check("failed INI template assignment retains its previous value",
+        first == L"prior" && !failNextNew && !failSettingKey);
+    iniValues[L"FileDlgFilters"] = oversizedSetting;
+    failSettingKey = L"FileDlgFilters";
+    LoadFileFilterSettings();
+    check("failed INI filter assignment retains its previous value",
+        Settings2.FileDlgFilters == L"Text|*.txt" && !failNextNew && !failSettingKey);
+    for (std::wstring* value : { &first, &second, &third, &app, &arguments, &Settings2.FileDlgFilters }) {
+        std::wstring prior = L"prior";
+        value->swap(prior);
+        const int previousDiagnostics = settingsDiagnostics;
+        failNextNew = true;
+        _AssignAdvancedSetting(*value, oversizedSetting.c_str(), L"test");
+        check("failed setting assignment retains the previous value",
+            *value == L"prior" && !failNextNew && settingsDiagnostics == previousDiagnostics + 1);
+    }
     reset();
     StrgReset(app, L"C:\\Browser\\browser.exe");
     RunAction(CMD_WEBACTION3);
@@ -1344,7 +1399,6 @@ int wmain() {
     DestroyMenu(Globals.hMainMenu);
     Globals.hMainMenu = originalMain;
     DestroyMenu(Globals.hMainMenu);
-    for (const auto handle : { first, second, third, app, arguments }) { StrgDestroy(handle); }
     std::cout << checks << " WebTemplate checks, " << failures << " failures\n";
     return failures ? 1 : 0;
 }

@@ -4,7 +4,7 @@
 
 #include "StyleLexers\StyleLexers.h"
 
-SETTINGS2_T Settings2;
+void TestSetSqlNumberSignAsComment(bool value);
 FOCUSEDVIEW_T FocusedView;
 HANDLE g_hndlScintilla;
 
@@ -218,10 +218,10 @@ int main(void)
         { "lexer.verilog.portstyling", "1" }, { "lexer.verilog.allupperkeywords", "1" }
     };
     static const Property xml[] = { { "lexer.xml.allow.scripts", "1" } };
-    Settings2.LexerSQLNumberSignAsComment = false;
+    TestSetSqlNumberSignAsComment(false);
     if (CHECK_PROPERTIES(SCLEX_CPP, cpp) || CHECK_PROPERTIES(SCLEX_PASCAL, pascalProps) ||
         CHECK_PROPERTIES(SCLEX_SQL, sql)) return 1;
-    Settings2.LexerSQLNumberSignAsComment = true;
+    TestSetSqlNumberSignAsComment(true);
     if (CHECK_PROPERTIES(SCLEX_SQL, sqlHash) || CHECK_PROPERTIES(SCLEX_MARKDOWN, markdown) ||
         CHECK_PROPERTIES(SCLEX_NSIS, nsis) || CHECK_PROPERTIES(SCLEX_CSS, css) ||
         CHECK_PROPERTIES(SCLEX_JSON, json) || CHECK_PROPERTIES(SCLEX_JSON5, json5) ||

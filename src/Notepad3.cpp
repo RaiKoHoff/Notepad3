@@ -154,7 +154,16 @@ FLAGS_T DefaultFlags = { 0 };
 GLOBALS_T   Globals = { 0 };
 SETTINGS_T  Settings = { 0 };
 SETTINGS_T  Defaults = { 0 };
-SETTINGS2_T Settings2 = { 0 };
+SETTINGS2_T Settings2{};
+
+extern "C" {
+#ifdef D_NP3_WIN10_DARK_MODE
+COLORREF Settings2DarkModeBkgColor(void) { return Settings2.DarkModeBkgColor; }
+COLORREF Settings2DarkModeBtnFaceColor(void) { return Settings2.DarkModeBtnFaceColor; }
+COLORREF Settings2DarkModeTxtColor(void) { return Settings2.DarkModeTxtColor; }
+#endif
+int Settings2LargeIconScalePercent(void) { return Settings2.LargeIconScalePrecent; }
+}
 
 PATHS_T Paths = { 0 };
 
@@ -1024,13 +1033,6 @@ static void _InitGlobals()
     Settings2.GrepWinPath = Path_Allocate(NULL);
     Settings2.AdministrationTool = Path_Allocate(NULL);
 
-    Settings2.WebTemplate1 = StrgCreate(NULL);
-    Settings2.WebTemplate2 = StrgCreate(NULL);
-    Settings2.WebTemplate3 = StrgCreate(NULL);
-    Settings2.HyperlinkShellExURLWithApp = StrgCreate(NULL);
-    Settings2.HyperlinkShellExURLCmdLnArgs = StrgCreate(NULL);
-    Settings2.FileDlgFilters = StrgCreate(NULL);
-
     FocusedView.HideNonMatchedLines = false;
     FocusedView.CodeFoldingAvailable = false;
     FocusedView.ShowCodeFolding = true;
@@ -1194,13 +1196,6 @@ static void _CleanUpResources(const HWND hwnd, bool bIsInitialized)
     MRU_Destroy(Globals.pFileMRU);
     MRU_Destroy(Globals.pMRUfind);
     MRU_Destroy(Globals.pMRUreplace);
-
-    StrgDestroy(Settings2.FileDlgFilters);
-    StrgDestroy(Settings2.HyperlinkShellExURLCmdLnArgs);
-    StrgDestroy(Settings2.HyperlinkShellExURLWithApp);
-    StrgDestroy(Settings2.WebTemplate3);
-    StrgDestroy(Settings2.WebTemplate2);
-    StrgDestroy(Settings2.WebTemplate1);
 
     Path_Release(Settings2.AdministrationTool);
     Path_Release(Settings2.GrepWinPath);
@@ -5006,11 +5001,11 @@ static void _UpdateWebTemplateMenu(HMENU hmenu, bool canUseSelection, bool isMul
     const struct {
         UINT command;
         LPCWSTR name;
-        HSTRINGW webTemplate;
+        const std::wstring* webTemplate;
     } actions[] = {
-        { CMD_WEBACTION1, Settings2.WebTmpl1MenuName, Settings2.WebTemplate1 },
-        { CMD_WEBACTION2, Settings2.WebTmpl2MenuName, Settings2.WebTemplate2 },
-        { CMD_WEBACTION3, Settings2.WebTmpl3MenuName, Settings2.WebTemplate3 }
+        { CMD_WEBACTION1, Settings2.WebTmpl1MenuName, &Settings2.WebTemplate1 },
+        { CMD_WEBACTION2, Settings2.WebTmpl2MenuName, &Settings2.WebTemplate2 },
+        { CMD_WEBACTION3, Settings2.WebTmpl3MenuName, &Settings2.WebTemplate3 }
     };
     for (size_t i = 0; i < COUNTOF(actions); ++i) {
         WCHAR label[SMALL_BUFFER] = { L'\0' };
@@ -5034,7 +5029,7 @@ static void _UpdateWebTemplateMenu(HMENU hmenu, bool canUseSelection, bool isMul
         item.fMask = MIIM_STRING;
         item.dwTypeData = label;
         SetMenuItemInfoW(hmenu, actions[i].command, FALSE, &item);
-        LPCWSTR const webTemplate = StrgGet(actions[i].webTemplate);
+        LPCWSTR const webTemplate = actions[i].webTemplate->c_str();
         bool const canUseTemplateSelection = canUseSelection && (!isMultiOrRectangle
             || (StrIsNotEmpty(webTemplate) && wcsstr(webTemplate, L"${SEL}") && !wcsstr(webTemplate, L"%s")));
         EnableCmd(hmenu, actions[i].command, _CanRunWebTemplate(webTemplate, canUseTemplateSelection));
@@ -5269,7 +5264,8 @@ static bool _PrepareSelectionWebTemplate(LPCWSTR webTemplate, std::wstring& targ
     return _FormatSelectionWebTemplate(webTemplate, selected, target);
 }
 
-static bool _PrepareWebTemplateImpl(LPCWSTR webTemplate, std::wstring& target)
+static bool _PrepareWebTemplateImpl(LPCWSTR webTemplate, std::wstring& target,
+                                    const std::wstring& browserApp, const std::wstring& browserArguments)
 {
     std::wstring result;
     if (!_IsFileWebTemplate(webTemplate)) {
@@ -5320,8 +5316,8 @@ static bool _PrepareWebTemplateImpl(LPCWSTR webTemplate, std::wstring& target)
         InfoBoxLastError(webTemplate, ERROR_INVALID_PARAMETER);
         return false;
     }
-    LPCWSTR const arguments = StrgGet(Settings2.HyperlinkShellExURLCmdLnArgs);
-    if (StrgIsNotEmpty(Settings2.HyperlinkShellExURLWithApp) && StrIsNotEmpty(arguments) && !wcsstr(arguments, URLPLACEHLDR)) {
+    LPCWSTR const arguments = browserArguments.c_str();
+    if (!browserApp.empty() && StrIsNotEmpty(arguments) && !wcsstr(arguments, URLPLACEHLDR)) {
         InfoBoxLastError(arguments, ERROR_INVALID_PARAMETER);
         return false;
     }
@@ -5360,10 +5356,11 @@ static bool _PrepareWebTemplateImpl(LPCWSTR webTemplate, std::wstring& target)
     return true;
 }
 
-static bool _PrepareWebTemplate(LPCWSTR webTemplate, std::wstring& target)
+static bool _PrepareWebTemplate(LPCWSTR webTemplate, std::wstring& target,
+                                const std::wstring& browserApp, const std::wstring& browserArguments)
 {
     try {
-        return _PrepareWebTemplateImpl(webTemplate, target);
+        return _PrepareWebTemplateImpl(webTemplate, target, browserApp, browserArguments);
     }
     catch (const std::bad_alloc&) {
         InfoBoxLastError(L"WebTemplate", ERROR_OUTOFMEMORY);
@@ -5375,16 +5372,11 @@ static bool _PrepareWebTemplate(LPCWSTR webTemplate, std::wstring& target)
     }
 }
 
-static bool _PrepareBrowserArguments(LPCWSTR url, std::wstring& arguments, LPCWSTR errorContext)
+static bool _PrepareBrowserArguments(LPCWSTR url, const std::wstring& source,
+                                     std::wstring& arguments, LPCWSTR errorContext)
 {
-    HSTRINGW const source = Settings2.HyperlinkShellExURLCmdLnArgs;
-    if (!source) {
-        InfoBoxLastError(errorContext, ERROR_OUTOFMEMORY);
-        return false;
-    }
     try {
-        LPCWSTR const text = StrgGet(source);
-        std::wstring result = text ? text : L"";
+        std::wstring result = source;
         size_t const urlLength = wcslen(url);
         size_t pos = 0;
         while ((pos = result.find(URLPLACEHLDR, pos)) != std::wstring::npos) {
@@ -5404,17 +5396,19 @@ static bool _PrepareBrowserArguments(LPCWSTR url, std::wstring& arguments, LPCWS
     }
 }
 
-static void _RunWebTemplateAction(int iLoWParam)
+static void _RunWebTemplateActionImpl(int iLoWParam)
 {
-    HSTRINGW const hstr_webTemplate = (iLoWParam == CMD_WEBACTION1) ? Settings2.WebTemplate1
+    std::wstring const webTemplate = (iLoWParam == CMD_WEBACTION1) ? Settings2.WebTemplate1
         : ((iLoWParam == CMD_WEBACTION2) ? Settings2.WebTemplate2 : Settings2.WebTemplate3);
-    LPCWSTR const wchWebTemplate = StrgGet(hstr_webTemplate);
+    LPCWSTR const wchWebTemplate = webTemplate.c_str();
 
     if (!_CanRunWebTemplate(wchWebTemplate, true)) {
         return;
     }
     bool const bFileTemplate = _IsFileWebTemplate(wchWebTemplate);
-    bool const bExplicitBrowser = StrgIsNotEmpty(Settings2.HyperlinkShellExURLWithApp);
+    std::wstring const browserApp = Settings2.HyperlinkShellExURLWithApp;
+    bool const bExplicitBrowser = !browserApp.empty();
+    std::wstring const browserArguments = bExplicitBrowser ? Settings2.HyperlinkShellExURLCmdLnArgs : std::wstring{};
     std::wstring browserClass;
     if (bFileTemplate && !bExplicitBrowser) {
         HRESULT const hr = _GetDefaultBrowserClass(browserClass);
@@ -5425,11 +5419,11 @@ static void _RunWebTemplateAction(int iLoWParam)
         }
     }
     std::wstring hyperlink;
-    if (!_PrepareWebTemplate(wchWebTemplate, hyperlink)) {
+    if (!_PrepareWebTemplate(wchWebTemplate, hyperlink, browserApp, browserArguments)) {
         return;
     }
     std::wstring arguments;
-    if (bExplicitBrowser && !_PrepareBrowserArguments(hyperlink.c_str(), arguments, L"WebTemplate")) {
+    if (bExplicitBrowser && !_PrepareBrowserArguments(hyperlink.c_str(), browserArguments, arguments, L"WebTemplate")) {
         return;
     }
 
@@ -5442,7 +5436,7 @@ static void _RunWebTemplateAction(int iLoWParam)
     sei.lpDirectory = Path_Get(hdir);
     sei.nShow = SW_SHOWNORMAL;
     if (bExplicitBrowser) {
-        sei.lpFile = StrgGet(Settings2.HyperlinkShellExURLWithApp);
+        sei.lpFile = browserApp.c_str();
         sei.lpParameters = (bFileTemplate && arguments.empty()) ? hyperlink.c_str() : arguments.c_str();
     } else if (bFileTemplate) {
         // Force the browser, never the document's file-extension association.
@@ -5456,6 +5450,19 @@ static void _RunWebTemplateAction(int iLoWParam)
         InfoBoxLastError(sei.lpFile, error);
     }
     Path_Release(hdir);
+}
+
+static void _RunWebTemplateAction(int iLoWParam)
+{
+    try {
+        _RunWebTemplateActionImpl(iLoWParam);
+    }
+    catch (const std::bad_alloc&) {
+        InfoBoxLastError(L"WebTemplate", ERROR_OUTOFMEMORY);
+    }
+    catch (const std::length_error&) {
+        InfoBoxLastError(L"WebTemplate", ERROR_OUTOFMEMORY);
+    }
 }
 
 
@@ -9869,21 +9876,29 @@ bool HandleHotSpotURLClicked(const DocPos position, const HYPERLINK_OPS operatio
                     Path_RemoveFileSpec(hDirectory);
                 }
 
-                if (StrgIsNotEmpty(Settings2.HyperlinkShellExURLWithApp)) {
-
-                    std::wstring arguments;
-                    if (_PrepareBrowserArguments(szUnEscW, arguments, L"Hyperlink")) {
-                        SHELLEXECUTEINFO sei = { sizeof(SHELLEXECUTEINFO) };
-                        sei.fMask = SEE_MASK_DEFAULT;
-                        sei.hwnd = NULL;
-                        sei.lpVerb = NULL;
-                        sei.lpFile = StrgGet(Settings2.HyperlinkShellExURLWithApp);
-                        sei.lpParameters = arguments.empty() ? szUnEscW : arguments.c_str();
-                        sei.lpDirectory = Path_Get(hDirectory);
-                        sei.nShow = nShowFlag;
-                        bHandled = ShellExecuteExW(&sei);
+                if (!Settings2.HyperlinkShellExURLWithApp.empty()) {
+                    try {
+                        std::wstring const browserApp = Settings2.HyperlinkShellExURLWithApp;
+                        std::wstring const browserArguments = Settings2.HyperlinkShellExURLCmdLnArgs;
+                        std::wstring arguments;
+                        if (_PrepareBrowserArguments(szUnEscW, browserArguments, arguments, L"Hyperlink")) {
+                            SHELLEXECUTEINFO sei = { sizeof(SHELLEXECUTEINFO) };
+                            sei.fMask = SEE_MASK_DEFAULT;
+                            sei.hwnd = NULL;
+                            sei.lpVerb = NULL;
+                            sei.lpFile = browserApp.c_str();
+                            sei.lpParameters = arguments.empty() ? szUnEscW : arguments.c_str();
+                            sei.lpDirectory = Path_Get(hDirectory);
+                            sei.nShow = nShowFlag;
+                            bHandled = ShellExecuteExW(&sei);
+                        }
                     }
-
+                    catch (const std::bad_alloc&) {
+                        InfoBoxLastError(L"Hyperlink", ERROR_OUTOFMEMORY);
+                    }
+                    catch (const std::length_error&) {
+                        InfoBoxLastError(L"Hyperlink", ERROR_OUTOFMEMORY);
+                    }
                 } else {
 
                     const WCHAR *const lpVerb = StrIsEmpty(Settings2.HyperlinkFileProtocolVerb) ? NULL : Settings2.HyperlinkFileProtocolVerb;

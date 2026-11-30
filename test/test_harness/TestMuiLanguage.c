@@ -12,7 +12,8 @@
 
 GLOBALS_T Globals;
 SETTINGS_T Settings;
-SETTINGS2_T Settings2;
+LPCWSTR TestPreferredLanguageLocaleName(void);
+void TestSetBridgeSettings(void);
 PATHS_T Paths;
 CONSTANTS_T const Constants = { 0 };
 WCHAR Default_PreferredLanguageLocaleName[] = L"en-US";
@@ -62,6 +63,11 @@ int main(void)
     Globals.hInstance = GetModuleHandleW(NULL);
     Globals.hLngResContainer = GetModuleHandleW(L"kernel32.dll");
 
+    TestSetBridgeSettings();
+    CHECK(GetModeBkColor(true) == 0x112233);
+    CHECK(GetModeBtnfaceColor(true) == 0x445566);
+    CHECK(Settings2DarkModeTxtColor() == 0x778899);
+    CHECK(Settings2LargeIconScalePercent() == 150);
     CHECK(MuiLanguages_CountOf() == 26);
     CHECK(grepWinLang_CountOf() == MuiLanguages_CountOf());
     CHECK(grepWinLangPortApps_CountOf() == MuiLanguages_CountOf());
@@ -90,7 +96,7 @@ int main(void)
     Globals.bIniFileFromScratch = true;
     SetMuiLanguage(german);
     CHECK(wcscmp(Globals.CurrentLngLocaleName, L"de-DE") == 0);
-    CHECK(wcscmp(Settings2.PreferredLanguageLocaleName, L"de-DE") == 0);
+    CHECK(wcscmp(TestPreferredLanguageLocaleName(), L"de-DE") == 0);
     CHECK(iniSets == 0 && iniDeletes == 0);
     Globals.bIniFileFromScratch = false;
     SetMuiLanguage(german);

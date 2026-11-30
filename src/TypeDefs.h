@@ -54,6 +54,10 @@
 
 #ifndef __cplusplus
 #include <stdbool.h>
+#else
+extern "C++" {
+#include <string>
+}
 #endif
 
 #include "Sci_Position.h"
@@ -813,6 +817,7 @@ extern FLAGS_T DefaultFlags;
 
 //=============================================================================
 
+#ifdef __cplusplus
 typedef struct SETTINGS2_T {
 
     int     FileLoadWarningMB;
@@ -859,12 +864,12 @@ typedef struct SETTINGS2_T {
     HPATHL GrepWinPath;
     HPATHL AdministrationTool;
 
-    HSTRINGW WebTemplate1;
-    HSTRINGW WebTemplate2;
-    HSTRINGW WebTemplate3;
-    HSTRINGW HyperlinkShellExURLWithApp;
-    HSTRINGW HyperlinkShellExURLCmdLnArgs;
-    HSTRINGW FileDlgFilters;
+    std::wstring WebTemplate1;
+    std::wstring WebTemplate2;
+    std::wstring WebTemplate3;
+    std::wstring HyperlinkShellExURLWithApp;
+    std::wstring HyperlinkShellExURLCmdLnArgs;
+    std::wstring FileDlgFilters;
 
     WCHAR FileChangedIndicator[31];
     WCHAR FileDeletedIndicator[31];
@@ -904,11 +909,21 @@ typedef struct SETTINGS2_T {
     const WCHAR* TextFontPrefPrioList[MICRO_BUFFER];
 
 } SETTINGS2_T, *PSETTINGS2_T;
+#else
+typedef struct SETTINGS2_T SETTINGS2_T, *PSETTINGS2_T;
+#endif
 
 #define Default_ExitOnESCSkipLevel 2
 
 extern SETTINGS2_T Settings2;
 extern WCHAR Default_PreferredLanguageLocaleName[];
+
+#ifndef __cplusplus
+COLORREF Settings2DarkModeBkgColor(void);
+COLORREF Settings2DarkModeBtnFaceColor(void);
+COLORREF Settings2DarkModeTxtColor(void);
+int Settings2LargeIconScalePercent(void);
+#endif
 
 
 //=============================================================================

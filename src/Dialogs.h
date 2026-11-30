@@ -234,7 +234,11 @@ inline int ScaleFloatToDPI(HWND hwnd, float fVal)
 
 inline unsigned LargeIconDPI()
 {
+#ifdef __cplusplus
     return (unsigned)MulDiv(USER_DEFAULT_SCREEN_DPI, Settings2.LargeIconScalePrecent, 100);
+#else
+    return (unsigned)MulDiv(USER_DEFAULT_SCREEN_DPI, Settings2LargeIconScalePercent(), 100);
+#endif
 };
 
 // ----------------------------------------------------------------------------

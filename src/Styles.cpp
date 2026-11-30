@@ -3495,8 +3495,8 @@ bool Style_GetFileFilterStr(LPWSTR lpszFilter, int cchFilter, LPWSTR lpszDefExt,
         StringCchCat(lpszFilter, cchFilter, L"|");
     }
 
-    if (StrgIsNotEmpty(Settings2.FileDlgFilters)) {
-        StringCchCat(lpszFilter, cchFilter, StrgGet(Settings2.FileDlgFilters));
+    if (!Settings2.FileDlgFilters.empty()) {
+        StringCchCat(lpszFilter, cchFilter, Settings2.FileDlgFilters.c_str());
         StringCchCat(lpszFilter, cchFilter, L"|");
     }
 

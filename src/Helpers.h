@@ -319,11 +319,20 @@ __forceinline bool StrIsEmptyW(LPCWSTR s) {
 
 //inline COLORREF GetBackgroundColor(HWND hwnd) { return GetBkColor(GetDC(hwnd)); }
 
+#ifdef __cplusplus
+#define NP3_DARK_BKG_COLOR (Settings2.DarkModeBkgColor)
+#define NP3_DARK_BUTTON_COLOR (Settings2.DarkModeBtnFaceColor)
+#define NP3_DARK_TEXT_COLOR (Settings2.DarkModeTxtColor)
+#else
+#define NP3_DARK_BKG_COLOR (Settings2DarkModeBkgColor())
+#define NP3_DARK_BUTTON_COLOR (Settings2DarkModeBtnFaceColor())
+#define NP3_DARK_TEXT_COLOR (Settings2DarkModeTxtColor())
+#endif
 
 static inline int SetModeBkColor(const HDC hdc, const bool bDarkMode)
 {
 #ifdef D_NP3_WIN10_DARK_MODE
-    return SetBkColor(hdc, bDarkMode ? Settings2.DarkModeBkgColor : GetSysColor(COLOR_WINDOW));
+    return SetBkColor(hdc, bDarkMode ? NP3_DARK_BKG_COLOR : GetSysColor(COLOR_WINDOW));
 #else
     UNREFERENCED_PARAMETER(bDarkMode);
     return SetBkColor(hdc, GetSysColor(COLOR_WINDOW));
@@ -333,7 +342,7 @@ static inline int SetModeBkColor(const HDC hdc, const bool bDarkMode)
 static inline int SetModeBtnFaceColor(const HDC hdc, const bool bDarkMode)
 {
 #ifdef D_NP3_WIN10_DARK_MODE
-    return SetBkColor(hdc, bDarkMode ? Settings2.DarkModeBtnFaceColor : GetSysColor(COLOR_BTNFACE));
+    return SetBkColor(hdc, bDarkMode ? NP3_DARK_BUTTON_COLOR : GetSysColor(COLOR_BTNFACE));
 #else
     UNREFERENCED_PARAMETER(bDarkMode);
     return SetBkColor(hdc, GetSysColor(COLOR_BTNFACE));
@@ -343,7 +352,7 @@ static inline int SetModeBtnFaceColor(const HDC hdc, const bool bDarkMode)
 static inline COLORREF GetModeBkColor(const bool bDarkMode)
 {
 #ifdef D_NP3_WIN10_DARK_MODE
-    return bDarkMode ? Settings2.DarkModeBkgColor : (COLORREF)GetSysColor(COLOR_WINDOW);
+    return bDarkMode ? NP3_DARK_BKG_COLOR : (COLORREF)GetSysColor(COLOR_WINDOW);
 #else
     UNREFERENCED_PARAMETER(bDarkMode);
     return (COLORREF)GetSysColor(COLOR_WINDOW);
@@ -353,7 +362,7 @@ static inline COLORREF GetModeBkColor(const bool bDarkMode)
 static inline COLORREF GetModeBtnfaceColor(const bool bDarkMode)
 {
 #ifdef D_NP3_WIN10_DARK_MODE
-    return bDarkMode ? Settings2.DarkModeBtnFaceColor : (COLORREF)GetSysColor(COLOR_BTNFACE);
+    return bDarkMode ? NP3_DARK_BUTTON_COLOR : (COLORREF)GetSysColor(COLOR_BTNFACE);
 #else
     UNREFERENCED_PARAMETER(bDarkMode);
     return (COLORREF)GetSysColor(COLOR_BTNFACE);
@@ -365,7 +374,7 @@ static inline int SetModeTextColor(const HDC hdc, const bool bDarkMode)
 {
 #ifdef D_NP3_WIN10_DARK_MODE
     //return SetTextColor(hdc, bDarkMode ? Settings2.DarkModeTxtColor : GetSysColor(COLOR_WINDOWTEXT));
-    return SetTextColor(hdc, bDarkMode ? ContrastColor(Settings2.DarkModeTxtColor, ((float)Settings.DarkModeHiglightContrast / 100.0f)) : GetSysColor(COLOR_WINDOWTEXT));
+    return SetTextColor(hdc, bDarkMode ? ContrastColor(NP3_DARK_TEXT_COLOR, ((float)Settings.DarkModeHiglightContrast / 100.0f)) : GetSysColor(COLOR_WINDOWTEXT));
 #else
     UNREFERENCED_PARAMETER(bDarkMode);
     return SetTextColor(hdc, GetSysColor(COLOR_WINDOWTEXT));
@@ -376,7 +385,7 @@ static inline COLORREF GetModeTextColor(const bool bDarkMode)
 {
 #ifdef D_NP3_WIN10_DARK_MODE
     //return bDarkMode ? Settings2.DarkModeTxtColor : (COLORREF)GetSysColor(COLOR_WINDOWTEXT);
-    return bDarkMode ? ContrastColor(Settings2.DarkModeTxtColor, ((float)Settings.DarkModeHiglightContrast / 100.0f)) : (COLORREF)GetSysColor(COLOR_WINDOWTEXT);
+    return bDarkMode ? ContrastColor(NP3_DARK_TEXT_COLOR, ((float)Settings.DarkModeHiglightContrast / 100.0f)) : (COLORREF)GetSysColor(COLOR_WINDOWTEXT);
 #else
     UNREFERENCED_PARAMETER(bDarkMode);
     return (COLORREF)GetSysColor(COLOR_WINDOWTEXT);
@@ -389,13 +398,17 @@ static inline COLORREF GetModeTextColor(const bool bDarkMode)
 static inline INT_PTR SetDarkModeCtlColors(const HDC hdc, const bool bDarkMode)
 {
     if (bDarkMode) {
-        SetBkColor(hdc, Settings2.DarkModeBkgColor);
-        SetTextColor(hdc, Settings2.DarkModeTxtColor);
+        SetBkColor(hdc, NP3_DARK_BKG_COLOR);
+        SetTextColor(hdc, NP3_DARK_TEXT_COLOR);
     }
     return (INT_PTR)(bDarkMode ? Globals.hbrDarkModeBkgBrush : FALSE);
 }
 
 #endif
+
+#undef NP3_DARK_BKG_COLOR
+#undef NP3_DARK_BUTTON_COLOR
+#undef NP3_DARK_TEXT_COLOR
 
 // ----------------------------------------------------------------------------
 

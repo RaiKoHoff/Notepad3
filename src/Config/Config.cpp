@@ -1212,6 +1212,19 @@ extern "C" bool CreateIniFile(const HPATHL hini_pth, DWORD* pdwFileSize_out)
 //
 //  LoadSettings()
 //
+static void _AssignAdvancedSetting(std::wstring& target, LPCWSTR value, LPCWSTR key)
+{
+    try {
+        target.assign(value);
+    }
+    catch (const std::bad_alloc&) {
+        DiagLog(L"Settings: unable to assign %s\n", key);
+    }
+    catch (const std::length_error&) {
+        DiagLog(L"Settings: unable to assign %s\n", key);
+    }
+}
+
 void LoadSettings()
 {
     WCHAR tchKeyName[MIDSZ_BUFFER] = { L'\0' };
@@ -1307,7 +1320,7 @@ void LoadSettings()
 
     IniSectionGetStringNoQuotes(IniSecSettings2, L"FileDlgFilters", L"", pPathBuffer, XHUGE_BUFFER);
     if (StrIsNotEmpty(pPathBuffer)) {
-        StrgReset(Settings2.FileDlgFilters, pPathBuffer);
+        _AssignAdvancedSetting(Settings2.FileDlgFilters, pPathBuffer, L"FileDlgFilters");
     }
 
     // handle deprecated (typo) key 'FileCheckInverval'
@@ -1473,17 +1486,17 @@ void LoadSettings()
     IniSectionGetStringNoQuotes(IniSecSettings2, L"TimeStampFormat", L"$Date: %s $", Settings2.TimeStampFormat, COUNTOF(Settings2.TimeStampFormat));
 
     IniSectionGetStringNoQuotes(IniSecSettings2, L"WebTemplate1", L"https://google.com/search?q=%s", pPathBuffer, PATHLONG_MAX_CCH);
-    StrgReset(Settings2.WebTemplate1, pPathBuffer);
+    _AssignAdvancedSetting(Settings2.WebTemplate1, pPathBuffer, L"WebTemplate1");
     //~GetMenuStringW(Globals.hCtxMenu, CMD_WEBACTION1, WebTmpl1MenuName, COUNTOF(WebTmpl1MenuName), MF_BYCOMMAND))
     IniSectionGetStringNoQuotes(IniSecSettings2, L"WebTmpl1MenuName", L"", Settings2.WebTmpl1MenuName, COUNTOF(Settings2.WebTmpl1MenuName));
 
     IniSectionGetStringNoQuotes(IniSecSettings2, L"WebTemplate2", L"https://en.wikipedia.org/w/index.php?search=%s", pPathBuffer, PATHLONG_MAX_CCH);
-    StrgReset(Settings2.WebTemplate2, pPathBuffer);
+    _AssignAdvancedSetting(Settings2.WebTemplate2, pPathBuffer, L"WebTemplate2");
     //~GetMenuStringW(Globals.hMainMenu, CMD_WEBACTION2, WebTmpl2MenuName, COUNTOF(WebTmpl2MenuName), MF_BYCOMMAND))
     IniSectionGetStringNoQuotes(IniSecSettings2, L"WebTmpl2MenuName", L"", Settings2.WebTmpl2MenuName, COUNTOF(Settings2.WebTmpl2MenuName));
 
     IniSectionGetStringNoQuotes(IniSecSettings2, L"WebTemplate3", L"${FILE_URL}", pPathBuffer, PATHLONG_MAX_CCH);
-    StrgReset(Settings2.WebTemplate3, pPathBuffer);
+    _AssignAdvancedSetting(Settings2.WebTemplate3, pPathBuffer, L"WebTemplate3");
     IniSectionGetStringNoQuotes(IniSecSettings2, L"WebTmpl3MenuName", L"", Settings2.WebTmpl3MenuName, COUNTOF(Settings2.WebTmpl3MenuName));
 
     Settings2.LexerSQLNumberSignAsComment = IniSectionGetBool(IniSecSettings2, L"LexerSQLNumberSignAsComment", true);
@@ -1504,9 +1517,9 @@ void LoadSettings()
     Settings2.LargeIconScalePrecent = clampi(IniSectionGetInt(IniSecSettings2, L"LargeIconScalePrecent", 150), 100, 1000);
 
     IniSectionGetStringNoQuotes(IniSecSettings2, L"HyperlinkShellExURLWithApp", L"", pPathBuffer, PATHLONG_MAX_CCH);
-    StrgReset(Settings2.HyperlinkShellExURLWithApp, pPathBuffer);
+    _AssignAdvancedSetting(Settings2.HyperlinkShellExURLWithApp, pPathBuffer, L"HyperlinkShellExURLWithApp");
     IniSectionGetStringNoQuotes(IniSecSettings2, L"HyperlinkShellExURLCmdLnArgs", URLPLACEHLDR, pPathBuffer, PATHLONG_MAX_CCH);
-    StrgReset(Settings2.HyperlinkShellExURLCmdLnArgs, pPathBuffer);
+    _AssignAdvancedSetting(Settings2.HyperlinkShellExURLCmdLnArgs, pPathBuffer, L"HyperlinkShellExURLCmdLnArgs");
 
     constexpr const WCHAR* const allowedVerbs[] = { L"edit", L"explore", L"find", L"open", L"print", L"properties", L"runas" };
     Settings2.HyperlinkFileProtocolVerb[0] = L'\0';

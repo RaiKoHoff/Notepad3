@@ -14,11 +14,11 @@ $temp = Join-Path $tempRoot ('np3-webtemplates-' + [guid]::NewGuid())
 try {
     $source = Get-Content $Notepad3Source -Raw
     $standardBrowser = $source.Contains('static HRESULT _GetDefaultBrowserClass(std::wstring& browserClass)')
-    $standardTarget = $source.Contains('static bool _PrepareWebTemplate(LPCWSTR webTemplate, std::wstring& target)')
+    $standardTarget = $source.Contains('static bool _PrepareWebTemplate(LPCWSTR webTemplate, std::wstring& target,')
     $sharedArgs = $source.Contains('static bool _PrepareBrowserArguments(')
     $standardArgs = $sharedArgs -or $source.Contains('static bool _PrepareWebTemplateArguments(')
     Set-Content (Join-Path $temp 'WebTemplateMode.inc') @("#define WEB_TEMPLATE_STD_BROWSER $([int]$standardBrowser)", "#define WEB_TEMPLATE_STD_TARGET $([int]$standardTarget)", "#define WEB_TEMPLATE_STD_ARGS $([int]$standardArgs)", "#define WEB_TEMPLATE_SHARED_ARGS $([int]$sharedArgs)") -Encoding utf8
-    $helpers = foreach ($signature in @('static bool _IsFileWebTemplate(', 'static bool _CanRunWebTemplate(', 'static void _UpdateWebTemplateMenu(', 'static HRESULT _GetDefaultBrowserClass(', 'static DWORD _ExpandWebTemplateEnvironment(', 'static DWORD _AppendEncodedWebTemplateSelection(', 'static bool _FormatSelectionWebTemplate(', 'static bool _PrepareMultiSelectionWebTemplate(', 'static bool _PrepareSelectionWebTemplate(', 'static bool _PrepareWebTemplateImpl(', 'static bool _PrepareWebTemplate(', 'static bool _PrepareWebTemplateArguments(', 'static bool _PrepareBrowserArguments(', 'static void _RunWebTemplateAction(')) {
+    $helpers = foreach ($signature in @('static bool _IsFileWebTemplate(', 'static bool _CanRunWebTemplate(', 'static void _UpdateWebTemplateMenu(', 'static HRESULT _GetDefaultBrowserClass(', 'static DWORD _ExpandWebTemplateEnvironment(', 'static DWORD _AppendEncodedWebTemplateSelection(', 'static bool _FormatSelectionWebTemplate(', 'static bool _PrepareMultiSelectionWebTemplate(', 'static bool _PrepareSelectionWebTemplate(', 'static bool _PrepareWebTemplateImpl(', 'static bool _PrepareWebTemplate(', 'static bool _PrepareWebTemplateArguments(', 'static bool _PrepareBrowserArguments(', 'static void _RunWebTemplateActionImpl(', 'static void _RunWebTemplateAction(')) {
         $start = $source.IndexOf($signature, [StringComparison]::Ordinal)
         if ($start -lt 0) { continue }
         $body = $source.IndexOf('{', $start)
@@ -27,17 +27,6 @@ try {
         $source.Substring($start, $body + $end.Index + 1 - $start)
     }
     Set-Content (Join-Path $temp 'WebTemplateHelpers.inc') ($helpers -join "`n") -Encoding utf8
-
-    $pathSource = Get-Content (Join-Path $root 'src\PathLib.cpp') -Raw
-    $environmentHelpers = foreach ($signature in @('static void _LogPathFailure(', 'void PTHAPI ExpandEnvironmentStrgs(')) {
-        $start = $pathSource.IndexOf($signature, [StringComparison]::Ordinal)
-        if ($start -lt 0) { throw "Missing $signature" }
-        $body = $pathSource.IndexOf('{', $start)
-        $end = [regex]::Match($pathSource.Substring($body), '(?m)^}')
-        if (!$end.Success) { throw "Missing end of $signature" }
-        $pathSource.Substring($start, $body + $end.Index + 1 - $start)
-    }
-    Set-Content (Join-Path $temp 'WebTemplateEnvironment.inc') ($environmentHelpers -join "`n") -Encoding utf8
 
     $start = $source.IndexOf('    case CMD_WEBACTION1:', [StringComparison]::Ordinal)
     if ($start -lt 0) { throw 'Missing WebTemplate command cases' }
@@ -50,7 +39,7 @@ try {
     Set-Content (Join-Path $temp 'WebTemplateMenu.inc') ($menu.Value -join "`n") -Encoding utf8
     $hotspot = $source.IndexOf('bool HandleHotSpotURLClicked(', [StringComparison]::Ordinal)
     if ($hotspot -lt 0) { throw 'Missing hyperlink handler' }
-    $browser = $source.IndexOf('                if (StrgIsNotEmpty(Settings2.HyperlinkShellExURLWithApp)) {', $hotspot, [StringComparison]::Ordinal)
+    $browser = $source.IndexOf('                if (!Settings2.HyperlinkShellExURLWithApp.empty()) {', $hotspot, [StringComparison]::Ordinal)
     if ($browser -lt 0) { throw 'Missing explicit hyperlink browser branch' }
     $end = $source.IndexOf('                } else {', $browser, [StringComparison]::Ordinal)
     if ($end -lt 0) { throw 'Missing explicit hyperlink browser branch end' }
@@ -66,6 +55,17 @@ try {
     if (!$source.Contains('bool LaunchNewInstance(')) { throw 'Missing new-instance launch function' }
     Set-Content (Join-Path $temp 'LaunchNewInstance.inc') ($launchFunctions -join "`n") -Encoding utf8
     $config = Get-Content (Join-Path $root 'src\Config\Config.cpp') -Raw
+    $assignment = $config.IndexOf('static void _AssignAdvancedSetting(', [StringComparison]::Ordinal)
+    if ($assignment -lt 0) { throw 'Missing advanced setting assignment' }
+    $body = $config.IndexOf('{', $assignment)
+    $assignmentEnd = [regex]::Match($config.Substring($body), '(?m)^}')
+    if (!$assignmentEnd.Success) { throw 'Missing advanced setting assignment end' }
+    Set-Content (Join-Path $temp 'AdvancedSettingAssignment.inc') $config.Substring($assignment, $body + $assignmentEnd.Index + 1 - $assignment) -Encoding utf8
+    $filters = $config.IndexOf('    IniSectionGetStringNoQuotes(IniSecSettings2, L"FileDlgFilters"', [StringComparison]::Ordinal)
+    if ($filters -lt 0) { throw 'Missing file filter settings block' }
+    $filtersEnd = $config.IndexOf('    // handle deprecated', $filters, [StringComparison]::Ordinal)
+    if ($filtersEnd -lt 0) { throw 'Missing file filter settings block end' }
+    Set-Content (Join-Path $temp 'FileFilterSettings.inc') $config.Substring($filters, $filtersEnd - $filters) -Encoding utf8
     $start = $config.IndexOf('    IniSectionGetStringNoQuotes(IniSecSettings2, L"WebTemplate1"', [StringComparison]::Ordinal)
     if ($start -lt 0) { throw 'Missing WebTemplate settings block' }
     $end = $config.IndexOf('    Settings2.LexerSQLNumberSignAsComment', $start, [StringComparison]::Ordinal)
