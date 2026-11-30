@@ -24,6 +24,20 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'PathLib test build failed' }
     & (Join-Path $temp 'TestPathLib.exe')
     if ($LASTEXITCODE -ne 0) { throw 'PathLib tests failed' }
+
+    $source = Get-Content -LiteralPath $PathLibSource -Raw
+    $start = $source.IndexOf('bool PTHAPI Path_CreateDeskLnk(', [StringComparison]::Ordinal)
+    if ($start -lt 0) { throw 'Missing Path_CreateDeskLnk' }
+    $body = $source.IndexOf('{', $start)
+    $end = [regex]::Match($source.Substring($body), '(?m)^}')
+    if (!$end.Success) { throw 'Missing Path_CreateDeskLnk end' }
+    $function = $source.Substring($start, $body + $end.Index + 1 - $start)
+    Set-Content -LiteralPath (Join-Path $temp 'DesktopLink.inc') -Encoding utf8 -Value $function
+    Set-Content -LiteralPath (Join-Path $temp 'DesktopLinkMode.inc') -Encoding utf8 -Value "#define STANDARD_DESKTOP_LINK $([int]$function.Contains('std::wstring'))"
+    & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl $flags /std:c++20 /EHsc /I`"$temp`" `"$PSScriptRoot\TestDesktopLink.cpp`" PathLib.obj DynStrg.obj TestPathLibCpp.obj /Fe:TestDesktopLink.exe /link /OPT:REF shell32.lib shlwapi.lib ole32.lib uuid.lib user32.lib"
+    if ($LASTEXITCODE -ne 0) { throw 'Desktop shortcut test build failed' }
+    & (Join-Path $temp 'TestDesktopLink.exe')
+    if ($LASTEXITCODE -ne 0) { throw 'Desktop shortcut tests failed' }
 } finally {
     Get-ChildItem $temp -File | Remove-Item
     Remove-Item $temp

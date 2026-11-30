@@ -1985,7 +1985,7 @@ bool PTHAPI Path_CreateDeskLnk(const HPATHL hDocumentPath, LPCWSTR pszDescriptio
     }
 
     HPATHL hdsk_pth = Path_Allocate(NULL);
-    if (!Path_GetKnownFolder(FOLDERID_Desktop, hdsk_pth)) {
+    if (!hdsk_pth || !Path_GetKnownFolder(FOLDERID_Desktop, hdsk_pth) || Path_IsEmpty(hdsk_pth)) {
         Path_Release(hdsk_pth);
         return false;
     }
@@ -1997,7 +1997,8 @@ bool PTHAPI Path_CreateDeskLnk(const HPATHL hDocumentPath, LPCWSTR pszDescriptio
     LPWSTR const lnkfile_buf = Path_WriteAccessBuf(hlnkfile_pth, PATHLONG_MAX_CCH);
 
     BOOL fMustCopy = FALSE;
-    if (SHGetNewLinkInfoW(Path_Get(hDocumentPath), Path_Get(hdsk_pth), lnkfile_buf, &fMustCopy, SHGNLI_PREFIXNAME)) {
+    if (lnkfile_buf && Path_GetBufCount(hlnkfile_pth) >= PATHLONG_MAX_CCH &&
+        SHGetNewLinkInfoW(Path_Get(hDocumentPath), Path_Get(hdsk_pth), lnkfile_buf, &fMustCopy, SHGNLI_PREFIXNAME)) {
         Path_Sanitize(hlnkfile_pth);
 
         IShellLink* psl = NULL;
@@ -2005,30 +2006,36 @@ bool PTHAPI Path_CreateDeskLnk(const HPATHL hDocumentPath, LPCWSTR pszDescriptio
                 CLSCTX_INPROC_SERVER,
                 IID_IShellLink, (void**)&psl))) {
 
-            HPATHL hdoc_pth = Path_Copy(hDocumentPath);
-            Path_QuoteSpaces(hdoc_pth, true);
-            HSTRINGW hargs_str = StrgCreate(L"-n ");
-            StrgCat(hargs_str, Path_Get(hdoc_pth));
+            try {
+                LPCWSTR const document = Path_Get(hDocumentPath);
+                std::wstring args = L"-n ";
+                bool const quote = document[0] != L'"';
+                if (quote) { args += L'"'; }
+                args += document;
+                if (quote) { args += L'"'; }
 
-            HPATHL hmod_pth = Path_Allocate(NULL);
-            Path_GetModuleFilePath(hmod_pth);
-
-            IPersistFile* ppf = NULL;
-            if (SUCCEEDED(psl->lpVtbl->QueryInterface(psl, IID_IPersistFile, (void**)&ppf))) {
-                /*MultiByteToWideCharEx(CP_ACP,MB_PRECOMPOSED,tchLnkFileName,-1,wsz,MAX_PATH_EXPLICIT);*/
-                psl->lpVtbl->SetPath(psl, Path_Get(hmod_pth));
-                psl->lpVtbl->SetArguments(psl, StrgGet(hargs_str));
-                psl->lpVtbl->SetDescription(psl, pszDescription);
-                if (SUCCEEDED(ppf->lpVtbl->Save(ppf, Path_Get(hlnkfile_pth), true))) {
-                    bSucceeded = true;
+                HPATHL hmod_pth = Path_Allocate(NULL);
+                if (hmod_pth) {
+                    Path_GetModuleFilePath(hmod_pth);
+                    IPersistFile* ppf = NULL;
+                    if (Path_IsNotEmpty(hmod_pth) &&
+                        SUCCEEDED(psl->lpVtbl->QueryInterface(psl, IID_IPersistFile, (void**)&ppf))) {
+                        if (SUCCEEDED(psl->lpVtbl->SetPath(psl, Path_Get(hmod_pth))) &&
+                            SUCCEEDED(psl->lpVtbl->SetArguments(psl, args.c_str())) &&
+                            SUCCEEDED(psl->lpVtbl->SetDescription(psl, pszDescription)) &&
+                            SUCCEEDED(ppf->lpVtbl->Save(ppf, Path_Get(hlnkfile_pth), true))) {
+                            bSucceeded = true;
+                        }
+                        ppf->lpVtbl->Release(ppf);
+                    }
                 }
-                ppf->lpVtbl->Release(ppf);
+                Path_Release(hmod_pth);
+            }
+            catch (const std::bad_alloc&) {
+            }
+            catch (const std::length_error&) {
             }
             psl->lpVtbl->Release(psl);
-
-            Path_Release(hmod_pth);
-            StrgDestroy(hargs_str);
-            Path_Release(hdoc_pth);
         }
     }
 

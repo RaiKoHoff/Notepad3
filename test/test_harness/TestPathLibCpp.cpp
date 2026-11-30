@@ -1,22 +1,32 @@
 #include <shlobj.h>
 #include <cstdlib>
 #include <new>
+#include <stdexcept>
 
 extern "C" {
 #include "PathLib.h"
 
 static int envMode;
 static int failNewAt;
+static bool failLength;
+static int failHeapAt;
 static bool failRealloc;
 static int diagnostics;
 
 void TestSetEnvMode(int mode) { envMode = mode; }
 void TestFailNew(int at) { failNewAt = at; }
 bool TestNewFailed() { return !failNewAt; }
+void TestFailLength() { failLength = true; }
+bool TestLengthFailed() { return !failLength; }
 int TestDiagnosticCount() { return diagnostics; }
 void TestFailRealloc() { failRealloc = true; }
 bool TestReallocFailed() { return !failRealloc; }
-LPVOID WINAPI TestHeapAlloc(HANDLE heap, DWORD flags, SIZE_T size) { return HeapAlloc(heap, flags, size); }
+void TestFailHeap(int at) { failHeapAt = at; }
+bool TestHeapFailed() { return !failHeapAt; }
+LPVOID WINAPI TestHeapAlloc(HANDLE heap, DWORD flags, SIZE_T size) {
+    if (failHeapAt && --failHeapAt == 0) { return nullptr; }
+    return HeapAlloc(heap, flags, size);
+}
 LPVOID WINAPI TestHeapReAlloc(HANDLE heap, DWORD flags, LPVOID memory, SIZE_T size) {
     if (failRealloc) { failRealloc = false; return nullptr; }
     return HeapReAlloc(heap, flags, memory, size);
@@ -49,6 +59,7 @@ bool TestKnownFolderCpp(HPATHL path)
 
 void* operator new(size_t size)
 {
+    if (failLength) { failLength = false; throw std::length_error("injected"); }
     if (failNewAt && --failNewAt == 0) { throw std::bad_alloc(); }
     if (void* p = std::malloc(size ? size : 1)) { return p; }
     throw std::bad_alloc();

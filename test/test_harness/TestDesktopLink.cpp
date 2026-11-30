@@ -1,0 +1,130 @@
+#define CINTERFACE
+#include <windows.h>
+#include <shlobj.h>
+#include <shobjidl.h>
+#include <cstdio>
+#include <string>
+#include <new>
+#include <stdexcept>
+extern "C" {
+#include "PathLib.h"
+SETTINGS_T Settings{};
+void TestFailNew(int at);
+bool TestNewFailed();
+void TestFailLength();
+bool TestLengthFailed();
+void TestFailHeap(int at);
+bool TestHeapFailed();
+}
+
+#include "DesktopLinkMode.inc"
+static IShellLinkWVtbl linkVtbl{};
+static IPersistFileVtbl persistVtbl{};
+static IShellLinkW link{ &linkVtbl };
+static IPersistFile persist{ &persistVtbl };
+static WCHAR arguments[1024];
+static int saves;
+static int linkReleases;
+static int persistReleases;
+static int failSetter;
+static bool failModule;
+static bool failSave;
+
+static HRESULT STDMETHODCALLTYPE TestQueryInterface(IShellLinkW*, REFIID, void** result) {
+    *result = &persist;
+    return S_OK;
+}
+static ULONG STDMETHODCALLTYPE TestLinkRelease(IShellLinkW*) { ++linkReleases; return 0; }
+static ULONG STDMETHODCALLTYPE TestPersistRelease(IPersistFile*) { ++persistReleases; return 0; }
+static HRESULT STDMETHODCALLTYPE TestSetPath(IShellLinkW*, LPCWSTR) { return failSetter == 1 ? E_FAIL : S_OK; }
+static HRESULT STDMETHODCALLTYPE TestSetArguments(IShellLinkW*, LPCWSTR text) {
+    if (text) { StringCchCopyW(arguments, ARRAYSIZE(arguments), text); }
+    return failSetter == 2 ? E_FAIL : S_OK;
+}
+static HRESULT STDMETHODCALLTYPE TestSetDescription(IShellLinkW*, LPCWSTR) { return failSetter == 3 ? E_FAIL : S_OK; }
+static HRESULT STDMETHODCALLTYPE TestSave(IPersistFile*, LPCOLESTR, BOOL) {
+    ++saves;
+    return failSave ? E_FAIL : S_OK;
+}
+static bool TestDesktopFolder(REFKNOWNFOLDERID, HPATHL path) {
+    return Path_Reset(path, L"C:\\Desktop") > 0;
+}
+static void TestModuleFilePath(HPATHL path) {
+    if (!failModule) { Path_Reset(path, L"C:\\Notepad3\\Notepad3.exe"); }
+}
+static BOOL WINAPI TestNewLinkInfo(LPCWSTR, LPCWSTR, LPWSTR output, BOOL*, UINT) {
+    return SUCCEEDED(StringCchCopyW(output, MAX_PATH, L"C:\\Desktop\\test.lnk"));
+}
+static HRESULT WINAPI TestCoCreateInstance(REFCLSID, LPUNKNOWN, DWORD, REFIID, LPVOID* result) {
+    *result = &link;
+    return S_OK;
+}
+#define Path_GetKnownFolder TestDesktopFolder
+#define Path_GetModuleFilePath TestModuleFilePath
+#define SHGetNewLinkInfoW TestNewLinkInfo
+#define CoCreateInstance TestCoCreateInstance
+#define Path_CreateDeskLnk TestCreateDeskLnk
+#include "DesktopLink.inc"
+
+static int failures;
+#define CHECK(expr) do { if (!(expr)) { std::printf("Failed line %d: %s\n", __LINE__, #expr); ++failures; } } while (0)
+int main() {
+    linkVtbl.QueryInterface = TestQueryInterface;
+    linkVtbl.Release = TestLinkRelease;
+    linkVtbl.SetPath = TestSetPath;
+    linkVtbl.SetArguments = TestSetArguments;
+    linkVtbl.SetDescription = TestSetDescription;
+    persistVtbl.Release = TestPersistRelease;
+    persistVtbl.Save = TestSave;
+
+    HPATHL path = Path_Allocate(L"C:\\Work Folder\\document.txt");
+    CHECK(path && Path_CreateDeskLnk(path, L"description"));
+    CHECK(wcscmp(arguments, L"-n \"C:\\Work Folder\\document.txt\"") == 0);
+    CHECK(saves == 1 && linkReleases == 1 && persistReleases == 1);
+    CHECK(Path_Reset(path, L"\"C:\\Work Folder\\document.txt\"") > 0);
+    CHECK(Path_CreateDeskLnk(path, L"description"));
+    CHECK(wcscmp(arguments, L"-n \"C:\\Work Folder\\document.txt\"") == 0);
+    CHECK(saves == 2 && linkReleases == 2 && persistReleases == 2);
+    failSave = true;
+    CHECK(!Path_CreateDeskLnk(path, L"description"));
+    CHECK(saves == 3 && linkReleases == 3 && persistReleases == 3);
+#if STANDARD_DESKTOP_LINK
+    failSave = false;
+    for (int setter = 1; setter <= 3; ++setter) {
+        int const before = saves;
+        int const beforeLinks = linkReleases;
+        int const beforePersist = persistReleases;
+        failSetter = setter;
+        CHECK(!Path_CreateDeskLnk(path, L"description"));
+        CHECK(saves == before && linkReleases == beforeLinks + 1 && persistReleases == beforePersist + 1);
+    }
+    failSetter = 0;
+    failModule = true;
+    int const before = saves;
+    int const beforeModuleLinks = linkReleases;
+    int const beforeModulePersist = persistReleases;
+    CHECK(!Path_CreateDeskLnk(path, L"description"));
+    CHECK(saves == before && linkReleases == beforeModuleLinks + 1 && persistReleases == beforeModulePersist);
+    failModule = false;
+    int const beforeAllocLinks = linkReleases;
+    int const beforeAllocPersist = persistReleases;
+    TestFailNew(1);
+    CHECK(!Path_CreateDeskLnk(path, L"description"));
+    CHECK(TestNewFailed() && saves == before && linkReleases == beforeAllocLinks + 1 && persistReleases == beforeAllocPersist);
+    TestFailLength();
+    CHECK(!Path_CreateDeskLnk(path, L"description"));
+    CHECK(TestLengthFailed() && saves == before);
+    for (int failure = 1; failure <= 6; ++failure) {
+        TestFailHeap(failure);
+        CHECK(!Path_CreateDeskLnk(path, L"description"));
+        CHECK(TestHeapFailed() && saves == before);
+    }
+#endif
+    Path_Release(path);
+    HPATHL empty = Path_Allocate(L"");
+    int const beforeEmpty = saves;
+    CHECK(Path_CreateDeskLnk(empty, L"description") && saves == beforeEmpty);
+    Path_Release(empty);
+    std::printf("Desktop shortcut checks: %d failures\n", failures);
+    return failures ? 1 : 0;
+}
