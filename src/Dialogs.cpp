@@ -2222,9 +2222,11 @@ bool FavoritesDlg(HWND hwnd, HPATHL hpath_in_out)
 
     HPATHL hpthFileName = Path_Allocate(NULL);
     dliFavorite.pthFileName = Path_WriteAccessBuf(hpthFileName, PATHLONG_MAX_CCH);
-
-    HSTRINGW hstrDisplayName = StrgCreate(NULL);
-    dliFavorite.strDisplayName = StrgWriteAccessBuf(hstrDisplayName, INTERNET_MAX_URL_LENGTH);
+    if (!dliFavorite.pthFileName || Path_GetBufCount(hpthFileName) < PATHLONG_MAX_CCH) {
+        Path_Release(hpthFileName);
+        InfoBoxLastError(L"FavoritesDlg", ERROR_OUTOFMEMORY);
+        return false;
+    }
 
     bool res = false;
     if (IsYesOkay(ThemedDialogBoxParam(Globals.hLngResContainer,MAKEINTRESOURCE(IDD_MUI_FAVORITES),
@@ -2234,7 +2236,6 @@ bool FavoritesDlg(HWND hwnd, HPATHL hpath_in_out)
         res = true;
     }
 
-    StrgDestroy(hstrDisplayName);
     Path_Release(hpthFileName);
     return res;
 }

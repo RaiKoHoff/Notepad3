@@ -96,6 +96,19 @@ try {
     $drop = [regex]::Match($notepadSource, '(?m)^\s*if \(DialogNewWindow\(hwnd, sameFile, e->eff, &wi\)\) \{[\s\S]*?^\s*\} else \{\s*_RegisterDropSnapshot\(e->eff\);\s*\}')
     if (!$drop.Success) { throw 'Missing conditional dropped-file launch' }
     Set-Content -LiteralPath (Join-Path $temp 'NewWindowDrop.inc') -Encoding utf8 -Value $drop.Value
+
+    $favoriteStart = $source.IndexOf('bool FavoritesDlg(HWND hwnd, HPATHL hpath_in_out)', [StringComparison]::Ordinal)
+    if ($favoriteStart -lt 0) { throw 'Missing FavoritesDlg' }
+    $favoriteBody = $source.IndexOf('{', $favoriteStart)
+    $favoriteEnd = [regex]::Match($source.Substring($favoriteBody), '(?m)^}')
+    if (!$favoriteEnd.Success) { throw 'Missing FavoritesDlg end' }
+    Set-Content -LiteralPath (Join-Path $temp 'FavoritesDlg.inc') -Encoding utf8 -Value $source.Substring($favoriteStart, $favoriteBody + $favoriteEnd.Index + 1 - $favoriteStart)
+    $favoriteProc = $source.IndexOf('static INT_PTR CALLBACK FavoritesDlgProc(', [StringComparison]::Ordinal)
+    if ($favoriteProc -lt 0 -or $favoriteProc -ge $favoriteStart) { throw 'Missing FavoritesDlgProc' }
+    $favoriteSelect = [regex]::Match($source.Substring($favoriteProc, $favoriteStart - $favoriteProc),
+        '(?ms)^\s*case IDOK: \{.*?^\s*\}\r?\n\s*break;')
+    if (!$favoriteSelect.Success) { throw 'Missing FavoritesDlgProc selection' }
+    Set-Content -LiteralPath (Join-Path $temp 'FavoritesSelect.inc') -Encoding utf8 -Value $favoriteSelect.Value
     & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl $workerFlags /std:c++20 /EHsc /I`"$temp`" `"$PSScriptRoot\TestNewWindow.cpp`" DynStrg.obj /Fe:TestNewWindow.exe /link /OPT:REF user32.lib"
     if ($LASTEXITCODE -ne 0) { throw 'New window test build failed' }
     & (Join-Path $temp 'TestNewWindow.exe')

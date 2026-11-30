@@ -1,5 +1,7 @@
 #include <windows.h>
 #include <shellapi.h>
+#include <commctrl.h>
+#include <shlobj.h>
 #include <string>
 #include <cstdio>
 #include <cstdlib>
@@ -9,10 +11,12 @@
 #include "..\..\src\TypeDefs.h"
 extern "C" {
 #include "..\..\src\DynStrg.h"
+#include "..\..\src\Dlapi.h"
 }
 #include "TitleInfoMode.inc"
 
 #define COUNTOF(value) _countof(value)
+constexpr size_t PATHLONG_MAX_CCH = 0x8000;
 struct TestPath { std::wstring text; };
 PATHS_T Paths{};
 SETTINGS2_T Settings2{};
@@ -117,6 +121,78 @@ static std::wstring RenderTitleInfo() {
     return szTitle;
 }
 
+static DLITEM* favoriteItem;
+static int favoriteSelectionType;
+static int favoriteResult;
+static int favoriteBeeps;
+static UINT favoriteMask;
+static bool favoriteCancel;
+static int favoriteBufferFailure;
+static int favoriteDialogOpens;
+static wchar_t* Path_WriteAccessBuf(HPATHL path, size_t length) {
+    if (!path || favoriteBufferFailure == 1) { return nullptr; }
+    if (favoriteBufferFailure == 2) {
+        AsPath(path)->text.resize(4, L'\0');
+        return AsPath(path)->text.data();
+    }
+    AsPath(path)->text.resize(length + 1, L'\0');
+    return AsPath(path)->text.data();
+}
+[[maybe_unused]] static size_t Path_GetBufCount(HPATHL path) {
+    return path ? AsPath(path)->text.size() : 0;
+}
+static void Path_Sanitize(HPATHL path) {
+    auto& text = AsPath(path)->text;
+    text.resize(wcslen(text.c_str()));
+}
+static void Path_Swap(HPATHL left, HPATHL right) {
+    AsPath(left)->text.swap(AsPath(right)->text);
+}
+static LONG_PTR TestFavoriteGetWindowLongPtr(HWND, int) {
+    return reinterpret_cast<LONG_PTR>(favoriteItem);
+}
+int DirList_GetItem(HWND, int, LPDLITEM item) {
+    favoriteMask = item->mask;
+    if (favoriteSelectionType != DLE_NONE) {
+        StringCchCopyW(item->pthFileName, PATHLONG_MAX_CCH, L"C:\\Favorites\\example.txt");
+        item->ntype = favoriteSelectionType;
+    }
+    return favoriteSelectionType == DLE_NONE ? -1 : 0;
+}
+static void SimpleBeep() { ++favoriteBeeps; }
+static BOOL TestFavoriteEndDialog(HWND, INT_PTR result) {
+    favoriteResult = static_cast<int>(result);
+    return TRUE;
+}
+#undef GetWindowLongPtr
+#define GetWindowLongPtr TestFavoriteGetWindowLongPtr
+#define EndDialog TestFavoriteEndDialog
+static INT_PTR CALLBACK FavoritesDlgProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM) {
+    HWND hwndLV = nullptr;
+    if (message == WM_COMMAND) {
+        switch (LOWORD(wParam)) {
+#include "FavoritesSelect.inc"
+        }
+    }
+    return FALSE;
+}
+#undef GetWindowLongPtr
+#undef EndDialog
+static bool IsYesOkay(INT_PTR answer) {
+    return LOWORD(answer) == IDOK || LOWORD(answer) == IDYES;
+}
+#define IDD_MUI_FAVORITES 1
+static INT_PTR ThemedDialogBoxParam(HINSTANCE, LPCWSTR, HWND hwnd, DLGPROC proc, LPARAM parameter) {
+    ++favoriteDialogOpens;
+    favoriteItem = reinterpret_cast<DLITEM*>(parameter);
+    favoriteResult = IDCANCEL;
+    if (!favoriteCancel && !failPathAllocation && !favoriteBufferFailure) {
+        proc(hwnd, WM_COMMAND, IDOK, 0);
+    }
+    return favoriteResult;
+}
+#include "FavoritesDlg.inc"
+
 void CloseApplication() { ++closes; }
 void RunNewWindowReload() {
 #include "NewWindowReload.inc"
@@ -136,6 +212,7 @@ static int failures;
 
 int main()
 {
+    Globals.hndlProcessHeap = GetProcessHeap();
     TestPath ini{ L"C:\\Settings Folder\\Notepad3.ini" };
     TestPath work{ L"C:\\Work" };
     TestPath file{ L"C:\\Notes\\some file.txt" };
@@ -291,6 +368,39 @@ int main()
     CHECK(RenderTitleInfo() == L"Notepad3 - recovered");
 #endif
     CleanupDlgResources();
+
+    TestPath favorite{ L"C:\\original.txt" };
+    HPATHL const favoritePath = reinterpret_cast<HPATHL>(&favorite);
+    favoriteSelectionType = DLE_FILE;
+    CHECK(FavoritesDlg(nullptr, favoritePath));
+    CHECK(favorite.text == L"C:\\Favorites\\example.txt");
+    CHECK(favoriteMask == (DLI_FILENAME | DLI_TYPE));
+    CHECK(allocatedPaths == releasedPaths);
+    favorite.text = L"C:\\original.txt";
+    favoriteSelectionType = DLE_NONE;
+    CHECK(!FavoritesDlg(nullptr, favoritePath));
+    CHECK(favorite.text == L"C:\\original.txt" && favoriteBeeps == 1);
+    favoriteCancel = true;
+    CHECK(!FavoritesDlg(nullptr, favoritePath));
+    CHECK(favorite.text == L"C:\\original.txt" && allocatedPaths == releasedPaths);
+
+    favoriteCancel = false;
+    favoriteSelectionType = DLE_FILE;
+    favoriteDialogOpens = reportedErrors = 0;
+    failPathAllocation = true;
+    CHECK(!FavoritesDlg(nullptr, favoritePath));
+    failPathAllocation = false;
+    CHECK(favoriteDialogOpens == 0 && reportedErrors == 1 && reportedError == ERROR_OUTOFMEMORY);
+    CHECK(reportedContext && wcscmp(reportedContext, L"FavoritesDlg") == 0);
+    CHECK(favorite.text == L"C:\\original.txt" && allocatedPaths == releasedPaths);
+    for (int failure = 1; failure <= 2; ++failure) {
+        favoriteDialogOpens = reportedErrors = 0;
+        favoriteBufferFailure = failure;
+        CHECK(!FavoritesDlg(nullptr, favoritePath));
+        favoriteBufferFailure = 0;
+        CHECK(favoriteDialogOpens == 0 && reportedErrors == 1 && reportedError == ERROR_OUTOFMEMORY);
+        CHECK(favorite.text == L"C:\\original.txt" && allocatedPaths == releasedPaths);
+    }
 
     std::printf("New window checks: %d failures\n", failures);
     return failures ? 1 : 0;
