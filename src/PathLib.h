@@ -120,6 +120,7 @@ void PTHAPI            Path_GetModuleFilePath(HPATHL hpth_out);
 void PTHAPI            Path_GetAppDirectory(HPATHL hpth_out);
 bool PTHAPI            Path_IsRelative(const HPATHL hpath);
 bool PTHAPI            Path_IsPrefix(const HPATHL hprefix, const HPATHL hpth);
+// Zero means either no common prefix or a detected failure; failure leaves the output unchanged.
 size_t PTHAPI          Path_CommonPrefix(const HPATHL hpth1, const HPATHL hpth2, HPATHL hpfx_out);
 LPCWSTR PTHAPI         Path_FindFileName(const HPATHL hpth);
 LPCWSTR PTHAPI         Path_FindExtension(const HPATHL hpth);

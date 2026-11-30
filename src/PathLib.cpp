@@ -1419,51 +1419,42 @@ bool PTHAPI Path_IsRelative(const HPATHL hpath)
 // ----------------------------------------------------------------------------
 
 
+static bool _PathIsPrefixChecked(HPATHL prefix, HPATHL path, bool* result);
+
 bool PTHAPI Path_IsPrefix(const HPATHL hprefix, const HPATHL hpth)
 {
-    HPATHL hprfx_pth = Path_Allocate(PathGet(hprefix));
-    HPATHL hsrch_pth = Path_Allocate(PathGet(hpth));
-
-    Path_Canonicalize(hprfx_pth);
-    Path_Canonicalize(hsrch_pth);
-
-    size_t const pfx_len = Path_GetLength(hprfx_pth);
-    bool const   res = (pfx_len > 0) && (Path_GetLength(hsrch_pth) >= pfx_len) &&
-                        (_wcsnicmp(PathGet(hsrch_pth), PathGet(hprfx_pth), pfx_len) == 0);
-
-    Path_Release(hsrch_pth);
-    Path_Release(hprfx_pth);
-
-    return res;
+    bool result = false;
+    return _PathIsPrefixChecked(hprefix, hpth, &result) && result;
 }
 // ----------------------------------------------------------------------------
 
 
 size_t PTHAPI Path_CommonPrefix(const HPATHL hpth1, const HPATHL hpth2, HPATHL hpfx_out)
 {
-    HSTRINGW hpth1_str = ToHStrgW(hpth1);
-    HSTRINGW hpth2_str = ToHStrgW(hpth2);
-
-    size_t ovl_cnt = min_s(StrgGetLength(hpth1_str), StrgGetLength(hpth2_str));
-
-    HSTRINGW hout_str = ToHStrgW(hpfx_out);
-    bool const cpy_out = (hout_str != NULL);
-    LPWSTR const out_buf = cpy_out ? StrgWriteAccessBuf(hout_str, ovl_cnt + 1) : NULL;
-
-    LPCWSTR p1 = StrgGet(hpth1_str);
-    LPCWSTR p2 = StrgGet(hpth2_str);
-
+    LPCWSTR const p1 = PathGet(hpth1);
+    LPCWSTR const p2 = PathGet(hpth2);
+    std::wstring_view const first(p1 ? p1 : L"", p1 ? Path_GetLength(hpth1) : 0);
+    std::wstring_view const second(p2 ? p2 : L"", p2 ? Path_GetLength(hpth2) : 0);
+    size_t const limit = min_s(first.size(), second.size());
     size_t cnt = 0;
-    while (p1 && p2 && (towupper(*p1) == towupper(*p2)) && (cnt < ovl_cnt)) {
-        if (cpy_out) {
-            out_buf[cnt] = *p1;
+    while (cnt < limit && towupper(first[cnt]) == towupper(second[cnt])) { ++cnt; }
+    if (hpfx_out) {
+        try {
+            std::wstring const result(first.data(), cnt);
+            if (!_PathReplaceWithCopy(hpfx_out, result.c_str())) {
+                _LogPathFailure(L"Common path prefix: result copy failed\n");
+                return 0;
+            }
         }
-        ++cnt; ++p1; ++p2;
+        catch (const std::bad_alloc&) {
+            _LogPathFailure(L"Common path prefix: allocation failed\n");
+            return 0;
+        }
+        catch (const std::length_error&) {
+            _LogPathFailure(L"Common path prefix: length limit exceeded\n");
+            return 0;
+        }
     }
-    if (cpy_out) {
-        out_buf[cnt] = L'\0';
-    }
-    StrgSanitize(hout_str);
     return cnt;
 }
 // ----------------------------------------------------------------------------

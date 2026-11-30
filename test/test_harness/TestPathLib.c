@@ -211,6 +211,85 @@ int main(void)
     CHECK(Path_StrgComparePath(path, other, NULL, false) == 0);
     CHECK(Path_StrgComparePath(empty, empty, NULL, false) == -1);
     CHECK(Path_StrgComparePath(path, empty, NULL, false) == 1);
+    struct PrefixCase { LPCWSTR prefix; LPCWSTR target; bool result; } const prefixCases[] = {
+        { L"C:\\folder", L"c:\\FOLDER\\child", true },
+        { L"C:\\folder", L"C:\\folder2", true },
+        { L"C:\\folder\\..\\item", L"C:\\item\\child", true },
+        { L"C:/folder", L"C:\\folder\\child", true },
+        { L"C:\\longer", L"C:\\long", false },
+        { L"", L"C:\\folder", false },
+        { L"\\\\server\\share", L"\\\\SERVER\\share\\file", true }
+    };
+    for (size_t i = 0; i < ARRAYSIZE(prefixCases); ++i) {
+        CHECK(Path_Reset(path, prefixCases[i].prefix) > 0);
+        CHECK(Path_Reset(other, prefixCases[i].target) > 0);
+        CHECK(Path_IsPrefix(path, other) == prefixCases[i].result);
+    }
+    struct CommonCase { LPCWSTR first; LPCWSTR second; LPCWSTR result; } const commonCases[] = {
+        { L"C:\\Folder\\one", L"c:\\folder\\two", L"C:\\Folder\\" },
+        { L"C:\\folder", L"C:\\folder2", L"C:\\folder" },
+        { L"C:/folder", L"C:\\folder", L"C:" },
+        { L"abc", L"ABC", L"abc" },
+        { L"", L"abc", L"" },
+        { L"X:\\a", L"Y:\\a", L"" }
+    };
+    for (size_t i = 0; i < ARRAYSIZE(commonCases); ++i) {
+        CHECK(Path_Reset(path, commonCases[i].first) > 0);
+        CHECK(Path_Reset(other, commonCases[i].second) > 0);
+        CHECK(Path_Reset(empty, L"old result") > 0);
+        size_t const expected = wcslen(commonCases[i].result);
+        CHECK(Path_CommonPrefix(path, other, NULL) == expected);
+        CHECK(Path_CommonPrefix(path, other, empty) == expected);
+        CHECK(wcscmp(Path_Get(empty), commonCases[i].result) == 0);
+        CHECK(Path_CommonPrefix(path, other, path) == expected);
+        CHECK(wcscmp(Path_Get(path), commonCases[i].result) == 0);
+        CHECK(Path_Reset(path, commonCases[i].first) > 0);
+        CHECK(Path_CommonPrefix(path, other, other) == expected);
+        CHECK(wcscmp(Path_Get(other), commonCases[i].result) == 0);
+    }
+    HPATHL const lazyPrefix = Path_Allocate(NULL);
+    CHECK(lazyPrefix != NULL);
+    CHECK(!Path_IsPrefix(lazyPrefix, path));
+    CHECK(!Path_IsPrefix(NULL, path));
+    CHECK(Path_CommonPrefix(lazyPrefix, NULL, empty) == 0 && Path_IsEmpty(empty));
+    Path_Release(lazyPrefix);
+    CHECK(Path_Reset(path, L"C:\\long-prefix-directory\\one") > 0);
+    CHECK(Path_Reset(other, L"c:\\LONG-PREFIX-DIRECTORY\\two") > 0);
+    LPCWSTR const commonSource = L"C:\\long-prefix-directory\\one";
+    size_t const commonLength = wcslen(L"C:\\long-prefix-directory\\");
+    TestFailNew(1);
+    CHECK(Path_CommonPrefix(path, other, NULL) == commonLength);
+    CHECK(!TestNewFailed());
+    TestFailNew(0);
+    for (int kind = 0; kind < 3; ++kind) {
+        CHECK(Path_Reset(path, commonSource) > 0);
+        CHECK(Path_Reset(empty, L"unchanged") > 0);
+        HPATHL const destination = kind == 0 ? empty : kind == 1 ? path : other;
+        LPCWSTR const original = kind == 0 ? L"unchanged" : kind == 1 ? commonSource : L"c:\\LONG-PREFIX-DIRECTORY\\two";
+        TestFailNew(1);
+        CHECK(Path_CommonPrefix(path, other, destination) == 0);
+        CHECK(TestNewFailed());
+        CHECK(wcscmp(Path_Get(destination), original) == 0);
+        TestFailLength();
+        CHECK(Path_CommonPrefix(path, other, destination) == 0);
+        CHECK(TestLengthFailed());
+        CHECK(wcscmp(Path_Get(destination), original) == 0);
+        for (int failure = 1; failure <= 2; ++failure) {
+            TestFailHeap(failure);
+            CHECK(Path_CommonPrefix(path, other, destination) == 0);
+            CHECK(TestHeapFailed());
+            CHECK(wcscmp(Path_Get(destination), original) == 0);
+        }
+    }
+    for (int failure = 1; failure <= 4; ++failure) {
+        TestFailHeap(failure);
+        CHECK(!Path_IsPrefix(path, path));
+        CHECK(TestHeapFailed());
+        CHECK(wcscmp(Path_Get(path), commonSource) == 0);
+    }
+    CHECK(Path_IsPrefix(path, path));
+    CHECK(Path_Reset(empty, L"") > 0);
+    CHECK(Path_Reset(path, L"C:\\work\\folder") > 0);
     CHECK(Path_Append(path, L"..\\file name.txt"));
     CHECK(wcscmp(Path_Get(path), L"C:\\work\\file name.txt") == 0);
     CHECK(wcscmp(Path_FindFileName(path), L"file name.txt") == 0);
