@@ -1519,6 +1519,18 @@ CASE_WM_CTLCOLOR_SET:
 
 
 
+// Strips the last path component; keeps the backslash of a drive root ("C:\foo" -> "C:\").
+static void _GetParentDir(HPATHL hpth)
+{
+    Path_RemoveFileSpec(hpth);
+    LPCWSTR const psz = Path_Get(hpth);
+    if ((Path_GetLength(hpth) == 2) && (psz[1] == L':')) {
+        WCHAR const root[] = { psz[0], L':', L'\\', L'\0' };
+        Path_Reset(hpth, root);
+    }
+}
+
+
 //=============================================================================
 //
 //  RunDlgProc()
@@ -1649,10 +1661,12 @@ CASE_WM_CTLCOLOR_SET:
         case IDC_COMMANDLINE: {
             bool bEnableOK = false;
             try {
-                std::wstring args(CMDLN_LENGTH_LIMIT + 1, L'\0');
-                if (GetDlgItemText(hwnd, IDC_COMMANDLINE, args.data(), (int)args.size()) &&
-                    ExtractFirstArgument(args.data(), args.data(), NULL, (int)args.size())) {
-                    bEnableOK = args[0] != L'\0';
+                int const length = GetWindowTextLength(GetDlgItem(hwnd, IDC_COMMANDLINE));
+                if (length > 0 && length <= CMDLN_LENGTH_LIMIT) {
+                    std::wstring command(length + 1, L'\0');
+                    GetDlgItemText(hwnd, IDC_COMMANDLINE, command.data(), (int)command.size());
+                    ExtractFirstArgument(command.c_str(), command.data(), NULL, (int)command.size());
+                    bEnableOK = command[0] != L'\0';
                 }
             }
             catch (const std::bad_alloc&) {
@@ -1667,61 +1681,87 @@ CASE_WM_CTLCOLOR_SET:
 
 
         case IDOK: {
-            HPATHL         hfile_pth = Path_Allocate(NULL);
-            wchar_t*       file_buf = Path_WriteAccessBuf(hfile_pth, CMDLN_LENGTH_LIMIT);
-            HSTRINGW       hargs_str = StrgCreate(NULL);
-            wchar_t* const args_buf = StrgWriteAccessBuf(hargs_str, CMDLN_LENGTH_LIMIT);
+            HPATHL modulePath = NULL;
+            HPATHL pthDirectory = NULL;
+            DWORD error = ERROR_SUCCESS;
+            try {
+                error = [&]() -> DWORD {
+                    HWND const commandEdit = GetDlgItem(hwnd, IDC_COMMANDLINE);
+                    int const textLength = GetWindowTextLength(commandEdit);
+                    if (textLength > CMDLN_LENGTH_LIMIT) {
+                        return ERROR_INSUFFICIENT_BUFFER;
+                    }
+                    if (!textLength) {
+                        return ERROR_SUCCESS;
+                    }
+                    std::wstring command(textLength + 1, L'\0');
+                    command.resize(GetDlgItemText(hwnd, IDC_COMMANDLINE, command.data(), (int)command.size()));
+                    DWORD const expansionError = Path_ExpandCommandLine(command);
+                    if (expansionError != ERROR_SUCCESS) {
+                        return expansionError;
+                    }
+                    if (command.size() >= INT_MAX) {
+                        return ERROR_INSUFFICIENT_BUFFER;
+                    }
+                    size_t const capacity = command.size() + 1;
+                    std::wstring args(capacity, L'\0');
+                    ExtractFirstArgument(command.c_str(), command.data(), args.data(), (int)capacity);
+                    if (command[0] == L'\0') {
+                        return ERROR_INVALID_NAME;
+                    }
 
-            if (GetDlgItemText(hwnd, IDC_COMMANDLINE, file_buf, (int)Path_GetBufCount(hfile_pth))) {
+                    LPCWSTR executable = command.c_str();
+                    bool const bQuickExit = StringCchCompareXI(executable, _W(SAPPNAME)) == 0 ||
+                                            StringCchCompareXI(executable, _W(SAPPNAME) L".exe") == 0;
+                    if (bQuickExit) {
+                        modulePath = Path_Allocate(NULL);
+                        if (!modulePath) {
+                            return ERROR_OUTOFMEMORY;
+                        }
+                        Path_GetModuleFilePath(modulePath);
+                        if (Path_IsEmpty(modulePath)) {
+                            return ERROR_FILE_NOT_FOUND;
+                        }
+                        executable = Path_Get(modulePath);
+                    }
+                    if (Path_IsNotEmpty(Paths.CurrentFile)) {
+                        pthDirectory = Path_Copy(Paths.CurrentFile);
+                        if (Path_IsEmpty(pthDirectory)) {
+                            return ERROR_OUTOFMEMORY;
+                        }
+                        _GetParentDir(pthDirectory);
+                    }
 
-                Path_Sanitize(hfile_pth);
-
-                bool bQuickExit = false;
-
-                Path_ExpandEnvStrings(hfile_pth); // may realloc
-                file_buf = Path_WriteAccessBuf(hfile_pth, 0); // re-obtain after potential realloc
-                ExtractFirstArgument(file_buf, file_buf, args_buf, (int)Path_GetBufCount(hfile_pth));
-                Path_Sanitize(hfile_pth);
-                StrgSanitize(hargs_str);
-
-                if (StringCchCompareXI(file_buf, _W(SAPPNAME)) == 0 ||
-                    StringCchCompareXI(file_buf, _W(SAPPNAME) L".exe") == 0) {
-                    Path_GetModuleFilePath(hfile_pth);
-                    bQuickExit = true;
-                }
-
-                HPATHL pthDirectory = NULL;
-                if (Path_IsNotEmpty(Paths.CurrentFile)) {
-                    pthDirectory = Path_Copy(Paths.CurrentFile);
-                    Path_RemoveFileSpec(pthDirectory);
-                }
-
-                SHELLEXECUTEINFO sei = { sizeof(SHELLEXECUTEINFO) };
-                sei.fMask = SEE_MASK_DEFAULT;
-                sei.hwnd = hwnd;
-                sei.lpVerb = NULL;
-                sei.lpFile = Path_Get(hfile_pth);
-                sei.lpParameters = StrgGet(hargs_str);
-                sei.lpDirectory = Path_Get(pthDirectory);
-                sei.nShow = SW_SHOWNORMAL;
-                if (bQuickExit) {
-                    sei.fMask |= SEE_MASK_NOZONECHECKS;
-                    EndDialog(hwnd, IDOK);
-                    ShellExecuteExW(&sei);
-                }
-                else {
+                    SHELLEXECUTEINFO sei = { sizeof(SHELLEXECUTEINFO) };
+                    sei.fMask = SEE_MASK_DEFAULT;
+                    sei.hwnd = hwnd;
+                    sei.lpVerb = NULL;
+                    sei.lpFile = executable;
+                    sei.lpParameters = args.c_str();
+                    sei.lpDirectory = Path_Get(pthDirectory);
+                    sei.nShow = SW_SHOWNORMAL;
+                    if (bQuickExit) {
+                        sei.fMask |= SEE_MASK_NOZONECHECKS;
+                    }
                     if (ShellExecuteExW(&sei)) {
                         EndDialog(hwnd, IDOK);
+                    } else {
+                        PostMessage(hwnd, WM_NEXTDLGCTL, (WPARAM)commandEdit, 1);
                     }
-                    else {
-                        PostMessage(hwnd, WM_NEXTDLGCTL,
-                            (WPARAM)(GetDlgItem(hwnd, IDC_COMMANDLINE)), 1);
-                    }
-                }
-                Path_Release(pthDirectory);
+                    return ERROR_SUCCESS;
+                }();
             }
-            StrgDestroy(hargs_str);
-            Path_Release(hfile_pth);
+            catch (const std::bad_alloc&) {
+                error = ERROR_OUTOFMEMORY;
+            }
+            catch (const std::length_error&) {
+                error = ERROR_INSUFFICIENT_BUFFER;
+            }
+            Path_Release(pthDirectory);
+            Path_Release(modulePath);
+            if (error != ERROR_SUCCESS) {
+                DiagLog(L"Run dialog command preparation failed: %lu\n", error);
+            }
         }
         break;
 
@@ -2488,17 +2528,6 @@ static bool _ShellOpenFolderInExplorer(HWND hwnd, const HPATHL hdir)
 //
 //  FileMRU helpers
 //
-// Strips the last path component; keeps the backslash of a drive root ("C:\foo" -> "C:\").
-static void _GetParentDir(HPATHL hpth)
-{
-    Path_RemoveFileSpec(hpth);
-    LPCWSTR const psz = Path_Get(hpth);
-    if ((Path_GetLength(hpth) == 2) && (psz[1] == L':')) {
-        WCHAR const root[] = { psz[0], L':', L'\\', L'\0' };
-        Path_Reset(hpth, root);
-    }
-}
-
 // Replaces hpth (in/out) by its nearest existing parent directory.
 static bool _FindExistingParentDir(HPATHL hpth)
 {

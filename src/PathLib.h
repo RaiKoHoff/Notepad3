@@ -22,6 +22,14 @@
 #include "TypeDefs.h"
 #include "DynStrg.h"
 
+#ifdef __cplusplus
+extern "C++" {
+#include <string>
+// Returns a Win32 error and leaves command unchanged on failure; string allocation can throw.
+DWORD Path_ExpandCommandLine(std::wstring& command);
+}
+#endif
+
 #define PTHAPI __stdcall
 
 // PATHCCH_MAX_CCH: (0x7FFF + 1 for NULL terminator)

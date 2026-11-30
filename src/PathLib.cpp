@@ -148,6 +148,7 @@
 #include <shobjidl.h>
 #include <shellapi.h>
 #include <shlwapi.h>
+#include <memory>
 
 extern "C" {
 
@@ -1090,6 +1091,121 @@ void PTHAPI Path_ExpandEnvStrings(HPATHL hpth_in_out)
     _Path_ResolveCsidlTokens(hstr_io, false);
     
     ExpandEnvironmentStrgs(hstr_io, true);
+}
+// ----------------------------------------------------------------------------
+
+extern "C++" DWORD Path_ExpandCommandLine(std::wstring& command)
+{
+    std::wstring expanded = command;
+    struct KnownFolderToken {
+        LPCWSTR token;
+        const KNOWNFOLDERID* folder;
+        bool currentDirectoryFallback;
+    };
+    const KnownFolderToken tokens[] = {
+        { PATH_CSIDL_MYDOCUMENTS, &FOLDERID_Documents, true },
+        { PATH_CSIDL_DESKTOP, &FOLDERID_Desktop, false },
+        { PATH_CSIDL_FAVORITES, &FOLDERID_Favorites, false }
+    };
+
+    for (const auto& entry : tokens) {
+        size_t pos = expanded.find(entry.token);
+        if (pos == std::wstring::npos) {
+            continue;
+        }
+
+        PWSTR folder = NULL;
+        HRESULT const hr = SHGetKnownFolderPath(*entry.folder, KF_FLAG_NO_ALIAS, NULL, &folder);
+        std::unique_ptr<WCHAR, decltype(&CoTaskMemFree)> const knownFolder(folder, CoTaskMemFree);
+        std::wstring replacement;
+        if (SUCCEEDED(hr) && knownFolder) {
+            replacement.assign(knownFolder.get());
+        }
+        else {
+            if (hr == E_OUTOFMEMORY || hr == HRESULT_FROM_WIN32(ERROR_NOT_ENOUGH_MEMORY)) {
+                return ERROR_OUTOFMEMORY;
+            }
+            if (entry.currentDirectoryFallback) {
+                DWORD required = GetCurrentDirectoryW(0, NULL);
+                if (!required) {
+                    DWORD const error = GetLastError();
+                    if (error == ERROR_OUTOFMEMORY || error == ERROR_NOT_ENOUGH_MEMORY) {
+                        return error;
+                    }
+                }
+                for (int attempt = 0; required && attempt < 3; ++attempt) {
+                    replacement.resize(required);
+                    DWORD const length = GetCurrentDirectoryW(required, replacement.data());
+                    if (!length) {
+                        DWORD const error = GetLastError();
+                        if (error == ERROR_OUTOFMEMORY || error == ERROR_NOT_ENOUGH_MEMORY) {
+                            return error;
+                        }
+                        replacement.clear();
+                        break;
+                    }
+                    if (length < required) {
+                        replacement.resize(length);
+                        break;
+                    }
+                    if (attempt == 2) {
+                        return ERROR_INSUFFICIENT_BUFFER;
+                    }
+                    required = length;
+                }
+            }
+            if (replacement.empty()) {
+                replacement.resize(PATHLONG_MAX_CCH);
+                DWORD const length = GetModuleFileNameW(NULL, replacement.data(), PATHLONG_MAX_CCH);
+                if (!length || length >= PATHLONG_MAX_CCH) {
+                    DWORD const error = GetLastError();
+                    return length ? ERROR_INSUFFICIENT_BUFFER : (error ? error : ERROR_INVALID_DATA);
+                }
+                replacement.resize(length);
+                size_t const separator = replacement.find_last_of(L"\\/");
+                if (separator == std::wstring::npos) {
+                    return ERROR_PATH_NOT_FOUND;
+                }
+                replacement.resize(separator);
+            }
+        }
+
+        size_t const tokenLength = wcslen(entry.token);
+        do {
+            expanded.replace(pos, tokenLength, replacement);
+            pos = expanded.find(entry.token, pos + replacement.size());
+        } while (pos != std::wstring::npos);
+    }
+
+    size_t const first = expanded.find_first_not_of(L'\'');
+    if (first == std::wstring::npos) {
+        expanded.clear();
+    } else {
+        size_t const last = expanded.find_last_not_of(L'\'');
+        expanded.erase(last + 1);
+        expanded.erase(0, first);
+    }
+
+    DWORD required = ExpandEnvironmentStringsW(expanded.c_str(), NULL, 0);
+    if (!required) {
+        DWORD const error = GetLastError();
+        return error ? error : ERROR_INVALID_DATA;
+    }
+    for (int attempt = 0; attempt < 3; ++attempt) {
+        std::wstring result(required, L'\0');
+        DWORD const length = ExpandEnvironmentStringsW(expanded.c_str(), result.data(), required);
+        if (!length) {
+            DWORD const error = GetLastError();
+            return error ? error : ERROR_INVALID_DATA;
+        }
+        if (length <= required) {
+            result.resize(length - 1);
+            command.swap(result);
+            return ERROR_SUCCESS;
+        }
+        required = length;
+    }
+    return ERROR_INSUFFICIENT_BUFFER;
 }
 // ----------------------------------------------------------------------------
 

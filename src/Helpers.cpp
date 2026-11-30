@@ -1269,7 +1269,9 @@ end_repl_wcs:
 //
 bool ExtractFirstArgument(LPCWSTR lpArgs, LPWSTR lpArg1, LPWSTR lpArg2, int len)
 {
-    StringCchCopy(lpArg1, len, lpArgs);
+    if (lpArgs != lpArg1) {
+        StringCchCopy(lpArg1, len, lpArgs);
+    }
 
     if (StrIsEmpty(lpArg1)) {
         return false;
@@ -1291,7 +1293,7 @@ bool ExtractFirstArgument(LPCWSTR lpArgs, LPWSTR lpArg1, LPWSTR lpArg2, int len)
     if (bQuoted) {
         psz = StrChr(lpArg1, L'\"');
         // skip esc'd quotes
-        while (psz && (psz[-1] == L'\\')) {
+        while (psz && psz > lpArg1 && psz[-1] == L'\\') {
             psz = StrChr(psz + 1, L'\"');
         }
     } else {

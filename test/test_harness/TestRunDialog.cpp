@@ -1,0 +1,334 @@
+#include <windows.h>
+#include <shellapi.h>
+#include <shlobj.h>
+#include <string>
+#include <cstdio>
+#include <cstdlib>
+#include <cstdarg>
+#include <new>
+#include <stdexcept>
+#include <climits>
+extern "C" {
+#include "..\..\src\Helpers.h"
+#include "..\..\src\PathLib.h"
+#include "..\..\src\VersionEx.h"
+}
+
+extern "C" {
+SETTINGS_T Settings{};
+GLOBALS_T Globals{};
+PATHS_T Paths{};
+}
+
+#include "RunHelpers.inc"
+#include "RunExecuteMode.inc"
+static std::wstring runCommand;
+static std::wstring launchedFile;
+static std::wstring launchedArguments;
+static std::wstring launchedDirectory;
+static ULONG launchedMask;
+static bool shellSuccess;
+static int launches;
+static int closed;
+static int refocused;
+static int diagnostics;
+static int failAllocationAt;
+static int failNewAt;
+static int failExpansionAt;
+static bool failKnownFolder;
+static bool fallbackKnownFolder;
+static bool growExpansion;
+static int failCurrentDirectory;
+static bool failModuleFileName;
+static bool failLength;
+
+void* operator new(size_t size) {
+    if (failLength) {
+        failLength = false;
+        throw std::length_error("injected length failure");
+    }
+    if (failNewAt && --failNewAt == 0) {
+        throw std::bad_alloc();
+    }
+    if (void* memory = std::malloc(size ? size : 1)) { return memory; }
+    throw std::bad_alloc();
+}
+void operator delete(void* memory) noexcept { std::free(memory); }
+void operator delete(void* memory, size_t) noexcept { std::free(memory); }
+
+extern "C" LPVOID WINAPI TestHeapAlloc(HANDLE heap, DWORD flags, SIZE_T bytes) {
+    if (failAllocationAt && --failAllocationAt == 0) { return nullptr; }
+    return HeapAlloc(heap, flags, bytes);
+}
+extern "C" LPVOID WINAPI TestHeapReAlloc(HANDLE heap, DWORD flags, LPVOID memory, SIZE_T bytes) {
+    return HeapReAlloc(heap, flags, memory, bytes);
+}
+extern "C" BOOL WINAPI TestHeapFree(HANDLE heap, DWORD flags, LPVOID memory) {
+    return HeapFree(heap, flags, memory);
+}
+extern "C" DWORD WINAPI TestRunExpandEnvironmentStringsW(LPCWSTR input, LPWSTR output, DWORD size) {
+    if (failExpansionAt && --failExpansionAt == 0) {
+        SetLastError(ERROR_NOT_ENOUGH_MEMORY);
+        return 0;
+    }
+    if (growExpansion && output) {
+        growExpansion = false;
+        return size + 1;
+    }
+    return ExpandEnvironmentStringsW(input, output, size);
+}
+extern "C" HRESULT WINAPI TestRunGetKnownFolderPath(REFKNOWNFOLDERID folder, DWORD flags, HANDLE token, PWSTR* output) {
+    if (failKnownFolder) {
+        *output = nullptr;
+        return E_OUTOFMEMORY;
+    }
+    if (fallbackKnownFolder) {
+        *output = nullptr;
+        return E_FAIL;
+    }
+    return SHGetKnownFolderPath(folder, flags, token, output);
+}
+extern "C" DWORD WINAPI TestRunGetCurrentDirectoryW(DWORD size, LPWSTR output) {
+    if (failCurrentDirectory) {
+        SetLastError(failCurrentDirectory == 1 ? ERROR_OUTOFMEMORY : ERROR_PATH_NOT_FOUND);
+        return 0;
+    }
+    return GetCurrentDirectoryW(size, output);
+}
+extern "C" DWORD WINAPI TestRunGetModuleFileNameW(HMODULE module, LPWSTR output, DWORD size) {
+    if (failModuleFileName) {
+        SetLastError(ERROR_OUTOFMEMORY);
+        return 0;
+    }
+    return GetModuleFileNameW(module, output, size);
+}
+extern "C" void DiagLog(const wchar_t*, ...) { ++diagnostics; }
+
+static UINT TestGetDlgItemText(HWND, int, LPWSTR output, int capacity) {
+    StringCchCopyW(output, capacity, runCommand.c_str());
+    return static_cast<UINT>(wcslen(output));
+}
+static BOOL TestShellExecuteExW(SHELLEXECUTEINFOW* info) {
+    ++launches;
+    launchedFile = info->lpFile ? info->lpFile : L"";
+    launchedArguments = info->lpParameters ? info->lpParameters : L"";
+    launchedDirectory = info->lpDirectory ? info->lpDirectory : L"";
+    launchedMask = info->fMask;
+    return shellSuccess;
+}
+static BOOL TestEndDialog(HWND, INT_PTR) { ++closed; return TRUE; }
+static BOOL TestPostMessage(HWND, UINT, WPARAM, LPARAM) { ++refocused; return TRUE; }
+static HWND TestGetDlgItem(HWND, int) { return nullptr; }
+static int TestGetWindowTextLength(HWND) { return static_cast<int>(runCommand.size()); }
+
+#undef GetDlgItemText
+#undef ShellExecuteExW
+#undef EndDialog
+#undef PostMessage
+#undef GetDlgItem
+#undef GetWindowTextLength
+#define GetDlgItemText TestGetDlgItemText
+#define ShellExecuteExW TestShellExecuteExW
+#define EndDialog TestEndDialog
+#define PostMessage TestPostMessage
+#define GetDlgItem TestGetDlgItem
+#define GetWindowTextLength TestGetWindowTextLength
+#define IDC_COMMANDLINE 1
+#if STANDARD_RUN_EXECUTE
+#include "RunParentDir.inc"
+#endif
+static void ExecuteRunCommand() {
+    HWND hwnd = nullptr;
+    switch (IDOK) {
+#include "RunExecute.inc"
+    }
+}
+
+static int failures;
+#define CHECK(expr) do { if (!(expr)) { std::printf("Failed at line %d: %s\n", __LINE__, #expr); ++failures; } } while (0)
+
+int main() {
+    Globals.hndlProcessHeap = GetProcessHeap();
+    Paths.CurrentFile = Path_Allocate(L"C:\\Work\\document.txt");
+    CHECK(Paths.CurrentFile != nullptr);
+    shellSuccess = true;
+    runCommand = L"notepad.exe /a";
+    ExecuteRunCommand();
+    CHECK(launches == 1 && closed == 1 && refocused == 0);
+    CHECK(launchedFile == L"notepad.exe" && launchedArguments == L"/a" && launchedDirectory == L"C:\\Work");
+    CHECK(launchedMask == SEE_MASK_DEFAULT);
+
+    launches = closed = refocused = 0;
+    shellSuccess = false;
+    runCommand = L"notepad.exe /a";
+    ExecuteRunCommand();
+    CHECK(launches == 1 && closed == 0 && refocused == 1);
+
+    launches = closed = refocused = 0;
+    runCommand = L"Notepad3 /test";
+    ExecuteRunCommand();
+#if STANDARD_RUN_EXECUTE
+    CHECK(launches == 1 && closed == 0 && refocused == 1);
+#else
+    CHECK(launches == 1 && closed == 1 && refocused == 0);
+#endif
+    CHECK(launchedArguments == L"/test" && (launchedMask & SEE_MASK_NOZONECHECKS));
+
+    launches = closed = refocused = 0;
+    shellSuccess = true;
+    ExecuteRunCommand();
+    CHECK(launches == 1 && closed == 1 && refocused == 0);
+
+    launches = closed = refocused = 0;
+    shellSuccess = true;
+    runCommand = L"\"C:\\Program Files\\app.exe\" /argument";
+    ExecuteRunCommand();
+    CHECK(launches == 1 && closed == 1);
+#if STANDARD_RUN_EXECUTE
+    CHECK(launchedFile == L"C:\\Program Files\\app.exe" && launchedArguments == L"/argument");
+#else
+    CHECK(launchedFile == L"C:\\Program" && launchedArguments == L"Files\\app.exe\" /argument");
+#endif
+
+    launches = closed = refocused = 0;
+    SetEnvironmentVariableW(L"NP3_RUN_TEST", L"C:\\Tools");
+    runCommand = L"%NP3_RUN_TEST%\\app.exe /test";
+    ExecuteRunCommand();
+    CHECK(launches == 1 && launchedFile == L"C:\\Tools\\app.exe" && launchedArguments == L"/test");
+#if STANDARD_RUN_EXECUTE
+    SetEnvironmentVariableW(L"NP3_RUN_TEST", L"C:\\Program Files");
+    launches = closed = refocused = 0;
+    runCommand = L"\"%NP3_RUN_TEST%\\app.exe\" /argument";
+    ExecuteRunCommand();
+    CHECK(launches == 1 && launchedFile == L"C:\\Program Files\\app.exe" && launchedArguments == L"/argument");
+#endif
+    SetEnvironmentVariableW(L"NP3_RUN_TEST", nullptr);
+
+#if STANDARD_RUN_EXECUTE
+    Path_Release(Paths.CurrentFile);
+    Paths.CurrentFile = Path_Allocate(L"C:\\document.txt");
+    launches = closed = 0;
+    runCommand = L"notepad.exe";
+    ExecuteRunCommand();
+    CHECK(launches == 1 && closed == 1 && launchedDirectory == L"C:\\");
+
+    for (LPCWSTR invalid : { L"\"\" /argument", L"''", L" \t " }) {
+        launches = closed = diagnostics = 0;
+        runCommand = invalid;
+        ExecuteRunCommand();
+        CHECK(launches == 0 && closed == 0 && diagnostics == 1);
+    }
+
+    launches = closed = refocused = 0;
+    runCommand = L"'notepad.exe'";
+    ExecuteRunCommand();
+    CHECK(launches == 1 && launchedFile == L"notepad.exe");
+
+    launches = closed = refocused = 0;
+    runCommand = L"notepad.exe /retry";
+    growExpansion = true;
+    ExecuteRunCommand();
+    CHECK(!growExpansion && launches == 1 && launchedArguments == L"/retry");
+
+    std::wstring longArgument(9000, L'x');
+    SetEnvironmentVariableW(L"NP3_RUN_TEST", longArgument.c_str());
+    launches = closed = refocused = 0;
+    runCommand = L"notepad.exe %NP3_RUN_TEST%";
+    ExecuteRunCommand();
+    CHECK(launches == 1 && launchedArguments == longArgument);
+    SetEnvironmentVariableW(L"NP3_RUN_TEST", nullptr);
+
+    launches = closed = diagnostics = 0;
+    runCommand.assign(CMDLN_LENGTH_LIMIT + 1, L'x');
+    ExecuteRunCommand();
+    CHECK(launches == 0 && closed == 0 && diagnostics == 1);
+
+    runCommand = L"notepad.exe /test";
+    for (int failure = 1; failure <= 2; ++failure) {
+        launches = closed = diagnostics = 0;
+        failAllocationAt = failure;
+        ExecuteRunCommand();
+        CHECK(failAllocationAt == 0 && launches == 0 && closed == 0 && diagnostics == 1);
+    }
+    launches = closed = diagnostics = 0;
+    runCommand = L"Notepad3 /test";
+    failAllocationAt = 1;
+    ExecuteRunCommand();
+    CHECK(failAllocationAt == 0 && launches == 0 && closed == 0 && diagnostics == 1);
+    runCommand = L"notepad.exe /test";
+    for (int failure = 1; failure <= 4; ++failure) {
+        launches = closed = diagnostics = 0;
+        failNewAt = failure;
+        ExecuteRunCommand();
+        CHECK(failNewAt == 0 && launches == 0 && closed == 0 && diagnostics == 1);
+    }
+    launches = closed = diagnostics = 0;
+    failLength = true;
+    ExecuteRunCommand();
+    CHECK(!failLength && launches == 0 && closed == 0 && diagnostics == 1);
+
+    for (int failure = 1; failure <= 2; ++failure) {
+        launches = closed = diagnostics = 0;
+        failExpansionAt = failure;
+        ExecuteRunCommand();
+        CHECK(failExpansionAt == 0 && launches == 0 && closed == 0 && diagnostics == 1);
+    }
+
+    launches = closed = diagnostics = 0;
+    runCommand = L"%CSIDL:DESKTOP%\\app.exe";
+    failKnownFolder = true;
+    ExecuteRunCommand();
+    failKnownFolder = false;
+    CHECK(launches == 0 && closed == 0 && diagnostics == 1);
+
+    std::wstring unchanged = L"%CSIDL:DESKTOP%\\app.exe";
+    failKnownFolder = true;
+    CHECK(Path_ExpandCommandLine(unchanged) == ERROR_OUTOFMEMORY);
+    failKnownFolder = false;
+    CHECK(unchanged == L"%CSIDL:DESKTOP%\\app.exe");
+
+    PWSTR desktop = nullptr;
+    HRESULT const desktopResult = SHGetKnownFolderPath(FOLDERID_Desktop, KF_FLAG_NO_ALIAS, nullptr, &desktop);
+    if (SUCCEEDED(desktopResult) && desktop) {
+        std::wstring resolved = L"%CSIDL:DESKTOP%\\app.exe %CSIDL:DESKTOP%";
+        CHECK(Path_ExpandCommandLine(resolved) == ERROR_SUCCESS);
+        CHECK(resolved == std::wstring(desktop) + L"\\app.exe " + desktop);
+    }
+    CoTaskMemFree(desktop);
+
+    WCHAR currentDirectory[PATHLONG_MAX_CCH];
+    DWORD const directoryLength = GetCurrentDirectoryW(PATHLONG_MAX_CCH, currentDirectory);
+    CHECK(directoryLength && directoryLength < PATHLONG_MAX_CCH);
+    fallbackKnownFolder = true;
+    std::wstring fallback = L"%CSIDL:MYDOCUMENTS%\\app.exe";
+    CHECK(Path_ExpandCommandLine(fallback) == ERROR_SUCCESS);
+    CHECK(fallback == std::wstring(currentDirectory) + L"\\app.exe");
+    fallback = L"%CSIDL:DESKTOP%\\app.exe";
+    CHECK(Path_ExpandCommandLine(fallback) == ERROR_SUCCESS);
+    WCHAR module[PATHLONG_MAX_CCH];
+    DWORD const moduleLength = GetModuleFileNameW(nullptr, module, PATHLONG_MAX_CCH);
+    CHECK(moduleLength && moduleLength < PATHLONG_MAX_CCH);
+    std::wstring moduleDirectory(module);
+    moduleDirectory.resize(moduleDirectory.find_last_of(L"\\/"));
+    CHECK(fallback == moduleDirectory + L"\\app.exe");
+
+    launches = closed = diagnostics = 0;
+    runCommand = L"%CSIDL:MYDOCUMENTS%\\app.exe";
+    failCurrentDirectory = 1;
+    ExecuteRunCommand();
+    failCurrentDirectory = 0;
+    CHECK(launches == 0 && closed == 0 && diagnostics == 1);
+    launches = closed = diagnostics = 0;
+    failCurrentDirectory = 2;
+    failModuleFileName = true;
+    ExecuteRunCommand();
+    failCurrentDirectory = 0;
+    failModuleFileName = false;
+    CHECK(launches == 0 && closed == 0 && diagnostics == 1);
+    fallbackKnownFolder = false;
+#endif
+
+    Path_Release(Paths.CurrentFile);
+    std::printf("Run dialog checks: %d failures\n", failures);
+    return failures ? 1 : 0;
+}

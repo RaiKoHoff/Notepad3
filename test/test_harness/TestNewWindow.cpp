@@ -203,6 +203,14 @@ static bool TrimSpcW(LPWSTR text) {
 static LPCWSTR runText;
 static bool runEnabled;
 static int runTextCapacity;
+#if CHECKED_RUN_LENGTH
+static HWND TestRunGetDlgItem(HWND, int) { return nullptr; }
+static int TestRunGetWindowTextLength(HWND) { return static_cast<int>(wcslen(runText)); }
+#undef GetDlgItem
+#undef GetWindowTextLength
+#define GetDlgItem TestRunGetDlgItem
+#define GetWindowTextLength TestRunGetWindowTextLength
+#endif
 static UINT TestRunGetDlgItemText(HWND, int, LPWSTR buffer, int capacity) {
     runTextCapacity = capacity;
     StringCchCopyW(buffer, capacity, runText);
@@ -430,7 +438,11 @@ int main()
 
     runText = L"";
     ValidateRunCommandLine(nullptr);
+#if CHECKED_RUN_LENGTH
+    CHECK(!runEnabled);
+#else
     CHECK(!runEnabled && runTextCapacity == CMDLN_LENGTH_LIMIT + 1);
+#endif
     runText = L" \t ";
     ValidateRunCommandLine(nullptr);
     CHECK(!runEnabled);
@@ -443,10 +455,16 @@ int main()
     runText = L"notepad.exe file.txt";
     ValidateRunCommandLine(nullptr);
     CHECK(runEnabled);
-    std::wstring longRunText(CMDLN_LENGTH_LIMIT + 10, L'x');
+    std::wstring longRunText(CMDLN_LENGTH_LIMIT, L'x');
     runText = longRunText.c_str();
     ValidateRunCommandLine(nullptr);
     CHECK(runEnabled && runTextCapacity == CMDLN_LENGTH_LIMIT + 1);
+#if CHECKED_RUN_LENGTH
+    longRunText.push_back(L'x');
+    runText = longRunText.c_str();
+    ValidateRunCommandLine(nullptr);
+    CHECK(!runEnabled);
+#endif
     longRunText.assign(CMDLN_LENGTH_LIMIT, L' ');
     longRunText.push_back(L'x');
     runText = longRunText.c_str();

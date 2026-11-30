@@ -6,6 +6,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+$alternateSource = [bool]$DialogsSource
 if (!$DialogsSource) { $DialogsSource = Join-Path $root 'src\Dialogs.cpp' }
 $DialogsSource = (Resolve-Path -LiteralPath $DialogsSource).Path
 $options = if ([IO.Path]::GetExtension($DialogsSource) -eq '.cpp') { '/std:c++20 /EHa' } else { '/std:c17' }
@@ -115,6 +116,14 @@ try {
     if (!$runSelect.Success) { throw 'Missing RunDlgProc command-line validation' }
     Set-Content -LiteralPath (Join-Path $temp 'RunCommandLine.inc') -Encoding utf8 -Value $runSelect.Value
     Set-Content -LiteralPath (Join-Path $temp 'RunCommandLineMode.inc') -Encoding utf8 -Value "#define STANDARD_RUN_COMMAND_LINE $([int]$runSelect.Value.Contains('std::wstring'))"
+    Add-Content -LiteralPath (Join-Path $temp 'RunCommandLineMode.inc') -Encoding utf8 -Value "#define CHECKED_RUN_LENGTH $([int](!$alternateSource -or $runSelect.Value.Contains('GetWindowTextLength')))"
+    $runExecute = [regex]::Match($source.Substring($runStart + $runSelect.Index + $runSelect.Length), '(?ms)^\s*case IDOK: \{.*?^\s*\}\r?\n\s*break;')
+    if (!$runExecute.Success) { throw 'Missing RunDlgProc execution' }
+    Set-Content -LiteralPath (Join-Path $temp 'RunExecute.inc') -Encoding utf8 -Value $runExecute.Value
+    Set-Content -LiteralPath (Join-Path $temp 'RunExecuteMode.inc') -Encoding utf8 -Value "#define STANDARD_RUN_EXECUTE $([int](!$alternateSource -or $runExecute.Value.Contains('Path_ExpandCommandLine')))"
+    $parentDir = [regex]::Match($source, '(?ms)^static void _GetParentDir\(HPATHL hpth\)\r?\n\{.*?^\}')
+    if (!$parentDir.Success) { throw 'Missing _GetParentDir' }
+    Set-Content -LiteralPath (Join-Path $temp 'RunParentDir.inc') -Encoding utf8 -Value $parentDir.Value
     $helpersSource = Get-Content -LiteralPath (Join-Path $root 'src\Helpers.cpp') -Raw
     $runHelpers = foreach ($signature in @('size_t UnSlashCharW(', 'bool ExtractFirstArgument(')) {
         $start = $helpersSource.IndexOf($signature, [StringComparison]::Ordinal)
@@ -129,6 +138,11 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'New window test build failed' }
     & (Join-Path $temp 'TestNewWindow.exe')
     if ($LASTEXITCODE -ne 0) { throw 'New window tests failed' }
+
+    & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl /c $workerFlags /std:c++20 /EHa /FI`"$PSScriptRoot\TestRunPathFaults.h`" `"$root\src\PathLib.cpp`" /Fo:PathLibRun.obj && cl /c $workerFlags /std:c++20 /EHa /FI`"$PSScriptRoot\TestDynStrgFaults.h`" `"$root\src\DynStrg.cpp`" /Fo:DynStrgRun.obj && cl $workerFlags /std:c++20 /EHsc /I`"$temp`" `"$PSScriptRoot\TestRunDialog.cpp`" PathLibRun.obj DynStrgRun.obj /Fe:TestRunDialog.exe /link /OPT:REF /NODEFAULTLIB:user32-stub.lib /NODEFAULTLIB:uxtheme-stub.lib shell32.lib shlwapi.lib ole32.lib uuid.lib user32.lib comctl32.lib"
+    if ($LASTEXITCODE -ne 0) { throw 'Run dialog test build failed' }
+    & (Join-Path $temp 'TestRunDialog.exe')
+    if ($LASTEXITCODE -ne 0) { throw 'Run dialog tests failed' }
 } finally {
     Get-ChildItem $temp -File | Remove-Item
     Remove-Item $temp

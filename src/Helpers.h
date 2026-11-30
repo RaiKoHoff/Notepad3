@@ -548,6 +548,7 @@ static inline bool TrimSpcW(LPWSTR lpString)
 // return memory ownership: use FreeMem() to delete returned string
 LPWSTR StrReplaceAll(LPCWSTR str, LPCWSTR from, LPCWSTR to);
 
+// lpArgs may equal lpArg1 if the existing input already fits in len characters including the NUL.
 bool ExtractFirstArgument(LPCWSTR lpArgs, LPWSTR lpArg1, LPWSTR lpArg2, int len);
 
 void PrepareFilterStr(LPWSTR lpFilter);

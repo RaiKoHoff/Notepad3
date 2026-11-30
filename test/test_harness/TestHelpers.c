@@ -200,6 +200,9 @@ int main(void)
     CHECK(ExtractFirstArgument(L" \"quoted file.txt\"  --next value", first, rest, ARRAYSIZE(first)));
     CHECK(wcscmp(first, L"quoted file.txt") == 0 && wcscmp(rest, L"--next value") == 0);
     CHECK(!ExtractFirstArgument(L"", first, rest, ARRAYSIZE(first)));
+    WCHAR inPlace[128] = L"\\\"\" --next";
+    CHECK(ExtractFirstArgument(inPlace + 1, inPlace + 1, rest, ARRAYSIZE(inPlace) - 1));
+    CHECK(inPlace[0] == L'\\' && inPlace[1] == L'\0' && wcscmp(rest, L"--next") == 0);
 
     WCHAR escaped[128];
     CHECK(SlashCtrlW(escaped, ARRAYSIZE(escaped), L"a\nb\tc") == 7);
