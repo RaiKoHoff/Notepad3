@@ -4,6 +4,7 @@
 #include <windows.h>
 #include <shlobj.h>
 #include <shlwapi.h>
+#include <shobjidl.h>
 
 extern "C" DWORD WINAPI TestPathGetEnvironmentVariableW(LPCWSTR, LPWSTR, DWORD);
 extern "C" void WINAPI TestPathOutputDebugStringW(LPCWSTR);
@@ -17,6 +18,8 @@ extern "C" DWORD WINAPI TestPathGetCurrentDirectoryW(DWORD, LPWSTR);
 extern "C" HRESULT WINAPI TestPathGetKnownFolderPath(REFKNOWNFOLDERID, DWORD, HANDLE, PWSTR*);
 extern "C" BOOL WINAPI TestPathIsRootW(LPCWSTR);
 extern "C" BOOL WINAPI TestPathIsRelativeW(LPCWSTR);
+extern "C" HRESULT WINAPI TestPathCoCreateInstance(REFCLSID, LPUNKNOWN, DWORD, REFIID, LPVOID*);
+extern "C" DWORD WINAPI TestPathGetFileAttributesW(LPCWSTR);
 #define GetEnvironmentVariableW TestPathGetEnvironmentVariableW
 #define OutputDebugStringW TestPathOutputDebugStringW
 #define SearchPathW TestSearchPathW
@@ -29,3 +32,5 @@ extern "C" BOOL WINAPI TestPathIsRelativeW(LPCWSTR);
 #define SHGetKnownFolderPath TestPathGetKnownFolderPath
 #define PathIsRootW TestPathIsRootW
 #define PathIsRelativeW TestPathIsRelativeW
+#define CoCreateInstance TestPathCoCreateInstance
+#define GetFileAttributesW TestPathGetFileAttributesW

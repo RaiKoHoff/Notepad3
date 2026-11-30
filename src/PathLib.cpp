@@ -1908,6 +1908,10 @@ void PTHAPI Path_GetDisplayName(LPWSTR lpszDisplayName, const DWORD cchDisplayNa
 //
 bool PTHAPI Path_GetLnkPath(const HPATHL hLnkFilePth, HPATHL hResPath_out)
 {
+    if (!Path_Get(hLnkFilePth)) {
+        return false;
+    }
+
     bool bSucceeded = false;
 
     IShellLink* psl = NULL;
@@ -1918,31 +1922,39 @@ bool PTHAPI Path_GetLnkPath(const HPATHL hLnkFilePth, HPATHL hResPath_out)
         IPersistFile* ppf = NULL;
         if (SUCCEEDED(psl->lpVtbl->QueryInterface(psl, IID_IPersistFile, (void**)&ppf))) {
 
-            HPATHL       hres_pth = Path_Allocate(NULL);
-            LPWSTR const res_buf = Path_WriteAccessBuf(hres_pth, PATHLONG_MAX_CCH);
-
-            /*MultiByteToWideChar(CP_ACP,MB_PRECOMPOSED,pszLnkFile,-1,wsz,MAX_PATH_EXPLICIT);*/
-
-            WIN32_FIND_DATA fd = { 0 };
             if (SUCCEEDED(ppf->lpVtbl->Load(ppf, Path_Get(hLnkFilePth), STGM_READ))) {
-                if (NOERROR == psl->lpVtbl->GetPath(psl, res_buf, (int)Path_GetBufCount(hres_pth), &fd, 0)) {
-                    Path_Sanitize(hres_pth);
-                    if (hResPath_out) {
-                        Path_FreeExtra(hres_pth, MAX_PATH_EXPLICIT);
-                        Path_Swap(hResPath_out, hres_pth);
+                try {
+                    std::wstring result(PATHLONG_MAX_CCH, L'\0');
+                    WIN32_FIND_DATA fd = { 0 };
+                    if (NOERROR == psl->lpVtbl->GetPath(psl, result.data(), (int)result.size(), &fd, 0)) {
+                        size_t const end = result.find(L'\0');
+                        if (end != std::wstring::npos) {
+                            result.resize(end);
+                            if (!hResPath_out) {
+                                bSucceeded = true;
+                            }
+                            else if (!result.empty()) {
+                                OwnedPath const candidate(Path_Allocate(result.c_str()));
+                                if (candidate && PathGet(candidate.get()) &&
+                                    wcscmp(PathGet(candidate.get()), result.c_str()) == 0 &&
+                                    Path_Canonicalize(candidate.get())) {
+                                    Path_Swap(hResPath_out, candidate.get());
+                                    bSucceeded = true;
+                                }
+                            }
+                        }
                     }
-                    // This additional check seems reasonable
-                    bSucceeded = hResPath_out ? Path_IsNotEmpty(hResPath_out) : true;
+                }
+                catch (const std::bad_alloc&) {
+                    _LogPathFailure(L"Shortcut target: allocation failed\n");
+                }
+                catch (const std::length_error&) {
+                    _LogPathFailure(L"Shortcut target: length limit exceeded\n");
                 }
             }
-            Path_Release(hres_pth);
             ppf->lpVtbl->Release(ppf);
         }
         psl->lpVtbl->Release(psl);
-    }
-
-    if (bSucceeded && hResPath_out) {
-        Path_Canonicalize(hResPath_out);
     }
 
     return bSucceeded;
@@ -1962,7 +1974,8 @@ bool PTHAPI Path_IsLnkFile(const HPATHL hpth)
     if (!hstr) {
         return false;
     }
-    if (_wcsicmp(Path_FindExtension(hpth), L".lnk") != 0) {
+    LPCWSTR const extension = Path_FindExtension(hpth);
+    if (!extension || _wcsicmp(extension, L".lnk") != 0) {
         return false;
     }
     return Path_GetLnkPath(hpth, NULL);
@@ -2037,11 +2050,23 @@ bool PTHAPI Path_CreateFavLnk(LPCWSTR lpszLinkName, const HPATHL hTargetPth, con
 
     bool bSucceeded = false;
 
-    HPATHL hlnk_pth = Path_Copy(hDirPth);
-    Path_Append(hlnk_pth, lpszLinkName);
-    Path_RenameExtension(hlnk_pth, L".lnk");
+    if (!hDirPth || !Path_Get(hTargetPth)) {
+        return false;
+    }
+    OwnedPath const hlnk_pth(Path_Copy(hDirPth));
+    LPCWSTR const directory = Path_Get(hDirPth);
+    if (!hlnk_pth || (directory && (!PathGet(hlnk_pth.get()) || wcscmp(PathGet(hlnk_pth.get()), directory) != 0)) ||
+        !Path_Append(hlnk_pth.get(), lpszLinkName) || !Path_RenameExtension(hlnk_pth.get(), L".lnk")) {
+        return false;
+    }
 
-    if (!Path_IsExistingFile(hlnk_pth)) {
+    OwnedPath const checkPath(Path_Copy(hlnk_pth.get()));
+    if (!checkPath || !PathGet(checkPath.get()) ||
+        wcscmp(PathGet(checkPath.get()), PathGet(hlnk_pth.get())) != 0) {
+        return false;
+    }
+    PrependLongPathPrefix(checkPath.get());
+    if (!IsExistingFile(GetFileAttributesW(PathGet(checkPath.get())))) {
 
         IShellLink* psl = NULL;
         if (SUCCEEDED(CoCreateInstance(CLSID_ShellLink, NULL,
@@ -2053,9 +2078,8 @@ bool PTHAPI Path_CreateFavLnk(LPCWSTR lpszLinkName, const HPATHL hTargetPth, con
             {
                 /*MultiByteToWideChar(CP_ACP,MB_PRECOMPOSED,tchLnkFileName,-1,wsz,MAX_PATH_EXPLICIT);*/
 
-                psl->lpVtbl->SetPath(psl, Path_Get(hTargetPth));
-
-                if (SUCCEEDED(ppf->lpVtbl->Save(ppf, Path_Get(hlnk_pth), true))) {
+                if (SUCCEEDED(psl->lpVtbl->SetPath(psl, Path_Get(hTargetPth))) &&
+                    SUCCEEDED(ppf->lpVtbl->Save(ppf, Path_Get(hlnk_pth.get()), true))) {
                     bSucceeded = true;
                 }
                 ppf->lpVtbl->Release(ppf);
@@ -2063,7 +2087,6 @@ bool PTHAPI Path_CreateFavLnk(LPCWSTR lpszLinkName, const HPATHL hTargetPth, con
             psl->lpVtbl->Release(psl);
         }
     }
-    Path_Release(hlnk_pth);
     return bSucceeded;
 }
 // ----------------------------------------------------------------------------

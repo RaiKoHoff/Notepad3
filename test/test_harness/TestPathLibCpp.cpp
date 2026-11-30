@@ -1,4 +1,6 @@
+#define CINTERFACE
 #include <shlobj.h>
+#include <shobjidl.h>
 #include <shlwapi.h>
 #include <cstdlib>
 #include <new>
@@ -32,6 +34,78 @@ static LPCWSTR observedPath;
 static LPCWSTR expectedPath;
 static int observedPathCalls;
 static int observedPathChanges;
+static int shellMode;
+static int shellSaves;
+static int shellLoads;
+static int shellLinkReleases;
+static int shellPersistReleases;
+static WCHAR shellSavePath[PATHLONG_MAX_CCH];
+static WCHAR shellTarget[PATHLONG_MAX_CCH];
+static WCHAR shellResult[PATHLONG_MAX_CCH];
+static int shellPathCapacity;
+static IShellLinkWVtbl shellLinkVtbl{};
+static IPersistFileVtbl shellPersistVtbl{};
+static IShellLinkW shellLink{ &shellLinkVtbl };
+static IPersistFile shellPersist{ &shellPersistVtbl };
+
+static HRESULT STDMETHODCALLTYPE ShellQuery(IShellLinkW*, REFIID, void** out) {
+    *out = &shellPersist;
+    return S_OK;
+}
+static ULONG STDMETHODCALLTYPE ShellLinkRelease(IShellLinkW*) { ++shellLinkReleases; return 0; }
+static ULONG STDMETHODCALLTYPE ShellPersistRelease(IPersistFile*) { ++shellPersistReleases; return 0; }
+static HRESULT STDMETHODCALLTYPE ShellLoad(IPersistFile*, LPCOLESTR, DWORD) {
+    ++shellLoads;
+    return shellMode == 2 ? E_FAIL : S_OK;
+}
+static HRESULT STDMETHODCALLTYPE ShellGetPath(IShellLinkW*, LPWSTR out, int size, WIN32_FIND_DATAW*, DWORD) {
+    shellPathCapacity = size;
+    if (shellMode == 3) { return E_FAIL; }
+    if (shellMode == 7) { wmemset(out, L'x', static_cast<size_t>(size)); return S_OK; }
+    return StringCchCopyW(out, static_cast<size_t>(size), shellMode == 4 ? L"" : shellResult);
+}
+static HRESULT STDMETHODCALLTYPE ShellSetPath(IShellLinkW*, LPCWSTR path) {
+    if (path) { StringCchCopyW(shellTarget, ARRAYSIZE(shellTarget), path); }
+    return shellMode == 5 ? E_FAIL : S_OK;
+}
+static HRESULT STDMETHODCALLTYPE ShellSave(IPersistFile*, LPCOLESTR path, BOOL) {
+    ++shellSaves;
+    if (path) { StringCchCopyW(shellSavePath, ARRAYSIZE(shellSavePath), path); }
+    return shellMode == 6 ? E_FAIL : S_OK;
+}
+void TestSetShellMode(int mode) {
+    shellMode = mode;
+    shellSaves = shellLoads = shellLinkReleases = shellPersistReleases = 0;
+    shellPathCapacity = 0;
+    shellSavePath[0] = shellTarget[0] = L'\0';
+    StringCchCopyW(shellResult, ARRAYSIZE(shellResult), L"C:\\target\\file.txt");
+    shellLinkVtbl.QueryInterface = ShellQuery;
+    shellLinkVtbl.Release = ShellLinkRelease;
+    shellLinkVtbl.GetPath = ShellGetPath;
+    shellLinkVtbl.SetPath = ShellSetPath;
+    shellPersistVtbl.Release = ShellPersistRelease;
+    shellPersistVtbl.Load = ShellLoad;
+    shellPersistVtbl.Save = ShellSave;
+}
+int TestShellSaves() { return shellSaves; }
+int TestShellLoads() { return shellLoads; }
+int TestShellLinkReleases() { return shellLinkReleases; }
+int TestShellPersistReleases() { return shellPersistReleases; }
+int TestShellPathCapacity() { return shellPathCapacity; }
+void TestShellSetResult(LPCWSTR path) { StringCchCopyW(shellResult, ARRAYSIZE(shellResult), path); }
+LPCWSTR TestShellSavePath() { return shellSavePath; }
+LPCWSTR TestShellTarget() { return shellTarget; }
+HRESULT WINAPI TestPathCoCreateInstance(REFCLSID clsid, LPUNKNOWN outer, DWORD context, REFIID iid, LPVOID* out) {
+    if (!shellMode) { return CoCreateInstance(clsid, outer, context, iid, out); }
+    *out = &shellLink;
+    return S_OK;
+}
+DWORD WINAPI TestPathGetFileAttributesW(LPCWSTR path) {
+    if (shellMode == 8) { return FILE_ATTRIBUTE_DIRECTORY; }
+    if (shellMode == 9) { return FILE_ATTRIBUTE_NORMAL; }
+    if (shellMode) { SetLastError(ERROR_FILE_NOT_FOUND); return INVALID_FILE_ATTRIBUTES; }
+    return GetFileAttributesW(path);
+}
 
 void TestSetEnvMode(int mode) { envMode = mode; }
 void TestSetSearchMode(int mode) { searchMode = mode; searchCalls = 0; }

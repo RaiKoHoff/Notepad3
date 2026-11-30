@@ -38,6 +38,15 @@ bool TestHeapFailed(void);
 void TestObservePath(LPCWSTR path, LPCWSTR expected);
 int TestObservedPathCalls(void);
 int TestObservedPathChanges(void);
+void TestSetShellMode(int mode);
+int TestShellSaves(void);
+int TestShellLoads(void);
+int TestShellLinkReleases(void);
+int TestShellPersistReleases(void);
+int TestShellPathCapacity(void);
+void TestShellSetResult(LPCWSTR path);
+LPCWSTR TestShellSavePath(void);
+LPCWSTR TestShellTarget(void);
 
 static int failures;
 #define CHECK(expr) do { if (!(expr)) { fprintf(stderr, "line %d: %s\n", __LINE__, #expr); ++failures; } } while (0)
@@ -474,6 +483,100 @@ int main(void)
     CHECK(retriedExtension && retriedExtension == Path_Get(failedName));
     Path_Release(failedName);
     CHECK(Path_FindFileName(NULL) == NULL && Path_FindExtension(NULL) == NULL);
+
+    TestSetShellMode(1);
+    CHECK(Path_Reset(path, L"C:\\shortcut.lnk") > 0);
+    CHECK(Path_Reset(other, L"unchanged") > 0);
+    CHECK(Path_GetLnkPath(path, other));
+    CHECK(wcscmp(Path_Get(other), L"C:\\target\\file.txt") == 0);
+    CHECK(TestShellPathCapacity() == PATHLONG_MAX_CCH);
+    CHECK(wcscmp(Path_Get(path), L"C:\\shortcut.lnk") == 0);
+    CHECK(Path_GetLnkPath(path, path));
+    CHECK(wcscmp(Path_Get(path), L"C:\\target\\file.txt") == 0);
+    CHECK(TestShellLoads() == 2 && TestShellLinkReleases() == 2 && TestShellPersistReleases() == 2);
+    WCHAR longShellTarget[301];
+    longShellTarget[0] = L'C'; longShellTarget[1] = L':'; longShellTarget[2] = L'\\';
+    for (size_t i = 3; i < ARRAYSIZE(longShellTarget) - 1; ++i) { longShellTarget[i] = L'x'; }
+    longShellTarget[150] = 0x03a9;
+    longShellTarget[ARRAYSIZE(longShellTarget) - 1] = L'\0';
+    TestShellSetResult(longShellTarget);
+    CHECK(Path_GetLnkPath(path, other));
+    CHECK(wcsstr(Path_Get(other), longShellTarget) != NULL);
+    TestSetShellMode(2);
+    CHECK(Path_Reset(path, L"C:\\shortcut.lnk") > 0);
+    CHECK(Path_Reset(other, L"unchanged") > 0);
+    CHECK(!Path_GetLnkPath(path, other));
+    CHECK(wcscmp(Path_Get(other), L"unchanged") == 0);
+    TestSetShellMode(3);
+    CHECK(!Path_GetLnkPath(path, other));
+    CHECK(wcscmp(Path_Get(other), L"unchanged") == 0);
+    TestSetShellMode(4);
+    CHECK(Path_GetLnkPath(path, NULL));
+    CHECK(!Path_GetLnkPath(path, other) && wcscmp(Path_Get(other), L"unchanged") == 0);
+    TestSetShellMode(7);
+    CHECK(!Path_GetLnkPath(path, other) && wcscmp(Path_Get(other), L"unchanged") == 0);
+    TestSetShellMode(1);
+    TestFailNew(1);
+    CHECK(!Path_GetLnkPath(path, path) && TestNewFailed());
+    CHECK(wcscmp(Path_Get(path), L"C:\\shortcut.lnk") == 0);
+    CHECK(TestShellLinkReleases() == 1 && TestShellPersistReleases() == 1);
+    TestFailLength();
+    CHECK(!Path_GetLnkPath(path, other) && TestLengthFailed());
+    CHECK(wcscmp(Path_Get(other), L"unchanged") == 0);
+    for (int failure = 1; failure <= 2; ++failure) {
+        TestFailHeap(failure);
+        CHECK(!Path_GetLnkPath(path, other) && TestHeapFailed());
+        CHECK(wcscmp(Path_Get(other), L"unchanged") == 0);
+        TestFailHeap(0);
+    }
+    HPATHL const lazyLink = Path_Allocate(NULL);
+    CHECK(lazyLink && !Path_Get(lazyLink));
+    TestFailHeap(1);
+    CHECK(!Path_IsLnkFile(lazyLink) && TestHeapFailed());
+    CHECK(!Path_Get(lazyLink));
+    TestFailHeap(0);
+    Path_Release(lazyLink);
+    TestSetShellMode(8);
+    CHECK(Path_IsLnkFile(path));
+    CHECK(Path_IsLnkToDirectory(path, other));
+    CHECK(wcscmp(Path_Get(other), L"C:\\target\\file.txt") == 0);
+    CHECK(TestShellLoads() == 3);
+    CHECK(Path_IsLnkToDirectory(path, path));
+    CHECK(wcscmp(Path_Get(path), L"C:\\target\\file.txt") == 0);
+    TestSetShellMode(1);
+    CHECK(Path_Reset(path, L"C:\\target\\file.txt") > 0);
+    CHECK(Path_Reset(other, L"C:\\favorites") > 0);
+    CHECK(Path_CreateFavLnk(L"sample", path, other));
+    CHECK(TestShellSaves() == 1);
+    CHECK(wcscmp(TestShellSavePath(), L"C:\\favorites\\sample.lnk") == 0);
+    CHECK(wcscmp(TestShellTarget(), L"C:\\target\\file.txt") == 0);
+    CHECK(Path_CreateFavLnk(L"", path, other) && TestShellSaves() == 1);
+    TestSetShellMode(9);
+    CHECK(!Path_CreateFavLnk(L"sample", path, other) && TestShellSaves() == 0);
+    TestSetShellMode(5);
+    CHECK(!Path_CreateFavLnk(L"sample", path, other) && TestShellSaves() == 0);
+    TestSetShellMode(6);
+    CHECK(!Path_CreateFavLnk(L"sample", path, other) && TestShellSaves() == 1);
+    for (int kind = 0; kind < 2; ++kind) {
+        bool reachedEnd = false;
+        for (int failure = 1; failure <= 32; ++failure) {
+            TestSetShellMode(1);
+            if (kind) { TestFailHeap(failure); }
+            else { TestFailNew(failure); }
+            bool const complete = Path_CreateFavLnk(L"long-favorite-name", path, other);
+            bool const consumed = kind ? TestHeapFailed() : TestNewFailed();
+            if (kind) { TestFailHeap(0); }
+            else { TestFailNew(0); }
+            if (!consumed) {
+                CHECK(complete && TestShellSaves() == 1);
+                reachedEnd = true;
+                break;
+            }
+            CHECK(!complete && TestShellSaves() == 0);
+        }
+        CHECK(reachedEnd);
+    }
+    TestSetShellMode(0);
 
     struct DisplayCase {
         LPCWSTR source;
