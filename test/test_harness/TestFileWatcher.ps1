@@ -8,8 +8,8 @@ $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $source = Get-Content -LiteralPath (Join-Path $root 'src\Notepad3.cpp') -Raw
 $state = [regex]::Match($source, '(?ms)^struct FileWatchRun \{.*?^\} s_fileWatch = [^\r\n]+;')
 if (!$state.Success) { throw 'Missing watcher state' }
-$functions = foreach ($name in @('IsFileChangedFlagSet', 'IsFileDeletedFlagSet', 'ProbeFileWatch', 'SetFileObservationData', 'ReleaseFileWatchRun', 'StopFileWatch', 'IsStaleFileWatchMessage', 'PostFileWatchChange', 'HandleFileWatchFailure', 'FileChangeObserver')) {
-    $start = [regex]::Match($source, "(?m)^(?:static inline \w+|static LRESULT|static unsigned int WINAPI)\s+$name\([^\r\n]*\)\s*(?=\{)")
+$functions = foreach ($name in @('IsFileChangedFlagSet', 'IsFileDeletedFlagSet', 'ProbeFileWatch', 'SetFileObservationData', 'ReleaseFileWatchRun', 'StopFileWatch', 'IsStaleFileWatchMessage', 'PostFileWatchChange', 'HandleFileWatchFailure', 'FileChangeObserver', 'StartFileWatch')) {
+    $start = [regex]::Match($source, "(?m)^(?:static inline \w+|static LRESULT|static unsigned int WINAPI|static bool)\s+$name\([^\r\n]*\)\s*(?=\{)")
     if (!$start.Success) { throw "Missing $name" }
     $body = $source.IndexOf('{', $start.Index)
     $end = [regex]::Match($source.Substring($body), '(?m)^}')

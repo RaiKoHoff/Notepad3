@@ -23,6 +23,54 @@ static HANDLE observedCancel;
 static HANDLE queryStarted;
 static HANDLE releaseQuery;
 static UINT timerInterval;
+static int pathCopies;
+static int failPathCopyAt;
+static int emptyPathCopyAt;
+static int truncatePathCopyAt;
+static bool failThreadStart;
+static void* startedRun;
+static int diagnostics;
+static int eventCalls;
+static int failEventAt;
+static HANDLE createdEvents[2];
+static LPCWSTR expectedDirectory = L"directory";
+
+static HPATHL TestPathCopy(HPATHL path) {
+    ++pathCopies;
+    if (!path || (failPathCopyAt && pathCopies == failPathCopyAt)) { return NULL; }
+    size_t length = pathCopies == emptyPathCopyAt ? 0 : wcslen(path);
+    if (pathCopies == truncatePathCopyAt && length > 1) { --length; }
+    wchar_t* const result = static_cast<wchar_t*>(malloc((length + 1) * sizeof(wchar_t)));
+    assert(result);
+    ++pathAllocations;
+    wmemcpy(result, path, length);
+    result[length] = L'\0';
+    return result;
+}
+
+static bool TestPathRemoveFileSpec(HPATHL path) {
+    if (!path) { return false; }
+    wchar_t* const writable = const_cast<wchar_t*>(path);
+    wchar_t* const slash = wcsrchr(writable, L'\\');
+    if (slash) { *slash = L'\0'; }
+    return true;
+}
+
+static uintptr_t TestBeginThread(void*, unsigned, unsigned (__stdcall*)(void*), void* run, unsigned, unsigned*) {
+    if (failThreadStart) { return 0; }
+    startedRun = run;
+    return reinterpret_cast<uintptr_t>(CreateEventW(NULL, FALSE, FALSE, NULL));
+}
+
+static HANDLE TestCreateEvent(LPSECURITY_ATTRIBUTES attributes, BOOL manual, BOOL initial, LPCWSTR name) {
+    ++eventCalls;
+    if (failEventAt && eventCalls == failEventAt) { return NULL; }
+    HANDLE const event = CreateEventW(attributes, manual, initial, name);
+    if (eventCalls <= 2) { createdEvents[eventCalls - 1] = event; }
+    return event;
+}
+
+static void DiagLog(const wchar_t*, ...) { ++diagnostics; }
 
 static bool TestGetAttributes(HPATHL path, GET_FILEEX_INFO_LEVELS, LPVOID data) {
     ++queries;
@@ -43,7 +91,7 @@ static bool TestGetAttributes(HPATHL path, GET_FILEEX_INFO_LEVELS, LPVOID data) 
 }
 
 static HANDLE TestFindFirst(LPCWSTR path, BOOL, DWORD) {
-    assert(wcscmp(path, L"directory") == 0);
+    assert(wcscmp(path, expectedDirectory) == 0);
     return registrationFails ? INVALID_HANDLE_VALUE : CreateEvent(NULL, FALSE, rearmFails, NULL);
 }
 static BOOL TestFindNext(HANDLE) { return !rearmFails; }
@@ -81,15 +129,15 @@ static DWORD TestWaitForMultipleObjects(DWORD count, const HANDLE* handles, BOOL
 }
 
 static FileWatchRun* NewRun(bool immediate, bool periodic = false) {
-    auto* const run = static_cast<FileWatchRun*>(GlobalAlloc(GPTR, sizeof(FileWatchRun)));
+    auto* const run = new FileWatchRun{};
     assert(run && !s_fileWatch.run);
     run->refs = 2;
     run->hwnd = Globals.hwndMain;
-    run->file = L"owned";
+    run->file = Path_Copy(L"owned");
     run->directory = L"directory";
     run->cancel = CreateEvent(NULL, TRUE, FALSE, NULL);
     run->baselineChanged = CreateEvent(NULL, FALSE, FALSE, NULL);
-    assert(run->cancel && run->baselineChanged);
+    assert(run->file && run->cancel && run->baselineChanged);
     run->generation = s_fileWatch.generation;
     run->immediate = immediate;
     run->periodic = periodic;
@@ -101,6 +149,13 @@ static FileWatchRun* NewRun(bool immediate, bool periodic = false) {
 }
 
 static DWORD WINAPI RunObserver(LPVOID run) { return FileChangeObserver(run); }
+
+static void AssertEventsClosed() {
+    DWORD flags = 0;
+    for (HANDLE event : createdEvents) {
+        assert(!event || !GetHandleInformation(event, &flags));
+    }
+}
 
 int main() {
     StopFileWatch(Globals.hwndMain);
@@ -184,6 +239,84 @@ int main() {
     HandleFileWatchFailure(postedGeneration, 0);
     assert(timerInterval == 500 && !s_fileWatch.run);
     StopFileWatch(Globals.hwndMain);
+
+    // Startup owns its file and directory independently of the caller.
+    waitFails = false;
+    wchar_t currentPath[] = L"C:\\long-watcher-directory-name\\owned";
+    Paths.CurrentFile = currentPath;
+    FileWatching.FileCheckInterval = 10;
+    pathCopies = eventCalls = 0;
+    assert(StartFileWatch());
+    run = s_fileWatch.run;
+    assert(run && startedRun == run && run->refs == 2);
+    currentPath[3] = L'X';
+    assert(wcscmp(run->file, L"C:\\long-watcher-directory-name\\owned") == 0);
+    assert(run->directory == L"C:\\long-watcher-directory-name");
+    expectedDirectory = L"C:\\long-watcher-directory-name";
+    fileSize = 11;
+    SetFileObservationData(true, &baseline);
+    observedCancel = run->cancel;
+    assert(FileChangeObserver(run) == 0);
+    expectedDirectory = L"directory";
+    StopFileWatch(Globals.hwndMain);
+    AssertEventsClosed();
+    currentPath[3] = L'l';
+    assert(pathAllocations == pathFrees);
+
+    // Run allocation, event, file-copy and thread failures clean up fully.
+    failNewKind = 1;
+    failNewAt = 1;
+    assert(!StartFileWatch() && !s_fileWatch.run && failNewAt == 0);
+    for (int failure = 1; failure <= 2; ++failure) {
+        eventCalls = pathCopies = 0;
+        createdEvents[0] = createdEvents[1] = NULL;
+        failEventAt = failure;
+        assert(!StartFileWatch() && !s_fileWatch.run);
+        AssertEventsClosed();
+        assert(pathAllocations == pathFrees);
+    }
+    failEventAt = 0;
+    for (int failure = 0; failure < 3; ++failure) {
+        pathCopies = eventCalls = 0;
+        failPathCopyAt = failure == 0 ? 1 : 0;
+        emptyPathCopyAt = failure == 1 ? 1 : 0;
+        truncatePathCopyAt = failure == 2 ? 1 : 0;
+        assert(!StartFileWatch() && !s_fileWatch.run && pathAllocations == pathFrees);
+        AssertEventsClosed();
+    }
+    failPathCopyAt = 0;
+    emptyPathCopyAt = truncatePathCopyAt = 0;
+    pathCopies = eventCalls = 0;
+    failThreadStart = true;
+    assert(!StartFileWatch() && !s_fileWatch.run && pathAllocations == pathFrees);
+    AssertEventsClosed();
+    failThreadStart = false;
+
+    // A missing, truncated or unallocatable directory falls back to worker polling.
+    for (int failure = 0; failure < 5; ++failure) {
+        pathCopies = eventCalls = waits = attempts = 0;
+        postedMessage = 0;
+        failPathCopyAt = failure == 0 ? 2 : 0;
+        emptyPathCopyAt = failure == 1 ? 2 : 0;
+        truncatePathCopyAt = failure == 2 ? 2 : 0;
+        failNewKind = failure == 4 ? 2 : 1;
+        failNewAt = failure >= 3 ? 2 : 0;
+        int const before = diagnostics;
+        assert(StartFileWatch());
+        run = s_fileWatch.run;
+        assert(run && run->directory.empty() && (!failNewAt));
+        if (failure >= 3) { assert(diagnostics == before + 1); }
+        fileSize = 10;
+        SetFileObservationData(true, &baseline);
+        changeOnPoll = true;
+        observedCancel = run->cancel;
+        assert(FileChangeObserver(run) == 0);
+        assert(attempts == 1 && postedMessage == WM_FILECHANGEDNOTIFY);
+        StopFileWatch(Globals.hwndMain);
+        AssertEventsClosed();
+        assert(pathAllocations == pathFrees);
+    }
+    failPathCopyAt = emptyPathCopyAt = truncatePathCopyAt = 0;
 
     puts("File watcher tests passed");
     return 0;

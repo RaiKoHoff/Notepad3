@@ -564,7 +564,7 @@ struct FileWatchRun {
     HANDLE cancel;
     HANDLE baselineChanged;
     HPATHL file;
-    HPATHL directory;
+    std::wstring directory;
     volatile LONG refs;
     bool immediate;
     bool periodic;
@@ -668,8 +668,7 @@ static inline void ReleaseFileWatchRun(FileWatchRun* run) {
         if (run->cancel) { CloseHandle(run->cancel); }
         if (run->baselineChanged) { CloseHandle(run->baselineChanged); }
         Path_Release(run->file);
-        Path_Release(run->directory);
-        GlobalFree(run);
+        delete run;
     }
 }
 
@@ -14642,8 +14641,8 @@ static unsigned int WINAPI FileChangeObserver(LPVOID parameter)
     auto* const run = static_cast<FileWatchRun*>(parameter);
     constexpr DWORD retryInterval = 100;
     HANDLE directoryChange = INVALID_HANDLE_VALUE;
-    if (Path_IsNotEmpty(run->directory) && WaitForSingleObject(run->cancel, 0) == WAIT_TIMEOUT) {
-        directoryChange = FindFirstChangeNotificationW(Path_Get(run->directory), FALSE,
+    if (!run->directory.empty() && WaitForSingleObject(run->cancel, 0) == WAIT_TIMEOUT) {
+        directoryChange = FindFirstChangeNotificationW(run->directory.c_str(), FALSE,
             FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_DIR_NAME |
             FILE_NOTIFY_CHANGE_ATTRIBUTES | FILE_NOTIFY_CHANGE_SIZE | FILE_NOTIFY_CHANGE_LAST_WRITE);
     }
@@ -14703,7 +14702,16 @@ static unsigned int WINAPI FileChangeObserver(LPVOID parameter)
 
 static bool StartFileWatch()
 {
-    auto* const run = static_cast<FileWatchRun*>(GlobalAlloc(GPTR, sizeof(FileWatchRun)));
+    FileWatchRun* run = NULL;
+    try {
+        run = new (std::nothrow) FileWatchRun{};
+    }
+    catch (const std::bad_alloc&) {
+        return false;
+    }
+    catch (const std::length_error&) {
+        return false;
+    }
     if (!run) { return false; }
 
     run->refs = 1;
@@ -14712,11 +14720,21 @@ static bool StartFileWatch()
     run->cancel = CreateEvent(NULL, TRUE, FALSE, NULL);
     run->baselineChanged = CreateEvent(NULL, FALSE, FALSE, NULL);
     run->file = Path_Copy(Paths.CurrentFile);
-    run->directory = Path_Copy(run->file);
-    if (!Path_RemoveFileSpec(run->directory)) {
-        Path_Release(run->directory);
-        run->directory = NULL; // The worker can still poll the file.
+    HPATHL const directory = Path_Copy(run->file);
+    if (Path_IsNotEmpty(directory) && Path_IsNotEmpty(run->file) &&
+        CompareStringOrdinal(Path_Get(directory), -1, Path_Get(run->file), -1, FALSE) == CSTR_EQUAL &&
+        Path_RemoveFileSpec(directory)) {
+        try {
+            run->directory.assign(Path_Get(directory) ? Path_Get(directory) : L"");
+        }
+        catch (const std::bad_alloc&) {
+            DiagLog(L"File watcher directory preparation failed: out of memory\n");
+        }
+        catch (const std::length_error&) {
+            DiagLog(L"File watcher directory preparation failed: length limit exceeded\n");
+        }
     }
+    Path_Release(directory);
     run->periodic = Settings2.FileWatchingMethod == FWMTH_BOTH;
     run->immediate = !run->periodic || FileWatching.FileCheckInterval <= MIN_FC_POLL_INTERVAL;
     run->interval = (DWORD)FileWatching.FileCheckInterval;
