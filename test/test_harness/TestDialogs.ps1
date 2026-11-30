@@ -79,6 +79,11 @@ try {
     Set-Content -LiteralPath (Join-Path $temp 'TitleInfoCleanup.inc') -Encoding utf8 -Value $source.Substring($cleanupStart, $cleanupBody + $cleanupEnd.Index + 1 - $cleanupStart)
     $standardTitle = $source.Contains('static std::wstring s_wchAdditionalTitleInfo')
     Set-Content -LiteralPath (Join-Path $temp 'TitleInfoMode.inc') -Encoding utf8 -Value "#define STANDARD_TITLE_INFO $([int]$standardTitle)"
+    $standardTitleCache = $source.Contains('static std::wstring s_wchCachedFilePath')
+    Add-Content -LiteralPath (Join-Path $temp 'TitleInfoMode.inc') -Encoding utf8 -Value "#define STANDARD_TITLE_CACHE $([int]$standardTitleCache)"
+    $titleWindowEnd = [regex]::Match($source.Substring($titleEnd), '(?ms)^void SetWindowTitle\(.*?^\}')
+    if (!$titleWindowEnd.Success) { throw 'Missing SetWindowTitle' }
+    Set-Content -LiteralPath (Join-Path $temp 'TitleWindow.inc') -Encoding utf8 -Value $source.Substring($titleEnd, $titleWindowEnd.Index + $titleWindowEnd.Length)
 
     $newWindowFunctions = foreach ($signature in @('static bool _PrepareNewWindowArguments(', 'bool DialogNewWindow(')) {
         $start = $source.IndexOf($signature, [StringComparison]::Ordinal)
@@ -161,6 +166,11 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'New window test build failed' }
     & (Join-Path $temp 'TestNewWindow.exe')
     if ($LASTEXITCODE -ne 0) { throw 'New window tests failed' }
+
+    & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl $workerFlags /std:c++20 /EHsc /I`"$temp`" `"$PSScriptRoot\TestWindowTitle.cpp`" PathLib.obj DynStrg.obj TestSettings.obj /Fe:TestWindowTitle.exe /link /OPT:REF shell32.lib shlwapi.lib ole32.lib uuid.lib user32.lib comctl32.lib"
+    if ($LASTEXITCODE -ne 0) { throw 'Window title test build failed' }
+    & (Join-Path $temp 'TestWindowTitle.exe')
+    if ($LASTEXITCODE -ne 0) { throw 'Window title tests failed' }
 
     & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl /c $workerFlags /std:c++20 /EHa /FI`"$PSScriptRoot\TestRunPathFaults.h`" `"$root\src\PathLib.cpp`" /Fo:PathLibRun.obj && cl /c $workerFlags /std:c++20 /EHa /FI`"$PSScriptRoot\TestDynStrgFaults.h`" `"$root\src\DynStrg.cpp`" /Fo:DynStrgRun.obj && cl $workerFlags /std:c++20 /EHsc /I`"$temp`" `"$PSScriptRoot\TestRunDialog.cpp`" PathLibRun.obj DynStrgRun.obj /Fe:TestRunDialog.exe /link /OPT:REF /NODEFAULTLIB:user32-stub.lib /NODEFAULTLIB:uxtheme-stub.lib shell32.lib shlwapi.lib ole32.lib uuid.lib user32.lib comctl32.lib"
     if ($LASTEXITCODE -ne 0) { throw 'Run dialog test build failed' }

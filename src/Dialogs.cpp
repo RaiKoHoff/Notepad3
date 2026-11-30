@@ -5898,7 +5898,7 @@ static const WCHAR* pszMod = DOCMODDIFYD;
 static const WCHAR* pszSep = L" - ";
 
 static WCHAR  s_wchCachedDisplayName[80] = { L'\0' };
-static HPATHL s_pthCachedFilePath = NULL;
+static std::wstring s_wchCachedFilePath;
 
 // ----------------------------------------------------------------------------
 
@@ -5914,10 +5914,6 @@ void SetWindowTitle(HWND hwnd, const HPATHL pthFilePath, const TITLEPROPS_T prop
     if (s_bFreezeAppTitle) {
         return;
     }
-    if (!s_pthCachedFilePath) {
-        s_pthCachedFilePath = Path_Allocate(L"");
-    }
-
     if (!forceRedraw) {
         if (s_properties.iFormat != properties.iFormat) {
             forceRedraw = true;
@@ -5952,7 +5948,9 @@ void SetWindowTitle(HWND hwnd, const HPATHL pthFilePath, const TITLEPROPS_T prop
         }
     }
     // assuming path is normalized (for speed)
-    if (Path_StrgComparePath(s_pthCachedFilePath, pthFilePath, Paths.WorkingDirectory, false) != 0) {
+    if (s_wchCachedFilePath.empty() || Path_IsEmpty(pthFilePath) ||
+        CompareStringOrdinal(s_wchCachedFilePath.c_str(), static_cast<int>(s_wchCachedFilePath.size()),
+            Path_Get(pthFilePath), static_cast<int>(Path_GetLength(pthFilePath)), TRUE) != CSTR_EQUAL) {
         forceRedraw = true;
         bFilePathChanged = true;
     }
@@ -5961,6 +5959,9 @@ void SetWindowTitle(HWND hwnd, const HPATHL pthFilePath, const TITLEPROPS_T prop
         return;
     }
 
+    const bool bRebuildDisplayName = bFilePathChanged || bExcerptChanged ||
+        (s_properties.iFormat >= 2 && properties.iFormat < 2);
+
     // save current state
     s_properties = properties;
 
@@ -5968,11 +5969,21 @@ void SetWindowTitle(HWND hwnd, const HPATHL pthFilePath, const TITLEPROPS_T prop
         StringCchCopy(s_compTitleExcerpt, COUNTOF(s_compTitleExcerpt), lpszExcerpt);
     }
     if (bFilePathChanged) {
-        if (Path_IsNotEmpty(pthFilePath)) {
-            Path_Reset(s_pthCachedFilePath, Path_Get(pthFilePath));
+        try {
+            if (Path_IsNotEmpty(pthFilePath)) {
+                s_wchCachedFilePath.assign(Path_Get(pthFilePath), Path_GetLength(pthFilePath));
+            }
+            else {
+                s_wchCachedFilePath.clear();
+            }
         }
-        else {
-            Path_Empty(s_pthCachedFilePath, false);
+        catch (const std::bad_alloc&) {
+            s_wchCachedFilePath.clear();
+            DiagLog(L"Window title path cache unavailable: out of memory.\n");
+        }
+        catch (const std::length_error&) {
+            s_wchCachedFilePath.clear();
+            DiagLog(L"Window title path cache unavailable: length limit exceeded.\n");
         }
     }
 
@@ -6041,13 +6052,12 @@ void SetWindowTitle(HWND hwnd, const HPATHL pthFilePath, const TITLEPROPS_T prop
     else if (Path_IsNotEmpty(pthFilePath)) {
 
         if (properties.iFormat < 2) {
-            if (bFilePathChanged) {
-                //StringCchCopy(s_wchCachedDisplayName, COUNTOF(s_wchCachedDisplayName), Path_FindFileName(s_pthCachedFilePath));
-                Path_GetDisplayName(s_wchCachedDisplayName, COUNTOF(s_wchCachedDisplayName), s_pthCachedFilePath, s_szUntitled, true);
+            if (bRebuildDisplayName) {
+                Path_GetDisplayName(s_wchCachedDisplayName, COUNTOF(s_wchCachedDisplayName), pthFilePath, s_szUntitled, true);
             }
             StringCchCat(szTitle, COUNTOF(szTitle), s_wchCachedDisplayName);
             if (properties.iFormat == 1) {
-                HPATHL hdir = Path_Copy(s_pthCachedFilePath);
+                HPATHL hdir = Path_Allocate(s_wchCachedFilePath.empty() ? Path_Get(pthFilePath) : s_wchCachedFilePath.c_str());
                 if (Path_IsNotEmpty(hdir)) {
                     Path_RemoveFileSpec(hdir);
                 }
@@ -7525,9 +7535,7 @@ void CleanupDlgResources()
 {
     std::wstring().swap(s_wchAdditionalTitleInfo);
     s_bAdditionalTitleInfoValid = true;
-    if (s_pthCachedFilePath) {
-        Path_Release(s_pthCachedFilePath);
-    }
+    std::wstring().swap(s_wchCachedFilePath);
 }
 
 

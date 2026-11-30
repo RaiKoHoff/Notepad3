@@ -114,7 +114,11 @@ static void DiagLog(const wchar_t* format, ...) {
 }
 #endif
 #include "TitleInfo.inc"
+#if STANDARD_TITLE_CACHE
+static std::wstring s_wchCachedFilePath;
+#else
 static HPATHL s_pthCachedFilePath = nullptr;
+#endif
 #include "TitleInfoCleanup.inc"
 static std::wstring RenderTitleInfo() {
     WCHAR szTitle[1024] = L"Notepad3";
