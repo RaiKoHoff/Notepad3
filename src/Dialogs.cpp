@@ -1648,20 +1648,20 @@ CASE_WM_CTLCOLOR_SET:
 
         case IDC_COMMANDLINE: {
             bool bEnableOK = false;
-            HSTRINGW       hargs_str = StrgCreate(NULL);
-            wchar_t* const args_buf = StrgWriteAccessBuf(hargs_str, CMDLN_LENGTH_LIMIT);
-
-            if (GetDlgItemText(hwnd, IDC_COMMANDLINE, args_buf, (int)StrgGetAllocLength(hargs_str))) {
-                StrgSanitize(hargs_str);
-                if (ExtractFirstArgument(args_buf, args_buf, NULL, (int)StrgGetAllocLength(hargs_str))) {
-                    StrgSanitize(hargs_str);
-                    if (StrgIsNotEmpty(hargs_str)) {
-                        bEnableOK = true;
-                    }
+            try {
+                std::wstring args(CMDLN_LENGTH_LIMIT + 1, L'\0');
+                if (GetDlgItemText(hwnd, IDC_COMMANDLINE, args.data(), (int)args.size()) &&
+                    ExtractFirstArgument(args.data(), args.data(), NULL, (int)args.size())) {
+                    bEnableOK = args[0] != L'\0';
                 }
             }
+            catch (const std::bad_alloc&) {
+                DiagLog(L"Run dialog command-line validation: out of memory\n");
+            }
+            catch (const std::length_error&) {
+                DiagLog(L"Run dialog command-line validation: length limit exceeded\n");
+            }
             DialogEnableControl(hwnd, IDOK, bEnableOK);
-            StrgDestroy(hargs_str);
         }
         break;
 

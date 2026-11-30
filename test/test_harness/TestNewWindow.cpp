@@ -2,6 +2,7 @@
 #include <shellapi.h>
 #include <commctrl.h>
 #include <shlobj.h>
+#include <shlwapi.h>
 #include <string>
 #include <cstdio>
 #include <cstdlib>
@@ -14,6 +15,7 @@ extern "C" {
 #include "..\..\src\Dlapi.h"
 }
 #include "TitleInfoMode.inc"
+#include "RunCommandLineMode.inc"
 
 #define COUNTOF(value) _countof(value)
 constexpr size_t PATHLONG_MAX_CCH = 0x8000;
@@ -100,7 +102,7 @@ DWORD InfoBoxLastError(LPCWSTR context, DWORD error) {
 #define ShellExecuteExW TestShellExecuteExW
 #include "NewWindow.inc"
 
-#if STANDARD_TITLE_INFO
+#if STANDARD_TITLE_INFO || STANDARD_RUN_COMMAND_LINE
 static int titleDebugMessages;
 static WCHAR titleDiagnostic[256];
 static void DiagLog(const wchar_t* format, ...) {
@@ -192,6 +194,30 @@ static INT_PTR ThemedDialogBoxParam(HINSTANCE, LPCWSTR, HWND hwnd, DLGPROC proc,
     return favoriteResult;
 }
 #include "FavoritesDlg.inc"
+
+static bool StrIsEmpty(LPCWSTR text) { return !text || !*text; }
+static bool TrimSpcW(LPWSTR text) {
+    return text && *text && StrTrimW(text, L" \t\v");
+}
+#include "RunHelpers.inc"
+static LPCWSTR runText;
+static bool runEnabled;
+static int runTextCapacity;
+static UINT TestRunGetDlgItemText(HWND, int, LPWSTR buffer, int capacity) {
+    runTextCapacity = capacity;
+    StringCchCopyW(buffer, capacity, runText);
+    return static_cast<UINT>(wcslen(buffer));
+}
+static void DialogEnableControl(HWND, int, bool enabled) { runEnabled = enabled; }
+#undef GetDlgItemText
+#define GetDlgItemText TestRunGetDlgItemText
+#define IDC_COMMANDLINE 1
+static void ValidateRunCommandLine(HWND hwnd) {
+    switch (IDC_COMMANDLINE) {
+#include "RunCommandLine.inc"
+    }
+}
+#undef GetDlgItemText
 
 void CloseApplication() { ++closes; }
 void RunNewWindowReload() {
@@ -401,6 +427,47 @@ int main()
         CHECK(favoriteDialogOpens == 0 && reportedErrors == 1 && reportedError == ERROR_OUTOFMEMORY);
         CHECK(favorite.text == L"C:\\original.txt" && allocatedPaths == releasedPaths);
     }
+
+    runText = L"";
+    ValidateRunCommandLine(nullptr);
+    CHECK(!runEnabled && runTextCapacity == CMDLN_LENGTH_LIMIT + 1);
+    runText = L" \t ";
+    ValidateRunCommandLine(nullptr);
+    CHECK(!runEnabled);
+    runText = L"\"\" --argument";
+    ValidateRunCommandLine(nullptr);
+    CHECK(!runEnabled);
+    runText = L"\"C:\\Program Files\\app.exe\" /argument";
+    ValidateRunCommandLine(nullptr);
+    CHECK(runEnabled);
+    runText = L"notepad.exe file.txt";
+    ValidateRunCommandLine(nullptr);
+    CHECK(runEnabled);
+    std::wstring longRunText(CMDLN_LENGTH_LIMIT + 10, L'x');
+    runText = longRunText.c_str();
+    ValidateRunCommandLine(nullptr);
+    CHECK(runEnabled && runTextCapacity == CMDLN_LENGTH_LIMIT + 1);
+    longRunText.assign(CMDLN_LENGTH_LIMIT, L' ');
+    longRunText.push_back(L'x');
+    runText = longRunText.c_str();
+    ValidateRunCommandLine(nullptr);
+    CHECK(!runEnabled);
+#if STANDARD_RUN_COMMAND_LINE
+    int const previousMessages = titleDebugMessages;
+    runText = L"notepad.exe";
+    ValidateRunCommandLine(nullptr);
+    CHECK(runEnabled);
+    failNextNew = true;
+    ValidateRunCommandLine(nullptr);
+    CHECK(!failNextNew && !runEnabled && titleDebugMessages == previousMessages + 1
+        && wcsstr(titleDiagnostic, L"out of memory") != nullptr);
+    failNextTitleLength = true;
+    ValidateRunCommandLine(nullptr);
+    CHECK(!failNextTitleLength && !runEnabled && titleDebugMessages == previousMessages + 2
+        && wcsstr(titleDiagnostic, L"length limit exceeded") != nullptr);
+    ValidateRunCommandLine(nullptr);
+    CHECK(runEnabled);
+#endif
 
     std::printf("New window checks: %d failures\n", failures);
     return failures ? 1 : 0;
