@@ -103,8 +103,17 @@ DWORD WINAPI TestLongPathW(LPCWSTR input, LPWSTR output, DWORD size)
 {
     ++longPathCalls;
     if (!longPathMode) { return GetLongPathNameW(input, output, size); }
-    if (!output) { failRealloc = true; return 512; }
-    return 0;
+    if (!output && longPathMode == 2) { SetLastError(ERROR_FILE_NOT_FOUND); return 0; }
+    LPCWSTR const value = longPathMode == 8 ? L"\\\\server\\share\\very-long-name.txt"
+        : longPathMode == 9 ? L"a:" : L"c:\\fixture folder\\long-file-name.txt";
+    DWORD const length = static_cast<DWORD>(wcslen(value));
+    if (!output) { return length + 1; }
+    if (longPathMode == 3) { output[0] = L'X'; return 0; }
+    if (longPathMode == 4) { output[0] = L'X'; return size + 1; }
+    if (FAILED(StringCchCopyW(output, size, value))) { return length + 1; }
+    if (longPathMode == 7) { output[2] = L'\0'; }
+    if (longPathMode >= 5 && longPathMode <= 6) { failHeapAt = longPathMode - 4; }
+    return length;
 }
 
 DWORD WINAPI TestShortPathW(LPCWSTR input, LPWSTR output, DWORD size)

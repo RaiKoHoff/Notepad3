@@ -278,10 +278,50 @@ int main(void)
     CHECK(shortPath != NULL);
     if (shortPath) {
         TestSetLongPathMode(1);
-        int const before = TestDiagnosticCount();
+        CHECK(Path_GetLongPathNameEx(shortPath) == wcslen(L"C:\\fixture folder\\long-file-name.txt"));
+        CHECK(TestLongPathCalls() == 2 && wcscmp(Path_Get(shortPath), L"C:\\fixture folder\\long-file-name.txt") == 0);
+        TestSetLongPathMode(8);
+        CHECK(Path_GetLongPathNameEx(shortPath) == wcslen(L"\\\\server\\share\\very-long-name.txt"));
+        CHECK(wcscmp(Path_Get(shortPath), L"\\\\server\\share\\very-long-name.txt") == 0);
+        TestSetLongPathMode(9);
+        CHECK(Path_GetLongPathNameEx(shortPath) == 2);
+        CHECK(wcscmp(Path_Get(shortPath), L"a:") == 0);
+        CHECK(Path_Reset(shortPath, L"C:\\fixture\\name") > 0);
+        TestSetLongPathMode(2);
+        int const beforeQuery = TestDiagnosticCount();
         CHECK(Path_GetLongPathNameEx(shortPath) == 0);
-        CHECK(TestReallocFailed() && TestLongPathCalls() == 1 && TestDiagnosticCount() == before + 1);
-        CHECK(wcscmp(Path_Get(shortPath), L"C:\\fixture\\name") == 0);
+        CHECK(TestLongPathCalls() == 1 && wcscmp(Path_Get(shortPath), L"C:\\fixture\\name") == 0);
+        CHECK(TestDiagnosticCount() == beforeQuery);
+        int const longFailureModes[] = { 3, 4, 5, 6, 7, 1, 1 };
+        for (int failure = 0; failure < 7; ++failure) {
+            CHECK(Path_Reset(shortPath, L"C:\\fixture\\name") > 0);
+            TestSetLongPathMode(longFailureModes[failure]);
+            int const before = TestDiagnosticCount();
+            if (failure == 5) TestFailNew(1);
+            if (failure == 6) TestFailLength();
+            CHECK(Path_GetLongPathNameEx(shortPath) == 0);
+            CHECK(TestDiagnosticCount() == before + 1);
+            CHECK(TestLongPathCalls() == (failure >= 5 ? 1 : 2));
+            CHECK(failure != 5 || TestNewFailed());
+            CHECK(failure != 6 || TestLengthFailed());
+            CHECK((failure != 2 && failure != 3) || TestHeapFailed());
+            CHECK(wcscmp(Path_Get(shortPath), L"C:\\fixture\\name") == 0);
+        }
+        WCHAR prefixInput[320] = L"C:\\";
+        for (size_t i = 3; i < 300; ++i) prefixInput[i] = L'a';
+        prefixInput[300] = L'\0';
+        CHECK(Path_Reset(shortPath, prefixInput) > 0);
+        TestSetLongPathMode(2);
+        CHECK(Path_GetLongPathNameEx(shortPath) == 0);
+        WCHAR postPrefix[340];
+        CHECK(SUCCEEDED(StringCchCopyW(postPrefix, ARRAYSIZE(postPrefix), Path_Get(shortPath))));
+        CHECK(wcscmp(postPrefix, prefixInput) == 0 ||
+            (wcsncmp(postPrefix, L"\\\\?\\", 4) == 0 && wcscmp(postPrefix + 4, prefixInput) == 0));
+        CHECK(Path_Reset(shortPath, prefixInput) > 0);
+        TestSetLongPathMode(1);
+        TestFailNew(1);
+        CHECK(Path_GetLongPathNameEx(shortPath) == 0 && TestNewFailed());
+        CHECK(wcscmp(Path_Get(shortPath), postPrefix) == 0);
         TestSetLongPathMode(0);
         TestSetShortPathMode(1);
         CHECK(Path_ToShortPathName(shortPath) == wcslen(L"C:\\FIXTUR~1\\LONGNAME.TXT"));
@@ -338,6 +378,16 @@ int main(void)
         if (shortLength > 0 && shortLength < ARRAYSIZE(shortExpected)) {
             CHECK(Path_ToShortPathName(path) == shortLength);
             CHECK(wcscmp(Path_Get(path), shortExpected) == 0);
+            WCHAR longExpected[MAX_PATH];
+            DWORD const longLength = GetLongPathNameW(shortExpected, longExpected, ARRAYSIZE(longExpected));
+            CHECK(longLength > 0 && longLength < ARRAYSIZE(longExpected));
+            if (longLength > 0 && longLength < ARRAYSIZE(longExpected)) {
+                LPWSTR const colon = wcschr(longExpected, L':');
+                if (longLength > 2 && colon && colon > longExpected) CharUpperBuffW(colon - 1, 1);
+                CHECK(Path_Reset(path, shortExpected) > 0);
+                CHECK(Path_GetLongPathNameEx(path) == longLength);
+                CHECK(wcscmp(Path_Get(path), longExpected) == 0);
+            }
         }
         CHECK(Path_Reset(path, expected) > 0);
         CHECK(Path_ToShortPathName(path) == 0);

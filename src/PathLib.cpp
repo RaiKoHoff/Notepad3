@@ -1767,21 +1767,32 @@ size_t PTHAPI Path_GetLongPathNameEx(HPATHL hpth_in_out)
         //InfoBoxLastError(L"Path_GetLongPathNameEx()", 0);
         return 0;
     }
-    LPWSTR const buf = StrgWriteAccessBuf(hstr_io, _len);
-    if (!buf || StrgGetAllocLength(hstr_io) < _len) {
-        _LogPathFailure(L"Path normalization: long path buffer allocation failed\n");
-        return 0;
-    }
-    size_t const res = (size_t)GetLongPathNameW(buf, buf, _len);
-    StrgSanitize(hstr_io);
-
-    if (res > 2ULL) {
-        LPWSTR const pos = wcschr(buf, L':');
-        if (pos && (pos > buf)) {
-            CharUpperBuffW(pos - 1, 1);
+    try {
+        std::wstring buffer(_len, L'\0');
+        DWORD const len = GetLongPathNameW(StrgGet(hstr_io), buffer.data(), _len);
+        if (!len || len >= _len || buffer[len] != L'\0' || wcslen(buffer.c_str()) != len) {
+            _LogPathFailure(L"Long path: conversion failed or result exceeds buffer\n");
+            return 0;
         }
+        if (len > 2) {
+            LPWSTR const pos = wcschr(buffer.data(), L':');
+            if (pos && (pos > buffer.data())) {
+                CharUpperBuffW(pos - 1, 1);
+            }
+        }
+        if (!_PathReplaceWithCopy(hpth_in_out, buffer.c_str())) {
+            _LogPathFailure(L"Long path: result copy failed\n");
+            return 0;
+        }
+        return len;
     }
-    return res;
+    catch (const std::bad_alloc&) {
+        _LogPathFailure(L"Long path: allocation failed\n");
+    }
+    catch (const std::length_error&) {
+        _LogPathFailure(L"Long path: length limit exceeded\n");
+    }
+    return 0;
 }
 
 // ----------------------------------------------------------------------------
