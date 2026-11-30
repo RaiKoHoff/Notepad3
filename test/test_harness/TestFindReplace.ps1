@@ -19,7 +19,7 @@ try {
     $mode = [regex]::Match($source, '(?m)^typedef enum \{ FRMOD_IGNORE[^\r\n]+')
     if (!$mode.Success) { throw 'Missing search update modes' }
     $functions = foreach ($name in @('_FindInTarget', '_UnSlashLowOctalA', '_CheckRegExReplTargetA', '_TransformReplaceBackslashes', '_EscapeWildcards')) {
-        $start = [regex]::Match($source, "(?m)^static\s+(?:DocPos|void|int)\s+$name\([^;]*?\)\s*\{")
+        $start = [regex]::Match($source, "(?m)^static\s+(?:DocPos|void|bool|int)\s+$name\([^;]*?\)\s*\{")
         if (!$start.Success) { throw "Missing $name" }
         $body = $source.IndexOf('{', $start.Index)
         $end = [regex]::Match($source.Substring($body), '(?m)^}')
@@ -40,7 +40,7 @@ try {
     $patternState = [regex]::Match($source, '(?m)^static std::wstring s_currentFindPattern;')
     if (!$patternState.Success -and !$alternateSource) { throw 'Missing current find pattern state' }
     if ($patternState.Success) {
-        $patternFunctions = foreach ($name in @('FindReplaceInit', 'FindReplaceRelease', 'IsFindPatternEmpty', 'GetFindPattern', 'SetFindPattern', 'SetFindPatternMB', 'LengthOfFindPattern', 'FindReplaceUseSelection')) {
+        $patternFunctions = foreach ($name in @('FindReplaceInit', 'FindReplaceRelease', 'IsFindPatternEmpty', 'GetFindPattern', 'SetFindPattern', 'SetFindPatternMB', 'LengthOfFindPattern', 'FindReplaceUseSelection', '_EditGetFindStrg')) {
             $start = [regex]::Match($source, "(?m)^(?:static )?(?:void|bool|size_t|LPCWSTR|LPEDITFINDREPLACE)\s+$name\([^\r\n]*\)\s*(?=\{)")
             if (!$start.Success) { throw "Missing $name" }
             $body = $source.IndexOf('{', $start.Index)
@@ -53,6 +53,7 @@ try {
             '#include "TestFindPatternSupport.h"',
             $patternState.Value,
             'static EDITFINDREPLACE s_FindReplaceData = INIT_EFR_DATA;',
+            ($functions | Where-Object { $_ -match '(?s)^static\s+(?:void|bool)\s+_EscapeWildcards\(' }),
             ($patternFunctions -join "`n"),
             '#include "TestFindPatternCases.h"'
         )
@@ -68,7 +69,7 @@ try {
     & (Join-Path $temp 'TestFindReplace.exe')
     if ($LASTEXITCODE -ne 0) { throw 'FindReplace tests failed' }
     if ($patternState.Success) {
-        & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl $flags /std:c++20 /EHs `"$patternTest`" Helpers.obj PathLib.obj DynStrg.obj /Fe:TestFindPattern.exe /link /OPT:REF /NODEFAULTLIB:user32-stub.lib /NODEFAULTLIB:uxtheme-stub.lib shell32.lib shlwapi.lib ole32.lib uuid.lib user32.lib advapi32.lib gdi32.lib"
+        & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl /c $flags /std:c++20 /EHs /FI`"$PSScriptRoot\TestDynStrgFaults.h`" `"$root\src\DynStrg.cpp`" /Fo:DynStrgFault.obj && cl $flags /std:c++20 /EHs `"$patternTest`" Helpers.obj PathLib.obj DynStrgFault.obj /Fe:TestFindPattern.exe /link /OPT:REF /NODEFAULTLIB:user32-stub.lib /NODEFAULTLIB:uxtheme-stub.lib shell32.lib shlwapi.lib ole32.lib uuid.lib user32.lib advapi32.lib gdi32.lib"
         if ($LASTEXITCODE -ne 0) { throw 'Find pattern test build failed' }
         & (Join-Path $temp 'TestFindPattern.exe')
         if ($LASTEXITCODE -ne 0) { throw 'Find pattern tests failed' }

@@ -451,15 +451,16 @@ static void  _SetSearchFlags(HWND hwnd, LPEDITFINDREPLACE lpefr)
 // Wildcard search uses the regexp engine to perform a simple search with * ? as wildcards
 // instead of more advanced and user-unfriendly RegExpr syntax
 // for speed, we only need POSIX syntax here
-static void  _EscapeWildcards(wchar_t* wchFind, size_t cch, LPEDITFINDREPLACE lpefr)
+static bool _EscapeWildcards(wchar_t* wchFind, size_t cch, LPEDITFINDREPLACE lpefr)
 {
+    if (cch > (SIZE_MAX / sizeof(wchar_t) - 1) / 2) {
+        return false;
+    }
     wchar_t* const wchWildcardEscaped = static_cast<wchar_t*>(AllocMem(((cch<<1) + 1) * sizeof(wchar_t), HEAP_ZERO_MEMORY));
     if (wchWildcardEscaped) {
 
         size_t iSource = 0;
         size_t iDest = 0;
-
-        lpefr->fuFlags |= SCFIND_REGEXP;
 
         bool bEsc = false;
         while ((iSource < cch) && (wchFind[iSource] != L'\0')) {
@@ -497,9 +498,14 @@ static void  _EscapeWildcards(wchar_t* wchFind, size_t cch, LPEDITFINDREPLACE lp
             ++iSource;
         }
 
-        StringCchCopyN(wchFind, cch, wchWildcardEscaped, (cch << 1) + 1);
+        HRESULT const result = StringCchCopyN(wchFind, cch, wchWildcardEscaped, (cch << 1) + 1);
         FreeMem(wchWildcardEscaped);
+        if (SUCCEEDED(result)) {
+            lpefr->fuFlags |= SCFIND_REGEXP;
+            return true;
+        }
     }
+    return false;
 }
 
 
@@ -514,62 +520,68 @@ static LPCWSTR _EditGetFindStrg(HWND hwnd, const LPEDITFINDREPLACE lpefr, bool b
     if (!lpefr) {
         return NULL;
     }
-
-    static HSTRINGW hfind = NULL;
-    // TODO: StrgDestroy(hfind);
-
-    if (!hfind) {
-        hfind = StrgCreate(NULL);
-    }
-
-    // 1st: try last used pattern
-    if (StrgIsEmpty(lpefr->chFindPattern) && bFillEmpty) {
-        StrgReset(hfind, GetFindPattern());
-    } else {
-        StrgReset(hfind, StrgGet(lpefr->chFindPattern));
-    }
-
-    // 2nd: try get clipboard content
-    if (StrgIsEmpty(hfind) && bFillEmpty && Settings.SearchByClipboardIfEmpty) {
-        LPWSTR const buf = StrgWriteAccessBuf(hfind, FNDRPL_BUFFER);
-        EditGetClipboardW(buf, StrgGetAllocLength(hfind));
-        StrgSanitize(hfind);
-    }
-
-    // 3nd: try get most recently used find pattern
-    if (StrgIsEmpty(hfind) && bFillEmpty) {
-        LPWSTR const buf = StrgWriteAccessBuf(hfind, FNDRPL_BUFFER);
-        MRU_Enum(Globals.pMRUfind, 0, buf, (int)StrgGetAllocLength(hfind));
-        StrgSanitize(hfind);
-    }
-
-    // 4th: return if still empty
-    if (StrgIsEmpty(hfind)) {
-        //~StrgDestroy(hfind); - static for speed
+    if (!lpefr->chFindPattern) {
+        DiagLog(L"Find pattern preparation failed: invalid dialog data\n");
         return NULL;
     }
 
-    // ensure to F/R-dialog data structure consistency
-    StrgReset(lpefr->chFindPattern, StrgGet(hfind));
-    SetFindPattern(StrgGet(hfind));
+    static std::wstring result;
+    try {
+        LPCWSTR const source = (StrgIsEmpty(lpefr->chFindPattern) && bFillEmpty)
+            ? GetFindPattern() : StrgGet(lpefr->chFindPattern);
+        std::wstring find(source ? source : L"");
 
-    if (lpefr->bWildcardSearch) {
-        // _EscapeWildcards can expand each char to two (e.g. '|' -> '\|', '*' -> '.*'),
-        // so ensure the buffer holds at least 2× the current content length.
-        size_t const expandCap = (StrgGetLength(hfind) * 2) + 2;
-        LPWSTR const buf = StrgWriteAccessBuf(hfind, max_s(expandCap, (size_t)FNDRPL_BUFFER));
-        _EscapeWildcards(buf, StrgGetAllocLength(hfind), lpefr);
-        StrgSanitize(hfind);
+        if (find.empty() && bFillEmpty) {
+            std::wstring buffer(static_cast<size_t>(FNDRPL_BUFFER) + 1, L'\0');
+            if (Settings.SearchByClipboardIfEmpty) {
+                EditGetClipboardW(buffer.data(), buffer.size());
+            }
+            if (buffer[0] == L'\0') {
+                MRU_Enum(Globals.pMRUfind, 0, buffer.data(), static_cast<int>(buffer.size()));
+            }
+            find.assign(buffer.c_str());
+        }
+        if (find.empty()) {
+            return NULL;
+        }
+
+        std::wstring current(find);
+        size_t const length = find.length();
+        if (length >= STRSAFE_MAX_CCH || !StrgWriteAccessBuf(lpefr->chFindPattern, length) ||
+            StrgGetAllocLength(lpefr->chFindPattern) <= length ||
+            StrgReset(lpefr->chFindPattern, find.c_str()) <= 0) {
+            DiagLog(L"Find pattern preparation failed: unable to update dialog data\n");
+            return NULL;
+        }
+        s_currentFindPattern.swap(current);
+
+        if (lpefr->bWildcardSearch) {
+            if (find.size() > (find.max_size() - 3) / 2) {
+                throw std::length_error("find pattern too long");
+            }
+            size_t const capacity = max_s((find.size() * 2) + 2, static_cast<size_t>(FNDRPL_BUFFER)) + 1;
+            find.resize(capacity, L'\0');
+            if (!_EscapeWildcards(find.data(), find.size(), lpefr)) {
+                DiagLog(L"Find pattern preparation failed: wildcard transformation\n");
+                return NULL;
+            }
+            find.resize(wcslen(find.c_str()));
+        }
+
+        bool const bIsRegEx = (lpefr->fuFlags & SCFIND_REGEXP);
+        if (lpefr->bTransformBS && !bIsRegEx) {
+            find.resize(UnSlashW(find.data(), CP_UTF8));
+        }
+        result.swap(find);
+        return result.c_str();
     }
-
-    bool const bIsRegEx = (lpefr->fuFlags & SCFIND_REGEXP);
-    if (lpefr->bTransformBS || bIsRegEx) {
-        LPWSTR const buf = StrgWriteAccessBuf(hfind, FNDRPL_BUFFER);
-        if (!bIsRegEx) { UnSlashW(buf, CP_UTF8); }
-        StrgSanitize(hfind);
+    catch (const std::bad_alloc&) {
+        DiagLog(L"Find pattern preparation failed: out of memory\n");
     }
-
-    return StrgGet(hfind);
+    catch (const std::length_error&) {
+        DiagLog(L"Find pattern preparation failed: length limit exceeded\n");
+    }
+    return NULL;
 }
 
 
