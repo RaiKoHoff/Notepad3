@@ -126,10 +126,6 @@ bool DirList_PropertyDlg(HWND hwnd,int iItem);
 
 //bool DirList_GetLongPathName(HWND hwnd,LPWSTR lpszLongPath,int length);
 
-//==== DlSelectItem() =========================================================
-
-bool DirList_SelectItem(HWND hwnd,LPCWSTR lpszDisplayName,LPCWSTR lpszFullPath);
-
 //==== DlCreateFilter() and DlMatchFilter() ===================================
 
 #define DL_FILTER_BUFSIZE 128

@@ -878,68 +878,6 @@ bool DirList_GetLongPathName(HWND hwnd,LPWSTR lpszLongPath,int length)
 
 //=============================================================================
 //
-//  DirList_SelectItem()
-//
-//  Select specified item in the list
-//
-bool DirList_SelectItem(HWND hwnd,LPCWSTR lpszDisplayName,LPCWSTR lpszFullPath)
-{
-
-#define LVIS_FLAGS LVIS_SELECTED|LVIS_FOCUSED
-
-    if (StrIsEmpty(lpszFullPath)) {
-        return false;
-    }
-
-    HPATHL hshort_pth = Path_Allocate(lpszFullPath);
-    Path_ToShortPathName(hshort_pth);
-
-    SHFILEINFO shfi = { 0 };
-    if (StrIsEmpty(lpszDisplayName)) {
-        SHGetFileInfoW(lpszFullPath, 0, &shfi, sizeof(SHFILEINFO), SHGFI_DISPLAYNAME);
-    } else {
-        StringCchCopy(shfi.szDisplayName, COUNTOF(shfi.szDisplayName), lpszDisplayName);
-    }
-    LV_FINDINFO lvfi = { 0 };
-    lvfi.flags = LVFI_STRING;
-    lvfi.psz   = shfi.szDisplayName;
-
-    DLITEM dli = { 0 };
-    dli.mask = DLI_ALL;
-
-    HPATHL hpthFileName = Path_Allocate(NULL);
-    dli.pthFileName = Path_WriteAccessBuf(hpthFileName, PATHLONG_MAX_CCH);
-
-    HSTRINGW hstrDisplayName = StrgCreate(NULL);
-    dli.strDisplayName = StrgWriteAccessBuf(hstrDisplayName, INTERNET_MAX_URL_LENGTH);
-
-    int i = -1;
-    bool res = false;
-    while ((i = ListView_FindItem(hwnd, i, &lvfi)) != -1) {
-
-        DirList_GetItem(hwnd,i,&dli);
-        GetShortPathNameW(dli.pthFileName, dli.pthFileName, (DWORD)Path_GetBufCount(hpthFileName));
-        Path_Sanitize(hpthFileName);
-
-        if (StringCchCompareXI(dli.pthFileName, Path_Get(hshort_pth)) == 0) {
-            ListView_SetItemState(hwnd,i,LVIS_FLAGS,LVIS_FLAGS);
-            ListView_EnsureVisible(hwnd,i,false);
-            res = true;
-            break;
-        }
-
-    }
-
-    StrgDestroy(hstrDisplayName);
-    Path_Release(hpthFileName);
-    Path_Release(hshort_pth);
-    return res;
-}
-
-
-
-//=============================================================================
-//
 //  DirList_CreateFilter()
 //
 //  Create a valid DL_FILTER structure

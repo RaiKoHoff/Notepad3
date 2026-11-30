@@ -6153,11 +6153,6 @@ void ComboBox_SetTextW(HWND hDlg, int nIDDlgItem, LPCWSTR wstr)
     ComboBox_SetText(GetDlgItem(hDlg, nIDDlgItem), wstr ? wstr : L"");
 }
 
-void ComboBox_SetTextHW(HWND hDlg, int nIDDlgItem, const HSTRINGW hstr)
-{
-    ComboBox_SetText(GetDlgItem(hDlg, nIDDlgItem), StrgIsNotEmpty(hstr) ? StrgGet(hstr) : L"");
-}
-
 #if 0
 void ComboBox_AddStringMB2W(HWND hDlg, int nIDDlgItem, LPCSTR lpString)
 {
