@@ -6,6 +6,7 @@ There are 26 locales under `language\np3_<LANG>_<COUNTRY>\`; language packs buil
 
 ## Resource invariants
 
+- File-dialog filters require a double-NUL terminator and storage that remains valid throughout the dialog call; `_ConvertFilterStrToSpec` retains pointers into that storage ([source](../../src/Dialogs.cpp#L7534-L7582), [boundary test](../../test/test_harness/TestThemeDialogs.cpp)).
 - Set the thread UI language before caching strings from `LoadMUILibrary`. Loading the module alone can leave `LoadStringW` resolving the previous language. Keep `SetMuiLanguage` before the status label loads in [`LoadLanguageResources`](../../src/MuiLanguage.cpp#L467-L486). A headless probe using the built language packs got `Z` when switching from German to French before `SetThreadUILanguage`, and `Lgn` after.
 - Every `IDS_MUI_*` in `language\common_res.h` must exist in all locale `strings_*.rc` files. A missing entry does not fail the build: `LoadLngStringW()` silently falls back to the built-in English string.
 - Every `IDS_LEX_*` must exist in the corresponding locale `lexer_*.rc` files. See [Lexer development](lexer-development.md) for style-label localization.

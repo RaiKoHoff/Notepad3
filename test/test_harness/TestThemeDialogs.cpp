@@ -1,0 +1,133 @@
+#include <windows.h>
+#include <shobjidl.h>
+#include <string>
+#include <new>
+#include <stdexcept>
+#include <cstdio>
+#include <cstdlib>
+#include <cwchar>
+#include "..\..\src\TypeDefs.h"
+extern "C" {
+#include "..\..\src\DynStrg.h"
+}
+#include "ThemeDialogsMode.inc"
+
+GLOBALS_T Globals{};
+static bool failNextNew;
+void* operator new(size_t size) {
+    if (failNextNew) {
+        failNextNew = false;
+        throw std::bad_alloc();
+    }
+    if (void* memory = std::malloc(size ? size : 1)) { return memory; }
+    throw std::bad_alloc();
+}
+void operator delete(void* memory) noexcept { std::free(memory); }
+void operator delete(void* memory, size_t) noexcept { std::free(memory); }
+
+static int failures, pathsAllocated, pathsReleased, opens, saves, imports, exports, errors;
+static DWORD reportedError;
+static bool dialogResult, operationResult, themesExist;
+static bool maximumFilter;
+static bool filterCorrect;
+static int flagsSeen;
+struct FakePath { WCHAR text[32]; };
+static FakePath paths[2];
+#define IDS_MUI_FILTER_INI 1
+#define IDS_MUI_EXPORT_FAIL 2
+static HPATHL Path_Allocate(LPCWSTR) {
+    return reinterpret_cast<HPATHL>(&paths[pathsAllocated++]);
+}
+static void Path_Release(HPATHL) { ++pathsReleased; }
+static LPCWSTR Path_Get(HPATHL path) { return reinterpret_cast<FakePath*>(path)->text; }
+static void Path_Sanitize(HPATHL) {}
+static LPCWSTR Path_FindFileName(HPATHL) { return L"theme.ini"; }
+static bool _EnsureThemesDirectory(HPATHL path) {
+    wcscpy_s(reinterpret_cast<FakePath*>(path)->text, L"C:\\Themes");
+    return themesExist;
+}
+static void GetLngString(int, LPWSTR output, int size) {
+    if (maximumFilter) {
+        output[0] = L'X';
+        output[1] = L'|';
+        for (int i = 2; i < size - 1; ++i) { output[i] = L'x'; }
+        output[size - 1] = L'\0';
+        return;
+    }
+    wcscpy_s(output, size, L"INI files|*.ini|All files|*.*|");
+}
+static void PrepareFilterStr(LPWSTR text) {
+    for (; *text; ++text) { if (*text == L'|') { *text = L'\0'; } }
+}
+static bool CheckFilter(LPCWSTR filter) {
+    if (maximumFilter) {
+        return filter[0] == L'X' && filter[1] == L'\0' &&
+            wcslen(filter + 2) == EXTENSIONS_FILTER_BUFFER - 2 &&
+            filter[EXTENSIONS_FILTER_BUFFER + 1] == L'\0';
+    }
+    static const WCHAR expected[] = L"INI files\0*.ini\0All files\0*.*\0";
+    return memcmp(filter, expected, sizeof(expected)) == 0;
+}
+static bool FileOpenDlg(HWND, HPATHL, LPCWSTR initial, LPCWSTR filter, LPCWSTR extension, int flags) {
+    ++opens;
+    filterCorrect = CheckFilter(filter) && wcscmp(extension, L"ini") == 0 &&
+        (themesExist ? initial && wcscmp(initial, L"C:\\Themes") == 0 : !initial);
+    flagsSeen = flags;
+    return dialogResult;
+}
+static bool FileSaveDlg(HWND, HPATHL, LPCWSTR initial, LPCWSTR filter, LPCWSTR extension, int flags) {
+    ++saves;
+    filterCorrect = CheckFilter(filter) && wcscmp(extension, L"ini") == 0 &&
+        (themesExist ? initial && wcscmp(initial, L"C:\\Themes") == 0 : !initial);
+    flagsSeen = flags;
+    return dialogResult;
+}
+static bool Style_ImportFromFile(HPATHL) { ++imports; return operationResult; }
+static bool Style_ExportToFile(HPATHL, bool) { ++exports; return operationResult; }
+DWORD InfoBoxLastError(LPCWSTR, DWORD error) { ++errors; reportedError = error; return error; }
+static int InfoBoxLng(UINT, LPCWSTR, int, ...) { ++errors; return 0; }
+#include "ThemeDialogs.inc"
+
+#define CHECK(expr) do { if (!(expr)) { std::printf("line %d: %s\n", __LINE__, #expr); ++failures; } } while (0)
+static void Reset() {
+    pathsAllocated = pathsReleased = opens = saves = imports = exports = errors = flagsSeen = 0;
+    reportedError = 0;
+    filterCorrect = maximumFilter = false;
+    dialogResult = operationResult = themesExist = true;
+}
+int main() {
+    Globals.hndlProcessHeap = GetProcessHeap();
+    Reset();
+    CHECK(Style_Import(nullptr));
+    CHECK(opens == 1 && imports == 1 && filterCorrect && pathsAllocated == pathsReleased);
+    CHECK(flagsSeen == (FOS_FILEMUSTEXIST | FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR | FOS_DONTADDTORECENT | FOS_SHAREAWARE));
+    Reset();
+    themesExist = false;
+    dialogResult = false;
+    CHECK(!Style_Import(nullptr));
+    CHECK(opens == 1 && imports == 0 && filterCorrect && pathsAllocated == pathsReleased);
+    Reset();
+    CHECK(Style_Export(nullptr));
+    CHECK(saves == 1 && exports == 1 && filterCorrect && pathsAllocated == pathsReleased);
+    CHECK(flagsSeen == (FOS_OVERWRITEPROMPT | FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR | FOS_DONTADDTORECENT | FOS_SHAREAWARE));
+    Reset();
+    operationResult = false;
+    CHECK(!Style_Export(nullptr));
+    CHECK(saves == 1 && exports == 1 && errors == 1 && pathsAllocated == pathsReleased);
+#if STANDARD_THEME_FILTER
+    Reset();
+    maximumFilter = true;
+    CHECK(Style_Import(nullptr));
+    CHECK(filterCorrect && pathsAllocated == pathsReleased);
+    for (int action = 0; action < 2; ++action) {
+        Reset();
+        failNextNew = true;
+        CHECK(!(action ? Style_Export(nullptr) : Style_Import(nullptr)));
+        CHECK(!failNextNew && errors == 1 && reportedError == ERROR_OUTOFMEMORY);
+        CHECK(opens == 0 && saves == 0 && imports == 0 && exports == 0);
+        CHECK(pathsAllocated == pathsReleased);
+    }
+#endif
+    std::printf("Theme dialog checks: %d failures\n", failures);
+    return failures ? 1 : 0;
+}

@@ -57,6 +57,27 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Styles test build failed' }
     & (Join-Path $temp 'TestStyles.exe')
     if ($LASTEXITCODE -ne 0) { throw 'Styles tests failed' }
+
+    $themeFunctions = foreach ($signature in @('static bool _PrepareThemeFilter(', 'bool Style_Import(', 'bool Style_Export(')) {
+        $start = $source.IndexOf($signature, [StringComparison]::Ordinal)
+        if ($start -lt 0) {
+            if ($signature -eq 'static bool _PrepareThemeFilter(') { continue }
+            throw "Missing $signature"
+        }
+        $body = $source.IndexOf('{', $start)
+        $end = [regex]::Match($source.Substring($body), '(?m)^}')
+        if (!$end.Success) { throw "Missing end of $signature" }
+        $source.Substring($start, $body + $end.Index + 1 - $start)
+    }
+    Set-Content -LiteralPath (Join-Path $temp 'ThemeDialogs.inc') -Encoding utf8 -Value ($themeFunctions -join "`n")
+    $standardFilter = $source.Contains('static bool _PrepareThemeFilter(')
+    Set-Content -LiteralPath (Join-Path $temp 'ThemeDialogsMode.inc') -Encoding utf8 -Value "#define STANDARD_THEME_FILTER $([int]$standardFilter)"
+    $themeIncludes = "/I`"$temp`" /I`"$root\src`" /I`"$root\scintilla\include`" /I`"$root\lexilla`" /I`"$root\lexilla\include`""
+    $themeFlags = "/nologo /utf-8 /O2 /Gy /MT /W4 /WX /DNDEBUG /DD_NP3_WIN10_DARK_MODE /DUNICODE /D_UNICODE $themeIncludes"
+    & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl /c $themeFlags /std:c++20 /EHa `"$root\src\DynStrg.cpp`" /Fo:DynStrg.obj && cl $themeFlags /std:c++20 /EHsc `"$PSScriptRoot\TestThemeDialogs.cpp`" DynStrg.obj /Fe:TestThemeDialogs.exe /link /OPT:REF /NODEFAULTLIB:user32-stub.lib /NODEFAULTLIB:uxtheme-stub.lib user32.lib shlwapi.lib"
+    if ($LASTEXITCODE -ne 0) { throw 'Theme dialog test build failed' }
+    & (Join-Path $temp 'TestThemeDialogs.exe')
+    if ($LASTEXITCODE -ne 0) { throw 'Theme dialog tests failed' }
 } finally {
     Get-ChildItem $temp -File | Remove-Item
     Remove-Item $temp

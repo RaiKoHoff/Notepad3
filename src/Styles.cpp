@@ -27,6 +27,10 @@ extern "C" {
 #include <pathcch.h>
 #include <stdio.h>
 
+#include <new>
+#include <stdexcept>
+#include <string>
+
 #include "ILexer.h"
 #include "Lexilla.h"
 #include "lexers_x/SciXLexer.h"
@@ -749,24 +753,38 @@ int Style_RgbAlpha(int rgbFore, int rgbBack, int alpha)
 //
 //  Style_Import()
 //
+static bool _PrepareThemeFilter(std::wstring& filter, LPCWSTR context)
+{
+    try {
+        filter.assign(EXTENSIONS_FILTER_BUFFER + 1, L'\0');
+    }
+    catch (const std::bad_alloc&) {
+        InfoBoxLastError(context, ERROR_OUTOFMEMORY);
+        return false;
+    }
+    catch (const std::length_error&) {
+        InfoBoxLastError(context, ERROR_OUTOFMEMORY);
+        return false;
+    }
+    GetLngString(IDS_MUI_FILTER_INI, filter.data(), (int)filter.size());
+    PrepareFilterStr(filter.data());
+    return true;
+}
+
 bool Style_Import(HWND hwnd)
 {
+    std::wstring filter;
+    if (!_PrepareThemeFilter(filter, L"Style_Import")) {
+        return false;
+    }
+
     HPATHL hfile_pth = Path_Allocate(NULL);
-
-    HSTRINGW       hflt_str = StrgCreate(NULL);
-    wchar_t* const flt_buf = StrgWriteAccessBuf(hflt_str, EXTENSIONS_FILTER_BUFFER);
-
-    GetLngString(IDS_MUI_FILTER_INI, flt_buf, (int)StrgGetAllocLength(hflt_str));
-    StrgSanitize(hflt_str);
-
-    PrepareFilterStr(flt_buf);
-
     HPATHL  hThemesDir = Path_Allocate(NULL);
     LPCWSTR lpInitDir  = _EnsureThemesDirectory(hThemesDir) ? Path_Get(hThemesDir) : NULL;
 
     bool result = false;
 
-    if (FileOpenDlg(hwnd, hfile_pth, lpInitDir, StrgGet(hflt_str), L"ini",
+    if (FileOpenDlg(hwnd, hfile_pth, lpInitDir, filter.c_str(), L"ini",
             FOS_FILEMUSTEXIST | FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR |
             FOS_DONTADDTORECENT | FOS_SHAREAWARE)) {
         Path_Sanitize(hfile_pth);
@@ -774,7 +792,6 @@ bool Style_Import(HWND hwnd)
     }
 
     Path_Release(hThemesDir);
-    StrgDestroy(hflt_str);
     Path_Release(hfile_pth);
     return result;
 }
@@ -1210,22 +1227,18 @@ void Style_SaveSettings(bool bForceSaveSettings)
 //
 bool Style_Export(HWND hwnd)
 {
+    std::wstring filter;
+    if (!_PrepareThemeFilter(filter, L"Style_Export")) {
+        return false;
+    }
+
     HPATHL hfile_pth = Path_Allocate(NULL);
-
-    HSTRINGW       hflt_str = StrgCreate(NULL);
-    wchar_t* const flt_buf = StrgWriteAccessBuf(hflt_str, EXTENSIONS_FILTER_BUFFER);
-
-    GetLngString(IDS_MUI_FILTER_INI, flt_buf, (int)StrgGetAllocLength(hflt_str));
-    StrgSanitize(hflt_str);
-
-    PrepareFilterStr(flt_buf);
-
     HPATHL  hThemesDir = Path_Allocate(NULL);
     LPCWSTR lpInitDir  = _EnsureThemesDirectory(hThemesDir) ? Path_Get(hThemesDir) : NULL;
 
     bool result = false;
 
-    if (FileSaveDlg(hwnd, hfile_pth, lpInitDir, StrgGet(hflt_str), L"ini",
+    if (FileSaveDlg(hwnd, hfile_pth, lpInitDir, filter.c_str(), L"ini",
             FOS_OVERWRITEPROMPT | FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR |
             FOS_DONTADDTORECENT | FOS_SHAREAWARE)) {
         Path_Sanitize(hfile_pth);
@@ -1236,7 +1249,6 @@ bool Style_Export(HWND hwnd)
     }
 
     Path_Release(hThemesDir);
-    StrgDestroy(hflt_str);
     Path_Release(hfile_pth);
     return result;
 }
