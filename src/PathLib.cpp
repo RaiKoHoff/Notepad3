@@ -1778,32 +1778,24 @@ void PTHAPI Path_GetDisplayName(LPWSTR lpszDisplayName, const DWORD cchDisplayNa
         return;
     }
 
-    HPATHL hfnam_pth = Path_Copy(hpth);
-    if (bStripPath) {
-        Path_StripPath(hfnam_pth);
-    }
-    size_t const fnam_len = Path_GetLength(hfnam_pth);
-
-    if (fnam_len >= cchDisplayName) {
-        // Explorer like display name
-        size_t const infix_len = wcslen(PATHDSPL_INFIX);
-        if (cchDisplayName > infix_len * 2 + 2) {
-            HPATHL       hpart_pth = Path_Allocate(PathGet(hfnam_pth));
-            HSTRINGW     hpart_str = ToHStrgW(hpart_pth);
-            size_t const split_idx = (cchDisplayName >> 1) - infix_len;
-            StrgDelete(hpart_str, split_idx, (fnam_len - cchDisplayName + (infix_len << 1)));
-            StrgInsert(hpart_str, split_idx, PATHDSPL_INFIX);
-            StringCchCopyW(lpszDisplayName, cchDisplayName, StrgGet(hpart_str));
-            Path_Release(hpart_pth);
+    try {
+        std::wstring display(bStripPath ? Path_FindFileName(hpth) : PathGet(hpth));
+        if (display.length() >= cchDisplayName) {
+            size_t const infix_len = wcslen(PATHDSPL_INFIX);
+            if (cchDisplayName > infix_len * 2 + 2) {
+                size_t const split_idx = (cchDisplayName >> 1) - infix_len;
+                display.erase(split_idx, display.length() - cchDisplayName + (infix_len << 1));
+                display.insert(split_idx, PATHDSPL_INFIX);
+            }
         }
-        else {
-            StringCchCopyW(lpszDisplayName, cchDisplayName, PathGet(hfnam_pth));
-        }
+        StringCchCopyW(lpszDisplayName, cchDisplayName, display.c_str());
     }
-    else {
-        StringCchCopyW(lpszDisplayName, cchDisplayName, PathGet(hfnam_pth));
+    catch (const std::bad_alloc&) {
+        _LogPathFailure(L"Path display name: allocation failed\n");
     }
-    Path_Release(hfnam_pth);
+    catch (const std::length_error&) {
+        _LogPathFailure(L"Path display name: length limit exceeded\n");
+    }
 }
 // ----------------------------------------------------------------------------
 

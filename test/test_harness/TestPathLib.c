@@ -62,6 +62,56 @@ int main(void)
     CHECK(wcscmp(Path_Get(path), L"folder\\no-space") == 0);
     CHECK(!Path_QuoteSpaces(path, false));
 
+    struct DisplayCase {
+        LPCWSTR source;
+        LPCWSTR replacement;
+        DWORD capacity;
+        bool stripPath;
+        LPCWSTR result;
+    } const displayCases[] = {
+        { L"C:\\folder\\abcdefghijklmnopqrst.txt", NULL, 25, true, L"abcdefghijklmnopqrst.txt" },
+        { L"C:\\folder\\abcdefghijklmnopqrst.txt", NULL, 16, true, L"abc ... txt" },
+        { L"C:\\folder\\abcdefghijklmnopqrst.txt", NULL, 13, true, L"a ... xt" },
+        { L"C:\\folder\\abcdefghijklmnopqrst.txt", NULL, 12, true, L"abcdefghijk" },
+        { L"C:\\folder\\abcdefghijklmnopqrst.txt", NULL, 16, false, L"C:\\ ... txt" },
+        { L"C:\\folder\\", NULL, 16, true, L"" },
+        { L"", L"fallback", 16, true, L"fallback" },
+        { L"", NULL, 16, true, L"unchanged" },
+        { L"C:\\file", NULL, 0, true, L"unchanged" }
+    };
+    for (size_t i = 0; i < ARRAYSIZE(displayCases); ++i) {
+        WCHAR display[64] = L"unchanged";
+        CHECK(Path_Reset(path, displayCases[i].source) > 0);
+        Path_GetDisplayName(display, displayCases[i].capacity, path, displayCases[i].replacement, displayCases[i].stripPath);
+        CHECK(wcscmp(display, displayCases[i].result) == 0);
+    }
+    WCHAR const surrogateName[] = { L'0', L'1', L'2', L'3', L'4', L'5', L'6', L'7', L'8', L'9', 0xD83D, 0xDE00, L'x', L'\0' };
+    WCHAR truncated[12] = { 0 };
+    CHECK(Path_Reset(path, surrogateName) > 0);
+    Path_GetDisplayName(truncated, ARRAYSIZE(truncated), path, NULL, false);
+    CHECK(truncated[10] == 0xD83D && truncated[11] == L'\0');
+    CHECK(Path_Reset(path, L"C:\\folder\\abcdefghijklmnopqrst.txt") > 0);
+    LPWSTR const displayAlias = Path_WriteAccessBuf(path, 0);
+    Path_GetDisplayName(displayAlias, 16, path, NULL, true);
+    CHECK(wcscmp(displayAlias, L"abc ... txt") == 0);
+    for (int failure = 0; failure < 2; ++failure) {
+        WCHAR display[64] = L"unchanged";
+        CHECK(Path_Reset(path, L"C:\\folder\\abcdefghijklmnopqrst.txt") > 0);
+        int const before = TestDiagnosticCount();
+        if (failure == 0) TestFailNew(1);
+        else TestFailLength();
+        Path_GetDisplayName(display, ARRAYSIZE(display), path, NULL, true);
+        CHECK((failure ? TestLengthFailed() : TestNewFailed()) && TestDiagnosticCount() == before + 1);
+        CHECK(wcscmp(display, L"unchanged") == 0);
+    }
+    CHECK(Path_Reset(path, L"C:\\folder\\abcdefghijklmnopqrst.txt") > 0);
+    LPWSTR const failedDisplayAlias = Path_WriteAccessBuf(path, 0);
+    int const displayBefore = TestDiagnosticCount();
+    TestFailNew(1);
+    Path_GetDisplayName(failedDisplayAlias, 16, path, NULL, true);
+    CHECK(TestNewFailed() && TestDiagnosticCount() == displayBefore + 1);
+    CHECK(wcscmp(failedDisplayAlias, L"C:\\folder\\abcdefghijklmnopqrst.txt") == 0);
+
     WCHAR temp[MAX_PATH];
     WCHAR base[MAX_PATH];
     WCHAR expected[MAX_PATH];
