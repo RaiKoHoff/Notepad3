@@ -161,6 +161,78 @@ int main(void)
     Path_UnQuoteSpaces(path);
     CHECK(wcscmp(Path_Get(path), L"C:\\work\\file name.txt") == 0);
 
+    struct AppendCase { LPCWSTR base; LPCWSTR suffix; LPCWSTR result; } const appendCases[] = {
+        { L"C:\\base", L"child\\..\\file", L"C:\\base\\file" },
+        { L"C:\\base\\", L"child", L"C:\\base\\child" },
+        { L"C:\\base", L"\\child", L"C:\\base\\child" },
+        { L"", L"child", L"child" },
+        { L"C:\\base\\..", L"", L"C:\\base\\.." },
+        { L"C:\\base", NULL, L"C:\\base" },
+        { L"\\\\server\\share\\folder", L"..\\file", L"\\\\server\\share\\file" }
+    };
+    for (size_t i = 0; i < ARRAYSIZE(appendCases); ++i) {
+        CHECK(Path_Reset(path, appendCases[i].base) > 0);
+        CHECK(Path_Append(path, appendCases[i].suffix));
+        CHECK(wcscmp(Path_Get(path), appendCases[i].result) == 0);
+    }
+    struct ExtensionCase { LPCWSTR base; LPCWSTR extension; LPCWSTR result; } const extensionCases[] = {
+        { L"C:\\folder.name\\file.txt", L"ini", L"C:\\folder.name\\file.ini" },
+        { L"C:\\folder\\file", L".log", L"C:\\folder\\file.log" },
+        { L"C:\\folder\\file.old", NULL, L"C:\\folder\\file" },
+        { L"C:\\folder\\file.old", L"", L"C:\\folder\\file" },
+        { L"C:\\folder\\.hidden", L"txt", L"C:\\folder\\.txt" },
+        { L"C:\\folder\\file", L".", L"C:\\folder\\file." }
+    };
+    for (size_t i = 0; i < ARRAYSIZE(extensionCases); ++i) {
+        CHECK(Path_Reset(path, extensionCases[i].base) > 0);
+        CHECK(Path_RenameExtension(path, extensionCases[i].extension));
+        CHECK(wcscmp(Path_Get(path), extensionCases[i].result) == 0);
+    }
+    CHECK(Path_Reset(path, L"C:\\base\\folder") > 0);
+    CHECK(Path_Append(path, Path_FindFileName(path)));
+    CHECK(wcscmp(Path_Get(path), L"C:\\base\\folder\\folder") == 0);
+    CHECK(Path_Reset(path, L"C:\\folder\\name.longextension") > 0);
+    CHECK(Path_RenameExtension(path, Path_FindExtension(path)));
+    CHECK(wcscmp(Path_Get(path), L"C:\\folder\\name.longextension") == 0);
+    HPATHL const lazyMutation = Path_Allocate(NULL);
+    CHECK(lazyMutation != NULL);
+    CHECK(Path_Append(lazyMutation, NULL));
+    CHECK(Path_RenameExtension(lazyMutation, L"txt"));
+    CHECK(wcscmp(Path_Get(lazyMutation), L".txt") == 0);
+    Path_Release(lazyMutation);
+    for (int kind = 0; kind < 2; ++kind) {
+        LPCWSTR const source = L"C:\\long-fixture-directory\\long-fixture-name.oldextension";
+        CHECK(Path_Reset(path, source) > 0);
+        TestFailLength();
+        bool const lengthComplete = kind == 0
+            ? Path_Append(path, L"long-appended-fixture-name")
+            : Path_RenameExtension(path, L"long-replacement-extension");
+        CHECK(TestLengthFailed() && !lengthComplete);
+        CHECK(wcscmp(Path_Get(path), source) == 0);
+        for (int heapFault = 0; heapFault < 2; ++heapFault) {
+            bool reachedEnd = false;
+            for (int failure = 1; failure <= 32; ++failure) {
+                CHECK(Path_Reset(path, source) > 0);
+                if (heapFault) { TestFailHeap(failure); }
+                else { TestFailNew(failure); }
+                bool const complete = kind == 0
+                    ? Path_Append(path, L"long-appended-fixture-name")
+                    : Path_RenameExtension(path, L"long-replacement-extension");
+                bool const consumed = heapFault ? TestHeapFailed() : TestNewFailed();
+                if (heapFault) { TestFailHeap(0); }
+                else { TestFailNew(0); }
+                if (!consumed) {
+                    CHECK(complete);
+                    reachedEnd = true;
+                    break;
+                }
+                CHECK(!complete);
+                CHECK(wcscmp(Path_Get(path), source) == 0);
+            }
+            CHECK(reachedEnd);
+        }
+    }
+
     CHECK(Path_Reset(path, L"..\\child\\..\\name") > 0);
     CHECK(Path_IsRelative(path));
     CHECK(Path_Canonicalize(path));

@@ -817,36 +817,8 @@ HPATHL PTHAPI Path_Copy(const HPATHL hpth)
 
 bool PTHAPI Path_Append(HPATHL hpth_in_out, LPCWSTR more)
 {
-    HSTRINGW hstr_io = ToHStrgW(hpth_in_out);
-    if (!hstr_io)
-        return false;
-
-    size_t const hstr_len = StrgGetLength(hstr_io);
-    size_t const hmore_len = StringCchLen(more, 0);
-    if (!hmore_len) {
-        return true;
-    }
-
-    LPWSTR const wbuf = StrgWriteAccessBuf(hstr_io, hstr_len + hmore_len + wcslen(PATHLONG_PREFIX) + 2);
-    size_t const cch = StrgGetAllocLength(hstr_io);
-
-    // append directory separator
-    if (hstr_len > 0) {
-        if (((wbuf[hstr_len - 1] != L'/') && (wbuf[hstr_len - 1] != L'\\')) &&
-            ((more[0] != L'/') && (more[0] != L'\\'))) {
-            wbuf[hstr_len] = L'\\';
-            wbuf[hstr_len + 1] = L'\0';
-        }
-    }
-    //else {
-    //    wbuf[0] = L'\\';
-    //    wbuf[1] = L'\0';
-    //}
-
-    StringCchCatW(wbuf, cch, more);
-    StrgSanitize(hstr_io);
-
-    return Path_Canonicalize(hpth_in_out);
+    if (!hpth_in_out) { return false; }
+    return !more || !*more || _PathAppendChecked(hpth_in_out, more);
 }
 // ----------------------------------------------------------------------------
 
@@ -1079,34 +1051,29 @@ bool PTHAPI Path_StripPath(HPATHL hpth)  // get filename only
 
 bool PTHAPI Path_RenameExtension(HPATHL hpth_in_out, LPCWSTR ext)
 {
-    HSTRINGW hstr_io = ToHStrgW(hpth_in_out);
-    if (!hstr_io)
-        return false;
-    
-    size_t const ext_len = (ext ? wcslen(ext) : 0);
-    bool const   hasdot = (ext_len && (ext[0] == L'.'));
-
-    size_t const hstr_len = StrgGetLength(hstr_io);
-
-    LPWSTR wbuf = StrgWriteAccessBuf(hstr_io, hstr_len + ext_len + 1);
-    size_t cch = StrgGetAllocLength(hstr_io);
-
-    LPWSTR const pdot = (LPWSTR)Path_FindExtension(hpth_in_out);
-    if (pdot) {
-        *pdot = L'\0';
-    }
-    if (ext_len) {
-        if (hasdot) {
-            StringCchCatW(wbuf, cch, ext);
+    if (!hpth_in_out) { return false; }
+    try {
+        LPCWSTR const text = PathGet(hpth_in_out);
+        LPCWSTR const oldExtension = text ? Path_FindExtension(hpth_in_out) : NULL;
+        std::wstring result(text ? text : L"");
+        if (oldExtension) { result.resize(static_cast<size_t>(oldExtension - text)); }
+        if (ext && *ext) {
+            if (*ext != L'.') { result.push_back(L'.'); }
+            result.append(ext);
         }
-        else {
-            StringCchCatW(wbuf, cch, L".");
-            StringCchCatW(wbuf, cch, ext);
+        if (!_PathReplaceWithCopy(hpth_in_out, result.c_str())) {
+            _LogPathFailure(L"Path extension: result copy failed\n");
+            return false;
         }
+        return true;
     }
-    StrgSanitize(hstr_io);
-
-    return true;
+    catch (const std::bad_alloc&) {
+        _LogPathFailure(L"Path extension: allocation failed\n");
+    }
+    catch (const std::length_error&) {
+        _LogPathFailure(L"Path extension: length limit exceeded\n");
+    }
+    return false;
 }
 // ----------------------------------------------------------------------------
 
