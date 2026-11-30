@@ -13898,57 +13898,76 @@ bool RelaunchElevated(LPCWSTR lpNewCmdLnArgs)
         return false; // reject initial RelaunchElevated() try
     }
 
-    LPCWSTR      lpCmdLine = GetCommandLine();
-    size_t const wlen = StringCchLen(lpCmdLine, 0) + 2ULL;
-
-    HPATHL hfile = Path_Allocate(NULL);
-    wchar_t* const fbuf = Path_WriteAccessBuf(hfile, PATHLONG_MAX_CCH);
-
-    HSTRINGW hstrOrigArgs = StrgCreate(NULL);
-    wchar_t* arg_buf = StrgWriteAccessBuf(hstrOrigArgs, CMDLN_LENGTH_LIMIT);
-
-    ExtractFirstArgument(lpCmdLine, fbuf, arg_buf, min_i((int)wlen, CMDLN_LENGTH_LIMIT));
-    // overrides:
-    Path_GetModuleFilePath(hfile);
-    if (StrIsNotEmpty(lpNewCmdLnArgs)) {
-        StringCchCopy(arg_buf, StrgGetAllocLength(hstrOrigArgs), lpNewCmdLnArgs);
-    }
-    StrgSanitize(hstrOrigArgs);
-    StrgCat(hstrOrigArgs, L" "); // may realloc
-    arg_buf = StrgWriteAccessBuf(hstrOrigArgs, 0); // re-obtain after potential realloc
-    // remove relaunch elevated, we are doing this here already
-    StrCutIW(arg_buf, L"/u ");
-    StrCutIW(arg_buf, L"-u ");
-    StrgSanitize(hstrOrigArgs);
-
-    if (!(StrStrIW(arg_buf, L"/f ") || StrStrIW(arg_buf, L"-f ") || Path_IsEmpty(Paths.IniFile)))
-    {
-        HSTRINGW hipa_str = StrgCreate(NULL);
-        StrgFormat(hipa_str, L"/f \"%s\" ", Path_Get(Paths.IniFile));
-        StrgInsert(hstrOrigArgs, 0, StrgGet(hipa_str));
-        StrgDestroy(hipa_str);
-    }
-
     bool res = false;
-    if (StrgIsNotEmpty(hstrOrigArgs)) {
+    DWORD error = ERROR_SUCCESS;
+    HPATHL hfile = NULL;
+    try {
+        error = [&]() -> DWORD {
+            std::wstring args;
+            if (StrIsNotEmpty(lpNewCmdLnArgs)) {
+                if (wcslen(lpNewCmdLnArgs) > CMDLN_LENGTH_LIMIT) {
+                    return ERROR_INSUFFICIENT_BUFFER;
+                }
+                args = lpNewCmdLnArgs;
+            }
+            else {
+                LPCWSTR const command = GetCommandLine();
+                size_t const length = wcslen(command);
+                if (length >= INT_MAX) {
+                    return ERROR_INSUFFICIENT_BUFFER;
+                }
+                std::wstring executable(length + 1, L'\0');
+                args.resize(length + 1, L'\0');
+                ExtractFirstArgument(command, executable.data(), args.data(), (int)args.size());
+                args.resize(wcslen(args.c_str()));
+            }
+            args += L' ';
+            StrCutIW(args.data(), L"/u ");
+            StrCutIW(args.data(), L"-u ");
+            args.resize(wcslen(args.c_str()));
+            if (!(StrStrIW(args.c_str(), L"/f ") || StrStrIW(args.c_str(), L"-f ") || Path_IsEmpty(Paths.IniFile))) {
+                args.insert(0, std::wstring(L"/f \"") + Path_Get(Paths.IniFile) + L"\" ");
+            }
+            if (args.size() > CMDLN_LENGTH_LIMIT) {
+                return ERROR_INSUFFICIENT_BUFFER;
+            }
+            if (args.empty()) {
+                return ERROR_SUCCESS;
+            }
+            hfile = Path_Allocate(NULL);
+            if (!hfile) {
+                return ERROR_OUTOFMEMORY;
+            }
+            Path_GetModuleFilePath(hfile);
+            if (Path_IsEmpty(hfile)) {
+                return ERROR_GEN_FAILURE;
+            }
+            STARTUPINFO si = { sizeof(STARTUPINFO) };
+            GetStartupInfo(&si);
 
-        STARTUPINFO si = { sizeof(STARTUPINFO) };
-        GetStartupInfo(&si);
-
-        SHELLEXECUTEINFO sei = { sizeof(SHELLEXECUTEINFO) };
-        sei.fMask = SEE_MASK_FLAG_NO_UI | SEE_MASK_NOASYNC | SEE_MASK_UNICODE | SEE_MASK_HMONITOR | SEE_MASK_NOZONECHECKS | SEE_MASK_WAITFORINPUTIDLE;
-        sei.hwnd = GetForegroundWindow();
-        sei.hMonitor = MonitorFromWindow(sei.hwnd, MONITOR_DEFAULTTONEAREST);
-        sei.lpVerb = L"runas";
-        sei.lpFile = Path_Get(hfile);
-        sei.lpParameters = StrgGet(hstrOrigArgs);
-        sei.lpDirectory = Path_Get(Paths.WorkingDirectory);
-        sei.nShow = si.wShowWindow ? si.wShowWindow : SW_SHOWNORMAL;
-        res = ShellExecuteExW(&sei);
+            SHELLEXECUTEINFO sei = { sizeof(SHELLEXECUTEINFO) };
+            sei.fMask = SEE_MASK_FLAG_NO_UI | SEE_MASK_NOASYNC | SEE_MASK_UNICODE | SEE_MASK_HMONITOR | SEE_MASK_NOZONECHECKS | SEE_MASK_WAITFORINPUTIDLE;
+            sei.hwnd = GetForegroundWindow();
+            sei.hMonitor = MonitorFromWindow(sei.hwnd, MONITOR_DEFAULTTONEAREST);
+            sei.lpVerb = L"runas";
+            sei.lpFile = Path_Get(hfile);
+            sei.lpParameters = args.c_str();
+            sei.lpDirectory = Path_Get(Paths.WorkingDirectory);
+            sei.nShow = si.wShowWindow ? si.wShowWindow : SW_SHOWNORMAL;
+            res = ShellExecuteExW(&sei);
+            return res ? ERROR_SUCCESS : GetLastError();
+        }();
     }
-
-    StrgDestroy(hstrOrigArgs);
+    catch (const std::bad_alloc&) {
+        error = ERROR_OUTOFMEMORY;
+    }
+    catch (const std::length_error&) {
+        error = ERROR_INSUFFICIENT_BUFFER;
+    }
     Path_Release(hfile);
+    if (!res) {
+        SetLastError(error);
+    }
     return res;
 }
 
