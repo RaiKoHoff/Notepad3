@@ -5477,18 +5477,82 @@ static grepWin_t grepWinIniSettings[] = {
     { L"UTF8",              L"1" }
 };
 
+static bool _PrepareGrepWinArguments(bool portableApps, bool iniExists, LPCWSTR options,
+    LPCWSTR searchPattern, LPCWSTR iniPath, LPCWSTR searchDir, std::wstring& result)
+{
+    try {
+        std::wstring args = portableApps ? L"/content " : L"/portable /content ";
+        args += options;
+        if (!portableApps && iniExists) {
+            args += L" /searchini:\"";
+            args += iniPath;
+            args += L"\" /name:\"np3cmds\"";
+        }
+        else {
+            args += L" /searchfor:\"";
+            LPCWSTR p = searchPattern ? searchPattern : L"";
+            while (*p) {
+                size_t slashes = 0;
+                while (*p == L'\\') {
+                    ++slashes;
+                    ++p;
+                }
+                if (*p == L'"' || !*p) {
+                    args.append(slashes, L'\\');
+                }
+                args.append(slashes, L'\\');
+                if (*p == L'"') {
+                    args += L'\\';
+                }
+                if (*p) {
+                    args += *p++;
+                }
+            }
+            args += L'"';
+        }
+        args += L" /searchpath:\"";
+        args += searchDir;
+        args += L'"';
+        result.swap(args);
+        return true;
+    }
+    catch (const std::bad_alloc&) {
+        return false;
+    }
+    catch (const std::length_error&) {
+        return false;
+    }
+}
+
 void DialogGrepWin(HWND hwnd, LPCWSTR searchPattern)
 {
     HPATHL hExeFilePath = Path_Allocate(Path_Get(Settings2.GrepWinPath));
     wchar_t* const exe_pth_buf = Path_WriteAccessBuf(hExeFilePath, PATHLONG_MAX_CCH);
-    HSTRINGW hstrOptions = StrgCreate(L"");
-    wchar_t* const options_buf = StrgWriteAccessBuf(hstrOptions, PATHLONG_MAX_CCH);
+    std::wstring options;
+    try {
+        options.resize(PATHLONG_MAX_CCH);
+    }
+    catch (const std::bad_alloc&) {
+        DiagLog(L"grepWin argument preparation failed\n");
+        Path_Release(hExeFilePath);
+        return;
+    }
+    catch (const std::length_error&) {
+        DiagLog(L"grepWin argument preparation failed\n");
+        Path_Release(hExeFilePath);
+        return;
+    }
+    if (!exe_pth_buf || Path_GetBufCount(hExeFilePath) < PATHLONG_MAX_CCH) {
+        DiagLog(L"grepWin argument preparation failed\n");
+        Path_Release(hExeFilePath);
+        return;
+    }
     // find grepWin executable
     if (Path_IsNotEmpty(hExeFilePath)) {
-        ExtractFirstArgument(Path_Get(Settings2.GrepWinPath), exe_pth_buf, options_buf, PATHLONG_MAX_CCH);
-        StrgSanitize(hstrOptions);
+        ExtractFirstArgument(Path_Get(Settings2.GrepWinPath), exe_pth_buf, options.data(), PATHLONG_MAX_CCH);
         Path_Sanitize(hExeFilePath);
     }
+    options.resize(wcslen(options.c_str()));
     if (Path_IsEmpty(hExeFilePath)) {
         // 1st: side-by-side in module directory
         Path_Reset(hExeFilePath, Path_Get(Paths.ModuleDirectory));
@@ -5555,6 +5619,7 @@ void DialogGrepWin(HWND hwnd, LPCWSTR searchPattern)
         // create/modify grepWin INI-File
         ResetIniFileCache();
 
+        bool optionsReady = true;
         if (CreateIniFile(hGrepWinIniPath, NULL) && LoadIniFileCache(hGrepWinIniPath)) {
 
             // =================================================================
@@ -5633,6 +5698,7 @@ void DialogGrepWin(HWND hwnd, LPCWSTR searchPattern)
             HPATHL hpath_np3 = Path_Allocate(NULL);
             Path_GetModuleFilePath(hpath_np3);
 
+            // If grepWin adds a column placeholder, extend /g to use line,column.
             StringCchPrintf(value, COUNTOF(value), L"%s /g %%line%% - %%path%%", Path_Get(hpath_np3));
             //@@@StringCchPrintf(value, COUNTOF(value), L"%s /g %%line%% /mr \"%%pattern%%\" - %%path%%", Path_Get(hpath_np3));
             IniSectionSetString(globalSection, L"editorcmd", value);
@@ -5653,10 +5719,20 @@ void DialogGrepWin(HWND hwnd, LPCWSTR searchPattern)
                 IniSectionSetString(np3cmdSection, L"replacewith", StrgGet(Settings.EFR_Data.chReplaceTemplate));
             }
 
-            StrgCat(hstrOptions, ((Settings.EFR_Data.fuFlags & SCFIND_MATCHCASE) != 0) ? L" /i:no " : L" /i:yes");
-            StrgCat(hstrOptions, ((Settings.EFR_Data.fuFlags & SCFIND_DOT_MATCH_ALL) != 0) ? L" /n:yes" : L" /n:no");
-            StrgCat(hstrOptions, ((Settings.EFR_Data.fuFlags & SCFIND_WHOLEWORD) != 0) ? L" /wholewords:yes" : L" /wholewords:no");
-            StrgCat(hstrOptions, Settings.EFR_Data.bRegExprSearch ? L" /regex:yes" : L" /regex:no");
+            try {
+                options += ((Settings.EFR_Data.fuFlags & SCFIND_MATCHCASE) != 0) ? L" /i:no " : L" /i:yes";
+                options += ((Settings.EFR_Data.fuFlags & SCFIND_DOT_MATCH_ALL) != 0) ? L" /n:yes" : L" /n:no";
+                options += ((Settings.EFR_Data.fuFlags & SCFIND_WHOLEWORD) != 0) ? L" /wholewords:yes" : L" /wholewords:no";
+                options += Settings.EFR_Data.bRegExprSearch ? L" /regex:yes" : L" /regex:no";
+            }
+            catch (const std::bad_alloc&) {
+                options.clear();
+                optionsReady = false;
+            }
+            catch (const std::length_error&) {
+                options.clear();
+                optionsReady = false;
+            }
 
 
             // =================================================================
@@ -5695,52 +5771,31 @@ void DialogGrepWin(HWND hwnd, LPCWSTR searchPattern)
             pthSearchDir = Path_Copy(Paths.WorkingDirectory);
         }
 
-        // grepWin arguments (omit /portable for PortableApps — the launcher sets it)
-        HSTRINGW hstrParams = StrgCreate(L"");
-        HSTRINGW hstrEscPattern = EscapeStringForCmdLine(searchPattern);
-        if (Path_IsExistingFile(hGrepWinIniPath)) {
-            if (bIsPortableApps) {
-                StrgFormat(hstrParams,
-                    L"/content %s /searchfor:\"%s\" /searchpath:\"%s\"",
-                    StrgGet(hstrOptions), StrgGet(hstrEscPattern), Path_Get(pthSearchDir));
-            }
-            else {
-                StrgFormat(hstrParams,
-                    L"/portable /content %s /searchini:\"%s\" /name:\"%s\" /searchpath:\"%s\"",
-                    StrgGet(hstrOptions), Path_Get(hGrepWinIniPath), np3cmdSection, Path_Get(pthSearchDir));
+        std::wstring params;
+        bool const prepared = optionsReady && Path_Get(pthSearchDir) && Path_Get(hGrepWinIniPath) &&
+            _PrepareGrepWinArguments(bIsPortableApps, Path_IsExistingFile(hGrepWinIniPath),
+                options.c_str(), searchPattern, Path_Get(hGrepWinIniPath), Path_Get(pthSearchDir), params);
+        Path_Release(pthSearchDir);
+
+        if (prepared) {
+            SHELLEXECUTEINFO sei = { sizeof(SHELLEXECUTEINFO) };
+            sei.fMask = SEE_MASK_FLAG_NO_UI | SEE_MASK_NOZONECHECKS;
+            sei.hwnd = hwnd;
+            sei.lpVerb = NULL;
+            sei.lpFile = Path_Get(hExeFilePath);
+            sei.lpParameters = params.c_str();
+            sei.lpDirectory = Path_Get(hGrepWinDir);
+            sei.nShow = SW_SHOWNORMAL;
+            if (!ShellExecuteExW(&sei) || (INT_PTR)sei.hInstApp < 32) {
+                InfoBoxLng(MB_ICONWARNING, NULL, bIsPortableApps ? IDS_MUI_ERR_GREPWIN_PORTAPPS : IDS_MUI_ERR_GREPWIN);
             }
         }
         else {
-            if (bIsPortableApps) {
-                StrgFormat(hstrParams,
-                    L"/content %s /searchfor:\"%s\" /searchpath:\"%s\"",
-                    StrgGet(hstrOptions), StrgGet(hstrEscPattern), Path_Get(pthSearchDir));
-            }
-            else {
-                StrgFormat(hstrParams,
-                    L"/portable /content %s /searchfor:\"%s\" /searchpath:\"%s\"",
-                    StrgGet(hstrOptions), StrgGet(hstrEscPattern), Path_Get(pthSearchDir));
-            }
+            DiagLog(L"grepWin argument preparation failed\n");
         }
-        StrgDestroy(hstrEscPattern);
-        Path_Release(pthSearchDir);
-
-        SHELLEXECUTEINFO sei = { sizeof(SHELLEXECUTEINFO) };
-        sei.fMask = SEE_MASK_FLAG_NO_UI | SEE_MASK_NOZONECHECKS;
-        sei.hwnd = hwnd;
-        sei.lpVerb = NULL;
-        sei.lpFile = Path_Get(hExeFilePath);
-        sei.lpParameters = StrgGet(hstrParams);
-        sei.lpDirectory = Path_Get(hGrepWinDir);
-        sei.nShow = SW_SHOWNORMAL;
-        if (!ShellExecuteExW(&sei) || (INT_PTR)sei.hInstApp < 32) {
-            InfoBoxLng(MB_ICONWARNING, NULL, bIsPortableApps ? IDS_MUI_ERR_GREPWIN_PORTAPPS : IDS_MUI_ERR_GREPWIN);
-        }
-        StrgDestroy(hstrParams);
         Path_Release(hGrepWinIniPath);
     }
 
-    StrgDestroy(hstrOptions);
     Path_Release(hExeFilePath);
     Path_Release(hGrepWinDir);
 }

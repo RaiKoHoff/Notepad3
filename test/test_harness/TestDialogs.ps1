@@ -144,6 +144,19 @@ try {
     $filterEnd = [regex]::Match($helpersSource.Substring($filterBody), '(?m)^}')
     if (!$filterEnd.Success) { throw 'Missing end of PrepareFilterStr' }
     Set-Content -LiteralPath (Join-Path $temp 'RunFilter.inc') -Encoding utf8 -Value $helpersSource.Substring($filterStart, $filterBody + $filterEnd.Index + 1 - $filterStart)
+    $grepStart = $source.IndexOf('static bool _PrepareGrepWinArguments(', [StringComparison]::Ordinal)
+    if ($grepStart -lt 0) { throw 'Missing grepWin argument construction' }
+    $grepBody = $source.IndexOf('{', $grepStart)
+    $grepEnd = [regex]::Match($source.Substring($grepBody), '(?m)^}')
+    if (!$grepEnd.Success) { throw 'Missing grepWin argument construction end' }
+    Set-Content -LiteralPath (Join-Path $temp 'GrepWinArgs.inc') -Encoding utf8 -Value $source.Substring($grepStart, $grepBody + $grepEnd.Index + 1 - $grepStart)
+    $grepFlags = [regex]::Match($source, '(?ms)^\s*try \{\r?\n\s*options \+= \(\(Settings\.EFR_Data\.fuFlags.*?^\s*\}\r?\n\s*catch \(const std::length_error&\) \{\r?\n\s*options\.clear\(\);\r?\n\s*optionsReady = false;\r?\n\s*\}')
+    if (!$grepFlags.Success) { throw 'Missing grepWin option construction' }
+    Set-Content -LiteralPath (Join-Path $temp 'GrepWinOptions.inc') -Encoding utf8 -Value $grepFlags.Value
+    $grepLaunchStart = $source.IndexOf('        std::wstring params;', $grepStart, [StringComparison]::Ordinal)
+    $grepLaunchEnd = $source.IndexOf('        Path_Release(hGrepWinIniPath);', $grepLaunchStart, [StringComparison]::Ordinal)
+    if ($grepLaunchStart -lt 0 -or $grepLaunchEnd -lt 0) { throw 'Missing grepWin launch' }
+    Set-Content -LiteralPath (Join-Path $temp 'GrepWinLaunch.inc') -Encoding utf8 -Value $source.Substring($grepLaunchStart, $grepLaunchEnd - $grepLaunchStart)
     & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl $workerFlags /std:c++20 /EHsc /I`"$temp`" `"$PSScriptRoot\TestNewWindow.cpp`" DynStrg.obj /Fe:TestNewWindow.exe /link /OPT:REF user32.lib shlwapi.lib"
     if ($LASTEXITCODE -ne 0) { throw 'New window test build failed' }
     & (Join-Path $temp 'TestNewWindow.exe')

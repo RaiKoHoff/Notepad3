@@ -182,11 +182,85 @@ static void BrowseRunCommand() {
     }
 }
 
+#include "GrepWinArgs.inc"
+static bool TestGrepOptions(std::wstring& options) {
+    bool optionsReady = true;
+#include "GrepWinOptions.inc"
+    return optionsReady;
+}
+static bool grepIniExists;
+static bool TestGrepIniExists(HPATHL) { return grepIniExists; }
+static int TestGrepInfoBox(UINT, LPCWSTR, UINT) { return 0; }
+#define Path_IsExistingFile TestGrepIniExists
+#define InfoBoxLng TestGrepInfoBox
+#define IDS_MUI_ERR_GREPWIN_PORTAPPS 4
+#define IDS_MUI_ERR_GREPWIN 5
+static void TestGrepLaunch(bool optionsReady) {
+    HWND hwnd = nullptr;
+    bool bIsPortableApps = false;
+    LPCWSTR searchPattern = L"pattern";
+    std::wstring options = L"/custom";
+    HPATHL hGrepWinIniPath = Path_Allocate(L"C:\\grepWin\\grepwin.ini");
+    HPATHL pthSearchDir = Path_Allocate(L"C:\\Search Folder");
+    HPATHL hExeFilePath = Path_Allocate(L"C:\\grepWin\\grepWin.exe");
+    HPATHL hGrepWinDir = Path_Allocate(L"C:\\grepWin");
+#include "GrepWinLaunch.inc"
+    Path_Release(hGrepWinIniPath);
+    Path_Release(hExeFilePath);
+    Path_Release(hGrepWinDir);
+}
+#undef Path_IsExistingFile
+#undef InfoBoxLng
+static std::wstring TestGrepArguments(bool bIsPortableApps, bool iniExists, LPCWSTR searchPattern) {
+    std::wstring result;
+    if (!_PrepareGrepWinArguments(bIsPortableApps, iniExists, L"/custom", searchPattern,
+            L"C:\\grepWin\\grepwin.ini", L"C:\\Search Folder", result)) {
+        std::abort();
+    }
+    return result;
+}
+
 static int failures;
 #define CHECK(expr) do { if (!(expr)) { std::printf("Failed at line %d: %s\n", __LINE__, #expr); ++failures; } } while (0)
 
 int main() {
     Globals.hndlProcessHeap = GetProcessHeap();
+    CHECK(TestGrepArguments(false, true, L"ignored") == L"/portable /content /custom /searchini:\"C:\\grepWin\\grepwin.ini\" /name:\"np3cmds\" /searchpath:\"C:\\Search Folder\"");
+    CHECK(TestGrepArguments(false, false, L"a\"b\\") == L"/portable /content /custom /searchfor:\"a\\\"b\\\\\" /searchpath:\"C:\\Search Folder\"");
+    CHECK(TestGrepArguments(true, true, L"a\"b\\") == L"/content /custom /searchfor:\"a\\\"b\\\\\" /searchpath:\"C:\\Search Folder\"");
+    CHECK(TestGrepArguments(true, false, L"") == L"/content /custom /searchfor:\"\" /searchpath:\"C:\\Search Folder\"");
+    CHECK(TestGrepArguments(true, false, nullptr) == TestGrepArguments(true, false, L""));
+    for (LPCWSTR pattern : { L"plain", L"\\", L"\\\\\"", L"\\a\\", L"\"\"\\\\", L"\u03a9\U0001f600" }) {
+        HSTRINGW escaped = EscapeStringForCmdLine(pattern);
+        std::wstring const expected = std::wstring(L"/content /custom /searchfor:\"") + StrgGet(escaped) + L"\" /searchpath:\"C:\\Search Folder\"";
+        CHECK(TestGrepArguments(true, false, pattern) == expected);
+        StrgDestroy(escaped);
+    }
+    std::wstring failedArgs = L"unchanged";
+    failNewAt = 1;
+    CHECK(!_PrepareGrepWinArguments(true, false, L"options", L"search", L"ini", L"directory", failedArgs));
+    CHECK(!failNewAt && failedArgs == L"unchanged");
+    failLength = true;
+    CHECK(!_PrepareGrepWinArguments(true, false, L"options", L"search", L"ini", L"directory", failedArgs));
+    CHECK(!failLength && failedArgs == L"unchanged");
+    std::wstring grepOptions = L"/custom";
+    CHECK(TestGrepOptions(grepOptions));
+    CHECK(grepOptions == L"/custom /i:yes /n:no /wholewords:no /regex:no");
+    grepOptions.assign(100, L'x');
+    grepOptions.shrink_to_fit();
+    failNewAt = 1;
+    CHECK(!TestGrepOptions(grepOptions) && !failNewAt && grepOptions.empty());
+    launches = diagnostics = 0;
+    TestGrepLaunch(false);
+    CHECK(launches == 0 && diagnostics == 1);
+    launches = diagnostics = 0;
+    shellSuccess = true;
+    TestGrepLaunch(true);
+    CHECK(launches == 1 && diagnostics == 0);
+    launches = diagnostics = 0;
+    failNewAt = 1;
+    TestGrepLaunch(true);
+    CHECK(!failNewAt && launches == 0 && diagnostics == 1);
     browseSuccess = true;
     browseSelected = L"C:\\Program Files\\chosen.exe";
     runCommand = L"\"C:\\Old Folder\\old.exe\" /argument";

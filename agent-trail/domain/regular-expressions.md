@@ -6,6 +6,7 @@ When to read: Search/replace, PCRE2, URL hotspots
 
 `scintilla\pcre2\scintilla\PCRE2RegExEngine.cxx`, compiled with `SCI_OWNREGEX`, replaces Scintilla's built-in regex engine. Scintilla search and replacement use `FindText()` and `SubstituteByPosition()`.
 
+- Use the existing Scintilla/PCRE2 integration for Notepad3 regex work rather than introducing `std::regex`.
 - `translateRegExpr()` maps Notepad3 regex syntax to PCRE2 syntax. It translates `\<` and `\>` word-boundary markers to lookarounds and `\uHHHH` to `\x{HHHH}`.
 - `convertReplExpr()` normalizes `\1`-`\9` capture references to `$1`-`$9` and processes `\n`, `\t`, `\xHH`, and `\uHHHH`.
 - Supported replacement backreferences include `$0`-`$99`, `\0`-`\9`, `${name}`, and `${+name}`.
