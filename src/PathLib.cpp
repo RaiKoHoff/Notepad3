@@ -149,6 +149,8 @@
 #include <shellapi.h>
 #include <shlwapi.h>
 #include <memory>
+#include <new>
+#include <stdexcept>
 
 extern "C" {
 
@@ -367,6 +369,13 @@ static LPCWSTR _Path_SkipLPPrefix(const HSTRINGW hpth_str)
 }
 // ----------------------------------------------------------------------------
 
+static void _LogUnExpandFailure(LPCWSTR message)
+{
+    DWORD const error = GetLastError();
+    OutputDebugStringW(message);
+    SetLastError(error);
+}
+
 static void _UnExpandEnvStrgs(HSTRINGW hstr_in_out)
 {
     if (!hstr_in_out) {
@@ -388,28 +397,35 @@ static void _UnExpandEnvStrgs(HSTRINGW hstr_in_out)
     size_t const env_var_cnt = COUNTOF(env_var_list);
     wchar_t      var_strg[64] = { L'\0' };
 
-    HSTRINGW htmp_str = StrgCreate(NULL);
-
-    for (size_t i = 0; i < env_var_cnt; ++i) {
-
-        DWORD const len = GetEnvironmentVariableW(env_var_list[i], NULL, 0);
-        if (len > 0) {
-            LPWSTR buf = StrgWriteAccessBuf(htmp_str, len);
-            if (buf) {
-                GetEnvironmentVariableW(env_var_list[i], buf, len);
+    try {
+        for (size_t i = 0; i < env_var_cnt; ++i) {
+            DWORD const len = GetEnvironmentVariableW(env_var_list[i], NULL, 0);
+            if (len > 0) {
+                std::wstring buf(len, L'\0');
+                DWORD const copied = GetEnvironmentVariableW(env_var_list[i], buf.data(), len);
+                if (!copied || copied >= len) {
+                    continue;
+                }
                 size_t const hstr_len = StrgGetLength(hstr_in_out);
                 if (hstr_len >= len) {
-                    size_t const idx = StrgFind(hstr_in_out, buf, 0);
+                    size_t const idx = StrgFind(hstr_in_out, buf.c_str(), 0);
                     if (idx == 0) {
                         StringCchPrintfW(var_strg, COUNTOF(var_strg), L"%%%s%%", env_var_list[i]);
-                        StrgReplace(hstr_in_out, buf, var_strg);
+                        if (!StrgReplace(hstr_in_out, buf.c_str(), var_strg)) {
+                            _LogUnExpandFailure(L"Path environment unexpansion: replacement failed\n");
+                            return;
+                        }
                     }
                 }
-                StrgSanitize(htmp_str);
             }
         }
     }
-    StrgDestroy(htmp_str);
+    catch (const std::bad_alloc&) {
+        _LogUnExpandFailure(L"Path environment unexpansion: out of memory\n");
+    }
+    catch (const std::length_error&) {
+        _LogUnExpandFailure(L"Path environment unexpansion: length limit exceeded\n");
+    }
 }
 
 // ----------------------------------------------------------------------------

@@ -5,6 +5,12 @@
 
 SETTINGS_T Settings = { 0 };
 bool TestKnownFolderCpp(HPATHL path);
+void TestSetEnvMode(int mode);
+void TestFailNew(int at);
+bool TestNewFailed(void);
+int TestDiagnosticCount(void);
+void TestFailRealloc(void);
+bool TestReallocFailed(void);
 
 static int failures;
 #define CHECK(expr) do { if (!(expr)) { fprintf(stderr, "line %d: %s\n", __LINE__, #expr); ++failures; } } while (0)
@@ -91,6 +97,52 @@ int main(void)
     CHECK(!Path_IsEmpty(other));
     CHECK(TestKnownFolderCpp(path));
     CHECK(wcscmp(Path_Get(path), Path_Get(other)) == 0);
+
+    CHECK(Path_Reset(path, L"C:\\fixture\\dir\\C:\\fixture") > 0);
+    Path_UnExpandEnvStrings(path);
+    CHECK(wcscmp(Path_Get(path), L"%ALLUSERSPROFILE%\\dir\\%ALLUSERSPROFILE%") == 0);
+    CHECK(Path_Reset(path, L"D:\\fixture\\file") > 0);
+    Path_UnExpandEnvStrings(path);
+    CHECK(wcscmp(Path_Get(path), L"%APPDATA%\\file") == 0);
+    CHECK(Path_Reset(path, L"c:\\fixture\\file") > 0);
+    Path_UnExpandEnvStrings(path);
+    CHECK(wcscmp(Path_Get(path), L"c:\\fixture\\file") == 0);
+    CHECK(Path_Reset(path, L"C:\\fixture") > 0);
+    Path_UnExpandEnvStrings(path);
+    CHECK(wcscmp(Path_Get(path), L"C:\\fixture") == 0);
+
+    for (int mode = 1; mode <= 2; ++mode) {
+        TestSetEnvMode(mode);
+        CHECK(Path_Reset(path, L"C:\\fixture\\file") > 0);
+        Path_UnExpandEnvStrings(path);
+        CHECK(wcscmp(Path_Get(path), L"C:\\fixture\\file") == 0);
+        CHECK(Path_Reset(path, L"D:\\fixture\\file") > 0);
+        Path_UnExpandEnvStrings(path);
+        CHECK(wcscmp(Path_Get(path), L"%APPDATA%\\file") == 0);
+    }
+    TestSetEnvMode(0);
+    CHECK(Path_Reset(path, L"C:\\fixture\\file") > 0);
+    int const previousDiagnostics = TestDiagnosticCount();
+    TestFailNew(1);
+    SetLastError(ERROR_ACCESS_DENIED);
+    Path_UnExpandEnvStrings(path);
+    CHECK(TestNewFailed() && TestDiagnosticCount() == previousDiagnostics + 1);
+    CHECK(GetLastError() == ERROR_ACCESS_DENIED);
+    CHECK(wcscmp(Path_Get(path), L"C:\\fixture\\file") == 0);
+    TestFailNew(2);
+    Path_UnExpandEnvStrings(path);
+    CHECK(TestNewFailed() && TestDiagnosticCount() == previousDiagnostics + 2);
+    CHECK(wcscmp(Path_Get(path), L"%ALLUSERSPROFILE%\\file") == 0);
+
+    HPATHL const replacement = Path_Allocate(L"C:\\fixture\\C:\\fixture\\C:\\fixture\\C:\\fixture");
+    CHECK(replacement != NULL);
+    if (replacement) {
+        TestFailRealloc();
+        Path_UnExpandEnvStrings(replacement);
+        CHECK(TestReallocFailed() && TestDiagnosticCount() == previousDiagnostics + 3);
+        CHECK(wcscmp(Path_Get(replacement), L"C:\\fixture\\C:\\fixture\\C:\\fixture\\C:\\fixture") == 0);
+        Path_Release(replacement);
+    }
 
     Path_Release(empty);
     Path_Release(other);
