@@ -48,15 +48,79 @@ try {
             if (!$end.Success) { throw "Missing $name end" }
             $source.Substring($start.Index, $body + $end.Index + 1 - $start.Index)
         }
+        $syncFunctions = @()
+        $copyFunction = ''
+        $hasDialogSync = [regex]::IsMatch($source, '(?m)^static bool _ReadFindReplaceText\(')
+        if ($hasDialogSync) {
+            $start = [regex]::Match($source, '(?m)^static HSTRINGW _NewFindReplaceText\([^\r\n]*\)\s*(?=\{)')
+            if (!$start.Success) { throw 'Missing _NewFindReplaceText' }
+            $body = $source.IndexOf('{', $start.Index)
+            $end = [regex]::Match($source.Substring($body), '(?m)^}')
+            if (!$end.Success) { throw 'Missing _NewFindReplaceText end' }
+            $copyFunction = $source.Substring($start.Index, $body + $end.Index + 1 - $start.Index)
+            $syncFunctions = foreach ($name in @('_SyncBoolOpt', '_SyncFlagOpt', '_ReadFindReplaceText', '_SetFindComboTextMB', '_SetSearchFlags')) {
+                $start = [regex]::Match($source, "(?m)^static\s+(?:void|bool)\s+$name\([^\r\n]*\)\s*(?=\{)")
+                if (!$start.Success) { throw "Missing $name" }
+                $body = $source.IndexOf('{', $start.Index)
+                $end = [regex]::Match($source.Substring($body), '(?m)^}')
+                if (!$end.Success) { throw "Missing $name end" }
+                $source.Substring($start.Index, $body + $end.Index + 1 - $start.Index)
+            }
+        } elseif (!$alternateSource) {
+            throw 'Missing dialog synchronization'
+        } else {
+            Write-Output 'Dialog synchronization tests skipped for legacy source.'
+        }
         $patternTest = Join-Path $temp 'TestFindPattern.cpp'
         Set-Content -LiteralPath $patternTest -Encoding utf8 -Value @(
+            $(if ($hasDialogSync) { '#define TEST_DIALOG_SYNC 1' }),
             '#include "TestFindPatternSupport.h"',
             $patternState.Value,
             'static EDITFINDREPLACE s_FindReplaceData = INIT_EFR_DATA;',
             ($functions | Where-Object { $_ -match '(?s)^static\s+(?:void|bool)\s+_EscapeWildcards\(' }),
+            $copyFunction,
             ($patternFunctions -join "`n"),
+            ($syncFunctions -join "`n"),
             '#include "TestFindPatternCases.h"'
         )
+        if ($hasDialogSync) {
+            $prepareFunctions = foreach ($name in @('DuplicateEFR', 'ReleaseEFR', '_PersistFindReplaceData', 'FindReplacePrepare', 'FindReplaceShowDialog')) {
+                $start = [regex]::Match($source, "(?m)^(?:static )?(?:void|bool|LPEDITFINDREPLACE)\s+$name\([^\r\n]*\)\s*(?=\{)")
+                if (!$start.Success) { throw "Missing $name" }
+                $body = $source.IndexOf('{', $start.Index)
+                $end = [regex]::Match($source.Substring($body), '(?m)^}')
+                if (!$end.Success) { throw "Missing $name end" }
+                $source.Substring($start.Index, $body + $end.Index + 1 - $start.Index)
+            }
+            $prepareTest = Join-Path $temp 'TestFindPrepare.cpp'
+            $saveFind = [regex]::Match($source, '(?ms)^\s*case IDACC_SAVEFIND: \{\s*(.*?)^\s*\}\s*(?=case IDACC_VIEWSCHEMECONFIG:)')
+            if (!$saveFind.Success) { throw 'Missing save-find command' }
+            $saveFindBody = $saveFind.Groups[1].Value -replace '\bbreak;', 'return;'
+            $markCommand = [regex]::Match($source, '(?ms)^\s*case IDC_ALL_OCCURRENCES: \{\s*(.*?)^\s*\}\s*break;\s*(?=case IDC_INST_INCR_SEARCH:)')
+            if (!$markCommand.Success) { throw 'Missing all-occurrences command' }
+            $markCommandBody = $markCommand.Groups[1].Value -replace '\bbreak;', 'return;'
+            $copySelection = [regex]::Match($source, '(?ms)^\s*if \(Globals\.bFindReplCopySelOrClip\) \{(.*?)^\s*\} // Globals\.bFindReplCopySelOrClip')
+            if (!$copySelection.Success) { throw 'Missing selection-copy preparation' }
+            $copySelectionBody = $copySelection.Groups[1].Value -replace '\bbreak;', 'return false;'
+            Set-Content -LiteralPath $prepareTest -Encoding utf8 -Value @(
+                '#define TEST_DIALOG_SYNC 1', '#define TEST_FIND_PREPARE 1',
+                '#include "TestFindPatternSupport.h"',
+                $patternState.Value,
+                'static EDITFINDREPLACE s_FindReplaceData = INIT_EFR_DATA;',
+                'static bool DuplicateEFR(LPEDITFINDREPLACE, CLPCEDITFINDREPLACE);',
+                'static bool _SetSearchFlags(HWND, LPEDITFINDREPLACE);',
+                ($functions | Where-Object { $_ -match '(?s)^static\s+(?:void|bool)\s+_EscapeWildcards\(' }),
+                $copyFunction,
+                ($syncFunctions -join "`n"),
+                ($prepareFunctions | Select-Object -First 3),
+                ($patternFunctions -join "`n"),
+                ($prepareFunctions | Select-Object -Last 2),
+                "static void TestSaveFindCommand(HWND hwnd, LPEDITFINDREPLACE s_pEfrData) {`n$saveFindBody`n}",
+                "static void TestAllOccurrencesCommand(HWND hwnd, LPEDITFINDREPLACE s_pEfrData) {`n$markCommandBody`n}",
+                "static bool TestCopySelection(HWND hwnd, WPARAM wParam, LPEDITFINDREPLACE s_pEfrData) { bool bFndPatternChanged = false; DocLn s_InitialTopLine = 0; if (Globals.bFindReplCopySelOrClip) {`n$copySelectionBody`n} (void)bFndPatternChanged; (void)s_InitialTopLine; return true; }",
+                '#include "TestFindPrepareCases.h"'
+            )
+        }
     }
     $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
     $vs = & $vswhere -latest -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
@@ -73,6 +137,12 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Find pattern test build failed' }
         & (Join-Path $temp 'TestFindPattern.exe')
         if ($LASTEXITCODE -ne 0) { throw 'Find pattern tests failed' }
+        if ($hasDialogSync) {
+            & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl $flags /std:c++20 /EHs `"$prepareTest`" Helpers.obj PathLib.obj DynStrgFault.obj /Fe:TestFindPrepare.exe /link /OPT:REF /NODEFAULTLIB:user32-stub.lib /NODEFAULTLIB:uxtheme-stub.lib shell32.lib shlwapi.lib ole32.lib uuid.lib user32.lib advapi32.lib gdi32.lib"
+            if ($LASTEXITCODE -ne 0) { throw 'Find preparation test build failed' }
+            & (Join-Path $temp 'TestFindPrepare.exe')
+            if ($LASTEXITCODE -ne 0) { throw 'Find preparation tests failed' }
+        }
     } else {
         Write-Output 'Find pattern tests skipped for legacy source.'
     }

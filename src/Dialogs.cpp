@@ -6136,7 +6136,7 @@ void SetWindowReadingRTL(HWND hwnd, bool bRTL)
 
 //=============================================================================
 //
-//  A2W: Convert Dialog Item Text form Unicode to UTF-8 and vice versa
+//  Combo box text helpers
 //
 
 UINT ComboBox_GetTextLengthEx(HWND hDlg, int nIDDlgItem)
@@ -6148,28 +6148,6 @@ UINT ComboBox_GetCurSelEx(HWND hDlg, int nIDDlgItem) {
     return (UINT)ComboBox_GetCurSel(GetDlgItem(hDlg, nIDDlgItem));
 }
 
-int ComboBox_GetTextHW(HWND hDlg, int nIDDlgItem, HSTRINGW hstr)
-{
-    // Always read the visible edit-field text, never the dropdown LB by index:
-    // a stale CurSel (left over after an MRU pick that the user then edits)
-    // would otherwise mask the freshly typed value.
-    HWND const   hwndCtl = GetDlgItem(hDlg, nIDDlgItem);
-    int const    len = ComboBox_GetTextLength(hwndCtl) + 1;
-    LPWSTR const buf = StrgWriteAccessBuf(hstr, len);
-    ComboBox_GetText(hwndCtl, buf, len);
-    StrgSanitize(hstr);
-    return (int)StrgGetLength(hstr);
-}
-
-int ComboBox_GetTextW2MB(HWND hDlg, int nIDDlgItem, LPSTR lpString, size_t cch)
-{
-    HSTRINGW hstr = StrgCreate(L"");
-    ComboBox_GetTextHW(hDlg, nIDDlgItem, hstr);
-    int const len = StrgGetAsUTF8(hstr, lpString, (int)cch);
-    StrgDestroy(hstr);
-    return len;
-}
-
 void ComboBox_SetTextW(HWND hDlg, int nIDDlgItem, LPCWSTR wstr)
 {
     ComboBox_SetText(GetDlgItem(hDlg, nIDDlgItem), wstr ? wstr : L"");
@@ -6178,20 +6156,6 @@ void ComboBox_SetTextW(HWND hDlg, int nIDDlgItem, LPCWSTR wstr)
 void ComboBox_SetTextHW(HWND hDlg, int nIDDlgItem, const HSTRINGW hstr)
 {
     ComboBox_SetText(GetDlgItem(hDlg, nIDDlgItem), StrgIsNotEmpty(hstr) ? StrgGet(hstr) : L"");
-}
-
-void ComboBox_SetTextMB2W(HWND hDlg, int nIDDlgItem, LPCSTR lpString)
-{
-    if (StrIsEmptyA(lpString)) {
-        ComboBox_SetText(GetDlgItem(hDlg, nIDDlgItem), L"");
-    }
-    else {
-        int const size = MultiByteToWideChar(Encoding_SciCP, 0, lpString, -1, NULL, 0) + 1;
-        LPWSTR const buf = (LPWSTR)AllocMem(size * sizeof(WCHAR), HEAP_ZERO_MEMORY);
-        MultiByteToWideChar(Encoding_SciCP, 0, lpString, -1, buf, size);
-        ComboBox_SetText(GetDlgItem(hDlg, nIDDlgItem), buf);
-        FreeMem(buf);
-    }
 }
 
 #if 0

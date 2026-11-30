@@ -8,9 +8,11 @@
 #include <string>
 
 static int failNew;
+static int failNewAt;
 void* operator new(size_t size) {
     if (failNew == 1) { failNew = 0; throw std::bad_alloc(); }
     if (failNew == 2) { failNew = 0; throw std::length_error("injected"); }
+    if (failNewAt && --failNewAt == 0) { throw std::bad_alloc(); }
     if (void* p = std::malloc(size ? size : 1)) { return p; }
     throw std::bad_alloc();
 }
@@ -21,12 +23,15 @@ extern "C" {
 #include "TestFindReplaceSupport.h"
 #include "DynStrg.h"
 #include "FindReplace.h"
+#include "../../language/common_res.h"
 
 static bool failPatternHeap;
 static bool failDynStrgAlloc;
 static bool failDynStrgRealloc;
+static int failDynStrgAllocAt;
 LPVOID WINAPI TestHeapAlloc(HANDLE heap, DWORD flags, SIZE_T bytes) {
     if (failDynStrgAlloc) { failDynStrgAlloc = false; return NULL; }
+    if (failDynStrgAllocAt && --failDynStrgAllocAt == 0) { return NULL; }
     return HeapAlloc(heap, flags, bytes);
 }
 LPVOID WINAPI TestHeapReAlloc(HANDLE heap, DWORD flags, LPVOID memory, SIZE_T bytes) {
@@ -76,8 +81,12 @@ size_t SciCall_GetSelText(const char* text) {
     return len;
 }
 void EditSelectWordAtPos(DocPos, bool) { std::abort(); }
+#ifndef TEST_FIND_PREPARE
 LPEDITFINDREPLACE FindReplacePrepare() { ++prepared; return &selectionData; }
 void ReleaseEFR(LPEDITFINDREPLACE) {}
+#else
+int g_flagMatchText;
+#endif
 
 static LPCWSTR clipboardText = L"";
 static LPCWSTR mruText = L"";
@@ -96,4 +105,128 @@ int MRU_Enum(LPMRULIST, int, LPWSTR output, int capacity) {
     StringCchCopyN(output, capacity, mruText, capacity);
     return (int)wcslen(output);
 }
+
+#ifdef TEST_DIALOG_SYNC
+static LPCWSTR dialogFind = L"";
+static LPCWSTR dialogReplace = L"";
+static bool dialogHasReplace;
+static bool dialogMatchCase;
+static bool dialogAllChecked;
+static int dialogFailRead;
+static bool dialogMissingFind;
+static bool dialogShortRead;
+static int dialogGrowingControl;
+static int dialogLengthCalls;
+static bool dialogSetTextFailure;
+static wchar_t dialogSetText[8192];
+static HWND TestSyncGetDlgItem(HWND, int id) {
+    if (id == IDC_FINDTEXT && dialogMissingFind) { return NULL; }
+    if (id == IDC_REPLACE && !dialogHasReplace) { return NULL; }
+    if (id == IDC_REPLACETEXT && !dialogHasReplace) { return NULL; }
+    return reinterpret_cast<HWND>(static_cast<INT_PTR>(id));
+}
+static bool TestSyncIsButtonChecked(HWND, int id) {
+    return (id == IDC_FINDCASE && dialogMatchCase) || (id == IDC_ALL_OCCURRENCES && dialogAllChecked);
+}
+static bool TestSyncIsDialogControlEnabled(HWND, int) { return true; }
+static BOOL TestSyncCheckDlgButton(HWND, int, UINT) { return TRUE; }
+static LPCWSTR TestSyncText(HWND control) {
+    return reinterpret_cast<INT_PTR>(control) == IDC_FINDTEXT ? dialogFind : dialogReplace;
+}
+static int TestSyncGetWindowTextLength(HWND control) {
+    if (dialogGrowingControl == reinterpret_cast<INT_PTR>(control) && ++dialogLengthCalls > 1) {
+        return static_cast<int>(wcslen(TestSyncText(control)) + 1);
+    }
+    return static_cast<int>(wcslen(TestSyncText(control)));
+}
+static int TestSyncGetWindowText(HWND control, LPWSTR output, int capacity) {
+    if (dialogFailRead == reinterpret_cast<INT_PTR>(control)) {
+        SetLastError(ERROR_INVALID_WINDOW_HANDLE);
+        return 0;
+    }
+    if (dialogShortRead) {
+        output[0] = L'\0';
+        return 0;
+    }
+    StringCchCopyW(output, capacity, TestSyncText(control));
+    return static_cast<int>(wcslen(output));
+}
+static BOOL TestSyncSetWindowText(HWND, LPCWSTR text) {
+    if (dialogSetTextFailure) { return FALSE; }
+    StringCchCopyW(dialogSetText, COUNTOF(dialogSetText), text);
+    dialogFind = dialogSetText;
+    return TRUE;
+}
+#define GetDlgItem TestSyncGetDlgItem
+#define IsButtonChecked TestSyncIsButtonChecked
+#define IsDialogControlEnabled TestSyncIsDialogControlEnabled
+#define CheckDlgButton TestSyncCheckDlgButton
+#define GetWindowTextLengthW TestSyncGetWindowTextLength
+#define GetWindowTextW TestSyncGetWindowText
+#define SetWindowTextW TestSyncSetWindowText
+static BOOL TestSyncIsWindow(HWND hwnd) { return hwnd != NULL; }
+#define IsWindow TestSyncIsWindow
+#ifdef TEST_FIND_PREPARE
+static void _PersistFindReplaceData(LPEDITFINDREPLACE working);
+static LPEDITFINDREPLACE testWorkingForDestroy;
+static int dialogSwitchCommands;
+static int dialogDestroyCalls;
+static int dialogCreateCalls;
+static int dialogSavedPatterns;
+static int dialogTextUpdates;
+static int dialogMarkRequests;
+static int dialogMarkerClears;
+static int dialogVisibilityChanges;
+static bool dialogMenuEnabled = true;
+static int failWideConversionAt;
+FOCUSEDVIEW_T FocusedView;
+static bool _SetSearchFlags(HWND, LPEDITFINDREPLACE);
+static void TestSyncMRUAdd(LPMRULIST, LPCWSTR, int, int, int, LPCWSTR) { ++dialogSavedPatterns; }
+static void TestSyncComboBoxSetText(HWND hwnd, int, LPCWSTR text) {
+    ++dialogTextUpdates;
+    dialogFind = text;
+    _SetSearchFlags(hwnd, testWorkingForDestroy);
+}
+static HWND TestSyncGetForegroundWindow() { return NULL; }
+static BOOL TestSyncDestroyWindow(HWND) {
+    ++dialogDestroyCalls;
+    _PersistFindReplaceData(testWorkingForDestroy);
+    Globals.hwndDlgFindReplace = NULL;
+    return TRUE;
+}
+static void TestSyncSendWMCommand(HWND, int) { ++dialogSwitchCommands; }
+static BOOL TestSyncSetForegroundWindow(HWND) { return TRUE; }
+static BOOL TestSyncPostMessage(HWND, UINT, WPARAM, LPARAM) { return TRUE; }
+static void EditFindReplaceDlg(bool, const FindReplaceDlgRestore*) { ++dialogCreateCalls; }
+static void TestSyncEnableControl(HWND, int, bool) { ++dialogVisibilityChanges; }
+static void TestSyncClearMarkers(HWND) { ++dialogMarkerClears; }
+static void TestSyncToggleView(HWND) { ++dialogVisibilityChanges; }
+static BOOL TestSyncInvalidateRect(HWND, const RECT*, BOOL) { return TRUE; }
+static UINT TestSyncGetMenuState(HMENU, UINT, UINT) { return 0; }
+static bool TestSyncIsCmdEnabled(HWND, UINT) { return dialogMenuEnabled; }
+static int TestSyncWideCharToMultiByte(UINT codePage, DWORD flags, LPCWCH input, int inputLength,
+                                       LPSTR output, int outputLength, LPCCH defaultChar, LPBOOL usedDefault) {
+    if (failWideConversionAt && --failWideConversionAt == 0) { return 0; }
+    return WideCharToMultiByte(codePage, flags, input, inputLength, output, outputLength, defaultChar, usedDefault);
+}
+static void _DelayMarkAll(int) { ++dialogMarkRequests; }
+#define _MQ_STD 1
+#define DialogEnableControl TestSyncEnableControl
+#define EditClearAllOccurrenceMarkers TestSyncClearMarkers
+#define EditToggleView TestSyncToggleView
+#define InvalidateRect TestSyncInvalidateRect
+#define GetMenuState TestSyncGetMenuState
+#define IsCmdEnabled TestSyncIsCmdEnabled
+#define WideCharToMultiByte TestSyncWideCharToMultiByte
+#undef SendWMCommand
+#undef PostMessage
+#define GetForegroundWindow TestSyncGetForegroundWindow
+#define DestroyWindow TestSyncDestroyWindow
+#define SendWMCommand TestSyncSendWMCommand
+#define SetForegroundWindow TestSyncSetForegroundWindow
+#define PostMessage TestSyncPostMessage
+#define MRU_Add TestSyncMRUAdd
+#define ComboBox_SetTextW TestSyncComboBoxSetText
+#endif
+#endif
 }

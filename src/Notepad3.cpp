@@ -2350,12 +2350,12 @@ HWND InitInstance(const HINSTANCE hInstance, int nCmdShow)
 
             LPEDITFINDREPLACE const lpefr = FindReplacePrepare();
 
-            if (g_flagMatchText & 2) {
+            if (lpefr && (g_flagMatchText & 2)) {
                 if (!s_flagJumpTo) {
                     Sci_SetCaretScrollDocEnd();
                 }
                 EditFindPrev(Globals.hwndEdit, lpefr, false, false, false);
-            } else {
+            } else if (lpefr) {
                 if (!s_flagJumpTo) {
                     SciCall_DocumentStart();
                 }
@@ -4719,12 +4719,12 @@ LRESULT MsgCopyData(HWND hwnd, WPARAM wParam, LPARAM lParam)
                 SetFindPattern(StrEndW(&params->wchData, 0) + 1);
                 LPEDITFINDREPLACE const lpefr = FindReplacePrepare();
 
-                if (g_flagMatchText & 2) {
+                if (lpefr && (g_flagMatchText & 2)) {
                     if (!s_flagJumpTo) {
                         Sci_SetCaretScrollDocEnd();
                     }
                     EditFindPrev(Globals.hwndEdit, lpefr, false, false, false);
-                } else {
+                } else if (lpefr) {
                     if (!s_flagJumpTo) {
                         SciCall_DocumentStart();
                     }
@@ -7487,6 +7487,9 @@ static bool _HandleEditFind(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam)
         }
 
         LPEDITFINDREPLACE lpefr = FindReplacePrepare();
+        if (!lpefr) {
+            break;
+        }
 
         if (IsFindPatternEmpty() && StrgIsNotEmpty(lpefr->chFindPattern)) {
             if (iLoWParam != IDM_EDIT_REPLACENEXT) {

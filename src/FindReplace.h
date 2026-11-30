@@ -30,6 +30,7 @@ void SetFindPattern(LPCWSTR wchFindPattern);
 size_t LengthOfFindPattern(void);
 void ReleaseEFR(LPEDITFINDREPLACE efr);
 
+// Returns shared mutable data, or NULL if preparation fails.
 LPEDITFINDREPLACE FindReplacePrepare(void);
 LPEDITFINDREPLACE FindReplaceUseSelection(void);
 void FindReplaceShowDialog(bool bReplace);
