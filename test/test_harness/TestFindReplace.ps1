@@ -6,6 +6,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+$alternateSource = [bool]$FindReplaceSource
 if (!$FindReplaceSource) { $FindReplaceSource = Join-Path $root 'src\FindReplace.cpp' }
 $FindReplaceSource = (Resolve-Path -LiteralPath $FindReplaceSource).Path
 $options = if ([IO.Path]::GetExtension($FindReplaceSource) -eq '.cpp') { '/std:c++20 /EHa' } else { '/std:c17' }
@@ -36,6 +37,26 @@ try {
         '#ifdef __cplusplus', '}', '#endif'
     )
     Set-Content -LiteralPath $selection -Value $selectionSource -Encoding utf8
+    $patternState = [regex]::Match($source, '(?m)^static std::wstring s_currentFindPattern;')
+    if (!$patternState.Success -and !$alternateSource) { throw 'Missing current find pattern state' }
+    if ($patternState.Success) {
+        $patternFunctions = foreach ($name in @('FindReplaceInit', 'FindReplaceRelease', 'IsFindPatternEmpty', 'GetFindPattern', 'SetFindPattern', 'SetFindPatternMB', 'LengthOfFindPattern', 'FindReplaceUseSelection')) {
+            $start = [regex]::Match($source, "(?m)^(?:static )?(?:void|bool|size_t|LPCWSTR|LPEDITFINDREPLACE)\s+$name\([^\r\n]*\)\s*(?=\{)")
+            if (!$start.Success) { throw "Missing $name" }
+            $body = $source.IndexOf('{', $start.Index)
+            $end = [regex]::Match($source.Substring($body), '(?m)^}')
+            if (!$end.Success) { throw "Missing $name end" }
+            $source.Substring($start.Index, $body + $end.Index + 1 - $start.Index)
+        }
+        $patternTest = Join-Path $temp 'TestFindPattern.cpp'
+        Set-Content -LiteralPath $patternTest -Encoding utf8 -Value @(
+            '#include "TestFindPatternSupport.h"',
+            $patternState.Value,
+            'static EDITFINDREPLACE s_FindReplaceData = INIT_EFR_DATA;',
+            ($patternFunctions -join "`n"),
+            '#include "TestFindPatternCases.h"'
+        )
+    }
     $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
     $vs = & $vswhere -latest -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
     if (!$vs) { throw 'Visual C++ build tools not found' }
@@ -46,6 +67,14 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'FindReplace test build failed' }
     & (Join-Path $temp 'TestFindReplace.exe')
     if ($LASTEXITCODE -ne 0) { throw 'FindReplace tests failed' }
+    if ($patternState.Success) {
+        & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl $flags /std:c++20 /EHs `"$patternTest`" Helpers.obj PathLib.obj DynStrg.obj /Fe:TestFindPattern.exe /link /OPT:REF /NODEFAULTLIB:user32-stub.lib /NODEFAULTLIB:uxtheme-stub.lib shell32.lib shlwapi.lib ole32.lib uuid.lib user32.lib advapi32.lib gdi32.lib"
+        if ($LASTEXITCODE -ne 0) { throw 'Find pattern test build failed' }
+        & (Join-Path $temp 'TestFindPattern.exe')
+        if ($LASTEXITCODE -ne 0) { throw 'Find pattern tests failed' }
+    } else {
+        Write-Output 'Find pattern tests skipped for legacy source.'
+    }
 } finally {
     Get-ChildItem $temp -File | Remove-Item
     Remove-Item $temp

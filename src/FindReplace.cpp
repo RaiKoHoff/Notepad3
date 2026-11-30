@@ -15,6 +15,10 @@
 *******************************************************************************/
 
 
+#include <new>
+#include <stdexcept>
+#include <string>
+
 extern "C" {
 
 #include "Helpers.h"
@@ -41,7 +45,7 @@ static bool s_bSwitchedFindReplace = false;
 static int s_xFindReplaceDlgSave;
 static int s_yFindReplaceDlgSave;
 
-static HSTRINGW s_hstrCurrentFindPattern = NULL;
+static std::wstring s_currentFindPattern;
 static EDITFINDREPLACE s_FindReplaceData = INIT_EFR_DATA;
 
 static void DuplicateEFR(LPEDITFINDREPLACE dst, CLPCEDITFINDREPLACE src);
@@ -49,18 +53,18 @@ static void EditMarkAll(LPCWSTR wchFind, int sFlags, DocPos rangeStart, DocPos r
 static void _TransformReplaceBackslashes(LPSTR pszInput, bool bRegEx, int* iReplaceMsg);
 void FindReplaceInit(void)
 {
-    s_hstrCurrentFindPattern = StrgCreate(NULL);
+    s_currentFindPattern.clear();
 }
 
 void FindReplaceRelease(void)
 {
-    StrgDestroy(s_hstrCurrentFindPattern);
+    std::wstring{}.swap(s_currentFindPattern);
     ReleaseEFR(&s_FindReplaceData);
 }
 
 bool IsFindPatternEmpty(void)
 {
-    return StrgIsEmpty(s_hstrCurrentFindPattern);
+    return s_currentFindPattern.empty();
 }
 
 //=============================================================================
@@ -69,7 +73,7 @@ bool IsFindPatternEmpty(void)
 //
 LPCWSTR GetFindPattern(void)
 {
-    return StrgGet(s_hstrCurrentFindPattern);
+    return s_currentFindPattern.c_str();
 }
 
 //=============================================================================
@@ -78,16 +82,46 @@ LPCWSTR GetFindPattern(void)
 //
 void SetFindPattern(LPCWSTR wchFindPattern)
 {
-    StrgReset(s_hstrCurrentFindPattern, StrIsNotEmpty(wchFindPattern) ? wchFindPattern : L"");
+    try {
+        std::wstring pattern(wchFindPattern ? wchFindPattern : L"");
+        s_currentFindPattern.swap(pattern);
+    }
+    catch (const std::bad_alloc&) {
+        DiagLog(L"Find pattern update failed: out of memory\n");
+    }
+    catch (const std::length_error&) {
+        DiagLog(L"Find pattern update failed: length limit exceeded\n");
+    }
 }
 
 //=============================================================================
 //
 //  SetFindPatternMB()
 //
-static void SetFindPatternMB(LPCSTR chFindPattern)
+static bool SetFindPatternMB(LPCSTR chFindPattern)
 {
-    StrgResetFromUTF8(s_hstrCurrentFindPattern, !StrIsEmptyA(chFindPattern) ? chFindPattern : "");
+    try {
+        LPCSTR const input = chFindPattern ? chFindPattern : "";
+        int const length = MultiByteToWideChar(CP_UTF8, 0, input, -1, NULL, 0);
+        if (length > 0) {
+            std::wstring pattern(static_cast<size_t>(length), L'\0');
+            if (MultiByteToWideChar(CP_UTF8, 0, input, -1, pattern.data(), length) == length) {
+                pattern.resize(static_cast<size_t>(length - 1));
+                s_currentFindPattern.swap(pattern);
+                return true;
+            }
+        }
+    }
+    catch (const std::bad_alloc&) {
+        DiagLog(L"Find pattern conversion failed: out of memory\n");
+        return false;
+    }
+    catch (const std::length_error&) {
+        DiagLog(L"Find pattern conversion failed: length limit exceeded\n");
+        return false;
+    }
+    DiagLog(L"Find pattern conversion failed\n");
+    return false;
 }
 
 //=============================================================================
@@ -96,7 +130,7 @@ static void SetFindPatternMB(LPCSTR chFindPattern)
 //
 size_t LengthOfFindPattern(void)
 {
-    return StrgGetLength(s_hstrCurrentFindPattern);
+    return s_currentFindPattern.length();
 }
 
 //=============================================================================
@@ -153,7 +187,10 @@ LPEDITFINDREPLACE FindReplaceUseSelection(void)
         if (szSelection) {
             SciCall_GetSelText(szSelection);
 
-            SetFindPatternMB(szSelection);
+            if (!SetFindPatternMB(szSelection)) {
+                FreeMem(szSelection);
+                return NULL;
+            }
             LPEDITFINDREPLACE const lpefr = FindReplacePrepare();
             StrgReset(lpefr->chFindPattern, GetFindPattern());
 
