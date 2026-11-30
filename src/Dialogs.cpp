@@ -1611,49 +1611,73 @@ CASE_WM_CTLCOLOR_SET:
         switch (LOWORD(wParam)) {
 
         case IDC_SEARCHEXE: {
+            HPATHL hfile_pth = NULL;
+            DWORD error = ERROR_SUCCESS;
+            try {
+                error = [&]() -> DWORD {
+                    int const length = GetWindowTextLength(GetDlgItem(hwnd, IDC_COMMANDLINE));
+                    if (length > CMDLN_LENGTH_LIMIT) {
+                        return ERROR_INSUFFICIENT_BUFFER;
+                    }
+                    std::wstring command(length + 1, L'\0');
+                    command.resize(GetDlgItemText(hwnd, IDC_COMMANDLINE, command.data(), (int)command.size()));
+                    DWORD const expansionError = Path_ExpandEnvironment(command);
+                    if (expansionError != ERROR_SUCCESS) {
+                        return expansionError;
+                    }
+                    if (command.size() >= INT_MAX) {
+                        return ERROR_INSUFFICIENT_BUFFER;
+                    }
+                    size_t const capacity = command.size() + 1;
+                    std::wstring args(capacity, L'\0');
+                    ExtractFirstArgument(command.c_str(), command.data(), args.data(), (int)capacity);
+                    hfile_pth = Path_Allocate(NULL);
+                    if (!hfile_pth || Path_Reset(hfile_pth, command.c_str()) <= 0 ||
+                        wcscmp(Path_Get(hfile_pth), command.c_str()) != 0) {
+                        return ERROR_OUTOFMEMORY;
+                    }
+                    std::wstring filter(EXTENSIONS_FILTER_BUFFER, L'\0');
+                    int const filterLength = GetLngString(IDS_MUI_FILTER_EXE, filter.data(), (int)filter.size());
+                    if (!filterLength || filterLength >= (int)filter.size() - 1) {
+                        return ERROR_INSUFFICIENT_BUFFER;
+                    }
+                    PrepareFilterStr(filter.data());
 
-            HPATHL hfile_pth = Path_Allocate(NULL);
-            LPWSTR const file_buf = Path_WriteAccessBuf(hfile_pth, CMDLN_LENGTH_LIMIT);
-
-            HSTRINGW hargs_str = StrgCreate(NULL);
-            LPWSTR const  args_buf = StrgWriteAccessBuf(hargs_str, CMDLN_LENGTH_LIMIT);
-            HSTRINGW hargs2_str = StrgCreate(NULL);
-            LPWSTR const args2_buf = StrgWriteAccessBuf(hargs2_str, StrgGetAllocLength(hargs_str));
-
-            HSTRINGW hflt_str = StrgCreate(NULL);
-            LPWSTR const flt_buf = StrgWriteAccessBuf(hflt_str, EXTENSIONS_FILTER_BUFFER);
-
-            GetDlgItemText(hwnd, IDC_COMMANDLINE, args_buf, (int)StrgGetAllocLength(hargs_str));
-            StrgSanitize(hargs_str);
-            ExpandEnvironmentStrgs(hargs_str, false); // may realloc — args_buf is stale
-
-            ExtractFirstArgument(StrgGet(hargs_str), file_buf, args2_buf, CMDLN_LENGTH_LIMIT);
-            Path_Sanitize(hfile_pth);
-            StrgSanitize(hargs2_str);
-
-            GetLngString(IDS_MUI_FILTER_EXE, flt_buf, (int)StrgGetAllocLength(hflt_str));
-            StrgSanitize(hflt_str);
-
-            PrepareFilterStr(flt_buf);
-
-            if (FileOpenDlg(hwnd, hfile_pth, NULL, StrgGet(hflt_str), NULL,
-                    FOS_FILEMUSTEXIST | FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR |
-                    FOS_DONTADDTORECENT | FOS_SHAREAWARE | FOS_NODEREFERENCELINKS)) {
-                Path_Sanitize(hfile_pth);
-                Path_QuoteSpaces(hfile_pth, true);
-                StrgReset(hargs_str, Path_Get(hfile_pth));
-                if (StrgIsNotEmpty(hargs2_str)) {
-                    StrgCat(hargs_str, L" ");
-                    StrgCat(hargs_str, StrgGet(hargs2_str));
-                }
-                SetDlgItemText(hwnd, IDC_COMMANDLINE, StrgGet(hargs_str));
+                    if (FileOpenDlg(hwnd, hfile_pth, NULL, filter.c_str(), NULL,
+                            FOS_FILEMUSTEXIST | FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR |
+                            FOS_DONTADDTORECENT | FOS_SHAREAWARE | FOS_NODEREFERENCELINKS)) {
+                        LPCWSTR const selected = Path_Get(hfile_pth);
+                        if (!selected || !*selected) {
+                            return ERROR_INVALID_NAME;
+                        }
+                        std::wstring result = L"\"";
+                        result += selected;
+                        result += L"\"";
+                        if (args[0]) {
+                            result += L" ";
+                            result += args.c_str();
+                        }
+                        if (result.size() > CMDLN_LENGTH_LIMIT) {
+                            return ERROR_INSUFFICIENT_BUFFER;
+                        }
+                        if (!SetDlgItemText(hwnd, IDC_COMMANDLINE, result.c_str())) {
+                            return ERROR_INVALID_WINDOW_HANDLE;
+                        }
+                    }
+                    return ERROR_SUCCESS;
+                }();
+            }
+            catch (const std::bad_alloc&) {
+                error = ERROR_OUTOFMEMORY;
+            }
+            catch (const std::length_error&) {
+                error = ERROR_INSUFFICIENT_BUFFER;
+            }
+            Path_Release(hfile_pth);
+            if (error != ERROR_SUCCESS) {
+                DiagLog(L"Run dialog browse preparation failed: %lu\n", error);
             }
             PostMessage(hwnd, WM_NEXTDLGCTL, 1, 0);
-
-            StrgDestroy(hflt_str);
-            StrgDestroy(hargs2_str);
-            StrgDestroy(hargs_str);
-            Path_Release(hfile_pth);
         }
         break;
 

@@ -25,8 +25,9 @@
 #ifdef __cplusplus
 extern "C++" {
 #include <string>
-// Returns a Win32 error and leaves command unchanged on failure; string allocation can throw.
+// Return Win32 errors and leave input unchanged on failure; string allocation can throw.
 DWORD Path_ExpandCommandLine(std::wstring& command);
+DWORD Path_ExpandEnvironment(std::wstring& text);
 }
 #endif
 

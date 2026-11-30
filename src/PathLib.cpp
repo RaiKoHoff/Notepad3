@@ -1186,21 +1186,31 @@ extern "C++" DWORD Path_ExpandCommandLine(std::wstring& command)
         expanded.erase(0, first);
     }
 
-    DWORD required = ExpandEnvironmentStringsW(expanded.c_str(), NULL, 0);
+    DWORD const error = Path_ExpandEnvironment(expanded);
+    if (error == ERROR_SUCCESS) {
+        command.swap(expanded);
+    }
+    return error;
+}
+// ----------------------------------------------------------------------------
+
+extern "C++" DWORD Path_ExpandEnvironment(std::wstring& text)
+{
+    DWORD required = ExpandEnvironmentStringsW(text.c_str(), NULL, 0);
     if (!required) {
         DWORD const error = GetLastError();
         return error ? error : ERROR_INVALID_DATA;
     }
     for (int attempt = 0; attempt < 3; ++attempt) {
         std::wstring result(required, L'\0');
-        DWORD const length = ExpandEnvironmentStringsW(expanded.c_str(), result.data(), required);
+        DWORD const length = ExpandEnvironmentStringsW(text.c_str(), result.data(), required);
         if (!length) {
             DWORD const error = GetLastError();
             return error ? error : ERROR_INVALID_DATA;
         }
         if (length <= required) {
             result.resize(length - 1);
-            command.swap(result);
+            text.swap(result);
             return ERROR_SUCCESS;
         }
         required = length;

@@ -112,6 +112,10 @@ try {
     Set-Content -LiteralPath (Join-Path $temp 'FavoritesSelect.inc') -Encoding utf8 -Value $favoriteSelect.Value
     $runStart = $source.IndexOf('static INT_PTR CALLBACK RunDlgProc(', [StringComparison]::Ordinal)
     if ($runStart -lt 0) { throw 'Missing RunDlgProc' }
+    $runBrowse = [regex]::Match($source.Substring($runStart), '(?ms)^\s*case IDC_SEARCHEXE: \{.*?^\s*\}\r?\n\s*break;')
+    if (!$runBrowse.Success) { throw 'Missing RunDlgProc browse' }
+    Set-Content -LiteralPath (Join-Path $temp 'RunBrowse.inc') -Encoding utf8 -Value $runBrowse.Value
+    Set-Content -LiteralPath (Join-Path $temp 'RunBrowseMode.inc') -Encoding utf8 -Value "#define STANDARD_RUN_BROWSE $([int]$runBrowse.Value.Contains('std::wstring'))"
     $runSelect = [regex]::Match($source.Substring($runStart), '(?ms)^\s*case IDC_COMMANDLINE: \{.*?^\s*\}\r?\n\s*break;')
     if (!$runSelect.Success) { throw 'Missing RunDlgProc command-line validation' }
     Set-Content -LiteralPath (Join-Path $temp 'RunCommandLine.inc') -Encoding utf8 -Value $runSelect.Value
@@ -134,6 +138,12 @@ try {
         $helpersSource.Substring($start, $body + $end.Index + 1 - $start)
     }
     Set-Content -LiteralPath (Join-Path $temp 'RunHelpers.inc') -Encoding utf8 -Value ($runHelpers -join "`n")
+    $filterStart = $helpersSource.IndexOf('void PrepareFilterStr(', [StringComparison]::Ordinal)
+    if ($filterStart -lt 0) { throw 'Missing PrepareFilterStr' }
+    $filterBody = $helpersSource.IndexOf('{', $filterStart)
+    $filterEnd = [regex]::Match($helpersSource.Substring($filterBody), '(?m)^}')
+    if (!$filterEnd.Success) { throw 'Missing end of PrepareFilterStr' }
+    Set-Content -LiteralPath (Join-Path $temp 'RunFilter.inc') -Encoding utf8 -Value $helpersSource.Substring($filterStart, $filterBody + $filterEnd.Index + 1 - $filterStart)
     & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl $workerFlags /std:c++20 /EHsc /I`"$temp`" `"$PSScriptRoot\TestNewWindow.cpp`" DynStrg.obj /Fe:TestNewWindow.exe /link /OPT:REF user32.lib shlwapi.lib"
     if ($LASTEXITCODE -ne 0) { throw 'New window test build failed' }
     & (Join-Path $temp 'TestNewWindow.exe')

@@ -21,8 +21,16 @@ PATHS_T Paths{};
 }
 
 #include "RunHelpers.inc"
+#include "RunFilter.inc"
 #include "RunExecuteMode.inc"
+#include "RunBrowseMode.inc"
 static std::wstring runCommand;
+static std::wstring browseInitial;
+static std::wstring browseSelected;
+static bool browseSuccess;
+static int browses;
+static bool failFilter;
+static bool failSetText;
 static std::wstring launchedFile;
 static std::wstring launchedArguments;
 static std::wstring launchedDirectory;
@@ -120,6 +128,26 @@ static BOOL TestEndDialog(HWND, INT_PTR) { ++closed; return TRUE; }
 static BOOL TestPostMessage(HWND, UINT, WPARAM, LPARAM) { ++refocused; return TRUE; }
 static HWND TestGetDlgItem(HWND, int) { return nullptr; }
 static int TestGetWindowTextLength(HWND) { return static_cast<int>(runCommand.size()); }
+static BOOL TestSetDlgItemText(HWND, int, LPCWSTR text) {
+    if (failSetText) { return FALSE; }
+    runCommand = text;
+    return TRUE;
+}
+static int GetLngString(UINT, LPWSTR output, int size) {
+    if (failFilter) { return 0; }
+    return SUCCEEDED(StringCchCopyW(output, size, L"Programs|*.exe|All|*.*|")) ? 25 : 0;
+}
+static bool FileOpenDlg(HWND, HPATHL path, LPCWSTR, LPCWSTR filter, LPCWSTR, DWORD) {
+    ++browses;
+    browseInitial = Path_Get(path) ? Path_Get(path) : L"";
+    if (wcscmp(filter, L"Programs") != 0 || wcscmp(filter + 9, L"*.exe") != 0) {
+        std::abort();
+    }
+    if (browseSuccess) {
+        Path_Reset(path, browseSelected.c_str());
+    }
+    return browseSuccess;
+}
 
 #undef GetDlgItemText
 #undef ShellExecuteExW
@@ -127,13 +155,17 @@ static int TestGetWindowTextLength(HWND) { return static_cast<int>(runCommand.si
 #undef PostMessage
 #undef GetDlgItem
 #undef GetWindowTextLength
+#undef SetDlgItemText
 #define GetDlgItemText TestGetDlgItemText
 #define ShellExecuteExW TestShellExecuteExW
 #define EndDialog TestEndDialog
 #define PostMessage TestPostMessage
 #define GetDlgItem TestGetDlgItem
 #define GetWindowTextLength TestGetWindowTextLength
+#define SetDlgItemText TestSetDlgItemText
 #define IDC_COMMANDLINE 1
+#define IDC_SEARCHEXE 2
+#define IDS_MUI_FILTER_EXE 3
 #if STANDARD_RUN_EXECUTE
 #include "RunParentDir.inc"
 #endif
@@ -143,12 +175,92 @@ static void ExecuteRunCommand() {
 #include "RunExecute.inc"
     }
 }
+static void BrowseRunCommand() {
+    HWND hwnd = nullptr;
+    switch (IDC_SEARCHEXE) {
+#include "RunBrowse.inc"
+    }
+}
 
 static int failures;
 #define CHECK(expr) do { if (!(expr)) { std::printf("Failed at line %d: %s\n", __LINE__, #expr); ++failures; } } while (0)
 
 int main() {
     Globals.hndlProcessHeap = GetProcessHeap();
+    browseSuccess = true;
+    browseSelected = L"C:\\Program Files\\chosen.exe";
+    runCommand = L"\"C:\\Old Folder\\old.exe\" /argument";
+    BrowseRunCommand();
+    CHECK(browses == 1 && browseInitial == L"C:\\Old Folder\\old.exe");
+    CHECK(runCommand == L"\"C:\\Program Files\\chosen.exe\" /argument");
+    browseSuccess = false;
+    runCommand = L"notepad.exe /unchanged";
+    BrowseRunCommand();
+    CHECK(browses == 2 && runCommand == L"notepad.exe /unchanged");
+    browseSuccess = true;
+    SetEnvironmentVariableW(L"NP3_RUN_BROWSE", L"C:\\Tools");
+    runCommand = L"%NP3_RUN_BROWSE%\\old.exe /test";
+    BrowseRunCommand();
+    CHECK(browseInitial == L"C:\\Tools\\old.exe" && runCommand == L"\"C:\\Program Files\\chosen.exe\" /test");
+    SetEnvironmentVariableW(L"NP3_RUN_BROWSE", nullptr);
+    runCommand = L"%CSIDL:DESKTOP%\\old.exe /test";
+    BrowseRunCommand();
+    CHECK(browseInitial == L"%CSIDL:DESKTOP%\\old.exe");
+
+#if STANDARD_RUN_BROWSE
+    runCommand = L"notepad.exe /test";
+    for (int failure = 1; failure <= 2; ++failure) {
+        int const previousBrowses = browses;
+        int const previousDiagnostics = diagnostics;
+        failExpansionAt = failure;
+        BrowseRunCommand();
+        CHECK(!failExpansionAt && browses == previousBrowses && diagnostics == previousDiagnostics + 1);
+        CHECK(runCommand == L"notepad.exe /test");
+    }
+    for (int failure = 1; failure <= 2; ++failure) {
+        int const previousBrowses = browses;
+        int const previousDiagnostics = diagnostics;
+        failAllocationAt = failure;
+        BrowseRunCommand();
+        CHECK(!failAllocationAt && browses == previousBrowses && diagnostics == previousDiagnostics + 1);
+        CHECK(runCommand == L"notepad.exe /test");
+    }
+    int previousBrowses = browses;
+    int previousDiagnostics = diagnostics;
+    failNewAt = 1;
+    BrowseRunCommand();
+    CHECK(!failNewAt && browses == previousBrowses && diagnostics == previousDiagnostics + 1);
+    CHECK(runCommand == L"notepad.exe /test");
+    previousDiagnostics = diagnostics;
+    failLength = true;
+    BrowseRunCommand();
+    CHECK(!failLength && browses == previousBrowses && diagnostics == previousDiagnostics + 1);
+    previousDiagnostics = diagnostics;
+    failFilter = true;
+    BrowseRunCommand();
+    failFilter = false;
+    CHECK(browses == previousBrowses && diagnostics == previousDiagnostics + 1);
+
+    runCommand.assign(CMDLN_LENGTH_LIMIT + 1, L'x');
+    previousDiagnostics = diagnostics;
+    BrowseRunCommand();
+    CHECK(browses == previousBrowses && diagnostics == previousDiagnostics + 1);
+    CHECK(runCommand.size() == CMDLN_LENGTH_LIMIT + 1);
+    runCommand = L"old.exe " + std::wstring(CMDLN_LENGTH_LIMIT - 8, L'x');
+    std::wstring const original = runCommand;
+    previousDiagnostics = diagnostics;
+    BrowseRunCommand();
+    CHECK(browses == previousBrowses + 1 && diagnostics == previousDiagnostics + 1 && runCommand == original);
+    previousBrowses = browses;
+    previousDiagnostics = diagnostics;
+    runCommand = L"notepad.exe /test";
+    failSetText = true;
+    BrowseRunCommand();
+    failSetText = false;
+    CHECK(browses == previousBrowses + 1 && diagnostics == previousDiagnostics + 1 && runCommand == L"notepad.exe /test");
+#endif
+
+    refocused = 0;
     Paths.CurrentFile = Path_Allocate(L"C:\\Work\\document.txt");
     CHECK(Paths.CurrentFile != nullptr);
     shellSuccess = true;
