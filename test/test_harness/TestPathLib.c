@@ -23,6 +23,7 @@ bool TestLengthFailed(void);
 int TestDiagnosticCount(void);
 void TestFailRealloc(void);
 bool TestReallocFailed(void);
+void TestFailHeap(int at);
 bool TestHeapFailed(void);
 
 static int failures;
@@ -77,6 +78,92 @@ int main(void)
     CHECK(Path_Reset(path, L"one\\..\\two.txt") > 0);
     CHECK(Path_NormalizeEx(path, other, false, false) > 0);
     CHECK(wcscmp(Path_Get(path), expected) == 0);
+
+    struct RelativeCase {
+        LPCWSTR from;
+        DWORD fromAttributes;
+        LPCWSTR to;
+        DWORD toAttributes;
+        bool sameRoot;
+        LPCWSTR result;
+    } const relativeCases[] = {
+        { L"C:\\base\\dir", FILE_ATTRIBUTE_DIRECTORY, L"C:\\base\\dir\\file.txt", FILE_ATTRIBUTE_NORMAL, true, L"file.txt" },
+        { L"C:\\base\\source.txt", FILE_ATTRIBUTE_NORMAL, L"C:\\base\\target.txt", FILE_ATTRIBUTE_NORMAL, true, L"target.txt" },
+        { L"C:\\base\\one\\file.txt", FILE_ATTRIBUTE_NORMAL, L"C:\\base\\two\\file.txt", FILE_ATTRIBUTE_NORMAL, true, L"..\\two\\file.txt" },
+        { L"C:\\base\\alpha", FILE_ATTRIBUTE_DIRECTORY, L"C:\\base\\beta", FILE_ATTRIBUTE_DIRECTORY, true, L"..\\beta\\" },
+        { L"C:\\base\\dir", FILE_ATTRIBUTE_DIRECTORY, L"C:\\base\\dir", FILE_ATTRIBUTE_DIRECTORY, true, L"" },
+        { L"C:\\base\\dir", FILE_ATTRIBUTE_DIRECTORY, L"D:\\other\\file.txt", FILE_ATTRIBUTE_NORMAL, false, L"D:\\other\\file.txt" },
+        { L"\\\\server\\share\\one\\file", FILE_ATTRIBUTE_NORMAL, L"\\\\server\\share\\two\\file", FILE_ATTRIBUTE_NORMAL, true, L"..\\two\\file" },
+        { L"relative\\one", FILE_ATTRIBUTE_NORMAL, L"relative\\two", FILE_ATTRIBUTE_NORMAL, false, L"relative\\two" }
+    };
+    HPATHL const relative = Path_Allocate(L"previous");
+    CHECK(relative != NULL);
+    if (relative) {
+        for (size_t i = 0; i < ARRAYSIZE(relativeCases); ++i) {
+            CHECK(Path_Reset(path, relativeCases[i].from) > 0);
+            CHECK(Path_Reset(other, relativeCases[i].to) > 0);
+            CHECK(Path_RelativePathTo(relative, path, relativeCases[i].fromAttributes,
+                other, relativeCases[i].toAttributes) == relativeCases[i].sameRoot);
+            CHECK(StrgGet((HSTRINGW)relative) && wcscmp(Path_Get(relative), relativeCases[i].result) == 0);
+        }
+        CHECK(Path_Reset(path, L"C:\\base\\dir") > 0);
+        CHECK(Path_Reset(other, L"C:\\base\\dir\\file.txt") > 0);
+        CHECK(Path_RelativePathTo(path, path, FILE_ATTRIBUTE_DIRECTORY, other, FILE_ATTRIBUTE_NORMAL));
+        CHECK(wcscmp(Path_Get(path), L"file.txt") == 0);
+        CHECK(Path_Reset(path, L"C:\\base\\dir") > 0);
+        CHECK(Path_RelativePathTo(other, path, FILE_ATTRIBUTE_DIRECTORY, other, FILE_ATTRIBUTE_NORMAL));
+        CHECK(wcscmp(Path_Get(other), L"file.txt") == 0);
+        CHECK(Path_Reset(path, L"C:\\base\\dir") > 0);
+        CHECK(Path_Reset(other, L"D:\\other\\file.txt") > 0);
+        CHECK(!Path_RelativePathTo(path, path, FILE_ATTRIBUTE_DIRECTORY, other, FILE_ATTRIBUTE_NORMAL));
+        CHECK(wcscmp(Path_Get(path), L"D:\\other\\file.txt") == 0);
+        CHECK(Path_Reset(path, L"C:\\base\\dir") > 0);
+        CHECK(!Path_RelativePathTo(other, path, FILE_ATTRIBUTE_DIRECTORY, other, FILE_ATTRIBUTE_NORMAL));
+        CHECK(wcscmp(Path_Get(other), L"D:\\other\\file.txt") == 0);
+        CHECK(Path_RelativePathTo(path, path, FILE_ATTRIBUTE_DIRECTORY, path, FILE_ATTRIBUTE_DIRECTORY));
+        CHECK(wcscmp(Path_Get(path), L"") == 0);
+
+        CHECK(Path_Reset(relative, L"previous") > 0);
+        CHECK(!Path_RelativePathTo(relative, empty, FILE_ATTRIBUTE_NORMAL, other, FILE_ATTRIBUTE_NORMAL));
+        CHECK(!Path_RelativePathTo(relative, path, FILE_ATTRIBUTE_NORMAL, NULL, FILE_ATTRIBUTE_NORMAL));
+        CHECK(Path_Reset(path, L"\"\"") > 0);
+        CHECK(!Path_RelativePathTo(relative, path, FILE_ATTRIBUTE_NORMAL, other, FILE_ATTRIBUTE_NORMAL));
+        CHECK(!Path_RelativePathTo(relative, other, FILE_ATTRIBUTE_NORMAL, path, FILE_ATTRIBUTE_NORMAL));
+        CHECK(wcscmp(Path_Get(relative), L"previous") == 0);
+
+        CHECK(Path_Reset(path, L"C:\\source\\file.txt") > 0);
+        CHECK(Path_Reset(other, L"C:\\target\\a-long-destination-name.txt") > 0);
+        for (int failure = 1; failure <= 6; ++failure) {
+            CHECK(Path_Reset(relative, L"previous") > 0);
+            int const before = TestDiagnosticCount();
+            TestFailHeap(failure);
+            CHECK(!Path_RelativePathTo(relative, path, FILE_ATTRIBUTE_NORMAL, other, FILE_ATTRIBUTE_NORMAL));
+            CHECK(TestHeapFailed() && TestDiagnosticCount() == before + 1);
+            CHECK(wcscmp(Path_Get(relative), L"previous") == 0);
+        }
+        for (int failure = 0; failure < 2; ++failure) {
+            CHECK(Path_Reset(relative, L"previous") > 0);
+            int const before = TestDiagnosticCount();
+            if (failure == 0) TestFailNew(1);
+            else TestFailLength();
+            CHECK(!Path_RelativePathTo(relative, path, FILE_ATTRIBUTE_NORMAL, other, FILE_ATTRIBUTE_NORMAL));
+            CHECK((failure ? TestLengthFailed() : TestNewFailed()) && TestDiagnosticCount() == before + 1);
+            CHECK(wcscmp(Path_Get(relative), L"previous") == 0);
+        }
+        CHECK(Path_Reset(relative, L"previous") > 0);
+        TestFailRealloc();
+        int const before = TestDiagnosticCount();
+        CHECK(!Path_RelativePathTo(relative, path, FILE_ATTRIBUTE_DIRECTORY, other, FILE_ATTRIBUTE_NORMAL));
+        CHECK(TestReallocFailed() && TestDiagnosticCount() == before + 1);
+        CHECK(wcscmp(Path_Get(relative), L"previous") == 0);
+        TestFailRealloc();
+        int const targetBefore = TestDiagnosticCount();
+        CHECK(!Path_RelativePathTo(relative, path, FILE_ATTRIBUTE_NORMAL, other, FILE_ATTRIBUTE_DIRECTORY));
+        CHECK(TestReallocFailed() && TestDiagnosticCount() == targetBefore + 1);
+        CHECK(wcscmp(Path_Get(relative), L"previous") == 0);
+        Path_Release(relative);
+    }
+    CHECK(Path_Reset(other, base) > 0);
 
     CHECK(SetEnvironmentVariableW(L"NP3_PATHLIB_EXPAND_TEST", L"C:\\fixture folder"));
     CHECK(SetEnvironmentVariableW(L"NP3_PATHLIB_EXPAND_UNKNOWN", NULL));

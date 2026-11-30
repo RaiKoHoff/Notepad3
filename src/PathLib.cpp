@@ -2162,7 +2162,7 @@ bool PTHAPI Path_CanonicalizeEx(HPATHL hpth_in_out, const HPATHL hdir_rel_base)
 static bool _PathReplaceWithCopy(HPATHL destination, LPCWSTR value)
 {
     HPATHL const copy = Path_Allocate(value);
-    bool const complete = Path_IsNotEmpty(copy) && wcscmp(Path_Get(copy), value) == 0;
+    bool const complete = Path_Get(copy) && wcscmp(Path_Get(copy), value) == 0;
     if (complete) { Path_Swap(destination, copy); }
     Path_Release(copy);
     return complete;
@@ -2289,33 +2289,49 @@ size_t PTHAPI Path_NormalizeEx(HPATHL hpth_in_out, const HPATHL hpth_wrkdir, boo
 //
 static bool _Path_RelativePathTo(HPATHL hrecv, const HPATHL hfrom, DWORD attr_from, const HPATHL hto, DWORD attr_to)
 {
-    if (!hrecv || !hfrom || !hto) {
+    if (!hrecv || Path_IsEmpty(hfrom) || Path_IsEmpty(hto)) {
+        _LogPathFailure(L"Relative path: invalid or empty input\n");
         return false;
     }
-    HSTRINGW hrecv_str = ToHStrgW(hrecv);
-    StrgEmpty(hrecv_str, false); // init
-
-    bool from_is_dir = (attr_from & FILE_ATTRIBUTE_DIRECTORY);
-    bool to_is_dir = (attr_to & FILE_ATTRIBUTE_DIRECTORY);
 
     // ensure comparable paths (no relatives(..\)
-    HPATHL hfrom_cpy = Path_Allocate(PathGet(hfrom));
-    Path_Canonicalize(hfrom_cpy);
-    HPATHL hto_cpy = Path_Allocate(PathGet(hto));
-    Path_Canonicalize(hto_cpy);
-
-    // dirs should en with backslash
-    if (from_is_dir) {
-        HSTRINGW hstr_from = ToHStrgW(hfrom_cpy);
-        StrgTrimRight(hstr_from, L'\\');
-        StrgTrimRight(hstr_from, L'/');
-        StrgCat(hstr_from, L"\\");
+    HPATHL const hfrom_cpy = Path_Copy(hfrom);
+    if (Path_IsEmpty(hfrom_cpy) || wcscmp(PathGet(hfrom_cpy), PathGet(hfrom)) != 0) {
+        Path_Release(hfrom_cpy);
+        _LogPathFailure(L"Relative path: source copy failed\n");
+        return false;
     }
-    if (to_is_dir) {
-        HSTRINGW hstr_cpy = ToHStrgW(hto_cpy);
-        StrgTrimRight(hstr_cpy, L'\\');
-        StrgTrimRight(hstr_cpy, L'/');
-        StrgCat(hstr_cpy, L"\\");
+    HPATHL const hto_cpy = Path_Copy(hto);
+    if (Path_IsEmpty(hto_cpy) || wcscmp(PathGet(hto_cpy), PathGet(hto)) != 0) {
+        Path_Release(hto_cpy);
+        Path_Release(hfrom_cpy);
+        _LogPathFailure(L"Relative path: target copy failed\n");
+        return false;
+    }
+    if (!Path_Canonicalize(hfrom_cpy) || Path_IsEmpty(hfrom_cpy) ||
+        !Path_Canonicalize(hto_cpy) || Path_IsEmpty(hto_cpy)) {
+        Path_Release(hto_cpy);
+        Path_Release(hfrom_cpy);
+        _LogPathFailure(L"Relative path: canonicalization failed\n");
+        return false;
+    }
+
+    HPATHL const paths[] = { hfrom_cpy, hto_cpy };
+    DWORD const attributes[] = { attr_from, attr_to };
+    for (size_t j = 0; j < COUNTOF(paths); ++j) {
+        if (attributes[j] & FILE_ATTRIBUTE_DIRECTORY) {
+            HSTRINGW const str = ToHStrgW(paths[j]);
+            StrgTrimRight(str, L'\\');
+            StrgTrimRight(str, L'/');
+            size_t const length = StrgGetLength(str);
+            StrgCat(str, L"\\");
+            if (StrgGetLength(str) != length + 1 || StrgGetAt(str, length) != L'\\') {
+                Path_Release(hto_cpy);
+                Path_Release(hfrom_cpy);
+                _LogPathFailure(L"Relative path: directory preparation failed\n");
+                return false;
+            }
+        }
     }
 
     // get first diff
@@ -2341,6 +2357,7 @@ static bool _Path_RelativePathTo(HPATHL hrecv, const HPATHL hfrom, DWORD attr_fr
 
     bool const same_root = root_f && root_t && (lenf == lent) && (_wcsnicmp(hfrom_buf, hto_buf, lenf) == 0);
 
+    bool complete = false;
     if (same_root) {
 
         // back to prev sync point
@@ -2362,28 +2379,34 @@ static bool _Path_RelativePathTo(HPATHL hrecv, const HPATHL hfrom, DWORD attr_fr
             ++p;
         }
 
-        // prepare buffer for prefix "..\" x dir_cnt
-        size_t const alloc_add = wcslen(&hto_buf[prefix]) + 1;
-        size_t const len = (wcslen(PATHPARENT_PREFIX) * dir_cnt) + alloc_add;
-        LPWSTR const hrecv_buf = StrgWriteAccessBuf(hrecv_str, len);
-        for (size_t d = 0; d < dir_cnt; ++d) {
-            StringCchCatW(hrecv_buf, len, PATHPARENT_PREFIX);
+        try {
+            std::wstring result;
+            for (size_t d = 0; d < dir_cnt; ++d) {
+                result.append(PATHPARENT_PREFIX);
+            }
+            if ((hto_buf[prefix] == L'\\') || (hto_buf[prefix] == L'/')) {
+                ++prefix;
+            }
+            result.append(&hto_buf[prefix]);
+            complete = _PathReplaceWithCopy(hrecv, result.c_str());
+            if (!complete) { _LogPathFailure(L"Relative path: result copy failed\n"); }
         }
-        if ((hto_buf[prefix] == L'\\') || (hto_buf[prefix] == L'/')) {
-            ++prefix;
+        catch (const std::bad_alloc&) {
+            _LogPathFailure(L"Relative path: allocation failed\n");
         }
-        // copy rest of to-path (excluding first seperator)
-        StringCchCatW(hrecv_buf, len, &hto_buf[prefix]);
+        catch (const std::length_error&) {
+            _LogPathFailure(L"Relative path: length limit exceeded\n");
+        }
     }
     else {
         Path_Swap(hrecv, hto_cpy);
+        complete = true;
     }
-    StrgSanitize(hrecv_str);
 
     Path_Release(hto_cpy);
     Path_Release(hfrom_cpy);
 
-    return (same_root);
+    return (same_root && complete);
 }
 
 bool PTHAPI Path_RelativePathTo(HPATHL hrecv, const HPATHL hfrom, DWORD attr_from, const HPATHL hto, DWORD attr_to)
