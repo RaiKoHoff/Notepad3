@@ -138,6 +138,8 @@
 #include <windows.h>
 #include <assert.h>
 #include <wchar.h>
+#include <ctype.h>
+#include <limits.h>
 #include <processenv.h>
 #include <stdbool.h>
 #include <strsafe.h>
@@ -281,6 +283,11 @@ static void _PathFixBackslashes(LPWSTR pstrg)
     }
 }
 // ----------------------------------------------------------------------------
+
+static bool _PathTrimSpace(wchar_t ch)
+{
+    return (unsigned int)ch <= UCHAR_MAX && isspace((unsigned char)ch) != 0;
+}
 
 
 static bool HasOptInToRemoveMaxPathLimit()
@@ -1004,19 +1011,36 @@ bool PTHAPI Path_RemoveFileSpec(HPATHL hpth_in_out)
     HSTRINGW hstr_io = ToHStrgW(hpth_in_out);
     if (!hstr_io)
         return false;
-    
-    LPWSTR wbuf = StrgWriteAccessBuf(hstr_io, 0); // no need to ReAlloc
-    //size_t cch = StrgGetAllocLength(hstr_io);
 
-    LPCWSTR pfile = Path_FindFileName(hpth_in_out);
+    LPCWSTR const wbuf = StrgGet(hstr_io);
+    if (!wbuf) {
+        return true;
+    }
 
+    LPCWSTR const pfile = Path_FindFileName(hpth_in_out);
     if (pfile > wbuf) {
         StrgDelete(hstr_io, (size_t)(pfile - wbuf), StrgGetLength(hstr_io));
     }
     StrgSanitize(hstr_io);
 
-    StrgTrimRight(hstr_io, L'\\');
-    StrgTrimRight(hstr_io, L'/');
+    std::wstring_view const original(StrgGet(hstr_io));
+    std::wstring_view result = original;
+    while (!result.empty() && (_PathTrimSpace(result.back()) || result.back() == L'\\')) {
+        result.remove_suffix(1);
+    }
+    while (!result.empty() && (_PathTrimSpace(result.back()) || result.back() == L'/')) {
+        result.remove_suffix(1);
+    }
+
+    size_t const drive = original.starts_with(L"\\\\?\\") ? 4 : 0;
+    if (original.size() >= drive + 3 &&
+        ((original[drive] >= L'A' && original[drive] <= L'Z') ||
+         (original[drive] >= L'a' && original[drive] <= L'z')) &&
+        original[drive + 1] == L':' && original[drive + 2] == L'\\' &&
+        result.size() == drive + 2) {
+        result = original.substr(0, drive + 3);
+    }
+    StrgDelete(hstr_io, result.size(), original.size() - result.size());
 
     return true;
 }
@@ -1029,8 +1053,11 @@ bool PTHAPI Path_StripPath(HPATHL hpth)  // get filename only
     if (!hstr)
         return false;
 
-    LPCWSTR wbuf = StrgWriteAccessBuf(hstr, 0);
-    LPCWSTR pfile = Path_FindFileName(hpth);
+    LPCWSTR const wbuf = StrgGet(hstr);
+    if (!wbuf) {
+        return false;
+    }
+    LPCWSTR const pfile = Path_FindFileName(hpth);
 
     size_t const idx = (size_t)(pfile - wbuf);
     if (idx != 0) {
@@ -1503,18 +1530,33 @@ LPCWSTR PTHAPI Path_FindFileName(const HPATHL hpth)
 
 bool PTHAPI Path_QuoteSpaces(HPATHL hpth_in_out, bool bForceQuotes)
 {
-    HSTRINGW hstr_io = ToHStrgW(hpth_in_out);
-    if (!hstr_io)
+    if (!hpth_in_out)
         return false;
 
-    bool const found = bForceQuotes ? true : (StrgFindCh(hstr_io, L' ', 0) != STRINGW_INVALID_IDX);
-    if (found) {
-        if (StrgGetAt(hstr_io, 0) != L'"') {
-            StrgInsert(hstr_io, 0, L"\"");
-            StrgCat(hstr_io, L"\"");
-        }
+    LPCWSTR const text = PathGet(hpth_in_out);
+    std::wstring_view const original(text ? text : L"");
+    bool const found = bForceQuotes || original.find(L' ') != std::wstring_view::npos;
+    if (!found || (!original.empty() && original.front() == L'"')) {
+        return found;
     }
-    return found;
+    try {
+        std::wstring result;
+        result.reserve(original.size() + 2);
+        result.push_back(L'"');
+        result.append(original);
+        result.push_back(L'"');
+        if (_PathReplaceWithCopy(hpth_in_out, result.c_str())) {
+            return true;
+        }
+        _LogPathFailure(L"Path quote: result copy failed\n");
+    }
+    catch (const std::bad_alloc&) {
+        _LogPathFailure(L"Path quote: allocation failed\n");
+    }
+    catch (const std::length_error&) {
+        _LogPathFailure(L"Path quote: length limit exceeded\n");
+    }
+    return false;
 }
 // ----------------------------------------------------------------------------
 
@@ -1525,8 +1567,17 @@ void PTHAPI Path_UnQuoteSpaces(HPATHL hpth_in_out)
     if (!hstr_io || StrgIsEmpty(hstr_io))
         return;
 
-    StrgTrimLeft(hstr_io, L'"');
-    StrgTrimRight(hstr_io, L'"');
+    std::wstring_view const original(StrgGet(hstr_io));
+    std::wstring_view result = original;
+    while (!result.empty() && (_PathTrimSpace(result.front()) || result.front() == L'"')) {
+        result.remove_prefix(1);
+    }
+    while (!result.empty() && (_PathTrimSpace(result.back()) || result.back() == L'"')) {
+        result.remove_suffix(1);
+    }
+    size_t const leading = (size_t)(result.data() - original.data());
+    StrgDelete(hstr_io, 0, leading);
+    StrgDelete(hstr_io, result.size(), original.size() - leading - result.size());
 }
 // ----------------------------------------------------------------------------
 

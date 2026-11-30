@@ -50,4 +50,4 @@ Before an approved vendored-library change, consult the [Lexilla patch registry]
 Never use a pointer returned by `Path_WriteAccessBuf()` / `StrgWriteAccessBuf()` after an operation that may reallocate or swap the same handle's buffer. Examples include `Path_CanonicalizeEx`, `Path_Swap` / `StrgSwap`, `Path_ExpandEnvStrings` / `ExpandEnvironmentStrgs`, `Path_Append` / `Path_Reset`, `StrgCat` / `StrgInsert` / `StrgFormat` / `StrgReset`, and `Path_NormalizeEx` / `Path_AbsoluteFromApp` / `Path_RelativeToApp`.
 
 - For read-only access afterward, use `Path_Get(h)` / `StrgGet(h)`.
-- For read-write access, reacquire with `Path_WriteAccessBuf(h, 0)` / `StrgWriteAccessBuf(h, 0)`; size 0 does not resize.
+- For read-write access, reacquire with `Path_WriteAccessBuf(h, 0)` / `StrgWriteAccessBuf(h, 0)`. Size 0 does not grow an initialized buffer, but may allocate one for a lazy handle; check the returned pointer ([source](../../src/DynStrg.cpp#L1121-L1132)).

@@ -312,6 +312,95 @@ int main(void)
     Path_UnQuoteSpaces(path);
     CHECK(wcscmp(Path_Get(path), L"C:\\work\\file name.txt") == 0);
 
+    struct RemoveSpecCase { LPCWSTR input; LPCWSTR result; } const removeSpecCases[] = {
+        { L"", L"" },
+        { L"filename.txt", L"filename.txt" },
+        { L"C:\\", L"C:\\" },
+        { L"C:\\file.txt", L"C:\\" },
+        { L"\\\\?\\C:\\", L"\\\\?\\C:\\" },
+        { L"\\\\?\\C:\\file.txt", L"\\\\?\\C:\\" },
+        { L"C:\\folder\\file.txt", L"C:\\folder" },
+        { L"C:\\folder\\", L"C:\\folder" },
+        { L"C:\\\x03a9\\file.txt", L"C:\\\x03a9" },
+        { L"folder\\/file.txt", L"folder\\" },
+        { L"folder \\file.txt", L"folder" }
+    };
+    for (size_t i = 0; i < ARRAYSIZE(removeSpecCases); ++i) {
+        CHECK(Path_Reset(path, removeSpecCases[i].input) > 0);
+        CHECK(Path_RemoveFileSpec(path));
+        CHECK(wcscmp(Path_Get(path), removeSpecCases[i].result) == 0);
+    }
+    struct StripCase { LPCWSTR input; bool changed; LPCWSTR result; } const stripCases[] = {
+        { L"", false, L"" },
+        { L"filename.txt", false, L"filename.txt" },
+        { L"C:\\", true, L"" },
+        { L"C:\\file.txt", true, L"file.txt" },
+        { L"C:relative.txt", true, L"" },
+        { L"folder/file.txt", true, L"file.txt" },
+        { L"folder\\", true, L"" }
+    };
+    for (size_t i = 0; i < ARRAYSIZE(stripCases); ++i) {
+        CHECK(Path_Reset(path, stripCases[i].input) > 0);
+        CHECK(Path_StripPath(path) == stripCases[i].changed);
+        CHECK(wcscmp(Path_Get(path), stripCases[i].result) == 0);
+    }
+    struct QuoteCase { LPCWSTR input; bool force; bool found; LPCWSTR quoted; LPCWSTR unquoted; } const quoteCases[] = {
+        { L"", false, false, L"", L"" },
+        { L"", true, true, L"\"\"", L"" },
+        { L"simple", false, false, L"simple", L"simple" },
+        { L"simple", true, true, L"\"simple\"", L"simple" },
+        { L"two words", false, true, L"\"two words\"", L"two words" },
+        { L"two\twords", false, false, L"two\twords", L"two\twords" },
+        { L"\"already quoted", false, true, L"\"already quoted", L"already quoted" },
+        { L"\"\x03a9\"", false, false, L"\"\x03a9\"", L"\x03a9" },
+        { L"\x3000\"name\"\x3000", false, false, L"\x3000\"name\"\x3000", L"\x3000\"name\"\x3000" },
+        { L" \"\" spaced \"\" ", false, true, L"\" \"\" spaced \"\" \"", L"spaced" }
+    };
+    for (size_t i = 0; i < ARRAYSIZE(quoteCases); ++i) {
+        CHECK(Path_Reset(path, quoteCases[i].input) > 0);
+        CHECK(Path_QuoteSpaces(path, quoteCases[i].force) == quoteCases[i].found);
+        CHECK(wcscmp(Path_Get(path), quoteCases[i].quoted) == 0);
+        Path_UnQuoteSpaces(path);
+        CHECK(wcscmp(Path_Get(path), quoteCases[i].unquoted) == 0);
+    }
+    HPATHL const lazyComponent = Path_Allocate(NULL);
+    CHECK(lazyComponent && !Path_Get(lazyComponent));
+    TestFailHeap(1);
+    CHECK(Path_RemoveFileSpec(lazyComponent));
+    CHECK(!Path_StripPath(lazyComponent));
+    Path_UnQuoteSpaces(lazyComponent);
+    CHECK(!Path_Get(lazyComponent) && !TestHeapFailed());
+    CHECK(!Path_QuoteSpaces(lazyComponent, true) && TestHeapFailed());
+    CHECK(!Path_Get(lazyComponent));
+    TestFailHeap(0);
+    CHECK(Path_QuoteSpaces(lazyComponent, true));
+    CHECK(wcscmp(Path_Get(lazyComponent), L"\"\"") == 0);
+    Path_Release(lazyComponent);
+    LPCWSTR const quoteSource = L"C:\\long fixture directory\\long filename.txt";
+    CHECK(Path_Reset(path, quoteSource) > 0);
+    TestFailLength();
+    CHECK(!Path_QuoteSpaces(path, false) && TestLengthFailed());
+    CHECK(wcscmp(Path_Get(path), quoteSource) == 0);
+    for (int kind = 0; kind < 2; ++kind) {
+        bool reachedEnd = false;
+        for (int failure = 1; failure <= 8; ++failure) {
+            CHECK(Path_Reset(path, quoteSource) > 0);
+            if (kind) { TestFailHeap(failure); }
+            else { TestFailNew(failure); }
+            bool const complete = Path_QuoteSpaces(path, false);
+            bool const consumed = kind ? TestHeapFailed() : TestNewFailed();
+            if (kind) { TestFailHeap(0); }
+            else { TestFailNew(0); }
+            if (!consumed) {
+                CHECK(complete && wcscmp(Path_Get(path), L"\"C:\\long fixture directory\\long filename.txt\"") == 0);
+                reachedEnd = true;
+                break;
+            }
+            CHECK(!complete && wcscmp(Path_Get(path), quoteSource) == 0);
+        }
+        CHECK(reachedEnd);
+    }
+
     struct AppendCase { LPCWSTR base; LPCWSTR suffix; LPCWSTR result; } const appendCases[] = {
         { L"C:\\base", L"child\\..\\file", L"C:\\base\\file" },
         { L"C:\\base\\", L"child", L"C:\\base\\child" },
