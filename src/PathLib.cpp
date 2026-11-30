@@ -377,6 +377,15 @@ static void _LogPathFailure(LPCWSTR message)
     SetLastError(error);
 }
 
+static bool _PathReplaceWithCopy(HPATHL destination, LPCWSTR value)
+{
+    HPATHL const copy = Path_Allocate(value);
+    bool const complete = Path_Get(copy) && wcscmp(Path_Get(copy), value) == 0;
+    if (complete) { Path_Swap(destination, copy); }
+    Path_Release(copy);
+    return complete;
+}
+
 static void _UnExpandEnvStrgs(HSTRINGW hstr_in_out)
 {
     if (!hstr_in_out) {
@@ -1717,14 +1726,30 @@ size_t PTHAPI Path_ToShortPathName(HPATHL hpth_in_out)
 #if (defined(_DEBUG) || defined(DEBUG)) && !defined(NDEBUG)
         InfoBoxLastError(L"Path_ToShortPathName()", 0);
 #endif // DEBUG
+        _LogPathFailure(L"Short path: size query failed\n");
         return 0;
     }
-    LPWSTR const buf = StrgWriteAccessBuf(hstr_io, _len);
-    
-    DWORD const len = GetShortPathNameW(buf, buf, (DWORD)StrgGetAllocLength(hstr_io));
-    StrgSanitize(hstr_io);
 
-    return len;
+    try {
+        std::wstring buffer(_len, L'\0');
+        DWORD const len = GetShortPathNameW(StrgGet(hstr_io), buffer.data(), _len);
+        if (!len || len >= _len || buffer[len] != L'\0' || wcslen(buffer.c_str()) != len) {
+            _LogPathFailure(L"Short path: conversion failed or result exceeds buffer\n");
+            return 0;
+        }
+        if (!_PathReplaceWithCopy(hpth_in_out, buffer.c_str())) {
+            _LogPathFailure(L"Short path: result copy failed\n");
+            return 0;
+        }
+        return len;
+    }
+    catch (const std::bad_alloc&) {
+        _LogPathFailure(L"Short path: allocation failed\n");
+    }
+    catch (const std::length_error&) {
+        _LogPathFailure(L"Short path: length limit exceeded\n");
+    }
+    return 0;
 }
 // ----------------------------------------------------------------------------
 
@@ -2151,15 +2176,6 @@ bool PTHAPI Path_CanonicalizeEx(HPATHL hpth_in_out, const HPATHL hdir_rel_base)
 //
 //  NormalizePathEx()
 //
-static bool _PathReplaceWithCopy(HPATHL destination, LPCWSTR value)
-{
-    HPATHL const copy = Path_Allocate(value);
-    bool const complete = Path_Get(copy) && wcscmp(Path_Get(copy), value) == 0;
-    if (complete) { Path_Swap(destination, copy); }
-    Path_Release(copy);
-    return complete;
-}
-
 size_t PTHAPI Path_NormalizeEx(HPATHL hpth_in_out, const HPATHL hpth_wrkdir, bool bRealPath, bool bSearchPathIfRelative)
 {
     HSTRINGW hstr_io = ToHStrgW(hpth_in_out); // inplace hpth_in_out

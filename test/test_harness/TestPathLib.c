@@ -12,6 +12,8 @@ int TestSearchCalls(void);
 int TestFinalCalls(void);
 void TestSetLongPathMode(int mode);
 int TestLongPathCalls(void);
+void TestSetShortPathMode(int mode);
+int TestShortPathCalls(void);
 void TestSetExpandMode(int mode);
 int TestExpandReads(void);
 void TestFailNew(int at);
@@ -281,6 +283,25 @@ int main(void)
         CHECK(TestReallocFailed() && TestLongPathCalls() == 1 && TestDiagnosticCount() == before + 1);
         CHECK(wcscmp(Path_Get(shortPath), L"C:\\fixture\\name") == 0);
         TestSetLongPathMode(0);
+        TestSetShortPathMode(1);
+        CHECK(Path_ToShortPathName(shortPath) == wcslen(L"C:\\FIXTUR~1\\LONGNAME.TXT"));
+        CHECK(TestShortPathCalls() == 2 && wcscmp(Path_Get(shortPath), L"C:\\FIXTUR~1\\LONGNAME.TXT") == 0);
+        int const shortFailureModes[] = { 2, 3, 4, 5, 6, 7, 1, 1 };
+        for (int failure = 0; failure < 8; ++failure) {
+            CHECK(Path_Reset(shortPath, L"C:\\fixture\\name") > 0);
+            TestSetShortPathMode(shortFailureModes[failure]);
+            int const beforeShort = TestDiagnosticCount();
+            if (failure == 6) TestFailNew(1);
+            if (failure == 7) TestFailLength();
+            CHECK(Path_ToShortPathName(shortPath) == 0);
+            CHECK(TestDiagnosticCount() == beforeShort + 1);
+            CHECK(TestShortPathCalls() == (failure == 0 || failure >= 6 ? 1 : 2));
+            CHECK(failure != 6 || TestNewFailed());
+            CHECK(failure != 7 || TestLengthFailed());
+            CHECK((failure != 3 && failure != 4) || TestHeapFailed());
+            CHECK(wcscmp(Path_Get(shortPath), L"C:\\fixture\\name") == 0);
+        }
+        TestSetShortPathMode(0);
         Path_Release(shortPath);
     }
 
@@ -310,6 +331,17 @@ int main(void)
     UINT const created = GetTempFileNameW(temp, L"np3", 0, tempFile);
     CHECK(created != 0);
     if (created) {
+        WCHAR shortExpected[MAX_PATH];
+        DWORD const shortLength = GetShortPathNameW(tempFile, shortExpected, ARRAYSIZE(shortExpected));
+        CHECK(shortLength > 0 && shortLength < ARRAYSIZE(shortExpected));
+        CHECK(Path_Reset(path, tempFile) > 0);
+        if (shortLength > 0 && shortLength < ARRAYSIZE(shortExpected)) {
+            CHECK(Path_ToShortPathName(path) == shortLength);
+            CHECK(wcscmp(Path_Get(path), shortExpected) == 0);
+        }
+        CHECK(Path_Reset(path, expected) > 0);
+        CHECK(Path_ToShortPathName(path) == 0);
+        CHECK(wcscmp(Path_Get(path), expected) == 0);
         int const reset = Path_Reset(path, tempFile);
         CHECK(reset > 0);
         if (reset > 0) {

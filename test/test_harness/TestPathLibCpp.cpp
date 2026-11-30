@@ -19,6 +19,8 @@ static int searchCalls;
 static int finalCalls;
 static int longPathMode;
 static int longPathCalls;
+static int shortPathMode;
+static int shortPathCalls;
 static int expandMode;
 static int expandReads;
 
@@ -29,6 +31,8 @@ int TestSearchCalls() { return searchCalls; }
 int TestFinalCalls() { return finalCalls; }
 void TestSetLongPathMode(int mode) { longPathMode = mode; longPathCalls = 0; }
 int TestLongPathCalls() { return longPathCalls; }
+void TestSetShortPathMode(int mode) { shortPathMode = mode; shortPathCalls = 0; }
+int TestShortPathCalls() { return shortPathCalls; }
 void TestSetExpandMode(int mode) { expandMode = mode; expandReads = 0; }
 int TestExpandReads() { return expandReads; }
 void TestFailNew(int at) { failNewAt = at; failNewMinimum = 0; }
@@ -101,6 +105,22 @@ DWORD WINAPI TestLongPathW(LPCWSTR input, LPWSTR output, DWORD size)
     if (!longPathMode) { return GetLongPathNameW(input, output, size); }
     if (!output) { failRealloc = true; return 512; }
     return 0;
+}
+
+DWORD WINAPI TestShortPathW(LPCWSTR input, LPWSTR output, DWORD size)
+{
+    ++shortPathCalls;
+    if (!shortPathMode) { return GetShortPathNameW(input, output, size); }
+    if (!output && shortPathMode == 2) { SetLastError(ERROR_ACCESS_DENIED); return 0; }
+    LPCWSTR const value = L"C:\\FIXTUR~1\\LONGNAME.TXT";
+    DWORD const length = static_cast<DWORD>(wcslen(value));
+    if (!output) { return length + 1; }
+    if (shortPathMode == 3) { output[0] = L'X'; return 0; }
+    if (shortPathMode == 4) { output[0] = L'X'; return size + 1; }
+    if (FAILED(StringCchCopyW(output, size, value))) { return length + 1; }
+    if (shortPathMode == 7) { output[2] = L'\0'; }
+    if (shortPathMode >= 5 && shortPathMode <= 6) { failHeapAt = shortPathMode - 4; }
+    return length;
 }
 
 DWORD WINAPI TestExpandEnvironmentStringsW(LPCWSTR input, LPWSTR output, DWORD size)
