@@ -12,8 +12,20 @@ static bool failLength;
 static int failHeapAt;
 static bool failRealloc;
 static int diagnostics;
+static int searchMode;
+static int finalMode;
+static int searchCalls;
+static int finalCalls;
+static int longPathMode;
+static int longPathCalls;
 
 void TestSetEnvMode(int mode) { envMode = mode; }
+void TestSetSearchMode(int mode) { searchMode = mode; searchCalls = 0; }
+void TestSetFinalMode(int mode) { finalMode = mode; finalCalls = 0; }
+int TestSearchCalls() { return searchCalls; }
+int TestFinalCalls() { return finalCalls; }
+void TestSetLongPathMode(int mode) { longPathMode = mode; longPathCalls = 0; }
+int TestLongPathCalls() { return longPathCalls; }
 void TestFailNew(int at) { failNewAt = at; }
 bool TestNewFailed() { return !failNewAt; }
 void TestFailLength() { failLength = true; }
@@ -49,6 +61,39 @@ DWORD WINAPI TestPathGetEnvironmentVariableW(LPCWSTR name, LPWSTR output, DWORD 
     if (size <= length) { return length + 1; }
     if (FAILED(StringCchCopyW(output, size, value))) { return 0; }
     return length;
+}
+
+DWORD WINAPI TestSearchPathW(LPCWSTR path, LPCWSTR file, LPCWSTR extension, DWORD size, LPWSTR output, LPWSTR* part)
+{
+    ++searchCalls;
+    if (!searchMode) { return SearchPathW(path, file, extension, size, output, part); }
+    if (searchMode == 2) { return size; }
+    if (searchMode == 3) { return 0; }
+    LPCWSTR const value = L"C:\\resolved\\needle.txt";
+    if (FAILED(StringCchCopyW(output, size, value))) { return size; }
+    if (searchMode >= 4 && searchMode <= 5) { failHeapAt = searchMode - 3; }
+    return static_cast<DWORD>(wcslen(value));
+}
+
+DWORD WINAPI TestFinalPathW(HANDLE file, LPWSTR output, DWORD size, DWORD flags)
+{
+    ++finalCalls;
+    if (!finalMode) { return GetFinalPathNameByHandleW(file, output, size, flags); }
+    if (finalMode == 2) { return size; }
+    if (finalMode == 3) { return 0; }
+    LPCWSTR const value = finalMode == 6 ? L"\\\\?\\UNC\\server\\share\\file.txt"
+        : finalMode == 7 ? L"\\\\.\\UNC\\server\\share\\file.txt" : L"\\\\?\\C:\\resolved\\final.txt";
+    if (FAILED(StringCchCopyW(output, size, value))) { return size; }
+    if (finalMode >= 4 && finalMode <= 5) { failHeapAt = finalMode - 3; }
+    return static_cast<DWORD>(wcslen(value));
+}
+
+DWORD WINAPI TestLongPathW(LPCWSTR input, LPWSTR output, DWORD size)
+{
+    ++longPathCalls;
+    if (!longPathMode) { return GetLongPathNameW(input, output, size); }
+    if (!output) { failRealloc = true; return 512; }
+    return 0;
 }
 
 bool TestKnownFolderCpp(HPATHL path)

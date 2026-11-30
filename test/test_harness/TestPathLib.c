@@ -6,11 +6,20 @@
 SETTINGS_T Settings = { 0 };
 bool TestKnownFolderCpp(HPATHL path);
 void TestSetEnvMode(int mode);
+void TestSetSearchMode(int mode);
+void TestSetFinalMode(int mode);
+int TestSearchCalls(void);
+int TestFinalCalls(void);
+void TestSetLongPathMode(int mode);
+int TestLongPathCalls(void);
 void TestFailNew(int at);
 bool TestNewFailed(void);
+void TestFailLength(void);
+bool TestLengthFailed(void);
 int TestDiagnosticCount(void);
 void TestFailRealloc(void);
 bool TestReallocFailed(void);
+bool TestHeapFailed(void);
 
 static int failures;
 #define CHECK(expr) do { if (!(expr)) { fprintf(stderr, "line %d: %s\n", __LINE__, #expr); ++failures; } } while (0)
@@ -65,6 +74,40 @@ int main(void)
     CHECK(Path_NormalizeEx(path, other, false, false) > 0);
     CHECK(wcscmp(Path_Get(path), expected) == 0);
 
+    HPATHL const shortPath = Path_Allocate(L"C:\\fixture\\name");
+    CHECK(shortPath != NULL);
+    if (shortPath) {
+        TestSetLongPathMode(1);
+        int const before = TestDiagnosticCount();
+        CHECK(Path_GetLongPathNameEx(shortPath) == 0);
+        CHECK(TestReallocFailed() && TestLongPathCalls() == 1 && TestDiagnosticCount() == before + 1);
+        CHECK(wcscmp(Path_Get(shortPath), L"C:\\fixture\\name") == 0);
+        TestSetLongPathMode(0);
+        Path_Release(shortPath);
+    }
+
+    for (int mode = 1; mode <= 3; mode += 2) {
+        TestSetSearchMode(mode);
+        CHECK(Path_Reset(path, L"needle.txt") > 0);
+        CHECK(Path_NormalizeEx(path, other, false, true) > 0);
+        CHECK(TestSearchCalls() == 1);
+        CHECK(wcscmp(Path_Get(path), mode == 1 ? L"C:\\resolved\\needle.txt" : L"needle.txt") == 0);
+    }
+    for (int failure = 0; failure < 5; ++failure) {
+        TestSetSearchMode(failure == 0 ? 2 : failure >= 3 ? failure + 1 : 1);
+        CHECK(Path_Reset(path, L"needle.txt") > 0);
+        int const before = TestDiagnosticCount();
+        if (failure == 1) TestFailNew(1);
+        if (failure == 2) TestFailLength();
+        CHECK(Path_NormalizeEx(path, other, false, true) > 0);
+        CHECK(TestDiagnosticCount() == before + 1);
+        CHECK(TestSearchCalls() == (failure == 1 || failure == 2 ? 0 : 1));
+        CHECK((failure != 1 || TestNewFailed()) && (failure != 2 || TestLengthFailed()));
+        CHECK(failure < 3 || TestHeapFailed());
+        CHECK(wcscmp(Path_Get(path), L"needle.txt") == 0);
+    }
+    TestSetSearchMode(0);
+
     WCHAR tempFile[MAX_PATH];
     UINT const created = GetTempFileNameW(temp, L"np3", 0, tempFile);
     CHECK(created != 0);
@@ -80,6 +123,39 @@ int main(void)
                 CHECK(file != INVALID_HANDLE_VALUE && error == ERROR_ALREADY_EXISTS);
                 if (file != INVALID_HANDLE_VALUE) CloseHandle(file);
             }
+            Settings.ResolveToUNCPaths = true;
+            CHECK(Path_Reset(path, tempFile) > 0);
+            CHECK(Path_NormalizeEx(path, other, false, false) > 0);
+            WCHAR normalized[MAX_PATH];
+            CHECK(SUCCEEDED(StringCchCopyW(normalized, ARRAYSIZE(normalized), Path_Get(path))));
+            TestSetFinalMode(1);
+            CHECK(Path_NormalizeEx(path, other, true, false) > 0);
+            CHECK(TestFinalCalls() == 1 && wcscmp(Path_Get(path), L"C:\\resolved\\final.txt") == 0);
+            for (int mode = 6; mode <= 7; ++mode) {
+                CHECK(Path_Reset(path, tempFile) > 0);
+                TestSetFinalMode(mode);
+                CHECK(Path_NormalizeEx(path, other, true, false) > 0);
+                CHECK(TestFinalCalls() == 1 && wcscmp(Path_Get(path), L"\\\\server\\share\\file.txt") == 0);
+            }
+            for (int failure = 0; failure < 6; ++failure) {
+                CHECK(Path_Reset(path, tempFile) > 0);
+                TestSetFinalMode(failure == 0 ? 2 : failure == 1 ? 3 : failure >= 4 ? failure : 1);
+                int const before = TestDiagnosticCount();
+                if (failure == 2) TestFailNew(1);
+                if (failure == 3) TestFailLength();
+                CHECK(Path_NormalizeEx(path, other, true, false) > 0);
+                CHECK(TestDiagnosticCount() == before + 1);
+                CHECK(TestFinalCalls() == (failure == 2 || failure == 3 ? 0 : 1));
+                CHECK((failure != 2 || TestNewFailed()) && (failure != 3 || TestLengthFailed()));
+                CHECK(failure < 4 || TestHeapFailed());
+                CHECK(wcscmp(Path_Get(path), normalized) == 0);
+            }
+            CHECK(Path_Reset(path, tempFile) > 0);
+            TestSetFinalMode(0);
+            CHECK(Path_NormalizeEx(path, other, true, false) > 0);
+            CHECK(TestFinalCalls() == 1 && GetFileAttributesW(Path_Get(path)) != INVALID_FILE_ATTRIBUTES);
+            Settings.ResolveToUNCPaths = false;
+            TestSetFinalMode(0);
         }
         CHECK(DeleteFileW(tempFile));
     }

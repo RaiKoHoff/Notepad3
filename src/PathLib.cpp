@@ -151,6 +151,7 @@
 #include <memory>
 #include <new>
 #include <stdexcept>
+#include <string>
 
 extern "C" {
 
@@ -369,7 +370,7 @@ static LPCWSTR _Path_SkipLPPrefix(const HSTRINGW hpth_str)
 }
 // ----------------------------------------------------------------------------
 
-static void _LogUnExpandFailure(LPCWSTR message)
+static void _LogPathFailure(LPCWSTR message)
 {
     DWORD const error = GetLastError();
     OutputDebugStringW(message);
@@ -412,7 +413,7 @@ static void _UnExpandEnvStrgs(HSTRINGW hstr_in_out)
                     if (idx == 0) {
                         StringCchPrintfW(var_strg, COUNTOF(var_strg), L"%%%s%%", env_var_list[i]);
                         if (!StrgReplace(hstr_in_out, buf.c_str(), var_strg)) {
-                            _LogUnExpandFailure(L"Path environment unexpansion: replacement failed\n");
+                            _LogPathFailure(L"Path environment unexpansion: replacement failed\n");
                             return;
                         }
                     }
@@ -421,10 +422,10 @@ static void _UnExpandEnvStrgs(HSTRINGW hstr_in_out)
         }
     }
     catch (const std::bad_alloc&) {
-        _LogUnExpandFailure(L"Path environment unexpansion: out of memory\n");
+        _LogPathFailure(L"Path environment unexpansion: out of memory\n");
     }
     catch (const std::length_error&) {
-        _LogUnExpandFailure(L"Path environment unexpansion: length limit exceeded\n");
+        _LogPathFailure(L"Path environment unexpansion: length limit exceeded\n");
     }
 }
 
@@ -1742,6 +1743,10 @@ size_t PTHAPI Path_GetLongPathNameEx(HPATHL hpth_in_out)
         return 0;
     }
     LPWSTR const buf = StrgWriteAccessBuf(hstr_io, _len);
+    if (!buf || StrgGetAllocLength(hstr_io) < _len) {
+        _LogPathFailure(L"Path normalization: long path buffer allocation failed\n");
+        return 0;
+    }
     size_t const res = (size_t)GetLongPathNameW(buf, buf, _len);
     StrgSanitize(hstr_io);
 
@@ -2154,6 +2159,15 @@ bool PTHAPI Path_CanonicalizeEx(HPATHL hpth_in_out, const HPATHL hdir_rel_base)
 //
 //  NormalizePathEx()
 //
+static bool _PathReplaceWithCopy(HPATHL destination, LPCWSTR value)
+{
+    HPATHL const copy = Path_Allocate(value);
+    bool const complete = Path_IsNotEmpty(copy) && wcscmp(Path_Get(copy), value) == 0;
+    if (complete) { Path_Swap(destination, copy); }
+    Path_Release(copy);
+    return complete;
+}
+
 size_t PTHAPI Path_NormalizeEx(HPATHL hpth_in_out, const HPATHL hpth_wrkdir, bool bRealPath, bool bSearchPathIfRelative)
 {
     HSTRINGW hstr_io = ToHStrgW(hpth_in_out); // inplace hpth_in_out
@@ -2172,18 +2186,28 @@ size_t PTHAPI Path_NormalizeEx(HPATHL hpth_in_out, const HPATHL hpth_wrkdir, boo
         }
         else if (bSearchPathIfRelative) {
             Path_StripPath(hsrch_pth);
-            HSTRINGW       hsrch_str = StrgCreate(NULL);
-            LPWSTR const buf = StrgWriteAccessBuf(hsrch_str, PATHLONG_MAX_CCH);
-            if (SearchPathW(NULL, PathGet(hsrch_pth), NULL, PATHLONG_MAX_CCH, buf, NULL) != 0) {
-                //~StrgSanitize(hsrch_str);
-                Path_Reset(hpth_in_out, buf);
-                //~PrependLongPathPrefix(hpth_in_out);
+            bool found = false;
+            try {
+                std::wstring buffer(PATHLONG_MAX_CCH, L'\0');
+                DWORD const length = SearchPathW(NULL, PathGet(hsrch_pth), NULL, PATHLONG_MAX_CCH, buffer.data(), NULL);
+                if (length > 0 && length < buffer.size()) {
+                    found = _PathReplaceWithCopy(hpth_in_out, buffer.c_str());
+                    if (!found) { _LogPathFailure(L"Path normalization: search result copy failed\n"); }
+                }
+                else if (length >= buffer.size()) {
+                    _LogPathFailure(L"Path normalization: search result exceeds buffer\n");
+                }
             }
-            else { // not found, use file name only (!)
+            catch (const std::bad_alloc&) {
+                _LogPathFailure(L"Path normalization: search buffer allocation failed\n");
+            }
+            catch (const std::length_error&) {
+                _LogPathFailure(L"Path normalization: search buffer length exceeded\n");
+            }
+            if (!found) { // not found, use file name only (!)
                 Path_Sanitize(hsrch_pth);
                 Path_Swap(hpth_in_out, hsrch_pth);
             }
-            StrgDestroy(hsrch_str);
         }
         else {
             // Use canonicalized path for non-existent files too (fixes #5306)
@@ -2220,28 +2244,37 @@ size_t PTHAPI Path_NormalizeEx(HPATHL hpth_in_out, const HPATHL hpth_wrkdir, boo
                 NULL);                                // no attr. template
 
             if (IS_VALID_HANDLE(hFile)) {
-
-                HSTRINGW       hstr = StrgCreate(NULL);
-                LPWSTR const buf = StrgWriteAccessBuf(hstr, PATHLONG_MAX_CCH);
-
-                if (GetFinalPathNameByHandleW(hFile, buf, PATHLONG_MAX_CCH, FILE_NAME_OPENED) > 0) {
-                    StrgSanitize(hstr);
-                    LPWSTR ptr = buf;
-                    // remove prefix
-                    if ((wcslen(buf) < MAX_PATH_EXPLICIT) || HasOptInToRemoveMaxPathLimit()) {
-                        if ((wcsstr(ptr, PATHUNC_PREFIX1) == ptr) ||
-                            (wcsstr(ptr, PATHUNC_PREFIX2) == ptr)) {
-                            ptr += (wcslen(PATHUNC_PREFIX1) - 2);
-                            *ptr = L'\\';
+                try {
+                    std::wstring buffer(PATHLONG_MAX_CCH, L'\0');
+                    DWORD const length = GetFinalPathNameByHandleW(hFile, buffer.data(), PATHLONG_MAX_CCH, FILE_NAME_OPENED);
+                    if (length > 0 && length < buffer.size()) {
+                        LPWSTR ptr = buffer.data();
+                        // remove prefix
+                        if ((length < MAX_PATH_EXPLICIT) || HasOptInToRemoveMaxPathLimit()) {
+                            if ((wcsstr(ptr, PATHUNC_PREFIX1) == ptr) ||
+                                (wcsstr(ptr, PATHUNC_PREFIX2) == ptr)) {
+                                ptr += (wcslen(PATHUNC_PREFIX1) - 2);
+                                *ptr = L'\\';
+                            }
+                            else if (wcsstr(ptr, PATHLONG_PREFIX) == ptr) {
+                                ptr += wcslen(PATHLONG_PREFIX);
+                            }
                         }
-                        else if (wcsstr(ptr, PATHLONG_PREFIX) == ptr) {
-                            ptr += wcslen(PATHLONG_PREFIX);
+                        if (!_PathReplaceWithCopy(hpth_in_out, ptr)) {
+                            _LogPathFailure(L"Path normalization: final path copy failed\n");
                         }
                     }
-                    Path_Reset(hpth_in_out, ptr);
+                    else {
+                        _LogPathFailure(L"Path normalization: final path unavailable or exceeds buffer\n");
+                    }
+                }
+                catch (const std::bad_alloc&) {
+                    _LogPathFailure(L"Path normalization: final path buffer allocation failed\n");
+                }
+                catch (const std::length_error&) {
+                    _LogPathFailure(L"Path normalization: final path buffer length exceeded\n");
                 }
                 CloseHandle(hFile);
-                StrgDestroy(hstr);
             }
         }
     }
