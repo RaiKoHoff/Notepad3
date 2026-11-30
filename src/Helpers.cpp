@@ -48,15 +48,31 @@ extern "C" {
 //=============================================================================
 
 
+static void _DiagnosticVLog(const wchar_t *fmt, va_list args)
+{
+    DWORD const lastError = GetLastError();
+    wchar_t buf[2048] = L"Notepad3: ";
+    size_t const prefixLength = CONSTSTRGLEN(L"Notepad3: ");
+    StringCchVPrintfW(buf + prefixLength, COUNTOF(buf) - prefixLength, fmt, args);
+    OutputDebugStringW(buf);
+    SetLastError(lastError);
+}
+
+void DiagLog(const wchar_t *fmt, ...)
+{
+    va_list va;
+    va_start(va, fmt);
+    _DiagnosticVLog(fmt, va);
+    va_end(va);
+}
+
 #if (defined(_DEBUG) || defined(DEBUG)) && !defined(NDEBUG)
 void DbgLog(const wchar_t *fmt, ...)
 {
-    static wchar_t buf[2048] = { 0 };
     va_list va;
     va_start(va, fmt);
-    wvnsprintfW(buf, COUNTOF(buf), fmt, va);
+    _DiagnosticVLog(fmt, va);
     va_end(va);
-    OutputDebugStringW(buf);
 }
 #endif
 

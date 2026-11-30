@@ -5745,19 +5745,44 @@ void DialogAdminExe(HWND hwnd, bool bExecInstaller)
 //
 bool s_bFreezeAppTitle = false; // extern visible
 
-static HSTRINGW s_wchAdditionalTitleInfo = NULL;
+static std::wstring s_wchAdditionalTitleInfo;
+static bool s_bAdditionalTitleInfoValid = true;
 
-void SetAdditionalTitleInfo(LPCWSTR lpszAddTitleInfo) {
-    if (!s_wchAdditionalTitleInfo) {
-        s_wchAdditionalTitleInfo = StrgCreate(lpszAddTitleInfo);
+static void _InvalidateAdditionalTitleInfo(LPCWSTR reason)
+{
+    s_wchAdditionalTitleInfo.clear();
+    s_bAdditionalTitleInfoValid = false;
+    DiagLog(L"Additional title information unavailable: %s.\n", reason);
+}
+
+void SetAdditionalTitleInfo(LPCWSTR lpszAddTitleInfo)
+{
+    try {
+        s_wchAdditionalTitleInfo.assign(lpszAddTitleInfo ? lpszAddTitleInfo : L"");
+        s_bAdditionalTitleInfoValid = true;
     }
-    else {
-        StrgReset(s_wchAdditionalTitleInfo, lpszAddTitleInfo);
+    catch (const std::bad_alloc&) {
+        _InvalidateAdditionalTitleInfo(L"out of memory");
+    }
+    catch (const std::length_error&) {
+        _InvalidateAdditionalTitleInfo(L"length limit exceeded");
     }
 }
 
-void AppendAdditionalTitleInfo(LPCWSTR lpszAddTitleInfo) {
-    StrgCat(s_wchAdditionalTitleInfo, lpszAddTitleInfo);
+void AppendAdditionalTitleInfo(LPCWSTR lpszAddTitleInfo)
+{
+    if (!s_bAdditionalTitleInfoValid || !lpszAddTitleInfo) {
+        return;
+    }
+    try {
+        s_wchAdditionalTitleInfo.append(lpszAddTitleInfo);
+    }
+    catch (const std::bad_alloc&) {
+        _InvalidateAdditionalTitleInfo(L"out of memory");
+    }
+    catch (const std::length_error&) {
+        _InvalidateAdditionalTitleInfo(L"length limit exceeded");
+    }
 }
 
 static WCHAR        s_szUntitled[80] = { L'\0' };
@@ -5944,9 +5969,9 @@ void SetWindowTitle(HWND hwnd, const HPATHL pthFilePath, const TITLEPROPS_T prop
     StringCchCat(szTitle, COUNTOF(szTitle), szAppName);
 
     // UCHARDET
-    if (StrgIsNotEmpty(s_wchAdditionalTitleInfo)) {
+    if (!s_wchAdditionalTitleInfo.empty()) {
         StringCchCat(szTitle, COUNTOF(szTitle), pszSep);
-        StringCchCat(szTitle, COUNTOF(szTitle), StrgGet(s_wchAdditionalTitleInfo));
+        StringCchCat(szTitle, COUNTOF(szTitle), s_wchAdditionalTitleInfo.c_str());
     }
 
     SetWindowText(hwnd, szTitle);
@@ -7431,9 +7456,8 @@ INT_PTR CALLBACK ColorDialogHookProc(
 //
 void CleanupDlgResources()
 {
-    if (s_wchAdditionalTitleInfo) {
-        StrgDestroy(s_wchAdditionalTitleInfo);
-    }
+    std::wstring().swap(s_wchAdditionalTitleInfo);
+    s_bAdditionalTitleInfoValid = true;
     if (s_pthCachedFilePath) {
         Path_Release(s_pthCachedFilePath);
     }

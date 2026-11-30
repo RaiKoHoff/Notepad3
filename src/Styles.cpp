@@ -956,11 +956,8 @@ static void _LoadLexerFileExtensions()
                 g_pLexArray[iLexer]->pszDefExt, tmpExt, COUNTOF(tmpExt));
 
             if (cchRead >= (size_t)STYLE_EXTENSIONS_BUFFER) {
-                WCHAR warnMsg[256];
-                StringCchPrintf(warnMsg, COUNTOF(warnMsg),
-                    L"Notepad3: FileNameExtensions for [%s] is %zu chars, exceeds %d-char limit; truncating.\n",
+                DiagLog(L"FileNameExtensions for [%s] is %zu chars, exceeds %d-char limit; truncating.\n",
                     Lexer_Section, cchRead, STYLE_EXTENSIONS_BUFFER - 1);
-                OutputDebugStringW(warnMsg);
             }
             StringCchCopy(g_pLexArray[iLexer]->szExtensions,
                 COUNTOF(g_pLexArray[iLexer]->szExtensions), tmpExt);
@@ -968,11 +965,8 @@ static void _LoadLexerFileExtensions()
             // Auto-migrate: translate or drop any legacy '\regex' entries from
             // user INIs so the next save writes the cleaned wildcard-only form.
             if (_MigrateLegacyRegexEntries(g_pLexArray[iLexer]->szExtensions)) {
-                WCHAR migMsg[256];
-                StringCchPrintf(migMsg, COUNTOF(migMsg),
-                    L"Notepad3: migrated legacy '\\regex' entries in FileNameExtensions for [%s]; will be rewritten on next save.\n",
+                DiagLog(L"migrated legacy '\\regex' entries in FileNameExtensions for [%s]; will be rewritten on next save.\n",
                     Lexer_Section);
-                OutputDebugStringW(migMsg);
             }
 
             // don't allow empty extensions settings => use default ext

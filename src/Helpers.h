@@ -114,6 +114,8 @@ static inline size_t SizeOfMem(LPCVOID lpMem)
 
 // ============================================================================
 
+void DiagLog(const wchar_t *fmt, ...);
+
 #if (defined(_DEBUG) || defined(DEBUG)) && !defined(NDEBUG)
 void DbgLog(const wchar_t *fmt, ...);
 #else

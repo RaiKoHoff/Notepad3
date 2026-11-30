@@ -16,6 +16,7 @@ extern "C" {
 DWORD WINAPI TestWaitForSingleObject(HANDLE handle, DWORD milliseconds);
 __declspec(noreturn) void TestFastFail(unsigned int code);
 int WINAPI TestMultiByteToWideChar(UINT codePage, DWORD flags, LPCCH input, int inputLength, LPWSTR output, int outputLength);
+void WINAPI TestOutputDebugStringW(LPCWSTR message);
 #ifdef __cplusplus
 }
 #endif
@@ -23,3 +24,4 @@ int WINAPI TestMultiByteToWideChar(UINT codePage, DWORD flags, LPCCH input, int 
 #define WaitForSingleObject TestWaitForSingleObject
 #define __fastfail TestFastFail
 #define MultiByteToWideChar TestMultiByteToWideChar
+#define OutputDebugStringW TestOutputDebugStringW

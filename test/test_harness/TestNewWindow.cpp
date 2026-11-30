@@ -3,9 +3,14 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
+#include <cstdarg>
 #include <new>
 #include <stdexcept>
 #include "..\..\src\TypeDefs.h"
+extern "C" {
+#include "..\..\src\DynStrg.h"
+}
+#include "TitleInfoMode.inc"
 
 #define COUNTOF(value) _countof(value)
 struct TestPath { std::wstring text; };
@@ -28,6 +33,7 @@ static ULONG launchedMask;
 static int launchedShow;
 static bool injectArgumentFailure;
 static bool failNextNew;
+static bool failNextTitleLength;
 static bool failPathAllocation;
 static HPATHL failOnPath;
 static DWORD reportedError;
@@ -35,6 +41,10 @@ static int reportedErrors;
 static LPCWSTR reportedContext;
 
 void* operator new(size_t size) {
+    if (failNextTitleLength) {
+        failNextTitleLength = false;
+        throw std::length_error("injected title length failure");
+    }
     if (failNextNew) {
         failNextNew = false;
         throw std::bad_alloc();
@@ -85,6 +95,27 @@ DWORD InfoBoxLastError(LPCWSTR context, DWORD error) {
 }
 #define ShellExecuteExW TestShellExecuteExW
 #include "NewWindow.inc"
+
+#if STANDARD_TITLE_INFO
+static int titleDebugMessages;
+static WCHAR titleDiagnostic[256];
+static void DiagLog(const wchar_t* format, ...) {
+    va_list args;
+    va_start(args, format);
+    vswprintf_s(titleDiagnostic, _countof(titleDiagnostic), format, args);
+    va_end(args);
+    ++titleDebugMessages;
+}
+#endif
+#include "TitleInfo.inc"
+static HPATHL s_pthCachedFilePath = nullptr;
+#include "TitleInfoCleanup.inc"
+static std::wstring RenderTitleInfo() {
+    WCHAR szTitle[1024] = L"Notepad3";
+    LPCWSTR const pszSep = L" - ";
+#include "TitleInfoRender.inc"
+    return szTitle;
+}
 
 void CloseApplication() { ++closes; }
 void RunNewWindowReload() {
@@ -217,6 +248,49 @@ int main()
     RunDroppedFile(filePath, spawned);
     CHECK(launches == 2 && spawned == 1 && registeredSnapshots == 1);
     CHECK(allocatedPaths == releasedPaths);
+
+    CHECK(RenderTitleInfo() == L"Notepad3");
+    SetAdditionalTitleInfo(L"UTF-8");
+    AppendAdditionalTitleInfo(L" - Forced");
+    CHECK(RenderTitleInfo() == L"Notepad3 - UTF-8 - Forced");
+    SetAdditionalTitleInfo(L"other");
+    CHECK(RenderTitleInfo() == L"Notepad3 - other");
+    SetAdditionalTitleInfo(L"UTF-8 \U0001F600");
+    AppendAdditionalTitleInfo(nullptr);
+    CHECK(RenderTitleInfo() == L"Notepad3 - UTF-8 \U0001F600");
+    SetAdditionalTitleInfo(L"");
+    CHECK(RenderTitleInfo() == L"Notepad3");
+#if STANDARD_TITLE_INFO
+    SetAdditionalTitleInfo(nullptr);
+    CHECK(RenderTitleInfo() == L"Notepad3");
+    CleanupDlgResources();
+    failNextNew = true;
+    SetAdditionalTitleInfo(L"long encoding diagnostic that must allocate string storage");
+    CHECK(!failNextNew && titleDebugMessages == 1 && RenderTitleInfo() == L"Notepad3");
+    CHECK(wcsstr(titleDiagnostic, L"out of memory") != nullptr);
+    AppendAdditionalTitleInfo(L" - ignored after failure");
+    CHECK(titleDebugMessages == 1 && RenderTitleInfo() == L"Notepad3");
+    SetAdditionalTitleInfo(L"UTF-8");
+    CHECK(RenderTitleInfo() == L"Notepad3 - UTF-8");
+    failNextNew = true;
+    AppendAdditionalTitleInfo(L" - a long suffix that must allocate string storage");
+    CHECK(!failNextNew && titleDebugMessages == 2 && RenderTitleInfo() == L"Notepad3");
+    AppendAdditionalTitleInfo(L" - ignored after failure");
+    CHECK(titleDebugMessages == 2 && RenderTitleInfo() == L"Notepad3");
+    SetAdditionalTitleInfo(L"reset");
+    AppendAdditionalTitleInfo(L" +");
+    CHECK(RenderTitleInfo() == L"Notepad3 - reset +");
+    CleanupDlgResources();
+    failNextTitleLength = true;
+    SetAdditionalTitleInfo(L"long encoding diagnostic that must allocate string storage");
+    CHECK(!failNextTitleLength && titleDebugMessages == 3 && RenderTitleInfo() == L"Notepad3");
+    CHECK(wcsstr(titleDiagnostic, L"length limit exceeded") != nullptr);
+    AppendAdditionalTitleInfo(L" - ignored after failure");
+    CHECK(titleDebugMessages == 3 && RenderTitleInfo() == L"Notepad3");
+    SetAdditionalTitleInfo(L"recovered");
+    CHECK(RenderTitleInfo() == L"Notepad3 - recovered");
+#endif
+    CleanupDlgResources();
 
     std::printf("New window checks: %d failures\n", failures);
     return failures ? 1 : 0;

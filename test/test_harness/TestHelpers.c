@@ -16,6 +16,7 @@ bool TestExtractSelection(WCHAR* output, size_t capacity);
 HPATHL TestResolveSelectionForOpen(int* line, bool* isDir);
 
 #define UNEXPECTED() do { fprintf(stderr, "Unexpected application stub: %s\n", __func__); abort(); } while (0)
+void WINAPI TestOutputDebugStringW(LPCWSTR message) { (void)message; UNEXPECTED(); }
 int timsort(void* base, size_t count, size_t width, int (*compare)(const void*, const void*))
 { (void)base; (void)count; (void)width; (void)compare; UNEXPECTED(); }
 static int reportedErrors;

@@ -34,6 +34,36 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Helpers tests failed' }
 
     $source = Get-Content -LiteralPath $HelpersSource -Raw
+    $diagnosticFunctions = foreach ($signature in @('static void _DiagnosticVLog(', 'void DiagLog(', 'void DbgLog(')) {
+        $start = $source.IndexOf($signature, [StringComparison]::Ordinal)
+        if ($start -lt 0) { throw "Missing $signature" }
+        $body = $source.IndexOf('{', $start)
+        $end = [regex]::Match($source.Substring($body), '(?m)^}')
+        if (!$end.Success) { throw "Missing end of $signature" }
+        $function = $source.Substring($start, $body + $end.Index + 1 - $start)
+        if ($signature -eq 'void DbgLog(') {
+            "#if (defined(_DEBUG) || defined(DEBUG)) && !defined(NDEBUG)`n$function`n#endif"
+        } else { $function }
+    }
+    $diagnosticSource = Join-Path $temp 'DiagnosticSelection.cpp'
+    Set-Content -LiteralPath $diagnosticSource -Encoding utf8 -Value @(
+        '#include <windows.h>', '#include <strsafe.h>', '#include <stdarg.h>',
+        '#define COUNTOF(ar) ARRAYSIZE(ar)', '#define CONSTSTRGLEN(s) (COUNTOF(s)-1)',
+        'extern "C" void WINAPI TestOutputDebugStringW(LPCWSTR);',
+        '#define OutputDebugStringW TestOutputDebugStringW', 'extern "C" {',
+        ($diagnosticFunctions -join "`n"), '}'
+    )
+    & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl /c $flags /std:c++20 /EHsc `"$diagnosticSource`" /Fo:DiagnosticsRelease.obj && cl $flags /std:c17 `"$PSScriptRoot\TestDiagnostics.c`" DiagnosticsRelease.obj /Fe:TestDiagnosticsRelease.exe /link /OPT:REF /NODEFAULTLIB:user32-stub.lib /NODEFAULTLIB:uxtheme-stub.lib user32.lib"
+    if ($LASTEXITCODE -ne 0) { throw 'Release diagnostics test build failed' }
+    & (Join-Path $temp 'TestDiagnosticsRelease.exe')
+    if ($LASTEXITCODE -ne 0) { throw 'Release diagnostics tests failed' }
+
+    $debugFlags = $flags.Replace('/DNDEBUG', '/D_DEBUG /DDEBUG')
+    & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl /c $debugFlags /std:c++20 /EHsc `"$diagnosticSource`" /Fo:DiagnosticsDebug.obj && cl $debugFlags /std:c17 `"$PSScriptRoot\TestDiagnostics.c`" DiagnosticsDebug.obj /Fe:TestDiagnosticsDebug.exe /link /OPT:REF /NODEFAULTLIB:user32-stub.lib /NODEFAULTLIB:uxtheme-stub.lib user32.lib"
+    if ($LASTEXITCODE -ne 0) { throw 'Debug diagnostics test build failed' }
+    & (Join-Path $temp 'TestDiagnosticsDebug.exe')
+    if ($LASTEXITCODE -ne 0) { throw 'Debug diagnostics tests failed' }
+
     $start = $source.IndexOf('HRESULT SetWindowAppUserModelID(', [StringComparison]::Ordinal)
     if ($start -lt 0) { throw 'Missing SetWindowAppUserModelID' }
     $body = $source.IndexOf('{', $start)

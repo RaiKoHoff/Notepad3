@@ -60,6 +60,25 @@ try {
     & (Join-Path $temp 'TestMRUIcon.exe')
     if ($LASTEXITCODE -ne 0) { throw 'MRU icon tests failed' }
 
+    $titleStart = [regex]::Match($source, '(?m)^static (?:HSTRINGW|std::wstring) s_wchAdditionalTitleInfo\b')
+    if (!$titleStart.Success) { throw 'Missing additional title info' }
+    $titleEnd = $source.IndexOf('static WCHAR        s_szUntitled', $titleStart.Index, [StringComparison]::Ordinal)
+    if ($titleEnd -lt 0) { throw 'Missing additional title info end' }
+    Set-Content -LiteralPath (Join-Path $temp 'TitleInfo.inc') -Encoding utf8 -Value $source.Substring($titleStart.Index, $titleEnd - $titleStart.Index)
+    $renderStart = $source.IndexOf('    // UCHARDET', $titleEnd, [StringComparison]::Ordinal)
+    if ($renderStart -lt 0) { throw 'Missing title info rendering' }
+    $renderEnd = $source.IndexOf('    SetWindowText(hwnd, szTitle);', $renderStart, [StringComparison]::Ordinal)
+    if ($renderEnd -lt 0) { throw 'Missing title info rendering end' }
+    Set-Content -LiteralPath (Join-Path $temp 'TitleInfoRender.inc') -Encoding utf8 -Value $source.Substring($renderStart, $renderEnd - $renderStart)
+    $cleanupStart = $source.IndexOf('void CleanupDlgResources()', [StringComparison]::Ordinal)
+    if ($cleanupStart -lt 0) { throw 'Missing dialog cleanup' }
+    $cleanupBody = $source.IndexOf('{', $cleanupStart)
+    $cleanupEnd = [regex]::Match($source.Substring($cleanupBody), '(?m)^}')
+    if (!$cleanupEnd.Success) { throw 'Missing dialog cleanup end' }
+    Set-Content -LiteralPath (Join-Path $temp 'TitleInfoCleanup.inc') -Encoding utf8 -Value $source.Substring($cleanupStart, $cleanupBody + $cleanupEnd.Index + 1 - $cleanupStart)
+    $standardTitle = $source.Contains('static std::wstring s_wchAdditionalTitleInfo')
+    Set-Content -LiteralPath (Join-Path $temp 'TitleInfoMode.inc') -Encoding utf8 -Value "#define STANDARD_TITLE_INFO $([int]$standardTitle)"
+
     $newWindowFunctions = foreach ($signature in @('static bool _PrepareNewWindowArguments(', 'bool DialogNewWindow(')) {
         $start = $source.IndexOf($signature, [StringComparison]::Ordinal)
         if ($start -lt 0) { continue }
@@ -77,7 +96,7 @@ try {
     $drop = [regex]::Match($notepadSource, '(?m)^\s*if \(DialogNewWindow\(hwnd, sameFile, e->eff, &wi\)\) \{[\s\S]*?^\s*\} else \{\s*_RegisterDropSnapshot\(e->eff\);\s*\}')
     if (!$drop.Success) { throw 'Missing conditional dropped-file launch' }
     Set-Content -LiteralPath (Join-Path $temp 'NewWindowDrop.inc') -Encoding utf8 -Value $drop.Value
-    & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl $workerFlags /std:c++20 /EHsc /I`"$temp`" `"$PSScriptRoot\TestNewWindow.cpp`" /Fe:TestNewWindow.exe /link /OPT:REF user32.lib"
+    & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl $workerFlags /std:c++20 /EHsc /I`"$temp`" `"$PSScriptRoot\TestNewWindow.cpp`" DynStrg.obj /Fe:TestNewWindow.exe /link /OPT:REF user32.lib"
     if ($LASTEXITCODE -ne 0) { throw 'New window test build failed' }
     & (Join-Path $temp 'TestNewWindow.exe')
     if ($LASTEXITCODE -ne 0) { throw 'New window tests failed' }
