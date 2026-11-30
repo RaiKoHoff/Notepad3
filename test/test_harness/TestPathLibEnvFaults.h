@@ -12,6 +12,7 @@ extern "C" DWORD WINAPI TestLongPathW(LPCWSTR, LPWSTR, DWORD);
 extern "C" DWORD WINAPI TestShortPathW(LPCWSTR, LPWSTR, DWORD);
 extern "C" DWORD WINAPI TestExpandEnvironmentStringsW(LPCWSTR, LPWSTR, DWORD);
 extern "C" DWORD WINAPI TestPathGetModuleFileNameW(HMODULE, LPWSTR, DWORD);
+extern "C" DWORD WINAPI TestPathGetCurrentDirectoryW(DWORD, LPWSTR);
 extern "C" HRESULT WINAPI TestPathGetKnownFolderPath(REFKNOWNFOLDERID, DWORD, HANDLE, PWSTR*);
 #define GetEnvironmentVariableW TestPathGetEnvironmentVariableW
 #define OutputDebugStringW TestPathOutputDebugStringW
@@ -21,4 +22,5 @@ extern "C" HRESULT WINAPI TestPathGetKnownFolderPath(REFKNOWNFOLDERID, DWORD, HA
 #define GetShortPathNameW TestShortPathW
 #define ExpandEnvironmentStringsW TestExpandEnvironmentStringsW
 #define GetModuleFileNameW TestPathGetModuleFileNameW
+#define GetCurrentDirectoryW TestPathGetCurrentDirectoryW
 #define SHGetKnownFolderPath TestPathGetKnownFolderPath

@@ -24,6 +24,9 @@ static int shortPathCalls;
 static int expandMode;
 static int expandReads;
 static int persistenceMode;
+static int cacheMode;
+static int moduleCalls;
+static int currentCalls;
 
 void TestSetEnvMode(int mode) { envMode = mode; }
 void TestSetSearchMode(int mode) { searchMode = mode; searchCalls = 0; }
@@ -37,6 +40,9 @@ int TestShortPathCalls() { return shortPathCalls; }
 void TestSetExpandMode(int mode) { expandMode = mode; expandReads = 0; }
 int TestExpandReads() { return expandReads; }
 void TestSetPersistenceMode(int mode) { persistenceMode = mode; }
+void TestSetCacheMode(int mode) { cacheMode = mode; moduleCalls = currentCalls = 0; }
+int TestModuleCalls() { return moduleCalls; }
+int TestCurrentCalls() { return currentCalls; }
 void TestFailNew(int at) { failNewAt = at; failNewMinimum = 0; }
 void TestFailLargeNew() { failNewAt = 1; failNewMinimum = PATHLONG_MAX_CCH * sizeof(wchar_t); }
 bool TestNewFailed() { return !failNewAt; }
@@ -61,10 +67,31 @@ void WINAPI TestPathOutputDebugStringW(LPCWSTR) { ++diagnostics; SetLastError(ER
 
 DWORD WINAPI TestPathGetModuleFileNameW(HMODULE module, LPWSTR output, DWORD size)
 {
+    ++moduleCalls;
+    if (cacheMode == 3) { SetLastError(ERROR_ACCESS_DENIED); return 0; }
+    if (cacheMode == 4) { SetLastError(ERROR_INSUFFICIENT_BUFFER); return size; }
+    if (cacheMode == 1 || cacheMode == 2) {
+        LPCWSTR const value = cacheMode == 1 ? L"D:\\first\\Notepad3.exe" : L"E:\\second\\Notepad3.exe";
+        if (FAILED(StringCchCopyW(output, size, value))) { return size; }
+        return static_cast<DWORD>(wcslen(value));
+    }
     if (!persistenceMode) { return GetModuleFileNameW(module, output, size); }
     LPCWSTR const value = L"D:\\app\\Notepad3.exe";
     if (FAILED(StringCchCopyW(output, size, value))) { return size; }
     return static_cast<DWORD>(wcslen(value));
+}
+
+DWORD WINAPI TestPathGetCurrentDirectoryW(DWORD size, LPWSTR output)
+{
+    ++currentCalls;
+    if (cacheMode == 3) { SetLastError(ERROR_ACCESS_DENIED); return 0; }
+    if (cacheMode == 4) { return size + 1; }
+    if (cacheMode == 1 || cacheMode == 2) {
+        LPCWSTR const value = cacheMode == 1 ? L"D:\\first\\working" : L"E:\\second\\working";
+        if (FAILED(StringCchCopyW(output, size, value))) { return size + 1; }
+        return static_cast<DWORD>(wcslen(value));
+    }
+    return GetCurrentDirectoryW(size, output);
 }
 
 HRESULT WINAPI TestPathGetKnownFolderPath(REFKNOWNFOLDERID folder, DWORD flags, HANDLE token, PWSTR* output)

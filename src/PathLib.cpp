@@ -1315,12 +1315,11 @@ void PTHAPI Path_UnExpandEnvStrings(HPATHL hpth)
 //
 void PTHAPI Path_GetModuleFilePath(HPATHL hpth_out)
 {
-    static HPATHL mod_path = NULL;
+    static std::wstring mod_path;
 
     if (!hpth_out) {
-        if (mod_path) {
-            Path_Release(mod_path);
-            mod_path = NULL;
+        if (!mod_path.empty()) {
+            std::wstring().swap(mod_path);
         }
         else {
             assert(hpth_out != NULL);
@@ -1328,27 +1327,32 @@ void PTHAPI Path_GetModuleFilePath(HPATHL hpth_out)
         return;
     }
 
-    if (!mod_path) {
-        HPATHL const path = Path_Allocate(NULL);
-        LPWSTR const buf = Path_WriteAccessBuf(path, PATHLONG_MAX_CCH);
-        if (buf && Path_GetBufCount(path) >= PATHLONG_MAX_CCH) {
-            DWORD const length = GetModuleFileNameW(NULL, buf, PATHLONG_MAX_CCH);
-            if (length && length < PATHLONG_MAX_CCH) {
-                Path_Sanitize(path);
-                Path_Canonicalize(path);
-                Path_FreeExtra(path, 0);
-                mod_path = path;
+    if (mod_path.empty()) {
+        try {
+            std::wstring buffer(PATHLONG_MAX_CCH, L'\0');
+            DWORD const length = GetModuleFileNameW(NULL, buffer.data(), PATHLONG_MAX_CCH);
+            if (length && length < buffer.size() && buffer[length] == L'\0' && wcslen(buffer.c_str()) == length) {
+                OwnedPath const path(Path_Allocate(buffer.c_str()));
+                if (Path_Get(path.get()) && wcscmp(Path_Get(path.get()), buffer.c_str()) == 0 &&
+                    Path_Canonicalize(path.get()) && Path_IsNotEmpty(path.get())) {
+                    std::wstring value(Path_Get(path.get()));
+                    mod_path.swap(value);
+                }
             }
         }
-        if (!mod_path) {
-            Path_Release(path);
+        catch (const std::bad_alloc&) {
+            _LogPathFailure(L"Module path: allocation failed\n");
+        }
+        catch (const std::length_error&) {
+            _LogPathFailure(L"Module path: length limit exceeded\n");
+        }
+        if (mod_path.empty()) {
             Path_Empty(hpth_out, false);
             return;
         }
     }
 
-    if (Path_Reset(hpth_out, PathGet(mod_path)) <= 0 ||
-        Path_GetLength(hpth_out) != Path_GetLength(mod_path)) {
+    if (!_PathReplaceWithCopy(hpth_out, mod_path.c_str())) {
         Path_Empty(hpth_out, false);
     }
 }
@@ -1364,12 +1368,11 @@ void PTHAPI Path_GetModuleFilePath(HPATHL hpth_out)
 //
 void PTHAPI Path_GetAppDirectory(HPATHL hpth_out)
 {
-    static HPATHL happdir_path = NULL;
+    static std::wstring happdir_path;
 
     if (!hpth_out) {
-        if (happdir_path) {
-            Path_Release(happdir_path);
-            happdir_path = NULL;
+        if (!happdir_path.empty()) {
+            std::wstring().swap(happdir_path);
         }
         else {
             assert(hpth_out != NULL);
@@ -1377,22 +1380,32 @@ void PTHAPI Path_GetAppDirectory(HPATHL hpth_out)
         return;
     }
 
-    if (!happdir_path) {
-        HPATHL const candidate = Path_Allocate(NULL);
+    if (happdir_path.empty()) {
+        OwnedPath const candidate(Path_Allocate(NULL));
         if (!candidate) {
             _LogPathFailure(L"Application directory: allocation failed\n");
             return;
         }
-        Path_GetModuleFilePath(candidate);
-        if (Path_IsEmpty(candidate) || !Path_RemoveFileSpec(candidate) || Path_IsEmpty(candidate)) {
-            Path_Release(candidate);
+        Path_GetModuleFilePath(candidate.get());
+        if (Path_IsEmpty(candidate.get()) || !Path_RemoveFileSpec(candidate.get()) || Path_IsEmpty(candidate.get())) {
             _LogPathFailure(L"Application directory: module path unavailable\n");
             return;
         }
-        happdir_path = candidate;
+        try {
+            std::wstring value(Path_Get(candidate.get()));
+            happdir_path.swap(value);
+        }
+        catch (const std::bad_alloc&) {
+            _LogPathFailure(L"Application directory: allocation failed\n");
+            return;
+        }
+        catch (const std::length_error&) {
+            _LogPathFailure(L"Application directory: length limit exceeded\n");
+            return;
+        }
     }
 
-    if (!_PathReplaceWithCopy(hpth_out, PathGet(happdir_path))) {
+    if (!_PathReplaceWithCopy(hpth_out, happdir_path.c_str())) {
         _LogPathFailure(L"Application directory: result copy failed\n");
     }
 }
@@ -1745,13 +1758,12 @@ bool PTHAPI Path_StripToRoot(HPATHL hpth_in_out)
 //
 bool PTHAPI Path_GetCurrentDirectory(HPATHL hpth_out)
 {
-    static HPATHL wrk_path = NULL;
+    static std::wstring wrk_path;
 
     HSTRINGW hstr = ToHStrgW(hpth_out);
     if (!hstr) {
-        if (wrk_path) {
-            Path_Release(wrk_path);
-            wrk_path = NULL;
+        if (!wrk_path.empty()) {
+            std::wstring().swap(wrk_path);
         }
         else {
             assert(hstr != NULL);
@@ -1759,7 +1771,7 @@ bool PTHAPI Path_GetCurrentDirectory(HPATHL hpth_out)
         return true;
     }
 
-    if (!wrk_path) {
+    if (wrk_path.empty()) {
         try {
             std::wstring buffer(PATHLONG_MAX_CCH, L'\0');
             DWORD const length = GetCurrentDirectoryW(PATHLONG_MAX_CCH, buffer.data());
@@ -1768,14 +1780,8 @@ bool PTHAPI Path_GetCurrentDirectory(HPATHL hpth_out)
                 _LogPathFailure(L"Current directory: lookup failed or result exceeds buffer\n");
                 return false;
             }
-            HPATHL const candidate = Path_Allocate(buffer.c_str());
-            if (Path_IsEmpty(candidate) || wcscmp(PathGet(candidate), buffer.c_str()) != 0) {
-                Path_Release(candidate);
-                SetLastError(ERROR_NOT_ENOUGH_MEMORY);
-                _LogPathFailure(L"Current directory: cache copy failed\n");
-                return false;
-            }
-            wrk_path = candidate;
+            std::wstring value(buffer.c_str(), length);
+            wrk_path.swap(value);
         }
         catch (const std::bad_alloc&) {
             SetLastError(ERROR_NOT_ENOUGH_MEMORY);
@@ -1789,7 +1795,7 @@ bool PTHAPI Path_GetCurrentDirectory(HPATHL hpth_out)
         }
     }
 
-    if (!_PathReplaceWithCopy(hpth_out, PathGet(wrk_path))) {
+    if (!_PathReplaceWithCopy(hpth_out, wrk_path.c_str())) {
         SetLastError(ERROR_NOT_ENOUGH_MEMORY);
         _LogPathFailure(L"Current directory: result copy failed\n");
         return false;
