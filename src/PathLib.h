@@ -32,6 +32,9 @@ bool Path_ExpandEnvStringsChecked(HPATHL path);
 bool Path_AbsoluteFromAppChecked(HPATHL path, bool expand);
 bool Path_RelativeToAppChecked(HPATHL path, bool sourceIsFile, bool unexpandEnv, bool unexpandMyDocs);
 bool Path_GetFileAttributesExPath(LPCWSTR path, GET_FILEEX_INFO_LEVELS level, LPVOID info);
+DWORD Path_GetFileAttributesPath(LPCWSTR path);
+bool Path_IsValidUNCPath(LPCWSTR path);
+LPCWSTR Path_FindFileNamePath(LPCWSTR path);
 }
 #endif
 

@@ -52,6 +52,12 @@ void TestSetAttributeMode(int mode);
 LPCWSTR TestAttributePath(void);
 bool TestRawAttributes(LPCWSTR path, WIN32_FILE_ATTRIBUTE_DATA* data);
 #endif
+#if HAS_MRU_PATHS
+bool TestRawUNC(LPCWSTR path);
+LPCWSTR TestRawFileName(LPCWSTR path);
+DWORD TestRawBasicAttributes(LPCWSTR path);
+void TestSetBasicAttributeMode(int mode);
+#endif
 
 static int failures;
 #define CHECK(expr) do { if (!(expr)) { fprintf(stderr, "line %d: %s\n", __LINE__, #expr); ++failures; } } while (0)
@@ -63,6 +69,38 @@ int main(void)
     HPATHL empty = Path_Allocate(L"");
     CHECK(path && other && empty);
     if (!path || !other || !empty) return 1;
+
+#if HAS_MRU_PATHS
+    LPCWSTR const mruPaths[] = {
+        L"", L"name.txt", L"C:", L"C:relative.txt", L"C:\\",
+        L"C:\\dir\\file.txt", L"C:\\dir\\", L"C:/dir/file.txt",
+        L"\\\\server\\share", L"\\\\server\\share\\",
+        L"\\\\server\\share\\dir\\file.txt", L"\\\\?\\UNC\\server\\share\\dir\\file.txt",
+        L"\\\\?\\C:\\dir\\file.txt", L"\\\\.\\device\\file.txt",
+        L"\\\\server\\\\file.txt", L"/relative/file.txt", L"file.\U0001F600"
+    };
+    CHECK(!TestRawUNC(NULL) && TestRawFileName(NULL) == NULL);
+    for (size_t i = 0; i < ARRAYSIZE(mruPaths); ++i) {
+        HPATHL const original = Path_Allocate(mruPaths[i]);
+        CHECK(original != NULL);
+        if (!original) continue;
+        LPCWSTR const rawName = TestRawFileName(mruPaths[i]);
+        LPCWSTR const oldName = Path_FindFileName(original);
+        CHECK(TestRawUNC(mruPaths[i]) == Path_IsValidUNC(original));
+        CHECK(rawName && oldName && wcscmp(rawName, oldName) == 0);
+        CHECK(rawName && oldName && rawName - mruPaths[i] == oldName - Path_Get(original));
+        Path_Release(original);
+    }
+    TestSetBasicAttributeMode(1);
+    CHECK(Path_Reset(path, L"C:\\folder\\file.txt") > 0);
+    CHECK(Path_GetFileAttributes(path) == FILE_ATTRIBUTE_HIDDEN);
+    CHECK(TestRawBasicAttributes(Path_Get(path)) == FILE_ATTRIBUTE_HIDDEN);
+    CHECK(wcscmp(TestAttributePath(), Path_Get(path)) == 0);
+    TestSetBasicAttributeMode(2);
+    CHECK(Path_GetFileAttributes(path) == INVALID_FILE_ATTRIBUTES);
+    CHECK(TestRawBasicAttributes(Path_Get(path)) == INVALID_FILE_ATTRIBUTES);
+    TestSetBasicAttributeMode(0);
+#endif
 
 #if HAS_RAW_ATTRIBUTES
     WCHAR attributeInputs[7][320] = {

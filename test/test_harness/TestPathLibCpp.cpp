@@ -44,6 +44,7 @@ static WCHAR shellTarget[PATHLONG_MAX_CCH];
 static WCHAR shellResult[PATHLONG_MAX_CCH];
 static int shellPathCapacity;
 static int attributeMode;
+static int basicAttributeMode;
 static WCHAR attributePath[PATHLONG_MAX_CCH + 16];
 static IShellLinkWVtbl shellLinkVtbl{};
 static IPersistFileVtbl shellPersistVtbl{};
@@ -103,6 +104,11 @@ HRESULT WINAPI TestPathCoCreateInstance(REFCLSID clsid, LPUNKNOWN outer, DWORD c
     return S_OK;
 }
 DWORD WINAPI TestPathGetFileAttributesW(LPCWSTR path) {
+    if (basicAttributeMode) {
+        attributePath[0] = L'\0';
+        if (path) { StringCchCopyW(attributePath, ARRAYSIZE(attributePath), path); }
+        return path && basicAttributeMode == 1 ? FILE_ATTRIBUTE_HIDDEN : INVALID_FILE_ATTRIBUTES;
+    }
     if (shellMode == 8) { return FILE_ATTRIBUTE_DIRECTORY; }
     if (shellMode == 9) { return FILE_ATTRIBUTE_NORMAL; }
     if (shellMode) { SetLastError(ERROR_FILE_NOT_FOUND); return INVALID_FILE_ATTRIBUTES; }
@@ -118,6 +124,12 @@ BOOL WINAPI TestPathGetFileAttributesExW(LPCWSTR path, GET_FILEEX_INFO_LEVELS le
 }
 void TestSetAttributeMode(int mode) { attributeMode = mode; }
 LPCWSTR TestAttributePath() { return attributePath; }
+void TestSetBasicAttributeMode(int mode) { basicAttributeMode = mode; }
+#if defined(HAS_MRU_PATHS) && HAS_MRU_PATHS
+bool TestRawUNC(LPCWSTR path) { return Path_IsValidUNCPath(path); }
+LPCWSTR TestRawFileName(LPCWSTR path) { return Path_FindFileNamePath(path); }
+DWORD TestRawBasicAttributes(LPCWSTR path) { return Path_GetFileAttributesPath(path); }
+#endif
 #if defined(HAS_RAW_ATTRIBUTES) && HAS_RAW_ATTRIBUTES
 bool TestRawAttributes(LPCWSTR path, WIN32_FILE_ATTRIBUTE_DATA* data) {
     return Path_GetFileAttributesExPath(path, GetFileExInfoStandard, data);

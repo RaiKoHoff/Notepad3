@@ -657,18 +657,13 @@ static bool _PathCanonicalize(HSTRINGW hstr_in_out)
 // ----------------------------------------------------------
 //
 
-static LPCWSTR _Path_IsValidUNC(const HPATHL hpth, bool* isUNC_out)
+static LPCWSTR _Path_IsValidUNCText(LPCWSTR path, size_t length, bool* isUNC_out)
 {
-    if (!hpth) {
-        return NULL; // false
+    if (!path || length == 0) {
+        return path;
     }
 
-    if (Path_GetLength(hpth) == 0) {
-        return PathGet(hpth);
-    }
-
-    LPCWSTR const path = PathGet(hpth);
-    LPCWSTR const endz = path + Path_GetLength(hpth); // terminating zero (L'\0')
+    LPCWSTR const endz = path + length; // terminating zero (L'\0')
     std::wstring_view rest(path);
     bool isUncOrNetShare = false;
 
@@ -716,23 +711,30 @@ static LPCWSTR _Path_IsValidUNC(const HPATHL hpth, bool* isUNC_out)
 }
 // ----------------------------------------------------------------------------
 
+static LPCWSTR _Path_IsValidUNC(const HPATHL hpth, bool* isUNC_out)
+{
+    return hpth ? _Path_IsValidUNCText(PathGet(hpth), Path_GetLength(hpth), isUNC_out) : NULL;
+}
+
+extern "C++" bool Path_IsValidUNCPath(LPCWSTR path)
+{
+    bool isUNC = false;
+    _Path_IsValidUNCText(path, path ? wcslen(path) : 0, &isUNC);
+    return isUNC;
+}
+
 //
 // needs converted forward slashes
 //
-static LPCWSTR _Path_SkipRoot(const HPATHL hpth)
+static LPCWSTR _Path_SkipRootText(LPCWSTR path, size_t length)
 {
-    if (!hpth) {
-        assert(hpth);
-        return NULL; // false
-    }
-
-    if (Path_GetLength(hpth) == 0) {
-        return PathGet(hpth);
+    if (!path || length == 0) {
+        return path;
     }
 
     bool                 isUncOrNetShare = false;
-    LPCWSTR       start = _Path_IsValidUNC(hpth, &isUncOrNetShare);
-    LPCWSTR const endz = PathGet(hpth) + Path_GetLength(hpth); // terminating zero (L'\0')
+    LPCWSTR       start = _Path_IsValidUNCText(path, length, &isUncOrNetShare);
+    LPCWSTR const endz = path + length; // terminating zero (L'\0')
 
     if (*start && (*(start + 1) == L':')) { // has drive letter
         start += 2;
@@ -746,6 +748,15 @@ static LPCWSTR _Path_SkipRoot(const HPATHL hpth)
     return start;
 }
 // ----------------------------------------------------------------------------
+
+static LPCWSTR _Path_SkipRoot(const HPATHL hpth)
+{
+    if (!hpth) {
+        assert(hpth);
+        return NULL;
+    }
+    return _Path_SkipRootText(PathGet(hpth), Path_GetLength(hpth));
+}
 
 
 //=============================================================================
@@ -1510,13 +1521,8 @@ LPCWSTR PTHAPI Path_FindExtension(const HPATHL hpth)
 // ----------------------------------------------------------------------------
 
 
-LPCWSTR PTHAPI Path_FindFileName(const HPATHL hpth)
+static LPCWSTR _Path_FindFileNameFromRoot(LPCWSTR pstart)
 {
-    HSTRINGW hstr = ToHStrgW(hpth);
-    if (!hstr)
-        return NULL;
-
-    LPCWSTR pstart = _Path_SkipRoot(hpth);
     if (!pstart  || *pstart == L'\0') {
         return pstart;
     }
@@ -1524,6 +1530,16 @@ LPCWSTR PTHAPI Path_FindFileName(const HPATHL hpth)
     std::wstring_view const rest(pstart);
     size_t const separator = rest.find_last_of(L"\\/");
     return separator == std::wstring_view::npos ? pstart : pstart + separator + 1;
+}
+
+LPCWSTR PTHAPI Path_FindFileName(const HPATHL hpth)
+{
+    return hpth ? _Path_FindFileNameFromRoot(_Path_SkipRoot(hpth)) : NULL;
+}
+
+extern "C++" LPCWSTR Path_FindFileNamePath(LPCWSTR path)
+{
+    return _Path_FindFileNameFromRoot(_Path_SkipRootText(path, path ? wcslen(path) : 0));
 }
 // ----------------------------------------------------------------------------
 
@@ -1633,13 +1649,18 @@ wchar_t PTHAPI Path_GetDriveLetterByNumber(const int number)
 // ----------------------------------------------------------------------------
 
 
-DWORD PTHAPI Path_GetFileAttributes(const HPATHL hpth)
+extern "C++" DWORD Path_GetFileAttributesPath(LPCWSTR path)
 {
-    HPATHL hxpth = Path_Allocate(PathGet(hpth));
+    HPATHL hxpth = Path_Allocate(path);
     PrependLongPathPrefix(hxpth);
     DWORD const dwFileAttrib = GetFileAttributesW(PathGet(hxpth));
     Path_Release(hxpth);
     return dwFileAttrib;
+}
+
+DWORD PTHAPI Path_GetFileAttributes(const HPATHL hpth)
+{
+    return Path_GetFileAttributesPath(PathGet(hpth));
 }
 // ----------------------------------------------------------------------------
 

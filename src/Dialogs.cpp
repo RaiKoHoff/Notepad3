@@ -2463,20 +2463,35 @@ bool AddToFavDlg(HWND hwnd, const HPATHL hTargetPth)
 //  FileMRUDlgProc()
 //
 //
+static void* FileMRUCreateIconInput(LPCWSTR path)
+{
+    if (!path) { return NULL; }
+    try {
+        return new std::wstring(path);
+    }
+    catch (const std::bad_alloc&) {
+        DiagLog(L"MRU icon path unavailable: out of memory\n");
+    }
+    catch (const std::length_error&) {
+        DiagLog(L"MRU icon path unavailable: length limit exceeded\n");
+    }
+    return NULL;
+}
+
 static void FileMRULookupIcon(void* input, bool noFadeHidden, LVITEMW* result)
 {
-    HPATHL const path = static_cast<HPATHL>(input);
-    bool const unc = Path_IsValidUNC(path);
+    LPCWSTR const path = static_cast<std::wstring*>(input)->c_str();
+    bool const unc = Path_IsValidUNCPath(path);
     SHFILEINFO info = { 0 };
     UINT flags = SHGFI_SMALLICON | SHGFI_SYSICONINDEX;
     DWORD_PTR imageList;
-    if (unc || !Path_IsExistingFile(path)) {
+    if (unc || !IsExistingFile(Path_GetFileAttributesPath(path))) {
         flags |= SHGFI_USEFILEATTRIBUTES;
-        imageList = SHGetFileInfoW(Path_FindFileName(path), FILE_ATTRIBUTE_NORMAL, &info, sizeof(info), flags);
+        imageList = SHGetFileInfoW(Path_FindFileNamePath(path), FILE_ATTRIBUTE_NORMAL, &info, sizeof(info), flags);
     } else {
         flags |= SHGFI_ATTRIBUTES | SHGFI_ATTR_SPECIFIED;
         info.dwAttributes = SFGAO_LINK | SFGAO_SHARE;
-        imageList = SHGetFileInfoW(Path_Get(path), 0, &info, sizeof(info), flags);
+        imageList = SHGetFileInfoW(path, 0, &info, sizeof(info), flags);
     }
     result->mask = LVIF_STATE;
     result->stateMask = LVIS_OVERLAYMASK | LVIS_CUT;
@@ -2492,14 +2507,14 @@ static void FileMRULookupIcon(void* input, bool noFadeHidden, LVITEMW* result)
         }
     }
     if (!noFadeHidden && !unc) {
-        DWORD const attr = Path_GetFileAttributes(path);
+        DWORD const attr = Path_GetFileAttributesPath(path);
         if (attr != INVALID_FILE_ATTRIBUTES && (attr & (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM))) {
             result->state |= LVIS_CUT;
         }
     }
 }
 
-static void FileMRUFreeIconInput(void* input) { Path_Release(static_cast<HPATHL>(input)); }
+static void FileMRUFreeIconInput(void* input) { delete static_cast<std::wstring*>(input); }
 
 //=============================================================================
 //
@@ -2989,7 +3004,7 @@ CASE_WM_CTLCOLOR_SET:
                     item.cchTextMax = cchFileBuf;
                     if (ListView_GetItem(hwndLV, &item)) {
                         Path_Sanitize(hFilePath);
-                        ListIconTask_SetInput(task, i, Path_Copy(hFilePath));
+                        ListIconTask_SetInput(task, i, FileMRUCreateIconInput(Path_Get(hFilePath)));
                     }
                 }
                 ListIconTask_Start(task);

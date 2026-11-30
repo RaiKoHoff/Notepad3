@@ -9,9 +9,14 @@ extern "C" {
 #include <shlobj.h>
 
 DWORD_PTR WINAPI TestMRUGetFileInfo(LPCWSTR path, DWORD attributes, SHFILEINFOW* info, UINT size, UINT flags);
+void* FileMRUCreateIconInput(LPCWSTR path);
 void FileMRULookupIcon(void* input, bool noFadeHidden, LVITEMW* result);
+void FileMRUFreeIconInput(void* input);
 #ifdef __cplusplus
 }
+#include <new>
+#include <stdexcept>
+#include <string>
 #endif
 
 #define SHGetFileInfoW TestMRUGetFileInfo

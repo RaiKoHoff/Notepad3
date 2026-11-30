@@ -50,7 +50,7 @@ The Styles runner extracts the production lexer registry, selection functions an
 
 The FindReplace runner extracts search-target, wildcard and replacement-escape functions and links them with production Helpers and a C caller. It uses scripted Scintilla stubs; real search, PCRE2 and dialog behavior are not exercised.
 
-The Dialogs runner extracts default-button mapping and file-filter conversion and links them to a C caller with stubbed allocation. It also exercises extracted window-title logic with production PathLib and DynStrg and stubbed UI, covering cache failures and title transitions but not live window rendering. It does not exercise COM or dialog UI.
+The Dialogs runner extracts default-button mapping and file-filter conversion and links them to a C caller with stubbed allocation. It also exercises extracted window-title logic with production PathLib and DynStrg and stubbed UI, covering cache failures and title transitions but not live window rendering. MRU icon tests use production PathLib with a stub Shell lookup and exercise extracted task lifetime and cancellation without a window; they do not establish live Shell or dialog behavior. The runner does not exercise real COM or dialog UI.
 
 The Edit runner extracts EOL detection, numeric helpers, selection/undo sequencing and logical-sort comparators. It uses scripted Scintilla stubs and real Windows logical string comparison; it does not exercise actual Scintilla, file I/O, TinyExpr or GUI behavior.
 
