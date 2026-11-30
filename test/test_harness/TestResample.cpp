@@ -1,9 +1,19 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "..\..\src\Resample.h"
+extern "C" {
+#include "..\..\src\TypeDefs.h"
+}
 
-GLOBALS_T Globals = { 0 };
+#ifdef TEST_LEGACY_RESAMPLE_C
+extern "C" {
+#endif
+#include "..\..\src\Resample.h"
+#ifdef TEST_LEGACY_RESAMPLE_C
+}
+#endif
+
+GLOBALS_T Globals = {};
 
 static int failures;
 static int checks;
@@ -28,7 +38,7 @@ static double TriangleFilter(double x)
 
 static BITMAPINFO BitmapInfo(int width, int height)
 {
-    BITMAPINFO info = { 0 };
+    BITMAPINFO info = {};
     info.bmiHeader.biSize = sizeof(info.bmiHeader);
     info.bmiHeader.biWidth = width;
     info.bmiHeader.biHeight = height;
@@ -46,7 +56,7 @@ static BOOL ReadPixels(HDC dc, HBITMAP bitmap, int width, int height, DWORD* pix
 
 static BOOL Dimensions(HBITMAP bitmap, int width, int height)
 {
-    BITMAP info = { 0 };
+    BITMAP info = {};
     return GetObject(bitmap, sizeof(info), &info) == sizeof(info) &&
         info.bmWidth == width && info.bmHeight == height;
 }

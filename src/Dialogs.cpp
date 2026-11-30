@@ -32,6 +32,7 @@ extern "C" {
 #include <string>
 
 #include "tinyexprcpp/np3tinyexpr.h"
+#include "Resample.h"
 
 #pragma warning( push )
 #pragma warning( disable : 4201) // union/struct w/o name
@@ -49,8 +50,6 @@ extern "C" {
 #include "Notepad3.h"
 #include "Config/Config.h"
 #include "DarkMode/DarkMode.h"
-#include "Resample.h"
-
 #include "Dialogs.h"
 
 //=============================================================================

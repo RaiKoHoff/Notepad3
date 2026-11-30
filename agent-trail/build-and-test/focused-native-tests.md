@@ -28,7 +28,7 @@ The create-directory runner extracts `Path_CreateDirectoryEx` (`src\PathLib.cpp`
 
 The Open-directory runner also requires Visual C++ build tools. It extracts `_GetParentDir`, `_CanonicalizeInitialDir`, and `_ResolveOpenInitialDir` from `src\Dialogs.cpp` into a temporary harness with in-memory path/MRU stubs. Its cases cover precedence, missing recent files/directories, drive roots, quoted relative history, and the Save/history distinction. It does not exercise real PathLib/filesystem behavior, environment expansion, `OpenFileDlg` aliasing, or the Windows dialog UI.
 
-The resampler runner links the production implementation to a C caller and uses off-screen GDI bitmaps. It checks x86/x64 pixel snapshots and selected filter, dimension and error behavior; it does not exercise the dialog or allocation-failure paths.
+The resampler runner links the production implementation to a C++ caller and uses off-screen GDI bitmaps. It checks x86/x64 pixel snapshots and selected filter, dimension and error behavior; it does not exercise the dialog or allocation-failure paths.
 
 The lexer-layout runner links the C/C++ lexer data to a C caller and exercises the extracted `Style_FillRelatedStyles` with stubbed style calls. It checks the sentinel, row lookup and related-style dispatch, not actual Scintilla rendering.
 

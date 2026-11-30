@@ -1,4 +1,4 @@
-// Resample.cpp : Defines the entry point for the DLL application.
+// Resample.cpp : Bitmap resampling.
 //
 
 //#include "stdafx.h"
@@ -84,7 +84,7 @@ static BOOL    _resample(BYTE *ibuf, LONG iw, LONG ih, BYTE *obuf, LONG ow, LONG
 #  pragma managed(pop)
 #endif
 
-/*-> The exported functions */
+/* Resampling functions */
 /* CreateResampledBitmap
 	Creates a resampled bitmap given the original one, neew dimensions, the index of the core filter.
 	The function is in fact a wrapper for the pair of helper functions _setResampleFilter and _createResampledBitmap.
@@ -98,7 +98,7 @@ static BOOL    _resample(BYTE *ibuf, LONG iw, LONG ih, BYTE *obuf, LONG ow, LONG
 	the handle (HBITMAP) of the resampled bitmap on success, NULL on failure
 */
 
-RESAMPLE_API HBITMAP CreateResampledBitmap(HDC     hdc,
+HBITMAP CreateResampledBitmap(HDC     hdc,
         HBITMAP hBmpSource,
         DWORD dwWidth, DWORD dwHeight,
         DWORD dwFilter)
@@ -127,7 +127,7 @@ RESAMPLE_API HBITMAP CreateResampledBitmap(HDC     hdc,
 	the handle (HBITMAP) of the resampled bitmap on success, NULL on failure
 */
 
-RESAMPLE_API HBITMAP CreateUserFilterResampledBitmap(HDC     hdc,
+HBITMAP CreateUserFilterResampledBitmap(HDC     hdc,
         HBITMAP hBmpSource,
         DWORD dwWidth, DWORD                      dwHeight,
         double (*pFnCustomFilter)(double), double dRadius)
