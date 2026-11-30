@@ -12,9 +12,13 @@ int TestSearchCalls(void);
 int TestFinalCalls(void);
 void TestSetLongPathMode(int mode);
 int TestLongPathCalls(void);
+void TestSetExpandMode(int mode);
+int TestExpandReads(void);
 void TestFailNew(int at);
+void TestFailLargeNew(void);
 bool TestNewFailed(void);
 void TestFailLength(void);
+void TestFailLargeLength(void);
 bool TestLengthFailed(void);
 int TestDiagnosticCount(void);
 void TestFailRealloc(void);
@@ -74,6 +78,63 @@ int main(void)
     CHECK(Path_NormalizeEx(path, other, false, false) > 0);
     CHECK(wcscmp(Path_Get(path), expected) == 0);
 
+    CHECK(SetEnvironmentVariableW(L"NP3_PATHLIB_EXPAND_TEST", L"C:\\fixture folder"));
+    CHECK(SetEnvironmentVariableW(L"NP3_PATHLIB_EXPAND_UNKNOWN", NULL));
+    HSTRINGW const expansion = StrgCreate(L"  \"%NP3_PATHLIB_EXPAND_TEST%\\child\"  ");
+    CHECK(expansion != NULL);
+    if (expansion) {
+        ExpandEnvironmentStrgs(expansion, true);
+        CHECK(wcscmp(StrgGet(expansion), L"C:\\fixture folder\\child") == 0);
+        CHECK(StrgReset(expansion, L"\"%NP3_PATHLIB_EXPAND_TEST%\"") > 0);
+        ExpandEnvironmentStrgs(expansion, false);
+        CHECK(wcscmp(StrgGet(expansion), L"\"C:\\fixture folder\"") == 0);
+        CHECK(StrgReset(expansion, L"%NP3_PATHLIB_EXPAND_UNKNOWN%\\file") > 0);
+        ExpandEnvironmentStrgs(expansion, false);
+        CHECK(wcscmp(StrgGet(expansion), L"%NP3_PATHLIB_EXPAND_UNKNOWN%\\file") == 0);
+        CHECK(StrgReset(expansion, L"") > 0);
+        ExpandEnvironmentStrgs(expansion, true);
+        CHECK(StrgIsEmpty(expansion));
+
+        TestSetExpandMode(3);
+        CHECK(StrgReset(expansion, L"%NP3_PATHLIB_EXPAND_TEST%") > 0);
+        ExpandEnvironmentStrgs(expansion, false);
+        CHECK(TestExpandReads() == 2 && wcscmp(StrgGet(expansion), L"C:\\fixture folder") == 0);
+
+        for (int failure = 0; failure < 7; ++failure) {
+            int const mode = failure == 0 ? 1 : failure == 1 ? 2 : failure == 2 ? 4
+                : failure >= 5 ? failure : 0;
+            TestSetExpandMode(mode);
+            CHECK(StrgReset(expansion, L"\"%NP3_PATHLIB_EXPAND_TEST%\"") > 0);
+            int const before = TestDiagnosticCount();
+            if (failure == 3) TestFailNew(1);
+            if (failure == 4) TestFailLength();
+            ExpandEnvironmentStrgs(expansion, true);
+            CHECK(TestDiagnosticCount() == before + 1);
+            CHECK(wcscmp(StrgGet(expansion), L"%NP3_PATHLIB_EXPAND_TEST%") == 0);
+            CHECK(failure != 2 || TestExpandReads() == 3);
+            CHECK(failure != 3 || TestNewFailed());
+            CHECK(failure != 4 || TestLengthFailed());
+            CHECK(failure < 5 || TestHeapFailed());
+        }
+        TestSetExpandMode(1);
+        CHECK(StrgReset(expansion, L"\"%NP3_PATHLIB_EXPAND_TEST%\"") > 0);
+        ExpandEnvironmentStrgs(expansion, false);
+        CHECK(wcscmp(StrgGet(expansion), L"\"%NP3_PATHLIB_EXPAND_TEST%\"") == 0);
+        TestSetExpandMode(0);
+        StrgDestroy(expansion);
+    }
+    HSTRINGW const lazyExpansion = StrgCreate(NULL);
+    CHECK(lazyExpansion != NULL);
+    if (lazyExpansion) {
+        ExpandEnvironmentStrgs(lazyExpansion, false);
+        CHECK(StrgGet(lazyExpansion) && StrgIsEmpty(lazyExpansion));
+        StrgDestroy(lazyExpansion);
+    }
+    CHECK(Path_Reset(path, L"\"%NP3_PATHLIB_EXPAND_TEST%\\child\"") > 0);
+    Path_ExpandEnvStrings(path);
+    CHECK(wcscmp(Path_Get(path), L"C:\\fixture folder\\child") == 0);
+    CHECK(SetEnvironmentVariableW(L"NP3_PATHLIB_EXPAND_TEST", NULL));
+
     HPATHL const shortPath = Path_Allocate(L"C:\\fixture\\name");
     CHECK(shortPath != NULL);
     if (shortPath) {
@@ -97,8 +158,8 @@ int main(void)
         TestSetSearchMode(failure == 0 ? 2 : failure >= 3 ? failure + 1 : 1);
         CHECK(Path_Reset(path, L"needle.txt") > 0);
         int const before = TestDiagnosticCount();
-        if (failure == 1) TestFailNew(1);
-        if (failure == 2) TestFailLength();
+        if (failure == 1) TestFailLargeNew();
+        if (failure == 2) TestFailLargeLength();
         CHECK(Path_NormalizeEx(path, other, false, true) > 0);
         CHECK(TestDiagnosticCount() == before + 1);
         CHECK(TestSearchCalls() == (failure == 1 || failure == 2 ? 0 : 1));
@@ -141,8 +202,8 @@ int main(void)
                 CHECK(Path_Reset(path, tempFile) > 0);
                 TestSetFinalMode(failure == 0 ? 2 : failure == 1 ? 3 : failure >= 4 ? failure : 1);
                 int const before = TestDiagnosticCount();
-                if (failure == 2) TestFailNew(1);
-                if (failure == 3) TestFailLength();
+                if (failure == 2) TestFailLargeNew();
+                if (failure == 3) TestFailLargeLength();
                 CHECK(Path_NormalizeEx(path, other, true, false) > 0);
                 CHECK(TestDiagnosticCount() == before + 1);
                 CHECK(TestFinalCalls() == (failure == 2 || failure == 3 ? 0 : 1));

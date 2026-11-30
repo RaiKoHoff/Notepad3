@@ -9,6 +9,7 @@ extern "C" {
 static int envMode;
 static int failNewAt;
 static bool failLength;
+static size_t failNewMinimum;
 static int failHeapAt;
 static bool failRealloc;
 static int diagnostics;
@@ -18,6 +19,8 @@ static int searchCalls;
 static int finalCalls;
 static int longPathMode;
 static int longPathCalls;
+static int expandMode;
+static int expandReads;
 
 void TestSetEnvMode(int mode) { envMode = mode; }
 void TestSetSearchMode(int mode) { searchMode = mode; searchCalls = 0; }
@@ -26,9 +29,13 @@ int TestSearchCalls() { return searchCalls; }
 int TestFinalCalls() { return finalCalls; }
 void TestSetLongPathMode(int mode) { longPathMode = mode; longPathCalls = 0; }
 int TestLongPathCalls() { return longPathCalls; }
-void TestFailNew(int at) { failNewAt = at; }
+void TestSetExpandMode(int mode) { expandMode = mode; expandReads = 0; }
+int TestExpandReads() { return expandReads; }
+void TestFailNew(int at) { failNewAt = at; failNewMinimum = 0; }
+void TestFailLargeNew() { failNewAt = 1; failNewMinimum = PATHLONG_MAX_CCH * sizeof(wchar_t); }
 bool TestNewFailed() { return !failNewAt; }
-void TestFailLength() { failLength = true; }
+void TestFailLength() { failLength = true; failNewMinimum = 0; }
+void TestFailLargeLength() { failLength = true; failNewMinimum = PATHLONG_MAX_CCH * sizeof(wchar_t); }
 bool TestLengthFailed() { return !failLength; }
 int TestDiagnosticCount() { return diagnostics; }
 void TestFailRealloc() { failRealloc = true; }
@@ -96,6 +103,24 @@ DWORD WINAPI TestLongPathW(LPCWSTR input, LPWSTR output, DWORD size)
     return 0;
 }
 
+DWORD WINAPI TestExpandEnvironmentStringsW(LPCWSTR input, LPWSTR output, DWORD size)
+{
+    if ((!output && expandMode == 1) || (output && expandMode == 2)) {
+        SetLastError(ERROR_ACCESS_DENIED);
+        if (output) { ++expandReads; }
+        return 0;
+    }
+    if (output) {
+        ++expandReads;
+        if (expandMode == 4 || (expandMode == 3 && expandReads == 1)) { return size + 8; }
+    }
+    DWORD const result = ExpandEnvironmentStringsW(input, output, size);
+    if (output && result && result <= size && expandMode >= 5 && expandMode <= 6) {
+        failHeapAt = expandMode - 4;
+    }
+    return result;
+}
+
 bool TestKnownFolderCpp(HPATHL path)
 {
     return Path_GetKnownFolder(FOLDERID_Profile, path);
@@ -104,8 +129,8 @@ bool TestKnownFolderCpp(HPATHL path)
 
 void* operator new(size_t size)
 {
-    if (failLength) { failLength = false; throw std::length_error("injected"); }
-    if (failNewAt && --failNewAt == 0) { throw std::bad_alloc(); }
+    if (failLength && size >= failNewMinimum) { failLength = false; failNewMinimum = 0; throw std::length_error("injected"); }
+    if (failNewAt && size >= failNewMinimum && --failNewAt == 0) { failNewMinimum = 0; throw std::bad_alloc(); }
     if (void* p = std::malloc(size ? size : 1)) { return p; }
     throw std::bad_alloc();
 }

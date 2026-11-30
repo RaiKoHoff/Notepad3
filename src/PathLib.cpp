@@ -2515,17 +2515,48 @@ void PTHAPI ExpandEnvironmentStrgs(HSTRINGW hstr_in_out, bool bStripQ)
     if (bStripQ) {
         StrgTrim(hstr_in_out, L'"');
         StrgTrim(hstr_in_out, L'\'');
+        if (!StrgGet(hstr_in_out)) {
+            _LogPathFailure(L"Path environment expansion: input preparation failed\n");
+            return;
+        }
     }
-    size_t const min_len = ExpandEnvironmentStrings(StrgGet(hstr_in_out), NULL, 0);
-    LPWSTR       buf_io = StrgWriteAccessBuf(hstr_in_out, min_len);
-    DWORD const  cch_io = (DWORD)StrgGetAllocLength(hstr_in_out);
-
-    HSTRINGW const hstr_cpy = StrgCopy(hstr_in_out); // (!) no inplace substitution possible
-
-    if (ExpandEnvironmentStringsW(StrgGet(hstr_cpy), buf_io, cch_io)) {
-        StrgSanitize(hstr_in_out);
+    LPCWSTR const input = StrgGet(hstr_in_out) ? StrgGet(hstr_in_out) : L"";
+    DWORD length = ExpandEnvironmentStringsW(input, NULL, 0);
+    if (!length) {
+        _LogPathFailure(L"Path environment expansion: size query failed\n");
+        return;
     }
-    StrgDestroy(hstr_cpy);
+    try {
+        std::wstring expanded;
+        for (int attempt = 0; attempt < 3; ++attempt) {
+            expanded.resize(length);
+            DWORD const written = ExpandEnvironmentStringsW(input, expanded.data(), length);
+            if (!written) {
+                _LogPathFailure(L"Path environment expansion: expansion failed\n");
+                return;
+            }
+            if (written <= length) {
+                expanded.resize(written - 1);
+                HSTRINGW const copy = StrgCreate(expanded.c_str());
+                if (!copy || !StrgGet(copy) || wcscmp(StrgGet(copy), expanded.c_str()) != 0) {
+                    StrgDestroy(copy);
+                    _LogPathFailure(L"Path environment expansion: result copy failed\n");
+                    return;
+                }
+                StrgSwap(hstr_in_out, copy);
+                StrgDestroy(copy);
+                return;
+            }
+            length = written;
+        }
+        _LogPathFailure(L"Path environment expansion: result grew repeatedly\n");
+    }
+    catch (const std::bad_alloc&) {
+        _LogPathFailure(L"Path environment expansion: buffer allocation failed\n");
+    }
+    catch (const std::length_error&) {
+        _LogPathFailure(L"Path environment expansion: buffer length exceeded\n");
+    }
 }
 // ----------------------------------------------------------------------------
 

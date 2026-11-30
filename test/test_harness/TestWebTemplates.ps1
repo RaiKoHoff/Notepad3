@@ -29,12 +29,15 @@ try {
     Set-Content (Join-Path $temp 'WebTemplateHelpers.inc') ($helpers -join "`n") -Encoding utf8
 
     $pathSource = Get-Content (Join-Path $root 'src\PathLib.cpp') -Raw
-    $start = $pathSource.IndexOf('void PTHAPI ExpandEnvironmentStrgs(', [StringComparison]::Ordinal)
-    if ($start -lt 0) { throw 'Missing environment expansion helper' }
-    $body = $pathSource.IndexOf('{', $start)
-    $end = [regex]::Match($pathSource.Substring($body), '(?m)^}')
-    if (!$end.Success) { throw 'Missing environment expansion helper end' }
-    Set-Content (Join-Path $temp 'WebTemplateEnvironment.inc') $pathSource.Substring($start, $body + $end.Index + 1 - $start) -Encoding utf8
+    $environmentHelpers = foreach ($signature in @('static void _LogPathFailure(', 'void PTHAPI ExpandEnvironmentStrgs(')) {
+        $start = $pathSource.IndexOf($signature, [StringComparison]::Ordinal)
+        if ($start -lt 0) { throw "Missing $signature" }
+        $body = $pathSource.IndexOf('{', $start)
+        $end = [regex]::Match($pathSource.Substring($body), '(?m)^}')
+        if (!$end.Success) { throw "Missing end of $signature" }
+        $pathSource.Substring($start, $body + $end.Index + 1 - $start)
+    }
+    Set-Content (Join-Path $temp 'WebTemplateEnvironment.inc') ($environmentHelpers -join "`n") -Encoding utf8
 
     $start = $source.IndexOf('    case CMD_WEBACTION1:', [StringComparison]::Ordinal)
     if ($start -lt 0) { throw 'Missing WebTemplate command cases' }
