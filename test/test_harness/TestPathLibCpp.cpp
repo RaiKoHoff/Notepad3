@@ -43,6 +43,8 @@ static WCHAR shellSavePath[PATHLONG_MAX_CCH];
 static WCHAR shellTarget[PATHLONG_MAX_CCH];
 static WCHAR shellResult[PATHLONG_MAX_CCH];
 static int shellPathCapacity;
+static int attributeMode;
+static WCHAR attributePath[PATHLONG_MAX_CCH + 16];
 static IShellLinkWVtbl shellLinkVtbl{};
 static IPersistFileVtbl shellPersistVtbl{};
 static IShellLinkW shellLink{ &shellLinkVtbl };
@@ -106,6 +108,21 @@ DWORD WINAPI TestPathGetFileAttributesW(LPCWSTR path) {
     if (shellMode) { SetLastError(ERROR_FILE_NOT_FOUND); return INVALID_FILE_ATTRIBUTES; }
     return GetFileAttributesW(path);
 }
+BOOL WINAPI TestPathGetFileAttributesExW(LPCWSTR path, GET_FILEEX_INFO_LEVELS level, LPVOID data) {
+    if (!attributeMode) { return GetFileAttributesExW(path, level, data); }
+    attributePath[0] = L'\0';
+    if (path) { StringCchCopyW(attributePath, ARRAYSIZE(attributePath), path); }
+    if (!path || attributeMode == 2) { return FALSE; }
+    static_cast<WIN32_FILE_ATTRIBUTE_DATA*>(data)->nFileSizeLow = 17;
+    return TRUE;
+}
+void TestSetAttributeMode(int mode) { attributeMode = mode; }
+LPCWSTR TestAttributePath() { return attributePath; }
+#if defined(HAS_RAW_ATTRIBUTES) && HAS_RAW_ATTRIBUTES
+bool TestRawAttributes(LPCWSTR path, WIN32_FILE_ATTRIBUTE_DATA* data) {
+    return Path_GetFileAttributesExPath(path, GetFileExInfoStandard, data);
+}
+#endif
 
 void TestSetEnvMode(int mode) { envMode = mode; }
 void TestSetSearchMode(int mode) { searchMode = mode; searchCalls = 0; }

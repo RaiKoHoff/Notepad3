@@ -575,7 +575,7 @@ struct FileWatchRun {
     ULONG generation;
     HANDLE cancel;
     HANDLE baselineChanged;
-    HPATHL file;
+    std::wstring file;
     std::wstring directory;
     volatile LONG refs;
     bool immediate;
@@ -609,8 +609,8 @@ static inline bool IsFileDeletedFlagSet() {
     return deleted;
 }
 
-static inline void ProbeFileWatch(const HPATHL path, ULONG generation) {
-    if (Path_IsEmpty(path)) { return; }
+static inline void ProbeFileWatch(LPCWSTR path, ULONG generation) {
+    if (!path || !*path) { return; }
     for (;;) {
         AcquireSRWLockShared(&s_fileWatch.lock);
         bool const active = generation == s_fileWatch.generation;
@@ -619,7 +619,7 @@ static inline void ProbeFileWatch(const HPATHL path, ULONG generation) {
         if (!active) { return; }
 
         WIN32_FILE_ATTRIBUTE_DATA current = {};
-        bool const exists = Path_GetFileAttributesEx(path, GetFileExInfoStandard, &current);
+        bool const exists = Path_GetFileAttributesExPath(path, GetFileExInfoStandard, &current);
 
         AcquireSRWLockExclusive(&s_fileWatch.lock);
         if (generation != s_fileWatch.generation) {
@@ -679,7 +679,6 @@ static inline void ReleaseFileWatchRun(FileWatchRun* run) {
     if (InterlockedDecrement(&run->refs) == 0) {
         if (run->cancel) { CloseHandle(run->cancel); }
         if (run->baselineChanged) { CloseHandle(run->baselineChanged); }
-        Path_Release(run->file);
         delete run;
     }
 }
@@ -14566,7 +14565,7 @@ static void CALLBACK WatchTimerProc(HWND hwnd, UINT uMsg, UINT_PTR idEvent, DWOR
     UNREFERENCED_PARAMETER(uMsg);
     if (s_fileWatch.uiPolling && !IsAppClosing()) {
         ULONG const generation = s_fileWatch.generation;
-        ProbeFileWatch(Paths.CurrentFile, generation);
+        ProbeFileWatch(Path_Get(Paths.CurrentFile), generation);
         PostFileWatchChange(hwnd, generation);
     }
 }
@@ -14672,7 +14671,7 @@ static unsigned int WINAPI FileChangeObserver(LPVOID parameter)
         bool const periodic = run->periodic || !push;
         bool const pollNow = periodic && GetTicks_ms() >= nextPoll;
         if (probe || pollNow) {
-            ProbeFileWatch(run->file, run->generation);
+            ProbeFileWatch(run->file.c_str(), run->generation);
         }
         if (retry || pollNow || (probe && run->immediate)) {
             retry = PostFileWatchChange(run->hwnd, run->generation);
@@ -14735,10 +14734,24 @@ static bool StartFileWatch()
     run->generation = s_fileWatch.generation;
     run->cancel = CreateEvent(NULL, TRUE, FALSE, NULL);
     run->baselineChanged = CreateEvent(NULL, FALSE, FALSE, NULL);
-    run->file = Path_Copy(Paths.CurrentFile);
-    HPATHL const directory = Path_Copy(run->file);
-    if (Path_IsNotEmpty(directory) && Path_IsNotEmpty(run->file) &&
-        CompareStringOrdinal(Path_Get(directory), -1, Path_Get(run->file), -1, FALSE) == CSTR_EQUAL &&
+    try {
+        if (Path_IsNotEmpty(Paths.CurrentFile)) {
+            run->file.assign(Path_Get(Paths.CurrentFile));
+        }
+    }
+    catch (const std::bad_alloc&) {
+        DiagLog(L"File watcher file preparation failed: out of memory\n");
+        ReleaseFileWatchRun(run);
+        return false;
+    }
+    catch (const std::length_error&) {
+        DiagLog(L"File watcher file preparation failed: length limit exceeded\n");
+        ReleaseFileWatchRun(run);
+        return false;
+    }
+    HPATHL const directory = Path_Allocate(run->file.c_str());
+    if (Path_IsNotEmpty(directory) && !run->file.empty() &&
+        CompareStringOrdinal(Path_Get(directory), -1, run->file.c_str(), -1, FALSE) == CSTR_EQUAL &&
         Path_RemoveFileSpec(directory)) {
         try {
             run->directory.assign(Path_Get(directory) ? Path_Get(directory) : L"");
@@ -14754,8 +14767,8 @@ static bool StartFileWatch()
     run->periodic = Settings2.FileWatchingMethod == FWMTH_BOTH;
     run->immediate = !run->periodic || FileWatching.FileCheckInterval <= MIN_FC_POLL_INTERVAL;
     run->interval = (DWORD)FileWatching.FileCheckInterval;
-    if (!run->cancel || !run->baselineChanged || Path_IsEmpty(run->file) ||
-        CompareStringOrdinal(Path_Get(run->file), -1, Path_Get(Paths.CurrentFile), -1, FALSE) != CSTR_EQUAL) {
+    if (!run->cancel || !run->baselineChanged || run->file.empty() ||
+        CompareStringOrdinal(run->file.c_str(), -1, Path_Get(Paths.CurrentFile), -1, FALSE) != CSTR_EQUAL) {
         ReleaseFileWatchRun(run);
         return false;
     }

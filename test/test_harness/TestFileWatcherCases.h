@@ -35,7 +35,7 @@ static int failEventAt;
 static HANDLE createdEvents[2];
 static LPCWSTR expectedDirectory = L"directory";
 
-static HPATHL TestPathCopy(HPATHL path) {
+static HPATHL TestPathAllocate(LPCWSTR path) {
     ++pathCopies;
     if (!path || (failPathCopyAt && pathCopies == failPathCopyAt)) { return NULL; }
     size_t length = pathCopies == emptyPathCopyAt ? 0 : wcslen(path);
@@ -85,6 +85,7 @@ static bool TestGetAttributes(HPATHL path, GET_FILEEX_INFO_LEVELS, LPVOID data) 
         assert(wcscmp(path, L"owned") == 0);
         SetEvent(queryStarted);
         assert(WaitForSingleObject(releaseQuery, 5000) == WAIT_OBJECT_0);
+        assert(wcscmp(path, L"owned") == 0);
     }
     *static_cast<WIN32_FILE_ATTRIBUTE_DATA*>(data) = Snapshot(size);
     return fileExists;
@@ -133,11 +134,11 @@ static FileWatchRun* NewRun(bool immediate, bool periodic = false) {
     assert(run && !s_fileWatch.run);
     run->refs = 2;
     run->hwnd = Globals.hwndMain;
-    run->file = Path_Copy(L"owned");
+    run->file = L"owned";
     run->directory = L"directory";
     run->cancel = CreateEvent(NULL, TRUE, FALSE, NULL);
     run->baselineChanged = CreateEvent(NULL, FALSE, FALSE, NULL);
-    assert(run->file && run->cancel && run->baselineChanged);
+    assert(!run->file.empty() && run->cancel && run->baselineChanged);
     run->generation = s_fileWatch.generation;
     run->immediate = immediate;
     run->periodic = periodic;
@@ -250,7 +251,7 @@ int main() {
     run = s_fileWatch.run;
     assert(run && startedRun == run && run->refs == 2);
     currentPath[3] = L'X';
-    assert(wcscmp(run->file, L"C:\\long-watcher-directory-name\\owned") == 0);
+    assert(run->file == L"C:\\long-watcher-directory-name\\owned");
     assert(run->directory == L"C:\\long-watcher-directory-name");
     expectedDirectory = L"C:\\long-watcher-directory-name";
     fileSize = 11;
@@ -263,7 +264,7 @@ int main() {
     currentPath[3] = L'l';
     assert(pathAllocations == pathFrees);
 
-    // Run allocation, event, file-copy and thread failures clean up fully.
+    // Run allocation, event, file preparation and thread failures clean up fully.
     failNewKind = 1;
     failNewAt = 1;
     assert(!StartFileWatch() && !s_fileWatch.run && failNewAt == 0);
@@ -276,16 +277,21 @@ int main() {
         assert(pathAllocations == pathFrees);
     }
     failEventAt = 0;
-    for (int failure = 0; failure < 3; ++failure) {
+    for (int failure = 0; failure < 2; ++failure) {
         pathCopies = eventCalls = 0;
-        failPathCopyAt = failure == 0 ? 1 : 0;
-        emptyPathCopyAt = failure == 1 ? 1 : 0;
-        truncatePathCopyAt = failure == 2 ? 1 : 0;
+        createdEvents[0] = createdEvents[1] = NULL;
+        failNewKind = failure + 1;
+        failNewAt = 2;
+        int const before = diagnostics;
         assert(!StartFileWatch() && !s_fileWatch.run && pathAllocations == pathFrees);
+        assert(!failNewAt && diagnostics == before + 1);
         AssertEventsClosed();
     }
-    failPathCopyAt = 0;
-    emptyPathCopyAt = truncatePathCopyAt = 0;
+    Paths.CurrentFile = L"";
+    pathCopies = eventCalls = 0;
+    assert(!StartFileWatch() && !s_fileWatch.run && pathAllocations == pathFrees);
+    AssertEventsClosed();
+    Paths.CurrentFile = currentPath;
     pathCopies = eventCalls = 0;
     failThreadStart = true;
     assert(!StartFileWatch() && !s_fileWatch.run && pathAllocations == pathFrees);
@@ -296,11 +302,11 @@ int main() {
     for (int failure = 0; failure < 5; ++failure) {
         pathCopies = eventCalls = waits = attempts = 0;
         postedMessage = 0;
-        failPathCopyAt = failure == 0 ? 2 : 0;
-        emptyPathCopyAt = failure == 1 ? 2 : 0;
-        truncatePathCopyAt = failure == 2 ? 2 : 0;
+        failPathCopyAt = failure == 0 ? 1 : 0;
+        emptyPathCopyAt = failure == 1 ? 1 : 0;
+        truncatePathCopyAt = failure == 2 ? 1 : 0;
         failNewKind = failure == 4 ? 2 : 1;
-        failNewAt = failure >= 3 ? 2 : 0;
+        failNewAt = failure >= 3 ? 3 : 0;
         int const before = diagnostics;
         assert(StartFileWatch());
         run = s_fileWatch.run;

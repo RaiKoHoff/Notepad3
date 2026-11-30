@@ -1655,13 +1655,18 @@ bool PTHAPI Path_SetFileAttributes(HPATHL hpth, DWORD dwAttributes)
 // ----------------------------------------------------------------------------
 
 
-bool PTHAPI Path_GetFileAttributesEx(const HPATHL hpth, GET_FILEEX_INFO_LEVELS level, LPVOID lpInfo)
+extern "C++" bool Path_GetFileAttributesExPath(LPCWSTR path, GET_FILEEX_INFO_LEVELS level, LPVOID lpInfo)
 {
-    HPATHL hxpth = Path_Allocate(PathGet(hpth));
+    HPATHL hxpth = Path_Allocate(path);
     PrependLongPathPrefix(hxpth);
     bool const res = GetFileAttributesExW(PathGet(hxpth), level, lpInfo);
     Path_Release(hxpth);
     return res;
+}
+
+bool PTHAPI Path_GetFileAttributesEx(const HPATHL hpth, GET_FILEEX_INFO_LEVELS level, LPVOID lpInfo)
+{
+    return Path_GetFileAttributesExPath(PathGet(hpth), level, lpInfo);
 }
 // ----------------------------------------------------------------------------
 

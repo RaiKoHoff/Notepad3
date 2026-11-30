@@ -47,6 +47,11 @@ int TestShellPathCapacity(void);
 void TestShellSetResult(LPCWSTR path);
 LPCWSTR TestShellSavePath(void);
 LPCWSTR TestShellTarget(void);
+#if HAS_RAW_ATTRIBUTES
+void TestSetAttributeMode(int mode);
+LPCWSTR TestAttributePath(void);
+bool TestRawAttributes(LPCWSTR path, WIN32_FILE_ATTRIBUTE_DATA* data);
+#endif
 
 static int failures;
 #define CHECK(expr) do { if (!(expr)) { fprintf(stderr, "line %d: %s\n", __LINE__, #expr); ++failures; } } while (0)
@@ -58,6 +63,51 @@ int main(void)
     HPATHL empty = Path_Allocate(L"");
     CHECK(path && other && empty);
     if (!path || !other || !empty) return 1;
+
+#if HAS_RAW_ATTRIBUTES
+    WCHAR attributeInputs[7][320] = {
+        L"C:\\folder\\file.txt", L"C:\\", L"C:\\", L"C:\\", L"\\\\server\\share\\",
+        L"\\\\?\\C:\\", L"\\\\.\\device\\"
+    };
+    for (int input = 1; input < 7; ++input) {
+        size_t const start = wcslen(attributeInputs[input]);
+        size_t const length = input == 1 ? 259 : input == 2 ? 260 : 300;
+        for (size_t i = start; i < length; ++i) attributeInputs[input][i] = L'a';
+        attributeInputs[input][length] = L'\0';
+    }
+    TestSetAttributeMode(1);
+    for (int input = 0; input < 7; ++input) {
+        HPATHL const original = Path_Allocate(attributeInputs[input]);
+        CHECK(original != NULL);
+        if (!original) continue;
+        WIN32_FILE_ATTRIBUTE_DATA rawData = { 0 }, handleData = { 0 };
+        CHECK(Path_GetFileAttributesEx(original, GetFileExInfoStandard, &handleData));
+        WCHAR expected[340];
+        CHECK(SUCCEEDED(StringCchCopyW(expected, ARRAYSIZE(expected), TestAttributePath())));
+        CHECK(TestRawAttributes(attributeInputs[input], &rawData));
+        CHECK(wcscmp(TestAttributePath(), expected) == 0);
+        CHECK(rawData.nFileSizeLow == 17 && handleData.nFileSizeLow == 17);
+        CHECK(wcscmp(Path_Get(original), attributeInputs[input]) == 0);
+        if (input <= 1 || input >= 5) {
+            CHECK(wcscmp(expected, attributeInputs[input]) == 0);
+        } else if (input <= 3) {
+            CHECK(wcscmp(expected, attributeInputs[input]) == 0 ||
+                (wcsncmp(expected, L"\\\\?\\", 4) == 0 && wcscmp(expected + 4, attributeInputs[input]) == 0));
+        } else {
+            CHECK(wcscmp(expected, attributeInputs[input]) == 0 ||
+                (wcsncmp(expected, L"\\\\?\\UNC\\", 8) == 0 && wcscmp(expected + 8, attributeInputs[input] + 2) == 0));
+        }
+        TestSetAttributeMode(2);
+        CHECK(!TestRawAttributes(attributeInputs[input], &rawData));
+        CHECK(!Path_GetFileAttributesEx(original, GetFileExInfoStandard, &handleData));
+        TestSetAttributeMode(1);
+        Path_Release(original);
+    }
+    WIN32_FILE_ATTRIBUTE_DATA failedData = { 0 };
+    TestFailHeap(1);
+    CHECK(!TestRawAttributes(L"C:\\file", &failedData) && TestHeapFailed());
+    TestSetAttributeMode(0);
+#endif
 
     TestSetCacheMode(3);
     Path_GetModuleFilePath(path);

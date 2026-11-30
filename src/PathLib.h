@@ -31,6 +31,7 @@ DWORD Path_ExpandEnvironment(std::wstring& text);
 bool Path_ExpandEnvStringsChecked(HPATHL path);
 bool Path_AbsoluteFromAppChecked(HPATHL path, bool expand);
 bool Path_RelativeToAppChecked(HPATHL path, bool sourceIsFile, bool unexpandEnv, bool unexpandMyDocs);
+bool Path_GetFileAttributesExPath(LPCWSTR path, GET_FILEEX_INFO_LEVELS level, LPVOID info);
 }
 #endif
 

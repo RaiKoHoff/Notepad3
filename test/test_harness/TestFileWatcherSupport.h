@@ -39,7 +39,7 @@ static struct { HPATHL CurrentFile = L"C:\\directory\\owned"; } Paths;
 static bool Path_IsEmpty(HPATHL path) { return !path || !*path; }
 static bool Path_IsNotEmpty(HPATHL path) { return !Path_IsEmpty(path); }
 static LPCWSTR Path_Get(HPATHL path) { return path; }
-static HPATHL TestPathCopy(HPATHL);
+static HPATHL TestPathAllocate(LPCWSTR);
 static bool TestPathRemoveFileSpec(HPATHL);
 static int pathAllocations;
 static int pathFrees;
@@ -61,8 +61,8 @@ static uintptr_t TestBeginThread(void*, unsigned, unsigned (__stdcall*)(void*), 
 static HANDLE TestCreateEvent(LPSECURITY_ATTRIBUTES, BOOL, BOOL, LPCWSTR);
 static void DiagLog(const wchar_t*, ...);
 
-#define Path_GetFileAttributesEx TestGetAttributes
-#define Path_Copy TestPathCopy
+#define Path_GetFileAttributesExPath TestGetAttributes
+#define Path_Allocate TestPathAllocate
 #define Path_RemoveFileSpec TestPathRemoveFileSpec
 #define _beginthreadex TestBeginThread
 #undef CreateEvent

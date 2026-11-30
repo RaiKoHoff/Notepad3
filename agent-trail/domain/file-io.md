@@ -28,6 +28,8 @@ Route persistent main-editor read-only changes through `UpdateDocumentReadOnlySt
 
 `InstallFileWatching()` uses `FindFirstChangeNotificationW` on the parent directory. Stop watching with `InstallFileWatching(false)` before saving, then reinstall it with `InstallFileWatching(true)` afterward.
 
+`FileWatchRun` owns its file and directory until the last UI/worker reference is released; cancellation does not join the worker. Failed notification registration or rearming falls back to worker polling; startup or wait failure attempts UI polling. See `src\Notepad3.cpp` (`StartFileWatch`, `StopFileWatch`, `FileChangeObserver`, `HandleFileWatchFailure`) and `test\test_harness\TestFileWatcherCases.h`.
+
 ## Recent files dialog (`FileMRUDlgProc`, `Dialogs.cpp`)
 
 - OK on a missing entry only offers removal (`IDS_MUI_ERR_MRUDLG`). Recovery actions live in the list's context menu (right-click / Shift+F10, `_FileMRU_ContextMenu()`): open containing folder, browse for renamed/moved file, copy full path / directory / file name (`IDC_MRU_*`, `IDS_MUI_MRU_*`).
