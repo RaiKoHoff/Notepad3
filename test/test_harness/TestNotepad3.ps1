@@ -59,6 +59,14 @@ try {
     $relaunch = $source.Substring($start, $body + $end.Index + 1 - $start)
     Set-Content -LiteralPath (Join-Path $temp 'RelaunchElevated.inc') -Encoding utf8 -Value $relaunch
     Set-Content -LiteralPath (Join-Path $temp 'RelaunchMode.inc') -Encoding utf8 -Value "#define STANDARD_RELAUNCH $([int]$relaunch.Contains('std::wstring'))"
+    $start = $source.IndexOf('bool DoElevatedRelaunch(', [StringComparison]::Ordinal)
+    if ($start -lt 0) { throw 'Missing DoElevatedRelaunch' }
+    $body = $source.IndexOf('{', $start)
+    $end = [regex]::Match($source.Substring($body), '(?m)^}')
+    if (!$end.Success) { throw 'Missing DoElevatedRelaunch end' }
+    $snapshot = $source.Substring($start, $body + $end.Index + 1 - $start)
+    Set-Content -LiteralPath (Join-Path $temp 'DoElevatedRelaunch.inc') -Encoding utf8 -Value $snapshot
+    Set-Content -LiteralPath (Join-Path $temp 'SnapshotMode.inc') -Encoding utf8 -Value "#define STANDARD_ELEVATED_SNAPSHOT $([int]$snapshot.Contains('std::wstring'))"
     $helperSource = Get-Content -LiteralPath (Join-Path $root 'src\Helpers.cpp') -Raw
     $helpers = foreach ($signature in @('WCHAR* StrCutIW(', 'size_t UnSlashCharW(', 'bool ExtractFirstArgument(')) {
         $start = $helperSource.IndexOf($signature, [StringComparison]::Ordinal)
@@ -74,7 +82,7 @@ try {
     & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl /c $nativeFlags /std:c++20 /EHa `"$root\src\PathLib.cpp`" /Fo:PathLib.obj && cl /c $nativeFlags /std:c++20 /EHa /FI`"$PSScriptRoot\TestDynStrgFaults.h`" `"$root\src\DynStrg.cpp`" /Fo:DynStrg.obj && cl $nativeFlags /std:c++20 /EHsc `"$PSScriptRoot\TestRelaunch.cpp`" PathLib.obj DynStrg.obj /Fe:TestRelaunch.exe /link /OPT:REF /NODEFAULTLIB:user32-stub.lib /NODEFAULTLIB:uxtheme-stub.lib shell32.lib shlwapi.lib ole32.lib uuid.lib user32.lib advapi32.lib gdi32.lib"
     if ($LASTEXITCODE -ne 0) { throw 'Elevated relaunch test build failed' }
     & (Join-Path $temp 'TestRelaunch.exe')
-    if ($LASTEXITCODE -ne 0) { throw 'Elevated relaunch tests failed' }
+    if ($LASTEXITCODE -ne 0) { throw "Elevated relaunch tests failed: $LASTEXITCODE" }
 } finally {
     Get-ChildItem $temp -File | Remove-Item
     Remove-Item $temp

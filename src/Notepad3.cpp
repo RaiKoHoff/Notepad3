@@ -13132,38 +13132,6 @@ bool DoElevatedRelaunch(EditFileIOStatus* pFioStatus, bool bAutoSaveOnRelaunch)
 
     Flags.bDoRelaunchElevated = true;
 
-    LPWSTR lpCmdLine = GetCommandLine();
-    size_t const wlen = StringCchLen(lpCmdLine, 0) + 2;
-    LPWSTR const lpExe = (LPWSTR)AllocMem(sizeof(WCHAR) * wlen, HEAP_ZERO_MEMORY);
-    LPWSTR const lpArgs = (LPWSTR)AllocMem(sizeof(WCHAR) * wlen, HEAP_ZERO_MEMORY);
-
-    // ~ don't use original argument list (try to reconstruct current state as close as possible
-#if 0
-    ExtractFirstArgument(lpCmdLine, lpExe, lpArgs, (int)wlen);
-
-    // remove relaunch elevated, we are doing this here already
-    lpArgs[StringCchLen(lpArgs, 0)] = L' '; // add a space
-    lpArgs = StrCutI(lpArgs, L"/u ");
-    lpArgs = StrCutI(lpArgs, L"-u ");
-
-    // remove forced command line encoding from argument list
-    WCHAR wchEncoding[80] = { L'\0' };
-    wchEncoding[0] = L'/';
-    Encoding_GetNameW(Encoding_Forced(CPI_GET), &wchEncoding[1], COUNTOF(wchEncoding)-1);
-    if (StrIsNotEmpty(&wchEncoding[1])) {
-        lpArgs = StrCutI(lpArgs, wchEncoding);
-    }
-
-    // remove file from argument list
-    if (s_lpOrigFileArg) {
-        lpArgs = StrCutI(lpArgs, s_lpOrigFileArg);
-    }
-#else
-    lpArgs[0] = L'\0';
-#endif
-
-    // ----------------------------------------------
-
     WCHAR wchFlags[32] = { L'\0' };
     if (IsAppClosing()) {
         StringCchCat(wchFlags, COUNTOF(wchFlags), L"/UC ");
@@ -13180,52 +13148,100 @@ bool DoElevatedRelaunch(EditFileIOStatus* pFioStatus, bool bAutoSaveOnRelaunch)
     int const iCurCol = (int)SciCall_GetColumn(iCurPos) + 1;
     WININFO const wi = GetMyWindowPlacement(Globals.hwndMain, NULL, 0, false);
 
-    HSTRINGW hstr_args = StrgCreate(NULL);
-    StrgFormat(hstr_args, L"%s/pos " WINDOWPOS_STRGFORMAT L" /g %i,%i %s",
-               wchFlags, wi.x, wi.y, wi.cx, wi.cy, wi.dpi, (int)wi.max, iCurLn, iCurCol, lpArgs);
-
     WCHAR wchTempFileName[MAX_PATH_EXPLICIT + 1] = { L'\0' };
     WCHAR wchTempPathBuffer[MAX_PATH_EXPLICIT + 1] = { L'\0' };
-    // MAX_PATH_EXPLICIT is okay for GetTempPathW() and GetTempFileNameW()
-    if (GetTempPathW(MAX_PATH_EXPLICIT, wchTempPathBuffer) && GetTempFileNameW(wchTempPathBuffer, L"NP3", 0, wchTempFileName)) {
-
-        HPATHL htmp_pth = Path_Allocate(wchTempFileName);
-        // replace possible unknown extension
-        Path_RenameExtension(htmp_pth, Path_IsNotEmpty(Paths.CurrentFile) ? Path_FindExtension(Paths.CurrentFile) : L".txt");
-
-        if (pFioStatus && FileIO(false, htmp_pth, pFioStatus, FLF_None, FSF_SaveCopy, true)) {
-            // preserve encoding
-            WCHAR wchEncoding[80] = { L'\0' };
-            Encoding_GetNameW(Encoding_GetCurrent(), wchEncoding, COUNTOF(wchEncoding));
-
-            StrgFormat(hstr_args, L"%s/%s /pos " WINDOWPOS_STRGFORMAT L" /g %i,%i /%s\"%s\" %s",
-                       wchFlags, wchEncoding, wi.x, wi.y, wi.cx, wi.cy, wi.dpi, (int)wi.max, iCurLn, iCurCol, RELAUNCH_ELEVATED_BUF_ARG, Path_Get(htmp_pth), lpArgs);
-
-            if (!StrStrI(StrgGet(hstr_args), Path_FindFileName(Paths.CurrentFile))) {
-                if (Path_IsNotEmpty(Paths.CurrentFile)) {
-                    StrgFormat(hstr_args, L"%s \"%s\"", StrgGet(hstr_args), Path_Get(Paths.CurrentFile));
+    HPATHL snapshot = NULL;
+    bool guardCreated = false;
+    bool snapshotCreated = false;
+    bool sameAsGuard = false;
+    bool launched = false;
+    DWORD error = ERROR_SUCCESS;
+    try {
+        error = [&]() -> DWORD {
+            if (!pFioStatus) {
+                return ERROR_INVALID_PARAMETER;
+            }
+            DWORD const tempLength = GetTempPathW(MAX_PATH_EXPLICIT, wchTempPathBuffer);
+            if (!tempLength || tempLength >= MAX_PATH_EXPLICIT) {
+                return tempLength ? ERROR_INSUFFICIENT_BUFFER : GetLastError();
+            }
+            if (!GetTempFileNameW(wchTempPathBuffer, L"NP3", 0, wchTempFileName)) {
+                return GetLastError();
+            }
+            guardCreated = true;
+            std::wstring snapshotName(wchTempFileName);
+            size_t const dot = snapshotName.find_last_of(L'.');
+            if (dot == std::wstring::npos) {
+                return ERROR_INVALID_NAME;
+            }
+            snapshotName.resize(dot);
+            snapshotName += Path_IsNotEmpty(Paths.CurrentFile) ? Path_FindExtension(Paths.CurrentFile) : L".txt";
+            snapshot = Path_Allocate(NULL);
+            if (!snapshot || Path_Reset(snapshot, snapshotName.c_str()) <= 0 ||
+                wcscmp(Path_Get(snapshot), snapshotName.c_str()) != 0) {
+                return ERROR_OUTOFMEMORY;
+            }
+            sameAsGuard = CompareStringOrdinal(snapshotName.c_str(), -1, wchTempFileName, -1, TRUE) == CSTR_EQUAL;
+            if (!sameAsGuard) {
+                HANDLE const file = Path_CreateFile(snapshot, GENERIC_WRITE, 0, NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
+                if (file == INVALID_HANDLE_VALUE) {
+                    return GetLastError();
+                }
+                snapshotCreated = true;
+                if (!CloseHandle(file)) {
+                    return GetLastError();
                 }
             }
-        }
-
-        Path_Release(htmp_pth);
-        FreeMem(lpExe);
-        FreeMem(lpArgs);
+            Globals.dwLastError = ERROR_SUCCESS;
+            if (!FileIO(false, snapshot, pFioStatus, FLF_None, FSF_SaveCopy, true)) {
+                return Globals.dwLastError ? Globals.dwLastError : ERROR_WRITE_FAULT;
+            }
+            WCHAR encoding[80] = { L'\0' };
+            Encoding_GetNameW(Encoding_GetCurrent(), encoding, COUNTOF(encoding));
+            WCHAR position[160] = { L'\0' };
+            if (FAILED(StringCchPrintfW(position, COUNTOF(position), L"/pos " WINDOWPOS_STRGFORMAT L" /g %i,%i ",
+                    wi.x, wi.y, wi.cx, wi.cy, wi.dpi, (int)wi.max, iCurLn, iCurCol))) {
+                return ERROR_INSUFFICIENT_BUFFER;
+            }
+            std::wstring args(wchFlags);
+            args += L"/";
+            args += encoding;
+            args += L" ";
+            args += position;
+            args += L"/" RELAUNCH_ELEVATED_BUF_ARG L"\"";
+            args += snapshotName;
+            args += L"\" ";
+            if (Path_IsNotEmpty(Paths.CurrentFile) && !StrStrI(args.c_str(), Path_FindFileName(Paths.CurrentFile))) {
+                args += L" \"";
+                args += Path_Get(Paths.CurrentFile);
+                args += L"\"";
+            }
+            if (!RelaunchElevated(args.c_str())) {
+                DWORD const launchError = GetLastError();
+                return launchError ? launchError : ERROR_GEN_FAILURE;
+            }
+            launched = true;
+            SetSaveDone();
+            return ERROR_SUCCESS;
+        }();
     }
-
-    if (RelaunchElevated(StrgGet(hstr_args))) {
-        // set no change and quit
-        SetSaveDone();
-    } else {
-        Globals.dwLastError = GetLastError();
-        if (PathIsExistingFile(wchTempFileName)) {
+    catch (const std::bad_alloc&) {
+        error = ERROR_OUTOFMEMORY;
+    }
+    catch (const std::length_error&) {
+        error = ERROR_INSUFFICIENT_BUFFER;
+    }
+    if (!launched) {
+        if (snapshotCreated) {
+            Path_DeleteFile(snapshot);
+        }
+        if (guardCreated) {
             DeleteFileW(wchTempFileName);
         }
+        Globals.dwLastError = error ? error : ERROR_GEN_FAILURE;
         Flags.bDoRelaunchElevated = false;
     }
-   
-    StrgDestroy(hstr_args);
-
+    Path_Release(snapshot);
     return Flags.bDoRelaunchElevated;
 }
 
