@@ -1425,7 +1425,9 @@ HANDLE PTHAPI Path_CreateFile(const HPATHL hpth, DWORD dwAccess, DWORD dwShare,
     PrependLongPathPrefix(hxpth);
     HANDLE const hFile = CreateFileW(PathGet(hxpth), dwAccess, dwShare,
                                      lpSA, dwCreation, dwFlagsAndAttrs, hTemplate);
+    DWORD const error = GetLastError();
     Path_Release(hxpth);
+    SetLastError(error);
     return hFile;
 }
 // ----------------------------------------------------------------------------
@@ -1459,7 +1461,11 @@ bool PTHAPI Path_MoveFileEx(LPCWSTR lpszSource, const HPATHL hpth_dest, DWORD dw
     HPATHL hxpth = Path_Allocate(PathGet(hpth_dest));
     PrependLongPathPrefix(hxpth);
     bool const res = MoveFileExW(lpszSource, PathGet(hxpth), dwFlags);
+    DWORD const error = res ? ERROR_SUCCESS : GetLastError();
     Path_Release(hxpth);
+    if (!res) {
+        SetLastError(error);
+    }
     return res;
 }
 // ----------------------------------------------------------------------------

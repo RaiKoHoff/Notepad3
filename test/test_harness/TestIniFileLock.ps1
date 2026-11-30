@@ -6,7 +6,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $source = Get-Content -LiteralPath (Join-Path $root 'src\Config\Config.cpp') -Raw
-$start = $source.IndexOf('static void _ReportIniLockError(', [StringComparison]::Ordinal)
+$start = $source.IndexOf('static void _ReportIniFileError(', [StringComparison]::Ordinal)
 $end = $source.IndexOf('bool ReleaseFileLock(', [StringComparison]::Ordinal)
 if ($start -lt 0 -or $end -le $start) { throw 'Missing INI lock acquisition code' }
 

@@ -1,6 +1,8 @@
 param(
     # Alternate PathLib.c, e.g. a pre-fix copy, to show the regression cases failing.
-    [string]$PathLibSource
+    [string]$PathLibSource,
+    [ValidateSet('x64', 'x86')]
+    [string]$Architecture = 'x64'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -23,6 +25,9 @@ function Get-Function([string]$path, [string]$signature) {
 
 try {
     Set-Content (Join-Path $temp 'PathLibCreateDirectory.inc') (Get-Function $PathLibSource 'HRESULT PTHAPI Path_CreateDirectoryEx(') -Encoding ascii
+    Set-Content (Join-Path $temp 'PathLibCreateFile.inc') (Get-Function $PathLibSource 'HANDLE PTHAPI Path_CreateFile(') -Encoding ascii
+    Set-Content (Join-Path $temp 'PathLibMoveFile.inc') (Get-Function $PathLibSource 'bool PTHAPI Path_MoveFileEx(') -Encoding ascii
+    Set-Content (Join-Path $temp 'ReportIniFileError.inc') (Get-Function (Join-Path $root 'src\Config\Config.cpp') 'static void _ReportIniFileError(') -Encoding ascii
     Set-Content (Join-Path $temp 'CreateIniFile.inc') (Get-Function (Join-Path $root 'src\Config\Config.cpp') 'extern "C" bool CreateIniFile(') -Encoding ascii
     $notepad3 = Join-Path $root 'src\Notepad3.cpp'
     Set-Content (Join-Path $temp 'BuildSnapshotPath.inc') (Get-Function $notepad3 'static HPATHL _BuildSnapshotPath(') -Encoding ascii
@@ -33,7 +38,7 @@ try {
     $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
     $vs = & $vswhere -latest -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
     if (!$vs) { throw 'Visual C++ build tools not found' }
-    $vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
+    $vcvars = Join-Path $vs "VC\Auxiliary\Build\vcvars$($Architecture.Replace('x86', '32').Replace('x64', '64')).bat"
     $test = Join-Path $PSScriptRoot 'TestCreateDirectory.cpp'
     & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl /nologo /EHsc /std:c++20 /W4 /WX /I`"$temp`" `"$test`" /Fe:TestCreateDirectory.exe"
     if ($LASTEXITCODE -ne 0) { throw 'Create-directory test build failed' }

@@ -59,6 +59,25 @@ int main(void)
     CHECK(Path_NormalizeEx(path, other, false, false) > 0);
     CHECK(wcscmp(Path_Get(path), expected) == 0);
 
+    WCHAR tempFile[MAX_PATH];
+    UINT const created = GetTempFileNameW(temp, L"np3", 0, tempFile);
+    CHECK(created != 0);
+    if (created) {
+        int const reset = Path_Reset(path, tempFile);
+        CHECK(reset > 0);
+        if (reset > 0) {
+            DWORD const dispositions[] = { OPEN_ALWAYS, CREATE_ALWAYS };
+            for (size_t i = 0; i < ARRAYSIZE(dispositions); ++i) {
+                HANDLE const file = Path_CreateFile(path, GENERIC_READ | GENERIC_WRITE, 0, NULL,
+                                                    dispositions[i], FILE_ATTRIBUTE_NORMAL, NULL);
+                DWORD const error = GetLastError();
+                CHECK(file != INVALID_HANDLE_VALUE && error == ERROR_ALREADY_EXISTS);
+                if (file != INVALID_HANDLE_VALUE) CloseHandle(file);
+            }
+        }
+        CHECK(DeleteFileW(tempFile));
+    }
+
     WCHAR longPath[320] = L"C:\\";
     for (size_t i = 3; i < 300; ++i) longPath[i] = L'a';
     longPath[300] = L'\0';

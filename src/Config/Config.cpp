@@ -176,7 +176,7 @@ bool CanAccessPath(const HPATHL hpth, DWORD genericAccessRights)
 
 
 // ----------------------------------------------------------------------------
-static void _ReportIniLockError(LPCWSTR operation, LPCWSTR path, LPCWSTR detail, DWORD error)
+static void _ReportIniFileError(LPCWSTR operation, LPCWSTR path, LPCWSTR detail, DWORD error)
 {
     std::wstring message;
     try {
@@ -208,7 +208,7 @@ static HANDLE _AcquireIniFileLock(LPCWSTR path, OVERLAPPED& overlapped, bool wri
                                     FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
                                     write ? OPEN_ALWAYS : OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (!IS_VALID_HANDLE(hFile)) {
-        _ReportIniLockError(operation, path, L"INVALID FILE HANDLE!", GetLastError());
+        _ReportIniFileError(operation, path, L"INVALID FILE HANDLE!", GetLastError());
         return INVALID_HANDLE_VALUE;
     }
 
@@ -218,7 +218,7 @@ static HANDLE _AcquireIniFileLock(LPCWSTR path, OVERLAPPED& overlapped, bool wri
 
     DWORD const error = GetLastError();
     CloseHandle(hFile);
-    _ReportIniLockError(operation, path,
+    _ReportIniFileError(operation, path,
                         write ? L"NO EXCLUSIVE LOCK ACQUIRED!" : L"NO READER LOCK ACQUIRED!", error);
     return INVALID_HANDLE_VALUE;
 }
@@ -1173,12 +1173,10 @@ extern "C" bool CreateIniFile(const HPATHL hini_pth, DWORD* pdwFileSize_out)
             if (IS_VALID_HANDLE(hFile)) {
                 CloseHandle(hFile); // done
             } else {
+                DWORD const error = GetLastError();
                 WCHAR fileName[MAX_PATH_EXPLICIT] = { L'\0' };
                 Path_GetDisplayName(fileName, COUNTOF(fileName), hini_pth, NULL, true);
-                HSTRINGW msg = StrgCreate(NULL);
-                StrgFormat(msg, L"CreateIniFile(%s): FAILED TO CREATE INITIAL INI FILE!", fileName);
-                InfoBoxLastError(StrgGet(msg), 0);
-                StrgDestroy(msg);
+                _ReportIniFileError(L"CreateIniFile", fileName, L"FAILED TO CREATE INITIAL INI FILE!", error);
                 if (pdwFileSize_out) { *pdwFileSize_out = 0UL; }
                 return false;
             }
@@ -1192,12 +1190,10 @@ extern "C" bool CreateIniFile(const HPATHL hini_pth, DWORD* pdwFileSize_out)
                 dwFileSize = GetFileSize(hFile, &dwFSHigh);
                 CloseHandle(hFile);
             } else {
+                DWORD const error = GetLastError();
                 WCHAR fileName[MAX_PATH_EXPLICIT] = { L'\0' };
                 Path_GetDisplayName(fileName, COUNTOF(fileName), hini_pth, NULL, true);
-                HSTRINGW msg = StrgCreate(NULL);
-                StrgFormat(msg, L"CreateIniFile(%s): FAILED TO READ FILESIZE!", fileName);
-                InfoBoxLastError(StrgGet(msg), 0);
-                StrgDestroy(msg);
+                _ReportIniFileError(L"CreateIniFile", fileName, L"FAILED TO READ FILESIZE!", error);
                 dwFileSize = INVALID_FILE_SIZE;
             }
         }
