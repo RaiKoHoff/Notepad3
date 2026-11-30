@@ -303,6 +303,7 @@ typedef struct FILEVARS {
 
 // --------------------------------------------------------------------------
 
+#ifdef __cplusplus
 typedef struct EDITFINDREPLACE {
 
     UINT fuFlags;
@@ -317,15 +318,18 @@ typedef struct EDITFINDREPLACE {
     bool bHideNonMatchedLines;
     bool bStateChanged;
     HWND hwnd;
-    HSTRINGW chFindPattern;
-    HSTRINGW chReplaceTemplate;
+    std::wstring chFindPattern;
+    std::wstring chReplaceTemplate;
 
 } EDITFINDREPLACE, *LPEDITFINDREPLACE;
 
 typedef const EDITFINDREPLACE* const CLPCEDITFINDREPLACE;
 
-#define INIT_EFR_DATA  { 0, false, false, false, false, false, false, false, true, false, true, NULL, NULL, NULL }
-// Release string handles with ReleaseEFR() from FindReplace.h.
+#define INIT_EFR_DATA  { 0, false, false, false, false, false, false, false, true, false, true, NULL, {}, {} }
+#else
+typedef struct EDITFINDREPLACE EDITFINDREPLACE, *LPEDITFINDREPLACE;
+typedef const EDITFINDREPLACE* const CLPCEDITFINDREPLACE;
+#endif
 
 #define IDMSG_SWITCHTOFIND    300
 #define IDMSG_SWITCHTOREPLACE 301
@@ -632,6 +636,7 @@ extern PATHS_T Paths;
 
 // ------------------------------------
 
+#ifdef __cplusplus
 typedef struct SETTINGS_T {
 
     bool SaveSettings;
@@ -763,9 +768,18 @@ typedef struct SETTINGS_T {
     WCHAR CurrentThemeName[SMALL_BUFFER];
 
 } SETTINGS_T, *PSETTINGS_T;
+#else
+typedef struct SETTINGS_T SETTINGS_T, *PSETTINGS_T;
+#endif
 
 extern SETTINGS_T Defaults;
 extern SETTINGS_T Settings;
+
+#ifndef __cplusplus
+int SettingsDarkModeHighlightContrast(void);
+bool SettingsDialogsLayoutRTL(void);
+bool SettingsMuteMessageBeep(void);
+#endif
 
 #define IsMarkOccurrencesEnabled() (Settings.MarkOccurrences)
 #define IsFocusedViewAllowed() (IsMarkOccurrencesEnabled() && !Settings.MarkOccurrencesMatchVisible)

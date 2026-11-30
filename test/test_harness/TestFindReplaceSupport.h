@@ -21,7 +21,7 @@ int SciCall_GetChangeHistory(void);
 
 DocPos TestFindInTarget(LPCWSTR text, int flags, DocPos* begin, DocPos* end, bool force, int mode);
 void TestTransformReplacement(LPSTR text, bool regex, int* message);
-void TestEscapeWildcards(LPWSTR text, size_t capacity, LPEDITFINDREPLACE data);
+void TestEscapeWildcards(LPWSTR text, size_t capacity, UINT* flags);
 
 #ifdef __cplusplus
 }

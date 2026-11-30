@@ -18,6 +18,7 @@
 #include <new>
 #include <stdexcept>
 #include <string>
+#include <utility>
 
 extern "C" {
 
@@ -134,17 +135,6 @@ size_t LengthOfFindPattern(void)
     return s_currentFindPattern.length();
 }
 
-static HSTRINGW _NewFindReplaceText(LPCWSTR text)
-{
-    LPCWSTR const value = text ? text : L"";
-    HSTRINGW const copy = StrgCreate(NULL);
-    if (!copy || StrgReset(copy, value) <= 0 || !StrgGet(copy) || wcscmp(StrgGet(copy), value) != 0) {
-        StrgDestroy(copy);
-        return NULL;
-    }
-    return copy;
-}
-
 //=============================================================================
 //
 // FindReplacePrepare()
@@ -156,63 +146,52 @@ LPEDITFINDREPLACE FindReplacePrepare(void)
         return NULL;
     }
 
-    EDITFINDREPLACE next = INIT_EFR_DATA;
-    if (!DuplicateEFR(&next, dialogOpen ? &s_FindReplaceData : &Settings.EFR_Data)) {
-        DiagLog(L"Find/replace preparation failed\n");
-        return NULL;
-    }
-    HSTRINGW settingsPattern = NULL;
-    if ((!dialogOpen || g_flagMatchText) && !IsFindPatternEmpty()) {
-        LPCWSTR const text = GetFindPattern();
-        HSTRINGW const pattern = _NewFindReplaceText(text);
-        if (!pattern) {
-            ReleaseEFR(&next);
-            DiagLog(L"Find/replace preparation failed\n");
-            return NULL;
-        }
-        StrgDestroy(next.chFindPattern);
-        next.chFindPattern = pattern;
-        if (!dialogOpen) {
-            settingsPattern = _NewFindReplaceText(text);
-            if (!settingsPattern) {
-                ReleaseEFR(&next);
-                DiagLog(L"Find/replace preparation failed\n");
-                return NULL;
+    try {
+        EDITFINDREPLACE next = dialogOpen ? s_FindReplaceData : Settings.EFR_Data;
+        std::wstring settingsPattern;
+        bool const updatePattern = (!dialogOpen || g_flagMatchText) && !IsFindPatternEmpty();
+        if (updatePattern) {
+            next.chFindPattern = s_currentFindPattern;
+            if (!dialogOpen) {
+                settingsPattern = s_currentFindPattern;
             }
         }
-    }
-    if (g_flagMatchText) { // cmd line
-        if (g_flagMatchText & 4) {
-            next.fuFlags = (SCFIND_REGEXP | SCFIND_POSIX);
-        } else {
-            // /m without R flag: force text mode (clear regex flags) - fixes #5060
-            next.fuFlags &= ~(SCFIND_REGEXP | SCFIND_POSIX);
+        if (g_flagMatchText) { // cmd line
+            if (g_flagMatchText & 4) {
+                next.fuFlags = (SCFIND_REGEXP | SCFIND_POSIX);
+            } else {
+                // /m without R flag: force text mode (clear regex flags) - fixes #5060
+                next.fuFlags &= ~(SCFIND_REGEXP | SCFIND_POSIX);
+            }
+            if (g_flagMatchText & 8) {
+                next.fuFlags |= SCFIND_MATCHCASE;
+            }
+            if (g_flagMatchText & 16) {
+                next.fuFlags |= SCFIND_DOT_MATCH_ALL;
+            }
+            if (g_flagMatchText & 32) {
+                next.bTransformBS = true;
+            }
+            next.bRegExprSearch = (next.fuFlags & SCFIND_REGEXP);
+            next.bWildcardSearch = false;
+            next.bReplaceClose = false;
         }
-        if (g_flagMatchText & 8) {
-            next.fuFlags |= SCFIND_MATCHCASE;
+        if (dialogOpen) {
+            Settings.EFR_Data = std::move(next);
+            return &Settings.EFR_Data;
         }
-        if (g_flagMatchText & 16) {
-            next.fuFlags |= SCFIND_DOT_MATCH_ALL;
+        if (updatePattern) {
+            Settings.EFR_Data.chFindPattern.swap(settingsPattern);
         }
-        if (g_flagMatchText & 32) {
-            next.bTransformBS = true;
-        }
-        next.bRegExprSearch = (next.fuFlags & SCFIND_REGEXP);
-        next.bWildcardSearch = false;
-        next.bReplaceClose = false;
+        s_FindReplaceData = std::move(next);
+        return &s_FindReplaceData;
     }
-    if (dialogOpen) {
-        ReleaseEFR(&Settings.EFR_Data);
-        Settings.EFR_Data = next;
-        return &Settings.EFR_Data;
+    catch (const std::bad_alloc&) {
     }
-    if (settingsPattern) {
-        StrgSwap(Settings.EFR_Data.chFindPattern, settingsPattern);
-        StrgDestroy(settingsPattern);
+    catch (const std::length_error&) {
     }
-    ReleaseEFR(&s_FindReplaceData);
-    s_FindReplaceData = next;
-    return &s_FindReplaceData;
+    DiagLog(L"Find/replace preparation failed\n");
+    return NULL;
 }
 
 
@@ -238,21 +217,25 @@ LPEDITFINDREPLACE FindReplaceUseSelection(void)
                 return NULL;
             }
             LPEDITFINDREPLACE const lpefr = FindReplacePrepare();
-            if (!lpefr || !lpefr->chFindPattern) {
+            if (!lpefr) {
                 FreeMem(szSelection);
                 return NULL;
             }
             LPCWSTR const text = GetFindPattern();
-            LPCWSTR const previous = StrgGet(lpefr->chFindPattern);
-            if (!previous || wcscmp(previous, text) != 0) {
-                HSTRINGW const pattern = _NewFindReplaceText(text);
-                if (!pattern) {
+            if (lpefr->chFindPattern != text) {
+                try {
+                    lpefr->chFindPattern.assign(text);
+                }
+                catch (const std::bad_alloc&) {
                     FreeMem(szSelection);
                     DiagLog(L"Find/replace selection preparation failed\n");
                     return NULL;
                 }
-                StrgSwap(lpefr->chFindPattern, pattern);
-                StrgDestroy(pattern);
+                catch (const std::length_error&) {
+                    FreeMem(szSelection);
+                    DiagLog(L"Find/replace selection preparation failed\n");
+                    return NULL;
+                }
             }
 
             FreeMem(szSelection);
@@ -265,44 +248,38 @@ LPEDITFINDREPLACE FindReplaceUseSelection(void)
 
 static bool DuplicateEFR(LPEDITFINDREPLACE dst, CLPCEDITFINDREPLACE src)
 {
-    if (!dst || !src || !src->chFindPattern || !src->chReplaceTemplate) {
+    if (!dst || !src) {
         return false;
     }
     if (dst == src) {
         return true;
     }
-    LPCWSTR const find = StrgGet(src->chFindPattern);
-    LPCWSTR const replacement = StrgGet(src->chReplaceTemplate);
-    HSTRINGW const findCopy = _NewFindReplaceText(find);
-    HSTRINGW const replaceCopy = findCopy ? _NewFindReplaceText(replacement) : NULL;
-    if (!findCopy || !replaceCopy) {
-        StrgDestroy(findCopy);
-        StrgDestroy(replaceCopy);
-        return false;
+    try {
+        EDITFINDREPLACE copy = *src;
+        *dst = std::move(copy);
+        return true;
     }
-    ReleaseEFR(dst);
-    *dst = *src;
-    dst->chFindPattern = findCopy;
-    dst->chReplaceTemplate = replaceCopy;
-    return true;
+    catch (const std::bad_alloc&) {
+    }
+    catch (const std::length_error&) {
+    }
+    return false;
 }
 
 
 void ReleaseEFR(LPEDITFINDREPLACE efr)
 {
-    StrgDestroy(efr->chFindPattern);
-    efr->chFindPattern = NULL;
-    StrgDestroy(efr->chReplaceTemplate);
-    efr->chReplaceTemplate = NULL;
+    std::wstring{}.swap(efr->chFindPattern);
+    std::wstring{}.swap(efr->chReplaceTemplate);
 }
 
 static void _PersistFindReplaceData(LPEDITFINDREPLACE working)
 {
-    HSTRINGW const previousFind = Settings.EFR_Data.chFindPattern;
-    HSTRINGW const previousReplace = Settings.EFR_Data.chReplaceTemplate;
-    Settings.EFR_Data = *working;
-    working->chFindPattern = previousFind;
-    working->chReplaceTemplate = previousReplace;
+    std::wstring previousFind = std::move(Settings.EFR_Data.chFindPattern);
+    std::wstring previousReplace = std::move(Settings.EFR_Data.chReplaceTemplate);
+    Settings.EFR_Data = std::move(*working);
+    working->chFindPattern = std::move(previousFind);
+    working->chReplaceTemplate = std::move(previousReplace);
 }
 
 
@@ -492,43 +469,28 @@ static bool _SetSearchFlags(HWND hwnd, LPEDITFINDREPLACE lpefr)
 
         HWND const replacementCtl = GetDlgItem(hwnd, IDC_REPLACETEXT);
         bool const bIsFindDlg = (replacementCtl == NULL);
-        HSTRINGW findCopy = NULL;
-        HSTRINGW replaceCopy = NULL;
         bool textReady = false;
         try {
             std::wstring findText;
             std::wstring replaceText;
-            if (lpefr->chFindPattern && (bIsFindDlg || lpefr->chReplaceTemplate) &&
-                _ReadFindReplaceText(GetDlgItem(hwnd, IDC_FINDTEXT), findText) &&
+            if (_ReadFindReplaceText(GetDlgItem(hwnd, IDC_FINDTEXT), findText) &&
                 (bIsFindDlg || _ReadFindReplaceText(replacementCtl, replaceText))) {
-                LPCWSTR const oldFind = StrgGet(lpefr->chFindPattern);
-                LPCWSTR const oldReplace = bIsFindDlg ? NULL : StrgGet(lpefr->chReplaceTemplate);
-                bool const findChanged = findText != (oldFind ? oldFind : L"");
-                bool const replaceChanged = !bIsFindDlg && replaceText != (oldReplace ? oldReplace : L"");
+                bool const findChanged = findText != lpefr->chFindPattern;
+                bool const replaceChanged = !bIsFindDlg && replaceText != lpefr->chReplaceTemplate;
                 if (findChanged) {
-                    findCopy = _NewFindReplaceText(findText.c_str());
+                    lpefr->chFindPattern.swap(findText);
                 }
-                if ((!findChanged || findCopy) && replaceChanged) {
-                    replaceCopy = _NewFindReplaceText(replaceText.c_str());
+                if (replaceChanged) {
+                    lpefr->chReplaceTemplate.swap(replaceText);
                 }
-                if ((!findChanged || findCopy) && (!replaceChanged || replaceCopy)) {
-                    if (findCopy) {
-                        StrgSwap(lpefr->chFindPattern, findCopy);
-                    }
-                    if (replaceCopy) {
-                        StrgSwap(lpefr->chReplaceTemplate, replaceCopy);
-                    }
-                    lpefr->bStateChanged |= findChanged || replaceChanged;
-                    textReady = true;
-                }
+                lpefr->bStateChanged |= findChanged || replaceChanged;
+                textReady = true;
             }
         }
         catch (const std::bad_alloc&) {
         }
         catch (const std::length_error&) {
         }
-        StrgDestroy(findCopy);
-        StrgDestroy(replaceCopy);
         if (!textReady) {
             DiagLog(L"Find/replace dialog synchronization failed\n");
             return false;
@@ -661,16 +623,10 @@ static LPCWSTR _EditGetFindStrg(HWND hwnd, const LPEDITFINDREPLACE lpefr, bool b
     if (!lpefr) {
         return NULL;
     }
-    if (!lpefr->chFindPattern) {
-        DiagLog(L"Find pattern preparation failed: invalid dialog data\n");
-        return NULL;
-    }
-
     static std::wstring result;
     try {
-        LPCWSTR const source = (StrgIsEmpty(lpefr->chFindPattern) && bFillEmpty)
-            ? GetFindPattern() : StrgGet(lpefr->chFindPattern);
-        std::wstring find(source ? source : L"");
+        std::wstring find = (lpefr->chFindPattern.empty() && bFillEmpty)
+            ? s_currentFindPattern : lpefr->chFindPattern;
 
         if (find.empty() && bFillEmpty) {
             std::wstring buffer(static_cast<size_t>(FNDRPL_BUFFER) + 1, L'\0');
@@ -691,12 +647,12 @@ static LPCWSTR _EditGetFindStrg(HWND hwnd, const LPEDITFINDREPLACE lpefr, bool b
 
         std::wstring current(find);
         size_t const length = find.length();
-        if (length >= STRSAFE_MAX_CCH || !StrgWriteAccessBuf(lpefr->chFindPattern, length) ||
-            StrgGetAllocLength(lpefr->chFindPattern) <= length ||
-            StrgReset(lpefr->chFindPattern, find.c_str()) <= 0) {
+        if (length >= STRSAFE_MAX_CCH) {
             DiagLog(L"Find pattern preparation failed: unable to update dialog data\n");
             return NULL;
         }
+        std::wstring preparedFind(find);
+        lpefr->chFindPattern.swap(preparedFind);
         s_currentFindPattern.swap(current);
 
         if (lpefr->bWildcardSearch) {
@@ -739,16 +695,23 @@ static LPCWSTR _EditGetFindStrg(HWND hwnd, const LPEDITFINDREPLACE lpefr, bool b
 static char* _GetReplaceString(HWND hwnd, CLPCEDITFINDREPLACE lpefr, int* iReplaceMsg)
 {
     char* pszReplace = NULL; // replace text of arbitrary size
-    if (Settings.ReplaceByClipboardTag && (StrCmpW(StrgGet(lpefr->chReplaceTemplate), L"^c")) == 0)
+    if (Settings.ReplaceByClipboardTag && (StrCmpW(lpefr->chReplaceTemplate.c_str(), L"^c")) == 0)
     {
         *iReplaceMsg = SciCall_GetChangeHistory() ? SCI_REPLACETARGETMINIMAL : SCI_REPLACETARGET;
         pszReplace = EditGetClipboardText(hwnd, true, NULL, NULL);
     }
     else {
-        int const cch = max_i(StrgLengthAsUTF8(lpefr->chReplaceTemplate), 255) + 1;
+        int const bytes = WideCharToMultiByte(CP_UTF8, 0, lpefr->chReplaceTemplate.c_str(), -1, NULL, 0, NULL, NULL);
+        if (bytes <= 0) {
+            return NULL;
+        }
+        int const cch = max_i(bytes, 256);
         pszReplace = (char*)AllocMem(cch, HEAP_ZERO_MEMORY);
         if (pszReplace) {
-            StrgGetAsUTF8(lpefr->chReplaceTemplate, pszReplace, cch);
+            if (!WideCharToMultiByte(CP_UTF8, 0, lpefr->chReplaceTemplate.c_str(), -1, pszReplace, cch, NULL, NULL)) {
+                FreeMem(pszReplace);
+                return NULL;
+            }
             bool const bIsRegEx = (lpefr->fuFlags & SCFIND_REGEXP);
             if (lpefr->bTransformBS || bIsRegEx) {
                 _TransformReplaceBackslashes(pszReplace, bIsRegEx, iReplaceMsg);
@@ -1193,8 +1156,8 @@ static INT_PTR CALLBACK EditFindReplaceDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
         if (s_bIsReplaceDlg) {
             // Populate replacement text before the find combo can sync both fields.
             s_pEfrData = NULL;
-            if (pInit->pRestore || s_bHasReplacementDraft || StrgIsNotEmpty(pInit->pEfrData->chReplaceTemplate)) {
-                ComboBox_SetTextHW(hwnd, IDC_REPLACETEXT, pInit->pEfrData->chReplaceTemplate);
+            if (pInit->pRestore || s_bHasReplacementDraft || !pInit->pEfrData->chReplaceTemplate.empty()) {
+                ComboBox_SetTextW(hwnd, IDC_REPLACETEXT, pInit->pEfrData->chReplaceTemplate.c_str());
             }
             else if (MRU_Count(Globals.pMRUreplace)) {
                 MRU_Enum(Globals.pMRUreplace, 0, s_wchBufOut, COUNTOF(s_wchBufOut));
@@ -1208,11 +1171,11 @@ static INT_PTR CALLBACK EditFindReplaceDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
 
         if (pInit->pRestore) {
             s_pEfrData = NULL;
-            ComboBox_SetTextHW(hwnd, IDC_FINDTEXT, pInit->pEfrData->chFindPattern);
+            ComboBox_SetTextW(hwnd, IDC_FINDTEXT, pInit->pEfrData->chFindPattern.c_str());
             s_pEfrData = pInit->pEfrData;
         } else if (!GetWindowTextLengthW(GetDlgItem(hwnd, IDC_FINDTEXT))) {
-            if (StrgIsNotEmpty(s_pEfrData->chFindPattern)) {
-                ComboBox_SetTextHW(hwnd, IDC_FINDTEXT, s_pEfrData->chFindPattern);
+            if (!s_pEfrData->chFindPattern.empty()) {
+                ComboBox_SetTextW(hwnd, IDC_FINDTEXT, s_pEfrData->chFindPattern.c_str());
             }
             else if (MRU_Count(Globals.pMRUfind)) {
                 MRU_Enum(Globals.pMRUfind, 0, s_wchBufOut, COUNTOF(s_wchBufOut));
@@ -1304,12 +1267,12 @@ static INT_PTR CALLBACK EditFindReplaceDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
             s_bHasReplacementDraft = false;
             if (s_anyMatch == MATCH) {
                 // Save MRUs
-                if (StrgIsNotEmpty(Settings.EFR_Data.chFindPattern)) {
-                    MRU_Add(Globals.pMRUfind, StrgGet(Settings.EFR_Data.chFindPattern), 0, -1, -1, NULL);
-                    SetFindPattern(StrgGet(Settings.EFR_Data.chFindPattern));
+                if (!Settings.EFR_Data.chFindPattern.empty()) {
+                    MRU_Add(Globals.pMRUfind, Settings.EFR_Data.chFindPattern.c_str(), 0, -1, -1, NULL);
+                    SetFindPattern(Settings.EFR_Data.chFindPattern.c_str());
                 }
                 if (s_bIsReplaceDlg) {
-                    MRU_Add(Globals.pMRUreplace, StrgGet(Settings.EFR_Data.chReplaceTemplate), 0, -1, -1, NULL);
+                    MRU_Add(Globals.pMRUreplace, Settings.EFR_Data.chReplaceTemplate.c_str(), 0, -1, -1, NULL);
                 }
             }
 
@@ -1592,7 +1555,7 @@ static INT_PTR CALLBACK EditFindReplaceDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
             if (!_SetSearchFlags(hwnd, s_pEfrData)) {
                 break;
             }
-            SetFindPattern(StrgGet(s_pEfrData->chFindPattern));
+            SetFindPattern(s_pEfrData->chFindPattern.c_str());
 
             // ------------------------
 
@@ -1646,9 +1609,9 @@ static INT_PTR CALLBACK EditFindReplaceDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
             s_bRestoreFocusedView = false;
             static wchar_t s_lastFind[FNDRPL_BUFFER] = { L'\0' };
             bool const bRefreshMarks = s_pEfrData->bMarkOccurences &&
-                (s_pEfrData->bStateChanged || (StringCchCompareX(s_lastFind, StrgGet(s_pEfrData->chFindPattern)) != 0));
+                (s_pEfrData->bStateChanged || (StringCchCompareX(s_lastFind, s_pEfrData->chFindPattern.c_str()) != 0));
             if (bRefreshMarks) {
-                StringCchCopyW(s_lastFind, COUNTOF(s_lastFind), StrgGet(s_pEfrData->chFindPattern));
+                StringCchCopyW(s_lastFind, COUNTOF(s_lastFind), s_pEfrData->chFindPattern.c_str());
             }
             s_anyMatch = _FindHasMatch(s_pEfrData->hwnd, s_pEfrData, 0, bRefreshMarks);
             InvalidateRect(GetDlgItem(hwnd, IDC_FINDTEXT), NULL, TRUE); // coloring
@@ -1790,15 +1753,15 @@ static INT_PTR CALLBACK EditFindReplaceDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
             }
 
             // Save MRUs
-            if (StrgIsNotEmpty(s_pEfrData->chFindPattern)) {
-                MRU_Add(Globals.pMRUfind, StrgGet(s_pEfrData->chFindPattern), 0, -1, -1, NULL);
-                SetFindPattern(StrgGet(s_pEfrData->chFindPattern));
+            if (!s_pEfrData->chFindPattern.empty()) {
+                MRU_Add(Globals.pMRUfind, s_pEfrData->chFindPattern.c_str(), 0, -1, -1, NULL);
+                SetFindPattern(s_pEfrData->chFindPattern.c_str());
             }
             if (s_bIsReplaceDlg) {
-                MRU_Add(Globals.pMRUreplace, StrgGet(s_pEfrData->chReplaceTemplate), 0, -1, -1, NULL);
-                _AddPatternToComboMRU(hwnd, IDC_REPLACETEXT, StrgGet(s_pEfrData->chReplaceTemplate));
+                MRU_Add(Globals.pMRUreplace, s_pEfrData->chReplaceTemplate.c_str(), 0, -1, -1, NULL);
+                _AddPatternToComboMRU(hwnd, IDC_REPLACETEXT, s_pEfrData->chReplaceTemplate.c_str());
             }
-            _AddPatternToComboMRU(hwnd, IDC_FINDTEXT, StrgGet(s_pEfrData->chFindPattern));
+            _AddPatternToComboMRU(hwnd, IDC_FINDTEXT, s_pEfrData->chFindPattern.c_str());
             SendMessage(hwnd, WM_NEXTDLGCTL, (WPARAM)(GetFocus()), 1);
             if (!_SetSearchFlags(hwnd, s_pEfrData)) {
                 break;
@@ -1920,7 +1883,7 @@ static INT_PTR CALLBACK EditFindReplaceDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
         case IDACC_CLEAR_FIND_HISTORY:
             MRU_Empty(Globals.pMRUfind, false, Globals.bCanSaveIniFile);
             if (s_pEfrData) {
-                StrgEmpty(s_pEfrData->chFindPattern, false);
+                s_pEfrData->chFindPattern.clear();
             }
             SetFindPattern(NULL);
             while ((int)SendDlgItemMessage(hwnd, IDC_FINDTEXT, CB_DELETESTRING, 0, 0) > 0) {};
@@ -1930,7 +1893,7 @@ static INT_PTR CALLBACK EditFindReplaceDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
         case IDACC_CLEAR_REPL_HISTORY:
             MRU_Empty(Globals.pMRUreplace, false, Globals.bCanSaveIniFile);
             if (s_pEfrData) {
-                StrgEmpty(s_pEfrData->chReplaceTemplate, false);
+                s_pEfrData->chReplaceTemplate.clear();
             }
             while ((int)SendDlgItemMessage(hwnd, IDC_REPLACETEXT, CB_DELETESTRING, 0, 0) > 0) {};
             SetDlgItemText(hwnd, IDC_REPLACETEXT, L"");
@@ -1962,7 +1925,7 @@ static INT_PTR CALLBACK EditFindReplaceDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
 
         case IDACC_SAVEFIND: {
             Globals.FindReplaceMatchFoundState = FND_NOP;
-            LPCWSTR text = StrgGet(s_pEfrData->chFindPattern);
+            LPCWSTR text = s_pEfrData->chFindPattern.c_str();
             if (GetMenuState(Globals.hMainMenu, IDM_EDIT_SAVEFIND, MF_BYCOMMAND) == (UINT)-1 ||
                 IsCmdEnabled(Globals.hwndMain, IDM_EDIT_SAVEFIND)) {
                 LPEDITFINDREPLACE const selection = FindReplaceUseSelection();
@@ -2414,6 +2377,13 @@ void EditSelectionMultiSelectAll(void)
 //
 //  EditSelectionMultiSelectAllEx()
 //
+static void _SelectAllMatching(LPCWSTR find, int flags)
+{
+    UndoTransActionBegin();
+    EditMarkAll(find, flags, 0, Sci_GetDocEndPosition(), true);
+    EndUndoTransAction();
+}
+
 void EditSelectionMultiSelectAllEx(HWND hwnd, CLPCEDITFINDREPLACE edFndRpl)
 {
     EDITFINDREPLACE efr = INIT_EFR_DATA;
@@ -2434,9 +2404,7 @@ void EditSelectionMultiSelectAllEx(HWND hwnd, CLPCEDITFINDREPLACE edFndRpl)
     LPCWSTR wchFind = _EditGetFindStrg(hwnd, &efr, false);
 
     if (StrIsNotEmpty(wchFind)) {
-        UndoTransActionBegin();
-        EditMarkAll(wchFind, efr.fuFlags, 0, Sci_GetDocEndPosition(), true);
-        EndUndoTransAction();
+        _SelectAllMatching(wchFind, efr.fuFlags);
     }
     ReleaseEFR(&efr);
 }

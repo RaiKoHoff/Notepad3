@@ -8,7 +8,6 @@
 #include "PathLib.h"
 
 GLOBALS_T Globals;
-SETTINGS_T Settings;
 PATHS_T Paths;
 HANDLE g_hndlScintilla;
 void TestFailNextNew(void);

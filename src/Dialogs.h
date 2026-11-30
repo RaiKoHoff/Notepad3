@@ -138,7 +138,11 @@ inline void InitWindowCommon(HWND hwnd, bool bSetExplorerTheme)
     } else {
         SetWindowTheme(hwnd, L"", L"");
     }
+#ifdef __cplusplus
     SetWindowLayoutRTL(hwnd, Settings.DialogsLayoutRTL);
+#else
+    SetWindowLayoutRTL(hwnd, SettingsDialogsLayoutRTL());
+#endif
 }
 
 
@@ -263,13 +267,21 @@ void    UpdateUI(HWND hwnd);
 
 inline void SimpleBeep()
 {
+#ifdef __cplusplus
     if (!Settings.MuteMessageBeep) {
+#else
+    if (!SettingsMuteMessageBeep()) {
+#endif
         MessageBeep(0xFFFFFFFF);
     }
 }
 inline void AttentionBeep(UINT uType)
 {
+#ifdef __cplusplus
     if (!Settings.MuteMessageBeep) {
+#else
+    if (!SettingsMuteMessageBeep()) {
+#endif
         MessageBeep(uType & MB_ICONMASK);
     }
 }

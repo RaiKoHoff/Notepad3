@@ -5,8 +5,8 @@ static int failures;
 static void TestDialogSync()
 {
     EDITFINDREPLACE efr = INIT_EFR_DATA;
-    efr.chFindPattern = StrgCreate(L"old find");
-    efr.chReplaceTemplate = StrgCreate(L"old replacement");
+    efr.chFindPattern = L"old find";
+    efr.chReplaceTemplate = L"old replacement";
     efr.bStateChanged = false;
     dialogHasReplace = true;
     dialogFind = L"new find";
@@ -48,13 +48,6 @@ static void TestDialogSync()
     CHECK(!_SetSearchFlags(reinterpret_cast<HWND>(1), &efr));
     CHECK(failNewAt == 0 && StrgIsEmpty(efr.chFindPattern));
     CHECK(std::wcscmp(StrgGet(efr.chReplaceTemplate), L"new replacement") == 0);
-    for (int failure = 1; failure <= 4; ++failure) {
-        failDynStrgAllocAt = failure;
-        CHECK(!_SetSearchFlags(reinterpret_cast<HWND>(1), &efr));
-        CHECK(failDynStrgAllocAt == 0 && StrgIsEmpty(efr.chFindPattern));
-        CHECK(std::wcscmp(StrgGet(efr.chReplaceTemplate), L"new replacement") == 0);
-        CHECK((efr.fuFlags & SCFIND_MATCHCASE) && !efr.bStateChanged);
-    }
     dialogFailRead = IDC_REPLACETEXT;
     CHECK(!_SetSearchFlags(reinterpret_cast<HWND>(1), &efr));
     CHECK(StrgIsEmpty(efr.chFindPattern) && !efr.bStateChanged);
@@ -100,7 +93,7 @@ static void TestDialogSync()
 static void TestPreparedFind()
 {
     EDITFINDREPLACE efr = INIT_EFR_DATA;
-    efr.chFindPattern = StrgCreate(L"current");
+    efr.chFindPattern = L"current";
     SetFindPattern(L"last");
     CHECK(std::wcscmp(_EditGetFindStrg(NULL, &efr, true), L"current") == 0);
     CHECK(std::wcscmp(GetFindPattern(), L"current") == 0);
@@ -203,24 +196,50 @@ static void TestPreparedFind()
 
     efr.bWildcardSearch = false;
     SetFindPattern(longText);
-    efr.chFindPattern = StrgCreate(NULL);
-    failDynStrgAlloc = true;
-    CHECK(_EditGetFindStrg(NULL, &efr, true) == NULL);
-    CHECK(!failDynStrgAlloc && StrgIsEmpty(efr.chFindPattern));
-    CHECK(std::wcscmp(GetFindPattern(), longText) == 0);
-    StrgDestroy(efr.chFindPattern);
+    efr.chFindPattern.clear();
+    for (int failure = 1; failure <= 3; ++failure) {
+        failNewAt = failure;
+        CHECK(_EditGetFindStrg(NULL, &efr, true) == NULL);
+        CHECK(failNewAt == 0 && efr.chFindPattern.empty());
+        CHECK(std::wcscmp(GetFindPattern(), longText) == 0);
+    }
+}
 
-    efr.chFindPattern = StrgCreate(L"");
-    failDynStrgRealloc = true;
-    CHECK(_EditGetFindStrg(NULL, &efr, true) == NULL);
-    CHECK(!failDynStrgRealloc && StrgIsEmpty(efr.chFindPattern));
-    CHECK(std::wcscmp(GetFindPattern(), longText) == 0);
-    StrgDestroy(efr.chFindPattern);
-    efr.chFindPattern = NULL;
-    int const beforeInvalid = diagnostics;
-    CHECK(_EditGetFindStrg(NULL, &efr, true) == NULL);
-    CHECK(_EditGetFindStrg(NULL, &efr, false) == NULL);
-    CHECK(diagnostics == beforeInvalid + 2);
+static void TestReplacementText()
+{
+    EDITFINDREPLACE efr = INIT_EFR_DATA;
+    int message = SCI_REPLACETARGET;
+    efr.chReplaceTemplate = L"\u00e9\U0001f600";
+    char* result = _GetReplaceString(NULL, &efr, &message);
+    CHECK(result && std::strcmp(result, "\xc3\xa9\xf0\x9f\x98\x80") == 0);
+    FreeMem(result);
+    efr.chReplaceTemplate = L"";
+    result = _GetReplaceString(NULL, &efr, &message);
+    CHECK(result && !*result);
+    FreeMem(result);
+    efr.chReplaceTemplate = L"a\\tb";
+    efr.bTransformBS = true;
+    result = _GetReplaceString(NULL, &efr, &message);
+    CHECK(result && std::strcmp(result, "a\tb") == 0);
+    FreeMem(result);
+    efr.bTransformBS = false;
+    efr.fuFlags = SCFIND_REGEXP;
+    efr.chReplaceTemplate = L"\\1";
+    result = _GetReplaceString(NULL, &efr, &message);
+    CHECK(result && std::strcmp(result, "\\1") == 0 && message == SCI_REPLACETARGETRE);
+    FreeMem(result);
+    Settings.ReplaceByClipboardTag = true;
+    efr.chReplaceTemplate = L"^c";
+    result = _GetReplaceString(NULL, &efr, &message);
+    CHECK(result && std::strcmp(result, "clipboard") == 0 && message == SCI_REPLACETARGET);
+    FreeMem(result);
+    Settings.ReplaceByClipboardTag = false;
+    for (int failure = 1; failure <= 2; ++failure) {
+        failReplacementConversionAt = failure;
+        CHECK(!_GetReplaceString(NULL, &efr, &message) && failReplacementConversionAt == 0);
+    }
+    failPatternHeap = true;
+    CHECK(!_GetReplaceString(NULL, &efr, &message) && !failPatternHeap);
 }
 
 int main()
@@ -263,7 +282,7 @@ int main()
         CHECK(std::wcscmp(GetFindPattern(), L"previous") == 0);
     }
 
-    selectionData.chFindPattern = StrgCreate(L"");
+    selectionData.chFindPattern.clear();
     selectionText = "selection \xc3\xa9";
     CHECK(FindReplaceUseSelection() == &selectionData);
     CHECK(prepared == 1 && std::wcscmp(GetFindPattern(), L"selection \u00e9") == 0);
@@ -290,6 +309,7 @@ int main()
     TestDialogSync();
 #endif
     TestPreparedFind();
+    TestReplacementText();
     FindReplaceRelease();
     if (failures) { return 1; }
     std::puts("Find pattern tests passed.");

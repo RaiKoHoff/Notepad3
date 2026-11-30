@@ -5,7 +5,7 @@
 #include "Encoding.h"
 
 GLOBALS_T Globals;
-SETTINGS_T Settings;
+void TestSetDefaultEncoding(cpi_enc_t value);
 
 NP2ENCODING g_Encodings[] = {
     { NCP_DEFAULT | NCP_ANSI, 1252, ",ansi,", 0, L"" },
@@ -55,7 +55,7 @@ int main(void)
     size_t encodedLen = 0, decodedLen = 0;
 
     Globals.hndlProcessHeap = GetProcessHeap();
-    Settings.DefaultEncoding = CPI_UTF8;
+    TestSetDefaultEncoding(CPI_UTF8);
     CHECK(Encoding_MapIniSetting(true, 3) == CPI_UTF8);
     CHECK(Encoding_MapIniSetting(false, CPI_UTF8SIGN) == 4);
     CHECK(Encoding_MapIniSetting(true, 1252) == 9);

@@ -15,6 +15,8 @@
 *******************************************************************************/
 
 #include "tinyexprcpp/np3tinyexpr.h"
+#include <new>
+#include <stdexcept>
 
 extern "C" {
 
@@ -2383,8 +2385,17 @@ void EditBase64Code(HWND hwnd, const bool bEncode, cpi_enc_t cpi) {
 //
 //  EditEscapeCChars()
 //
-void EditEscapeCChars(HWND hwnd) {
+static void _ReplaceCCharsInUndo(HWND hwnd, EDITFINDREPLACE* replacements)
+{
+    UndoTransActionBegin();
+    for (int i = 0; i < 3; ++i) {
+        EditReplaceAllInSelection(hwnd, &replacements[i], false);
+    }
+    EndUndoTransAction();
+}
 
+static void _EditCChars(HWND hwnd, bool escape)
+{
     if (SciCall_IsSelectionEmpty()) {
         return;
     }
@@ -2393,63 +2404,35 @@ void EditEscapeCChars(HWND hwnd) {
         return;
     }
 
-    EDITFINDREPLACE efr = INIT_EFR_DATA;
-    efr.hwnd = hwnd;
-
-    UndoTransActionBegin();
-
-    efr.chFindPattern = StrgCreate(L"\\");
-    efr.chReplaceTemplate = StrgCreate(L"\\\\");
-    EditReplaceAllInSelection(hwnd, &efr, false);
-
-    StrgReset(efr.chFindPattern, L"\"");
-    StrgReset(efr.chReplaceTemplate, L"\\\"");
-    EditReplaceAllInSelection(hwnd, &efr, false);
-
-    StrgReset(efr.chFindPattern, L"\'");
-    StrgReset(efr.chReplaceTemplate, L"\\\'");
-    EditReplaceAllInSelection(hwnd, &efr, false);
-
-    EndUndoTransAction();
-
-    ReleaseEFR(&efr);
+    try {
+        EDITFINDREPLACE replacements[] = { INIT_EFR_DATA, INIT_EFR_DATA, INIT_EFR_DATA };
+        LPCWSTR const plain[] = { L"\\", L"\"", L"\'" };
+        LPCWSTR const escaped[] = { L"\\\\", L"\\\"", L"\\\'" };
+        for (size_t i = 0; i < COUNTOF(replacements); ++i) {
+            replacements[i].hwnd = hwnd;
+            replacements[i].chFindPattern = escape ? plain[i] : escaped[i];
+            replacements[i].chReplaceTemplate = escape ? escaped[i] : plain[i];
+        }
+        _ReplaceCCharsInUndo(hwnd, replacements);
+    }
+    catch (const std::bad_alloc&) {
+        DiagLog(L"C character conversion preparation failed\n");
+    }
+    catch (const std::length_error&) {
+        DiagLog(L"C character conversion preparation failed\n");
+    }
 }
 
+void EditEscapeCChars(HWND hwnd) {
+    _EditCChars(hwnd, true);
+}
 
 //=============================================================================
 //
 //  EditUnescapeCChars()
 //
 void EditUnescapeCChars(HWND hwnd) {
-
-    if (SciCall_IsSelectionEmpty()) {
-        return;
-    }
-    if (Sci_IsMultiOrRectangleSelection()) {
-        InfoBoxLng(MB_ICONWARNING, NULL, IDS_MUI_SELRECTORMULTI);
-        return;
-    }
-
-    EDITFINDREPLACE efr = INIT_EFR_DATA;
-    efr.hwnd = hwnd;
-
-    UndoTransActionBegin();
-
-    efr.chFindPattern = StrgCreate(L"\\\\");
-    efr.chReplaceTemplate = StrgCreate(L"\\");
-    EditReplaceAllInSelection(hwnd, &efr, false);
-
-    StrgReset(efr.chFindPattern, L"\\\"");
-    StrgReset(efr.chReplaceTemplate, L"\"");
-    EditReplaceAllInSelection(hwnd, &efr, false);
-
-    StrgReset(efr.chFindPattern, L"\\\'");
-    StrgReset(efr.chReplaceTemplate, L"\'");
-    EditReplaceAllInSelection(hwnd, &efr, false);
-
-    EndUndoTransAction();
-
-    ReleaseEFR(&efr);
+    _EditCChars(hwnd, false);
 }
 
 
@@ -3050,20 +3033,25 @@ void EditUpdateTimestamps()
     WCHAR wchReplaceStrg[MIDSZ_BUFFER] = { L'\0' };
     _GetCurrentTimeStamp(wchReplaceStrg, COUNTOF(wchReplaceStrg), true); // DateTimeFormat
 
-    EDITFINDREPLACE efrTS_L = INIT_EFR_DATA;
-    efrTS_L.hwnd = Globals.hwndEdit;
-    efrTS_L.fuFlags = (SCFIND_REGEXP | SCFIND_POSIX);
+    try {
+        EDITFINDREPLACE efrTS_L = INIT_EFR_DATA;
+        efrTS_L.hwnd = Globals.hwndEdit;
+        efrTS_L.fuFlags = (SCFIND_REGEXP | SCFIND_POSIX);
+        efrTS_L.chFindPattern = Settings2.TimeStampRegEx;
+        efrTS_L.chReplaceTemplate = wchReplaceStrg;
 
-    efrTS_L.chFindPattern = StrgCreate(Settings2.TimeStampRegEx);
-    efrTS_L.chReplaceTemplate = StrgCreate(wchReplaceStrg);
-
-    if (!SciCall_IsSelectionEmpty()) {
-        EditReplaceAllInSelection(Globals.hwndEdit, &efrTS_L, true);
-    } else {
-        EditReplaceAll(Globals.hwndEdit, &efrTS_L, true);
+        if (!SciCall_IsSelectionEmpty()) {
+            EditReplaceAllInSelection(Globals.hwndEdit, &efrTS_L, true);
+        } else {
+            EditReplaceAll(Globals.hwndEdit, &efrTS_L, true);
+        }
     }
-
-    ReleaseEFR(&efrTS_L);
+    catch (const std::bad_alloc&) {
+        DiagLog(L"Timestamp replacement preparation failed\n");
+    }
+    catch (const std::length_error&) {
+        DiagLog(L"Timestamp replacement preparation failed\n");
+    }
 }
 
 

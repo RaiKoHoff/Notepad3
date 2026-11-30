@@ -152,8 +152,8 @@ FLAGS_T     Flags = { 0 };
 FLAGS_T DefaultFlags = { 0 };
 
 GLOBALS_T   Globals = { 0 };
-SETTINGS_T  Settings = { 0 };
-SETTINGS_T  Defaults = { 0 };
+SETTINGS_T  Settings{};
+SETTINGS_T  Defaults{};
 SETTINGS2_T Settings2{};
 
 extern "C" {
@@ -163,6 +163,9 @@ COLORREF Settings2DarkModeBtnFaceColor(void) { return Settings2.DarkModeBtnFaceC
 COLORREF Settings2DarkModeTxtColor(void) { return Settings2.DarkModeTxtColor; }
 #endif
 int Settings2LargeIconScalePercent(void) { return Settings2.LargeIconScalePrecent; }
+int SettingsDarkModeHighlightContrast(void) { return Settings.DarkModeHiglightContrast; }
+bool SettingsDialogsLayoutRTL(void) { return Settings.DialogsLayoutRTL; }
+bool SettingsMuteMessageBeep(void) { return Settings.MuteMessageBeep; }
 }
 
 PATHS_T Paths = { 0 };
@@ -1016,10 +1019,6 @@ static void _InitGlobals()
     Flags.bSettingsFileSoftLocked = DefaultFlags.bSettingsFileSoftLocked = false;
     Flags.bDocViewOnlyFromFileAttr = DefaultFlags.bDocViewOnlyFromFileAttr = false;
 
-    Settings.EFR_Data.chFindPattern = StrgCreate(NULL);
-    Settings.EFR_Data.chReplaceTemplate = StrgCreate(NULL);
-    Defaults.EFR_Data.chFindPattern = StrgCreate(NULL);
-    Defaults.EFR_Data.chReplaceTemplate = StrgCreate(NULL);
 
     Settings.OpenWithDir = Path_Allocate(NULL);
     Defaults.OpenWithDir = Path_Allocate(NULL);
@@ -7497,7 +7496,7 @@ static bool _HandleEditFind(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam)
             break;
         }
 
-        if (IsFindPatternEmpty() && StrgIsNotEmpty(lpefr->chFindPattern)) {
+        if (IsFindPatternEmpty() && !lpefr->chFindPattern.empty()) {
             if (iLoWParam != IDM_EDIT_REPLACENEXT) {
                 SendWMCommand(hwnd, IDM_EDIT_FIND);
             } else {

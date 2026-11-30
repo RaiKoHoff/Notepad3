@@ -31,6 +31,16 @@ bool TestModifyDec(const char* text, bool increase, char* out, size_t size);
 bool TestModifyHex(const char* text, bool increase, char* out, size_t size);
 bool TestModifyBin(const char* text, bool increase, char* out, size_t size);
 int TestLogicalCompare(wchar_t* line1, wchar_t* key1, wchar_t* line2, wchar_t* key2, bool reverse);
+bool Sci_IsMultiOrRectangleSelection(void);
+LONG InfoBoxLng(UINT type, LPCWSTR setting, UINT id, ...);
+void DiagLog(LPCWSTR format, ...);
+bool TestCReplacement(LPCWSTR find, LPCWSTR replacement);
+bool TestTimestampReplacement(HWND hwnd, LPCWSTR find, LPCWSTR replacement, UINT flags, bool selection, bool showInfo);
+void TestInitTimestamp(void);
+void TestFailTimestampAllocation(int allocation);
+void EditUpdateTimestamps(void);
+void EditEscapeCChars(HWND hwnd);
+void EditUnescapeCChars(HWND hwnd);
 #ifdef __cplusplus
 }
 #endif
@@ -42,3 +52,4 @@ int TestLogicalCompare(wchar_t* line1, wchar_t* key1, wchar_t* line2, wchar_t* k
 #define SciCall_ReplaceSel TestReplaceSel
 #define SciCall_GetCurrentPos TestCurrentPos
 #define SciCall_SetSel TestSetSel
+#define IDS_MUI_SELRECTORMULTI 1

@@ -25,6 +25,13 @@ extern "C" {
 #include "FindReplace.h"
 #include "../../language/common_res.h"
 
+extern "C++" {
+inline void StrgReset(std::wstring& value, LPCWSTR text) { value.assign(text); }
+inline LPCWSTR StrgGet(const std::wstring& value) { return value.c_str(); }
+inline bool StrgIsEmpty(const std::wstring& value) { return value.empty(); }
+inline void StrgDestroy(std::wstring& value) { value.clear(); }
+}
+
 static bool failPatternHeap;
 static bool failDynStrgAlloc;
 static bool failDynStrgRealloc;
@@ -46,6 +53,22 @@ static LPVOID TestPatternAllocMem(size_t bytes, DWORD flags) {
     return AllocMem(bytes, flags);
 }
 #define AllocMem TestPatternAllocMem
+
+#ifndef TEST_FIND_PREPARE
+static int failReplacementConversionAt;
+static int TestReplacementWideCharToMultiByte(UINT codePage, DWORD flags, LPCWCH input, int inputLength,
+                                              LPSTR output, int outputLength, LPCCH defaultChar, LPBOOL usedDefault) {
+    if (failReplacementConversionAt && --failReplacementConversionAt == 0) { return 0; }
+    return WideCharToMultiByte(codePage, flags, input, inputLength, output, outputLength, defaultChar, usedDefault);
+}
+static int TestPatternChangeHistory() { return 0; }
+#define SciCall_GetChangeHistory TestPatternChangeHistory
+static char* EditGetClipboardText(HWND, bool, int*, int*) {
+    char* value = static_cast<char*>(AllocMem(10, HEAP_ZERO_MEMORY));
+    if (value) { std::memcpy(value, "clipboard", 10); }
+    return value;
+}
+#endif
 
 GLOBALS_T Globals;
 SETTINGS_T Settings;

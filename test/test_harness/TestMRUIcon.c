@@ -2,7 +2,6 @@
 #include <stdio.h>
 #include <wchar.h>
 
-SETTINGS_T Settings;
 
 static int failures;
 static int calls;

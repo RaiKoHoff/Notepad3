@@ -7,7 +7,6 @@
 #include "PathLib.h"
 #include "Dlapi.h"
 
-SETTINGS_T Settings;
 static int failures;
 #define CHECK(expr) do { if (!(expr)) { fprintf(stderr, "line %d: %s\n", __LINE__, #expr); ++failures; } } while (0)
 #define REQUIRE(expr) do { if (!(expr)) { fprintf(stderr, "line %d: %s\n", __LINE__, #expr); ExitProcess(1); } } while (0)

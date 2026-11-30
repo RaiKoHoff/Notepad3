@@ -5,8 +5,8 @@ int main()
 {
     Globals.hndlProcessHeap = GetProcessHeap();
     Settings.EFR_Data = INIT_EFR_DATA;
-    Settings.EFR_Data.chFindPattern = StrgCreate(L"settings");
-    Settings.EFR_Data.chReplaceTemplate = StrgCreate(L"replacement");
+    Settings.EFR_Data.chFindPattern = L"settings";
+    Settings.EFR_Data.chReplaceTemplate = L"replacement";
     FindReplaceInit();
     SetFindPattern(L"initial");
     CHECK(FindReplacePrepare() == &s_FindReplaceData);
@@ -19,11 +19,11 @@ int main()
     std::wmemset(longPattern, L'x', 255);
     longPattern[255] = L'\0';
     SetFindPattern(longPattern);
-    for (int failure = 1; failure <= 8; ++failure) {
+    for (int failure = 1; failure <= 3; ++failure) {
         int const before = diagnostics;
-        failDynStrgAllocAt = failure;
+        failNewAt = failure;
         CHECK(FindReplacePrepare() == NULL);
-        CHECK(failDynStrgAllocAt == 0 && diagnostics == before + 1);
+        CHECK(failNewAt == 0 && diagnostics == before + 1);
         CHECK(std::wcscmp(StrgGet(s_FindReplaceData.chFindPattern), L"initial") == 0);
         CHECK(std::wcscmp(StrgGet(Settings.EFR_Data.chFindPattern), L"initial") == 0);
         CHECK(std::wcscmp(StrgGet(Settings.EFR_Data.chReplaceTemplate), L"replacement") == 0);
@@ -48,9 +48,9 @@ int main()
     CHECK(std::wcscmp(StrgGet(Settings.EFR_Data.chFindPattern), L"visible") == 0);
     dialogFailRead = 0;
     dialogFind = L"visible";
-    failDynStrgAllocAt = 1;
+    failNewAt = 1;
     CHECK(FindReplacePrepare() == NULL);
-    CHECK(failDynStrgAllocAt == 0);
+    CHECK(failNewAt == 0);
     CHECK(std::wcscmp(StrgGet(s_FindReplaceData.chFindPattern), L"visible") == 0);
     CHECK(std::wcscmp(StrgGet(Settings.EFR_Data.chFindPattern), L"visible") == 0);
 
@@ -65,9 +65,9 @@ int main()
 
     g_flagMatchText = 0;
     selectionText = "selected";
-    failDynStrgAllocAt = 5;
+    failNewAt = 1;
     CHECK(FindReplaceUseSelection() == NULL);
-    CHECK(failDynStrgAllocAt == 0);
+    CHECK(failNewAt == 0);
     CHECK(std::wcscmp(StrgGet(s_FindReplaceData.chFindPattern), L"visible") == 0);
     CHECK(FindReplaceUseSelection() == &Settings.EFR_Data);
     CHECK(std::wcscmp(StrgGet(Settings.EFR_Data.chFindPattern), L"selected") == 0);
@@ -81,9 +81,9 @@ int main()
     CHECK(std::wcscmp(StrgGet(s_FindReplaceData.chFindPattern), L"visible") == 0);
     dialogMenuEnabled = true;
     dialogTextUpdates = 0;
-    failDynStrgAllocAt = 1;
+    failNewAt = 1;
     TestSaveFindCommand(Globals.hwndDlgFindReplace, &s_FindReplaceData);
-    CHECK(failDynStrgAllocAt == 0 && dialogSavedPatterns == 0 && dialogTextUpdates == 0);
+    CHECK(failNewAt == 0 && dialogSavedPatterns == 0 && dialogTextUpdates == 0);
     CHECK(std::wcscmp(StrgGet(s_FindReplaceData.chFindPattern), L"visible") == 0);
     TestSaveFindCommand(Globals.hwndDlgFindReplace, &s_FindReplaceData);
     CHECK(dialogSavedPatterns == 1 && dialogTextUpdates == 1);
@@ -129,9 +129,9 @@ int main()
     CHECK(dialogDestroyCalls == 0 && dialogCreateCalls == 0 && dialogSwitchCommands == 0);
     CHECK(!Globals.bFindReplCopySelOrClip);
     dialogFailRead = 0;
-    failDynStrgAllocAt = 1;
+    failNewAt = 1;
     FindReplaceShowDialog(false);
-    CHECK(failDynStrgAllocAt == 0 && dialogDestroyCalls == 0 && dialogCreateCalls == 0);
+    CHECK(failNewAt == 0 && dialogDestroyCalls == 0 && dialogCreateCalls == 0);
     CHECK(!Globals.bFindReplCopySelOrClip);
     FindReplaceShowDialog(false);
     CHECK(dialogDestroyCalls == 1 && dialogCreateCalls == 1 && dialogSwitchCommands == 1);
@@ -142,10 +142,10 @@ int main()
     Globals.hwndDlgFindReplace = reinterpret_cast<HWND>(1);
     g_flagMatchText = 4 | 8 | 16 | 32;
     CHECK(FindReplacePrepare() == &Settings.EFR_Data);
-    failDynStrgAllocAt = 1;
+    failNewAt = 1;
     _PersistFindReplaceData(&s_FindReplaceData);
-    CHECK(failDynStrgAllocAt == 1);
-    failDynStrgAllocAt = 0;
+    CHECK(failNewAt == 1);
+    failNewAt = 0;
     CHECK(std::wcscmp(StrgGet(Settings.EFR_Data.chFindPattern), L"visible") == 0);
     CHECK(std::wcscmp(StrgGet(Settings.EFR_Data.chReplaceTemplate), L"visible replacement") == 0);
     CHECK(std::wcscmp(StrgGet(s_FindReplaceData.chFindPattern), L"command pattern") == 0);

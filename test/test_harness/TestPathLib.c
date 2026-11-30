@@ -4,7 +4,7 @@
 #include <shlwapi.h>
 #include "PathLib.h"
 
-SETTINGS_T Settings = { 0 };
+void TestSetResolveToUNCPaths(bool value);
 bool TestKnownFolderCpp(HPATHL path);
 bool TestExpandPathChecked(HPATHL path);
 bool TestAbsolutePathChecked(HPATHL path, bool expand);
@@ -1006,7 +1006,7 @@ int main(void)
                 CHECK(file != INVALID_HANDLE_VALUE && error == ERROR_ALREADY_EXISTS);
                 if (file != INVALID_HANDLE_VALUE) CloseHandle(file);
             }
-            Settings.ResolveToUNCPaths = true;
+            TestSetResolveToUNCPaths(true);
             CHECK(Path_Reset(path, tempFile) > 0);
             CHECK(Path_NormalizeEx(path, other, false, false) > 0);
             WCHAR normalized[MAX_PATH];
@@ -1037,7 +1037,7 @@ int main(void)
             TestSetFinalMode(0);
             CHECK(Path_NormalizeEx(path, other, true, false) > 0);
             CHECK(TestFinalCalls() == 1 && GetFileAttributesW(Path_Get(path)) != INVALID_FILE_ATTRIBUTES);
-            Settings.ResolveToUNCPaths = false;
+            TestSetResolveToUNCPaths(false);
             TestSetFinalMode(0);
         }
         CHECK(DeleteFileW(tempFile));

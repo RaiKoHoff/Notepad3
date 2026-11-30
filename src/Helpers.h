@@ -323,10 +323,12 @@ __forceinline bool StrIsEmptyW(LPCWSTR s) {
 #define NP3_DARK_BKG_COLOR (Settings2.DarkModeBkgColor)
 #define NP3_DARK_BUTTON_COLOR (Settings2.DarkModeBtnFaceColor)
 #define NP3_DARK_TEXT_COLOR (Settings2.DarkModeTxtColor)
+#define NP3_DARK_CONTRAST (Settings.DarkModeHiglightContrast)
 #else
 #define NP3_DARK_BKG_COLOR (Settings2DarkModeBkgColor())
 #define NP3_DARK_BUTTON_COLOR (Settings2DarkModeBtnFaceColor())
 #define NP3_DARK_TEXT_COLOR (Settings2DarkModeTxtColor())
+#define NP3_DARK_CONTRAST (SettingsDarkModeHighlightContrast())
 #endif
 
 static inline int SetModeBkColor(const HDC hdc, const bool bDarkMode)
@@ -374,7 +376,7 @@ static inline int SetModeTextColor(const HDC hdc, const bool bDarkMode)
 {
 #ifdef D_NP3_WIN10_DARK_MODE
     //return SetTextColor(hdc, bDarkMode ? Settings2.DarkModeTxtColor : GetSysColor(COLOR_WINDOWTEXT));
-    return SetTextColor(hdc, bDarkMode ? ContrastColor(NP3_DARK_TEXT_COLOR, ((float)Settings.DarkModeHiglightContrast / 100.0f)) : GetSysColor(COLOR_WINDOWTEXT));
+    return SetTextColor(hdc, bDarkMode ? ContrastColor(NP3_DARK_TEXT_COLOR, ((float)NP3_DARK_CONTRAST / 100.0f)) : GetSysColor(COLOR_WINDOWTEXT));
 #else
     UNREFERENCED_PARAMETER(bDarkMode);
     return SetTextColor(hdc, GetSysColor(COLOR_WINDOWTEXT));
@@ -385,7 +387,7 @@ static inline COLORREF GetModeTextColor(const bool bDarkMode)
 {
 #ifdef D_NP3_WIN10_DARK_MODE
     //return bDarkMode ? Settings2.DarkModeTxtColor : (COLORREF)GetSysColor(COLOR_WINDOWTEXT);
-    return bDarkMode ? ContrastColor(NP3_DARK_TEXT_COLOR, ((float)Settings.DarkModeHiglightContrast / 100.0f)) : (COLORREF)GetSysColor(COLOR_WINDOWTEXT);
+    return bDarkMode ? ContrastColor(NP3_DARK_TEXT_COLOR, ((float)NP3_DARK_CONTRAST / 100.0f)) : (COLORREF)GetSysColor(COLOR_WINDOWTEXT);
 #else
     UNREFERENCED_PARAMETER(bDarkMode);
     return (COLORREF)GetSysColor(COLOR_WINDOWTEXT);
@@ -409,6 +411,7 @@ static inline INT_PTR SetDarkModeCtlColors(const HDC hdc, const bool bDarkMode)
 #undef NP3_DARK_BKG_COLOR
 #undef NP3_DARK_BUTTON_COLOR
 #undef NP3_DARK_TEXT_COLOR
+#undef NP3_DARK_CONTRAST
 
 // ----------------------------------------------------------------------------
 

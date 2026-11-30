@@ -5,7 +5,6 @@
 #include "TestFindReplaceSupport.h"
 
 GLOBALS_T Globals;
-SETTINGS_T Settings;
 PATHS_T Paths;
 HANDLE g_hndlScintilla;
 
@@ -161,11 +160,10 @@ int main(void)
     CheckReplacement("a\\011b", true, 0, "a\tb", SCI_REPLACETARGET);
 
     WCHAR wildcard[128] = L"a*b?c+(x)|\\*";
-    EDITFINDREPLACE data = { 0 };
-    data.fuFlags = SCFIND_MATCHCASE;
-    TestEscapeWildcards(wildcard, ARRAYSIZE(wildcard), &data);
+    UINT flags = SCFIND_MATCHCASE;
+    TestEscapeWildcards(wildcard, ARRAYSIZE(wildcard), &flags);
     CHECK(wcscmp(wildcard, L"a.*b.c\\+\\(x\\)\\|\\*") == 0);
-    CHECK(data.fuFlags == (SCFIND_MATCHCASE | SCFIND_REGEXP));
+    CHECK(flags == (SCFIND_MATCHCASE | SCFIND_REGEXP));
 
     if (failures) return 1;
     puts("FindReplace C-caller tests passed.");

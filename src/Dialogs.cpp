@@ -5715,8 +5715,8 @@ void DialogGrepWin(HWND hwnd, LPCWSTR searchPattern)
             if (StrIsNotEmpty(searchPattern))
                 IniSectionSetString(np3cmdSection, L"searchfor", searchPattern);
             else {
-                IniSectionSetString(np3cmdSection, L"searchfor", StrgGet(Settings.EFR_Data.chFindPattern));
-                IniSectionSetString(np3cmdSection, L"replacewith", StrgGet(Settings.EFR_Data.chReplaceTemplate));
+                IniSectionSetString(np3cmdSection, L"searchfor", Settings.EFR_Data.chFindPattern.c_str());
+                IniSectionSetString(np3cmdSection, L"replacewith", Settings.EFR_Data.chReplaceTemplate.c_str());
             }
 
             try {
