@@ -660,25 +660,23 @@ static LPCWSTR _Path_IsValidUNC(const HPATHL hpth, bool* isUNC_out)
         return PathGet(hpth);
     }
 
-    LPCWSTR start = PathGet(hpth);
-    LPCWSTR const endz = start + Path_GetLength(hpth); // terminating zero (L'\0')
-
-
+    LPCWSTR const path = PathGet(hpth);
+    LPCWSTR const endz = path + Path_GetLength(hpth); // terminating zero (L'\0')
+    std::wstring_view rest(path);
     bool isUncOrNetShare = false;
 
-    if ((wcsstr(start, PATHUNC_PREFIX1) == start) ||
-        (wcsstr(start, PATHUNC_PREFIX2) == start)) {
-        start += wcslen(PATHUNC_PREFIX1);
+    if (rest.starts_with(PATHUNC_PREFIX1) || rest.starts_with(PATHUNC_PREFIX2)) {
+        rest.remove_prefix(wcslen(PATHUNC_PREFIX1));
         isUncOrNetShare = true;
     }
 
     /// _Path_SkipLPPrefix()
-    if (wcsstr(start, PATHLONG_PREFIX) == start) {
-        start += wcslen(PATHLONG_PREFIX);
+    if (rest.starts_with(PATHLONG_PREFIX)) {
+        rest.remove_prefix(wcslen(PATHLONG_PREFIX));
     }
 
-    if (wcsstr(start, NETSHARE_PREFIX) == start) {
-        start += wcslen(NETSHARE_PREFIX);
+    if (rest.starts_with(NETSHARE_PREFIX)) {
+        rest.remove_prefix(wcslen(NETSHARE_PREFIX));
         isUncOrNetShare = true;
     }
 
@@ -687,21 +685,27 @@ static LPCWSTR _Path_IsValidUNC(const HPATHL hpth, bool* isUNC_out)
     if (isUncOrNetShare) {
 
         // skip <server-name>
-        LPCWSTR nextbs = wcschr(start, L'\\');
-        isUncOrNetShare = (nextbs && (nextbs > start));
-        start = isUncOrNetShare ? (nextbs + 1) : endz;
+        size_t nextbs = rest.find(L'\\');
+        isUncOrNetShare = (nextbs != std::wstring_view::npos && nextbs > 0);
+        if (isUncOrNetShare) { rest.remove_prefix(nextbs + 1); }
 
         // skip <share-name>
-        nextbs = wcschr(start, L'\\');
-        isUncOrNetShare = (nextbs && (nextbs > start));
-        start = isUncOrNetShare ? (nextbs + 1) : endz;
+        if (isUncOrNetShare) {
+            nextbs = rest.find(L'\\');
+            isUncOrNetShare = (nextbs != std::wstring_view::npos && nextbs > 0);
+            if (isUncOrNetShare) { rest.remove_prefix(nextbs + 1); }
+        }
+        if (!isUncOrNetShare) {
+            if (isUNC_out) { *isUNC_out = false; }
+            return endz;
+        }
     }
 
     if (isUNC_out) {
         *isUNC_out = isUncOrNetShare;
     }
 
-    return start;
+    return rest.data();
 }
 // ----------------------------------------------------------------------------
 
@@ -745,23 +749,19 @@ static LPCWSTR _Path_SkipRoot(const HPATHL hpth)
 static bool _Path_IsRelative(const HPATHL hpth)
 {
     HSTRINGW hstr = ToHStrgW(hpth);
-    if (!hstr)
+    if (!hstr || !StrgGet(hstr))
         return true; // empty is relative
 
     LPCWSTR const skip = _Path_SkipLPPrefix(hstr);
 
-    bool res = false;
     if (StrgGetLength(hstr) >= MAX_PATH_EXPLICIT) {
-        // hack for MAX_PATH_EXPLICIT limit
-        wchar_t const wch = StrgGetAt(hstr, MAX_PATH_EXPLICIT);
-        StrgSetAt(hstr, MAX_PATH_EXPLICIT, L'\0');
-        res = PathIsRelativeW(skip);
-        StrgSetAt(hstr, MAX_PATH_EXPLICIT, wch);
+        WCHAR prefix[MAX_PATH_EXPLICIT + 1];
+        LPCWSTR const path = StrgGet(hstr);
+        wmemcpy(prefix, path, MAX_PATH_EXPLICIT);
+        prefix[MAX_PATH_EXPLICIT] = L'\0';
+        return PathIsRelativeW(prefix + (skip - path)) != FALSE;
     }
-    else {
-        res = PathIsRelativeW(skip);
-    }
-    return res;
+    return PathIsRelativeW(skip) != FALSE;
 }
 // ----------------------------------------------------------------------------
 
@@ -928,20 +928,13 @@ bool PTHAPI Path_IsRoot(const HPATHL hpth)
     ///StringCchCopy(wchPathBegin, COUNTOF(wchPathBegin), StrgGet(hstr));
     ///return PathIsRootW(wchPathBegin);
 
-    bool res = false;
     if (StrgGetLength(hstr) >= MAX_PATH_EXPLICIT) {
-        // hack for MAX_PATH_EXPLICIT limit
-        wchar_t const wch = StrgGetAt(hstr, MAX_PATH_EXPLICIT);
-        StrgSetAt(hstr, MAX_PATH_EXPLICIT, L'\0');
-        res = PathIsRootW(StrgGet(hstr));
-        StrgSetAt(hstr, MAX_PATH_EXPLICIT, wch);
+        WCHAR prefix[MAX_PATH_EXPLICIT + 1];
+        wmemcpy(prefix, StrgGet(hstr), MAX_PATH_EXPLICIT);
+        prefix[MAX_PATH_EXPLICIT] = L'\0';
+        return PathIsRootW(prefix) != FALSE;
     }
-    else {
-        res = PathIsRootW(StrgGet(hstr));
-    }
-
-    return res;
-
+    return PathIsRootW(StrgGet(hstr)) != FALSE;
 }
 // ----------------------------------------------------------------------------
 
@@ -1474,12 +1467,15 @@ LPCWSTR PTHAPI Path_FindExtension(const HPATHL hpth)
     if (!hstr)
         return NULL;
 
-    StrgWriteAccessBuf(hstr, 0);
+    if (!StrgWriteAccessBuf(hstr, 0)) {
+        return NULL;
+    }
     //size_t const cch = StrgGetAllocLength(hstr);
 
     ///PathXCchFindExtension(StrgGet(hstr), StrgGetAllocLength(hstr), &pext);
-    LPCWSTR pfile = Path_FindFileName(hpth);
-    LPCWSTR const pdot = pfile ? wcsrchr(pfile, L'.') : NULL;
+    LPCWSTR const pfile = Path_FindFileName(hpth);
+    size_t const dot = pfile ? std::wstring_view(pfile).rfind(L'.') : std::wstring_view::npos;
+    LPCWSTR const pdot = dot == std::wstring_view::npos ? NULL : pfile + dot;
 
     StrgSanitize(hstr);
     return pdot ? pdot : &StrgGet(hstr)[StrgGetLength(hstr)];
@@ -1498,22 +1494,9 @@ LPCWSTR PTHAPI Path_FindFileName(const HPATHL hpth)
         return pstart;
     }
 
-    ///bool const res = SUCCEEDED(PathXCchRemoveFileSpec(wbuf, cch));
-    LPCWSTR const plbs = wcsrchr(pstart, L'\\');
-    LPCWSTR const plfs = wcsrchr(pstart, L'/');
-    if (plbs || plfs) {
-        if (plbs && plfs) {
-            if (plbs >= plfs) {
-                return (plbs + 1);
-            }
-            return (plfs + 1);
-        }
-        if (plbs) {
-            return (plbs + 1);
-        }
-        return (plfs + 1);
-    }
-    return pstart;
+    std::wstring_view const rest(pstart);
+    size_t const separator = rest.find_last_of(L"\\/");
+    return separator == std::wstring_view::npos ? pstart : pstart + separator + 1;
 }
 // ----------------------------------------------------------------------------
 

@@ -3,6 +3,7 @@
 #endif
 #include <windows.h>
 #include <shlobj.h>
+#include <shlwapi.h>
 
 extern "C" DWORD WINAPI TestPathGetEnvironmentVariableW(LPCWSTR, LPWSTR, DWORD);
 extern "C" void WINAPI TestPathOutputDebugStringW(LPCWSTR);
@@ -14,6 +15,8 @@ extern "C" DWORD WINAPI TestExpandEnvironmentStringsW(LPCWSTR, LPWSTR, DWORD);
 extern "C" DWORD WINAPI TestPathGetModuleFileNameW(HMODULE, LPWSTR, DWORD);
 extern "C" DWORD WINAPI TestPathGetCurrentDirectoryW(DWORD, LPWSTR);
 extern "C" HRESULT WINAPI TestPathGetKnownFolderPath(REFKNOWNFOLDERID, DWORD, HANDLE, PWSTR*);
+extern "C" BOOL WINAPI TestPathIsRootW(LPCWSTR);
+extern "C" BOOL WINAPI TestPathIsRelativeW(LPCWSTR);
 #define GetEnvironmentVariableW TestPathGetEnvironmentVariableW
 #define OutputDebugStringW TestPathOutputDebugStringW
 #define SearchPathW TestSearchPathW
@@ -24,3 +27,5 @@ extern "C" HRESULT WINAPI TestPathGetKnownFolderPath(REFKNOWNFOLDERID, DWORD, HA
 #define GetModuleFileNameW TestPathGetModuleFileNameW
 #define GetCurrentDirectoryW TestPathGetCurrentDirectoryW
 #define SHGetKnownFolderPath TestPathGetKnownFolderPath
+#define PathIsRootW TestPathIsRootW
+#define PathIsRelativeW TestPathIsRelativeW

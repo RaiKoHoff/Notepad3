@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <wchar.h>
 #include <shlobj.h>
+#include <shlwapi.h>
 #include "PathLib.h"
 
 SETTINGS_T Settings = { 0 };
@@ -34,6 +35,9 @@ void TestFailRealloc(void);
 bool TestReallocFailed(void);
 void TestFailHeap(int at);
 bool TestHeapFailed(void);
+void TestObservePath(LPCWSTR path, LPCWSTR expected);
+int TestObservedPathCalls(void);
+int TestObservedPathChanges(void);
 
 static int failures;
 #define CHECK(expr) do { if (!(expr)) { fprintf(stderr, "line %d: %s\n", __LINE__, #expr); ++failures; } } while (0)
@@ -383,6 +387,93 @@ int main(void)
     CHECK(Path_FixBackslashes(path));
     CHECK(wcscmp(Path_Get(path), L"folder\\no-space") == 0);
     CHECK(!Path_QuoteSpaces(path, false));
+
+    struct NameCase { LPCWSTR input; LPCWSTR file; LPCWSTR ext; } const nameCases[] = {
+        { L"", L"", L"" },
+        { L"C:", L"", L"" },
+        { L"C:relative.txt", L"", L"" },
+        { L"C:\\", L"", L"" },
+        { L"C:\\a.b\\file.txt", L"file.txt", L".txt" },
+        { L"C:/folder/name.ext", L"", L"" },
+        { L"folder/child\\file.ext", L"file.ext", L".ext" },
+        { L"folder\\", L"", L"" },
+        { L".hidden", L".hidden", L".hidden" },
+        { L"\\\\server\\share", L"", L"" },
+        { L"\\\\server\\share\\", L"", L"" },
+        { L"\\\\server/share\\file.txt", L"", L"" },
+        { L"\\\\server\\share\\file.txt", L"file.txt", L".txt" },
+        { L"\\\\?\\UNC\\server\\share\\dir\\item.txt", L"item.txt", L".txt" },
+        { L"\\\\.\\UNC\\server\\share\\dir\\item.txt", L"item.txt", L".txt" },
+        { L"\\\\?\\C:\\folder\\item.txt", L"item.txt", L".txt" }
+    };
+    for (size_t i = 0; i < ARRAYSIZE(nameCases); ++i) {
+        CHECK(Path_Reset(path, nameCases[i].input) > 0);
+        LPCWSTR const file = Path_FindFileName(path);
+        LPCWSTR const ext = Path_FindExtension(path);
+        CHECK(file && wcscmp(file, nameCases[i].file) == 0);
+        CHECK(ext && wcscmp(ext, nameCases[i].ext) == 0);
+        CHECK(file == Path_Get(path) + Path_GetLength(path) - wcslen(nameCases[i].file));
+        CHECK(ext == Path_Get(path) + Path_GetLength(path) - wcslen(nameCases[i].ext));
+        CHECK(wcscmp(Path_Get(path), nameCases[i].input) == 0);
+    }
+
+    struct RootCase { LPCWSTR input; bool validUNC; bool stripped; LPCWSTR result; } const rootCases[] = {
+        { L"relative\\file", false, false, L"relative\\file" },
+        { L"C:relative.txt", false, true, L"C:relative.txt" },
+        { L"C:\\folder\\file", false, true, L"C:\\" },
+        { L"\\\\server\\share", false, true, L"\\\\server\\share" },
+        { L"\\\\server\\share\\folder", true, true, L"\\\\server\\share\\" },
+        { L"\\\\?\\UNC\\server\\share\\folder", true, true, L"\\\\?\\UNC\\server\\share\\" },
+        { L"\\\\.\\UNC\\server\\share\\folder", true, true, L"\\\\.\\UNC\\server\\share\\" }
+    };
+    for (size_t i = 0; i < ARRAYSIZE(rootCases); ++i) {
+        CHECK(Path_Reset(path, rootCases[i].input) > 0);
+        CHECK(Path_IsValidUNC(path) == rootCases[i].validUNC);
+        CHECK(Path_StripToRoot(path) == rootCases[i].stripped);
+        CHECK(wcscmp(Path_Get(path), rootCases[i].result) == 0);
+    }
+
+    struct LongRootCase { LPCWSTR prefix; size_t skip; } const longRootCases[] = {
+        { L"C:\\", 0 }, { L"relative\\", 0 }, { L"\\\\?\\C:\\", 4 },
+        { L"\\\\?\\UNC\\server\\share\\", 7 }
+    };
+    for (size_t j = 0; j < ARRAYSIZE(longRootCases); ++j) {
+        WCHAR longRootPath[280];
+        WCHAR truncatedPath[261];
+        for (size_t length = 259; length <= 261; ++length) {
+            size_t const prefixLength = wcslen(longRootCases[j].prefix);
+            wmemcpy(longRootPath, longRootCases[j].prefix, prefixLength);
+            for (size_t i = prefixLength; i < length; ++i) { longRootPath[i] = L'a'; }
+            longRootPath[length] = L'\0';
+            size_t const truncatedLength = length < 260 ? length : 260;
+            wmemcpy(truncatedPath, longRootPath, truncatedLength);
+            truncatedPath[truncatedLength] = L'\0';
+            CHECK(Path_Reset(path, longRootPath) > 0);
+            TestObservePath(Path_Get(path), longRootPath);
+            CHECK(Path_IsRoot(path) == (PathIsRootW(truncatedPath) != FALSE));
+            CHECK(Path_IsRelative(path) == (PathIsRelativeW(truncatedPath + longRootCases[j].skip) != FALSE));
+            CHECK(TestObservedPathCalls() == 2 && TestObservedPathChanges() == 0);
+            TestObservePath(NULL, NULL);
+            CHECK(wcscmp(Path_Get(path), longRootPath) == 0);
+        }
+    }
+    HPATHL const lazyName = Path_Allocate(NULL);
+    CHECK(lazyName && !Path_Get(lazyName));
+    CHECK(Path_IsRelative(lazyName));
+    CHECK(Path_FindFileName(lazyName) == NULL);
+    LPCWSTR const lazyExtension = Path_FindExtension(lazyName);
+    CHECK(lazyExtension && lazyExtension == Path_Get(lazyName));
+    Path_Release(lazyName);
+    HPATHL const failedName = Path_Allocate(NULL);
+    CHECK(failedName && !Path_Get(failedName));
+    TestFailHeap(1);
+    CHECK(Path_FindExtension(failedName) == NULL);
+    CHECK(TestHeapFailed() && !Path_Get(failedName));
+    TestFailHeap(0);
+    LPCWSTR const retriedExtension = Path_FindExtension(failedName);
+    CHECK(retriedExtension && retriedExtension == Path_Get(failedName));
+    Path_Release(failedName);
+    CHECK(Path_FindFileName(NULL) == NULL && Path_FindExtension(NULL) == NULL);
 
     struct DisplayCase {
         LPCWSTR source;

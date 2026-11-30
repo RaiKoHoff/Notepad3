@@ -1,4 +1,5 @@
 #include <shlobj.h>
+#include <shlwapi.h>
 #include <cstdlib>
 #include <new>
 #include <stdexcept>
@@ -27,6 +28,10 @@ static int persistenceMode;
 static int cacheMode;
 static int moduleCalls;
 static int currentCalls;
+static LPCWSTR observedPath;
+static LPCWSTR expectedPath;
+static int observedPathCalls;
+static int observedPathChanges;
 
 void TestSetEnvMode(int mode) { envMode = mode; }
 void TestSetSearchMode(int mode) { searchMode = mode; searchCalls = 0; }
@@ -43,6 +48,19 @@ void TestSetPersistenceMode(int mode) { persistenceMode = mode; }
 void TestSetCacheMode(int mode) { cacheMode = mode; moduleCalls = currentCalls = 0; }
 int TestModuleCalls() { return moduleCalls; }
 int TestCurrentCalls() { return currentCalls; }
+void TestObservePath(LPCWSTR path, LPCWSTR expected) {
+    observedPath = path; expectedPath = expected; observedPathCalls = observedPathChanges = 0;
+}
+int TestObservedPathCalls() { return observedPathCalls; }
+int TestObservedPathChanges() { return observedPathChanges; }
+static void ObservePath() {
+    if (observedPath) {
+        ++observedPathCalls;
+        if (wcscmp(observedPath, expectedPath) != 0) { ++observedPathChanges; }
+    }
+}
+BOOL WINAPI TestPathIsRootW(LPCWSTR path) { ObservePath(); return PathIsRootW(path); }
+BOOL WINAPI TestPathIsRelativeW(LPCWSTR path) { ObservePath(); return PathIsRelativeW(path); }
 void TestFailNew(int at) { failNewAt = at; failNewMinimum = 0; }
 void TestFailLargeNew() { failNewAt = 1; failNewMinimum = PATHLONG_MAX_CCH * sizeof(wchar_t); }
 bool TestNewFailed() { return !failNewAt; }
