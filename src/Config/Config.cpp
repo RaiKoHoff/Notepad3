@@ -75,9 +75,9 @@ extern "C" bool      g_iStatusbarVisible[STATUS_SECTOR_COUNT];
 extern "C" int       g_iStatusbarWidthSpec[STATUS_SECTOR_COUNT];
 extern "C" int       g_vSBSOrder[STATUS_SECTOR_COUNT];
 
-extern "C" HPATHL    g_tchToolbarBitmap;
-extern "C" HPATHL    g_tchToolbarBitmapHot;
-extern "C" HPATHL    g_tchToolbarBitmapDisabled;
+extern std::wstring g_tchToolbarBitmap;
+extern std::wstring g_tchToolbarBitmapHot;
+extern std::wstring g_tchToolbarBitmapDisabled;
 
 extern "C"           THEMEFILES Theme_Files[];
 
@@ -1968,11 +1968,11 @@ void LoadSettings()
     // --------------------------------------------------------------------------
 
     IniSectionGetStringNoQuotes(ToolbarImg_Section, L"BitmapDefault", L"", pPathBuffer, PATHLONG_MAX_CCH);
-    Path_Reset(g_tchToolbarBitmap, pPathBuffer);
+    _AssignAdvancedSetting(g_tchToolbarBitmap, pPathBuffer, L"BitmapDefault");
     IniSectionGetStringNoQuotes(ToolbarImg_Section, L"BitmapHot", L"", pPathBuffer, PATHLONG_MAX_CCH);
-    Path_Reset(g_tchToolbarBitmapHot, pPathBuffer);
+    _AssignAdvancedSetting(g_tchToolbarBitmapHot, pPathBuffer, L"BitmapHot");
     IniSectionGetStringNoQuotes(ToolbarImg_Section, L"BitmapDisabled", L"", pPathBuffer, PATHLONG_MAX_CCH);
-    Path_Reset(g_tchToolbarBitmapDisabled, pPathBuffer);
+    _AssignAdvancedSetting(g_tchToolbarBitmapDisabled, pPathBuffer, L"BitmapDisabled");
 
     // --------------------------------------------------------------------------
     const WCHAR * const IniSecWindow = Constants.Window_Section;
@@ -1986,7 +1986,7 @@ void LoadSettings()
 
     Defaults.ToolBarTheme = -1;
     Settings.ToolBarTheme = IniSectionGetInt(IniSecWindow, tchHighDpiToolBar, Defaults.ToolBarTheme);
-    Settings.ToolBarTheme = clampi(Settings.ToolBarTheme, -1, Path_IsNotEmpty(g_tchToolbarBitmap) ? 2 : 1);
+    Settings.ToolBarTheme = clampi(Settings.ToolBarTheme, -1, !g_tchToolbarBitmap.empty() ? 2 : 1);
 
     StringCchPrintf(tchHighDpiToolBar, COUNTOF(tchHighDpiToolBar), L"%ix%i DpiScaleToolBar", ResX, ResY);
     Defaults.DpiScaleToolBar = false;
