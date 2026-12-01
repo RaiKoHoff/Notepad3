@@ -84,6 +84,26 @@ try {
     & (Join-Path $temp 'TestRelaunch.exe')
     if ($LASTEXITCODE -ne 0) { throw "Elevated relaunch tests failed: $LASTEXITCODE" }
 
+    if ($source.Contains('static void _RememberSaveCopyDirectory(')) {
+    $saveCopyFunctions = foreach ($signature in @('static void _PrepareSaveDialogDirectory(', 'static void _RememberSaveCopyDirectory(')) {
+        $start = $source.IndexOf($signature, [StringComparison]::Ordinal)
+        if ($start -lt 0) { throw "Missing $signature" }
+        $body = $source.IndexOf('{', $start)
+        $end = [regex]::Match($source.Substring($body), '(?m)^}')
+        if (!$end.Success) { throw "Missing end of $signature" }
+        $source.Substring($start, $body + $end.Index + 1 - $start)
+    }
+    Set-Content -LiteralPath (Join-Path $temp 'SaveCopyDirectory.inc') -Encoding utf8 -Value ($saveCopyFunctions -join "`n")
+    & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl $nativeFlags /std:c++20 /EHsc `"$PSScriptRoot\TestSaveCopyDirectory.cpp`" PathLib.obj DynStrg.obj /Fe:TestSaveCopyDirectory.exe /link /OPT:REF /NODEFAULTLIB:user32-stub.lib /NODEFAULTLIB:uxtheme-stub.lib shell32.lib shlwapi.lib ole32.lib uuid.lib user32.lib advapi32.lib gdi32.lib"
+    if ($LASTEXITCODE -ne 0) { throw 'Save Copy directory test build failed' }
+    & (Join-Path $temp 'TestSaveCopyDirectory.exe')
+    if ($LASTEXITCODE -ne 0) { throw "Save Copy directory tests failed: $LASTEXITCODE" }
+    } elseif ($Notepad3Source -eq (Join-Path $root 'src\Notepad3.cpp')) {
+        throw 'Missing Save Copy directory migration'
+    } else {
+        Write-Host 'Skipping Save Copy directory tests for alternate legacy source.'
+    }
+
     if ($source.Contains('static bool _SetToolbarBitmapPath(')) {
     $toolbarFunctions = foreach ($signature in @('static bool _SetToolbarBitmapPath(', 'static void _UpdateToolbarBitmapVariant(', 'bool SelectExternalToolBar(', 'static HBITMAP _LoadConfiguredToolbarBitmap(')) {
         $start = $source.IndexOf($signature, [StringComparison]::Ordinal)

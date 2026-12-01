@@ -13337,6 +13337,33 @@ static void _MRU_AddSession()
 //  FileSave()
 //
 //
+static void _PrepareSaveDialogDirectory(HPATHL directory, const std::wstring& lastCopyDirectory, bool saveCopy)
+{
+    if (saveCopy && !lastCopyDirectory.empty()) {
+        Path_Reset(directory, lastCopyDirectory.c_str());
+    } else {
+        Path_Reset(directory, Path_Get(Paths.CurrentFile));
+        Path_RemoveFileSpec(directory);
+    }
+}
+
+static void _RememberSaveCopyDirectory(std::wstring& lastCopyDirectory, HPATHL file)
+{
+    if (!Path_RemoveFileSpec(file)) {
+        return;
+    }
+    try {
+        LPCWSTR const directory = Path_Get(file);
+        lastCopyDirectory.assign(directory ? directory : L"");
+    }
+    catch (const std::bad_alloc&) {
+        DiagLog(L"Save Copy directory preparation failed: out of memory\n");
+    }
+    catch (const std::length_error&) {
+        DiagLog(L"Save Copy directory preparation failed: length limit exceeded\n");
+    }
+}
+
 bool FileSave(FileSaveFlags fSaveFlags)
 {
     bool fSuccess = false;
@@ -13425,20 +13452,12 @@ bool FileSave(FileSaveFlags fSaveFlags)
     // Save As...
     if ((fSaveFlags & FSF_SaveAs) || (fSaveFlags & FSF_SaveCopy) || Path_IsEmpty(Paths.CurrentFile)) {
 
-        static HPATHL _hpthLastSaveCopyDir = NULL; // session remember copyTo dir
-        if (!_hpthLastSaveCopyDir) {
-            _hpthLastSaveCopyDir = Path_Allocate(L"");
-        }
+        static std::wstring lastSaveCopyDir;
 
         HPATHL hfile_pth = Path_Allocate(NULL);
         HPATHL hdir_pth = Path_Allocate(NULL);
 
-        if ((fSaveFlags & FSF_SaveCopy) && Path_IsNotEmpty(_hpthLastSaveCopyDir)) {
-            Path_Reset(hdir_pth, Path_Get(_hpthLastSaveCopyDir));
-        } else {
-            Path_Reset(hdir_pth, Path_Get(Paths.CurrentFile));
-            Path_RemoveFileSpec(hdir_pth);
-        }
+        _PrepareSaveDialogDirectory(hdir_pth, lastSaveCopyDir, (fSaveFlags & FSF_SaveCopy) != 0);
         Path_Reset(hfile_pth, Path_FindFileName(Paths.CurrentFile));
 
         bool const ok = SaveFileDlg(Globals.hwndMain, hfile_pth, Path_IsNotEmpty(hdir_pth) ? hdir_pth : NULL);
@@ -13466,8 +13485,7 @@ bool FileSave(FileSaveFlags fSaveFlags)
                     }
                     Style_SetLexerFromFile(Globals.hwndEdit, Paths.CurrentFile);
                 } else {
-                    Path_Swap(_hpthLastSaveCopyDir, hfile_pth);
-                    Path_RemoveFileSpec(_hpthLastSaveCopyDir);
+                    _RememberSaveCopyDirectory(lastSaveCopyDir, hfile_pth);
                 }
             }
         }
