@@ -80,8 +80,6 @@ extern std::wstring g_tchToolbarBitmap;
 extern std::wstring g_tchToolbarBitmapHot;
 extern std::wstring g_tchToolbarBitmapDisabled;
 
-extern "C"           THEMEFILES Theme_Files[];
-
 // ----------------------------------------------------------------------------
 
 #include "SimpleIni.h"

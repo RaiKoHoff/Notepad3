@@ -1038,16 +1038,6 @@ typedef struct EditFileIOStatus {
 
 //=============================================================================
 
-typedef struct THEMEFILES {
-
-    UINT    rid;
-    WCHAR   szName[MINI_BUFFER];
-    HPATHL  hStyleFilePath;
-
-} THEMEFILES, * PTHEMEFILES;
-
-//=============================================================================
-
 // ---------   common defines   --------
 
 #define IS_VALID_HANDLE(HNDL) ((HNDL) && ((HNDL) != INVALID_HANDLE_VALUE))

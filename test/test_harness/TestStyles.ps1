@@ -78,6 +78,33 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Theme dialog test build failed' }
     & (Join-Path $temp 'TestThemeDialogs.exe')
     if ($LASTEXITCODE -ne 0) { throw 'Theme dialog tests failed' }
+
+    if ($source.Contains('static HPATHL _CopyThemePath(')) {
+        $tableStart = $source.IndexOf('struct THEMEFILES {', [StringComparison]::Ordinal)
+        $tableEnd = $source.IndexOf('static THEMEFILES Theme_Files[25] = {};', $tableStart, [StringComparison]::Ordinal)
+        if ($tableStart -lt 0 -or $tableEnd -lt 0) { throw 'Missing theme table' }
+        $table = $source.Substring($tableStart, $tableEnd + 'static THEMEFILES Theme_Files[25] = {};'.Length - $tableStart)
+        $pathFunctions = foreach ($signature in @('unsigned ThemeItems_CountOf(', 'void ThemesItems_Init(', 'void ThemesItems_Release(',
+                'unsigned ThemesItems_MaxIndex(', 'static bool _BuildThemesDirectoryPath(', 'static HPATHL _CopyThemePath(',
+                'static void _FillThemesMenuTable(', 'bool Style_DynamicThemesMenuCmd(', 'bool Style_ImportTheme(', 'void Style_SaveSettings(')) {
+            $start = $source.IndexOf($signature, [StringComparison]::Ordinal)
+            if ($start -lt 0) { throw "Missing $signature" }
+            $body = $source.IndexOf('{', $start)
+            $end = [regex]::Match($source.Substring($body), '(?m)^}')
+            if (!$end.Success) { throw "Missing end of $signature" }
+            $source.Substring($start, $body + $end.Index + 1 - $start)
+        }
+        $exportStart = $source.IndexOf('static bool _Style_ExportToFile(const HPATHL hpath, bool bForceAll, bool* preparationFailed)', $source.IndexOf('bool Style_ExportToFile(', [StringComparison]::Ordinal), [StringComparison]::Ordinal)
+        $exportBody = $source.IndexOf('{', $exportStart)
+        $exportEnd = [regex]::Match($source.Substring($exportBody), '(?m)^}')
+        if ($exportStart -lt 0 -or !$exportEnd.Success) { throw 'Missing theme file export' }
+        $exportFunction = $source.Substring($exportStart, $exportBody + $exportEnd.Index + 1 - $exportStart).Replace('static bool _Style_ExportToFile(', 'static bool TestRealExport(')
+        Set-Content -LiteralPath (Join-Path $temp 'ThemePaths.inc') -Encoding utf8 -Value ($table + "`n" + ($pathFunctions -join "`n") + "`n" + $exportFunction)
+        & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl /c $themeFlags /std:c++20 /EHa `"$root\src\PathLib.cpp`" /Fo:PathLib.obj && cl /c $themeFlags /std:c++20 /EHa /FI`"$PSScriptRoot\TestDynStrgFaults.h`" `"$root\src\DynStrg.cpp`" /Fo:DynStrgFaults.obj && cl $themeFlags /std:c++20 /EHsc `"$PSScriptRoot\TestThemePaths.cpp`" PathLib.obj DynStrgFaults.obj /Fe:TestThemePaths.exe /link /OPT:REF shell32.lib shlwapi.lib pathcch.lib ole32.lib uuid.lib user32.lib"
+        if ($LASTEXITCODE -ne 0) { throw 'Theme path test build failed' }
+        & (Join-Path $temp 'TestThemePaths.exe')
+        if ($LASTEXITCODE -ne 0) { throw 'Theme path tests failed' }
+    }
 } finally {
     Get-ChildItem $temp -File | Remove-Item
     Remove-Item $temp

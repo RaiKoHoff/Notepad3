@@ -1,0 +1,232 @@
+#include <windows.h>
+#include <shlwapi.h>
+#include <pathcch.h>
+#include <cstdio>
+#include <cstdlib>
+#include <cwchar>
+#include <new>
+#include <stdexcept>
+#include <string>
+
+extern "C" {
+#include "..\..\src\Helpers.h"
+#include "..\..\src\PathLib.h"
+#include "..\..\src\Styles.h"
+GLOBALS_T Globals{};
+SETTINGS_T Settings{};
+FLAGS_T Flags{};
+PATHS_T Paths{};
+}
+
+#define IDM_THEMES_STD_CFG 37002
+
+static bool failNew;
+static int failHeapAt;
+static int diagnostics, errors, resets, imports, exports, findClosed, findPosition;
+static bool directoryExists = true;
+static bool fileExists = true;
+static bool failSecondTheme;
+static bool failExportPreparation;
+static int themeCount = 2;
+static std::wstring imported, exported;
+static DWORD creationDisposition;
+static bool concurrentFileTruncated;
+
+void* operator new(size_t size) {
+    if (failNew) { failNew = false; throw std::bad_alloc(); }
+    if (void* memory = std::malloc(size ? size : 1)) { return memory; }
+    throw std::bad_alloc();
+}
+void operator delete(void* memory) noexcept { std::free(memory); }
+void operator delete(void* memory, size_t) noexcept { std::free(memory); }
+extern "C" LPVOID WINAPI TestHeapAlloc(HANDLE heap, DWORD flags, SIZE_T bytes) {
+    if (failHeapAt && --failHeapAt == 0) { return nullptr; }
+    return HeapAlloc(heap, flags, bytes);
+}
+extern "C" LPVOID WINAPI TestHeapReAlloc(HANDLE heap, DWORD flags, LPVOID memory, SIZE_T bytes) {
+    return HeapReAlloc(heap, flags, memory, bytes);
+}
+extern "C" BOOL WINAPI TestHeapFree(HANDLE heap, DWORD flags, LPVOID memory) {
+    return HeapFree(heap, flags, memory);
+}
+extern "C" void DiagLog(const wchar_t*, ...) { ++diagnostics; }
+
+static bool TestDirectoryExists(HPATHL) { return directoryExists; }
+static bool TestFileExists(HPATHL) { return fileExists; }
+static HANDLE TestFindFirst(HPATHL, LPWIN32_FIND_DATAW data) {
+    findPosition = 0;
+    if (!themeCount) { return INVALID_HANDLE_VALUE; }
+    wcscpy_s(data->cFileName, L"First.ini");
+    return reinterpret_cast<HANDLE>(1);
+}
+static BOOL TestFindNext(HANDLE, LPWIN32_FIND_DATAW data) {
+    ++findPosition;
+    if (findPosition >= themeCount) { return FALSE; }
+    if (failSecondTheme) { failNew = true; }
+    wcscpy_s(data->cFileName, L"Second.ini");
+    return TRUE;
+}
+static BOOL TestFindClose(HANDLE) { ++findClosed; return TRUE; }
+static void TestGetLngString(int, LPWSTR text, int capacity) { StringCchCopyW(text, capacity, L"Standard Config"); }
+static bool TestCreateIniFile(HPATHL, LPCWSTR) { return true; }
+static bool TestImport(HPATHL path) {
+    ++imports;
+    imported = path ? Path_Get(path) : L"factory";
+    return true;
+}
+static bool TestExport(HPATHL path, bool) {
+    ++exports;
+    exported = path ? Path_Get(path) : L"";
+    return true;
+}
+static bool TestExportChecked(HPATHL path, bool force, bool* preparationFailed) {
+    *preparationFailed = failExportPreparation;
+    return failExportPreparation ? false : TestExport(path, force);
+}
+static bool TestResetCache() { ++resets; return true; }
+static DWORD TestError(LPCWSTR, DWORD error) { ++errors; return error; }
+static BOOL TestIsWindow(HWND) { return FALSE; }
+static BOOL TestCheckMenu(HMENU, UINT, UINT, UINT, UINT) { return TRUE; }
+static void TestResetLexer(HWND) {}
+static void TestUpdateMargins(bool) {}
+static void TestUpdateUI(HWND) {}
+static int TestComparePaths(HPATHL, HPATHL, HPATHL, bool) { return 1; }
+static size_t TestNormalizePath(HPATHL path, HPATHL, bool, bool) { return Path_GetLength(path); }
+static HANDLE TestCreateFile(HPATHL, DWORD, DWORD, LPSECURITY_ATTRIBUTES, DWORD disposition, DWORD, HANDLE) {
+    creationDisposition = disposition;
+    concurrentFileTruncated = disposition == CREATE_ALWAYS;
+    return reinterpret_cast<HANDLE>(1);
+}
+static BOOL TestCloseHandle(HANDLE) { return TRUE; }
+static bool TestOpenSettings(LPCSTR) { return true; }
+static bool TestCloseSettings(LPCSTR, bool) { return true; }
+static bool TestLoadCache(HPATHL) { return true; }
+static bool TestSaveCache(HPATHL) { return true; }
+static bool TestStyleToIni(bool) { return true; }
+static void TestFileExtToIni(bool) {}
+static int TestInfoBox(UINT, LPCWSTR, UINT) { return 0; }
+
+#define Path_IsExistingDirectory TestDirectoryExists
+#define Path_IsExistingFile TestFileExists
+#define Path_FindFirstFile TestFindFirst
+#define FindNextFileW TestFindNext
+#define FindClose TestFindClose
+#define GetLngString TestGetLngString
+#define CreateIniFile TestCreateIniFile
+#define Style_ImportFromFile TestImport
+#define Style_ExportToFile TestExport
+#define _Style_ExportToFile TestExportChecked
+#define ResetIniFileCache TestResetCache
+#define InfoBoxLastError TestError
+#define IsWindow TestIsWindow
+#define CheckMenuRadioItem TestCheckMenu
+#define Style_ResetCurrentLexer TestResetLexer
+#define UpdateMargins TestUpdateMargins
+#define UpdateUI TestUpdateUI
+#define Path_StrgComparePath TestComparePaths
+#define Path_NormalizeEx TestNormalizePath
+#define Path_CreateFile TestCreateFile
+#define CloseHandle TestCloseHandle
+#define OpenSettingsFile TestOpenSettings
+#define CloseSettingsFile TestCloseSettings
+#define LoadIniFileCache TestLoadCache
+#define SaveIniFileCache TestSaveCache
+#define Style_ToIniSection TestStyleToIni
+#define Style_FileExtToIniSection TestFileExtToIni
+#define InfoBoxLng TestInfoBox
+#define IDS_MUI_SETTINGSNOTSAVED 1
+#include "ThemePaths.inc"
+
+static int failures;
+#define CHECK(expr) do { if (!(expr)) { std::printf("line %d: %s\n", __LINE__, #expr); ++failures; } } while (0)
+
+int main() {
+    Globals.hndlProcessHeap = GetProcessHeap();
+    Paths.IniFile = Path_Allocate(L"C:\\App\\Notepad3.ini");
+    Paths.IniFileDefault = Path_Allocate(L"C:\\Fallback\\Notepad3.ini");
+    StringCchCopyW(Settings.CurrentThemeName, COUNTOF(Settings.CurrentThemeName), L"Second");
+    _FillThemesMenuTable();
+    CHECK(Theme_Files[0].styleFilePath == L"C:\\App\\Notepad3.ini");
+    CHECK(Theme_Files[1].styleFilePath == L"C:\\App\\themes\\First.ini");
+    CHECK(Theme_Files[2].styleFilePath == L"C:\\App\\themes\\Second.ini");
+    CHECK(Globals.uCurrentThemeIndex == 2 && ThemesItems_MaxIndex() == 2 && findClosed == 1);
+
+    themeCount = 1;
+    _FillThemesMenuTable();
+    CHECK(ThemesItems_MaxIndex() == 1 && Theme_Files[2].styleFilePath.empty());
+    CHECK(Globals.uCurrentThemeIndex == 0);
+    Path_Empty(Paths.IniFile, false);
+    _FillThemesMenuTable();
+    CHECK(Theme_Files[0].styleFilePath.empty());
+    CHECK(Theme_Files[1].styleFilePath == L"C:\\Fallback\\themes\\First.ini");
+
+    Path_Reset(Paths.IniFile, L"C:\\App\\Notepad3.ini");
+    themeCount = 2;
+    failSecondTheme = true;
+    int const oldLogs = diagnostics;
+    _FillThemesMenuTable();
+    CHECK(!failNew && diagnostics == oldLogs + 1 && ThemesItems_MaxIndex() == 1);
+    CHECK(Theme_Files[1].styleFilePath == L"C:\\App\\themes\\First.ini");
+    CHECK(Theme_Files[2].rid == 0 && Globals.uCurrentThemeIndex == 0);
+    failSecondTheme = false;
+    directoryExists = false;
+    _FillThemesMenuTable();
+    CHECK(ThemesItems_MaxIndex() == 0 && Theme_Files[1].styleFilePath.empty());
+    directoryExists = true;
+    failHeapAt = 1;
+    int const beforeDirectoryFailure = diagnostics;
+    _FillThemesMenuTable();
+    CHECK(!failHeapAt && diagnostics == beforeDirectoryFailure + 1 && ThemesItems_MaxIndex() == 0);
+    _FillThemesMenuTable();
+
+    Settings.SaveSettings = true;
+    Globals.uCurrentThemeIndex = 1;
+    failHeapAt = 1;
+    CHECK(!Style_DynamicThemesMenuCmd(IDM_THEMES_STD_CFG + 2));
+    CHECK(!failHeapAt && errors == 1 && resets == 0 && imports == 0 && exports == 0);
+    failHeapAt = 3;
+    CHECK(!Style_DynamicThemesMenuCmd(IDM_THEMES_STD_CFG + 2));
+    CHECK(!failHeapAt && errors == 2 && resets == 0 && imports == 0 && exports == 0);
+    CHECK(Globals.uCurrentThemeIndex == 1);
+    failExportPreparation = true;
+    CHECK(!Style_DynamicThemesMenuCmd(IDM_THEMES_STD_CFG + 2));
+    CHECK(errors == 3 && resets == 0 && imports == 0 && exports == 0 && Globals.uCurrentThemeIndex == 1);
+    failExportPreparation = false;
+    CHECK(Style_DynamicThemesMenuCmd(IDM_THEMES_STD_CFG + 2));
+    CHECK(imported == L"C:\\App\\themes\\Second.ini" && exported == L"C:\\App\\themes\\First.ini");
+    CHECK(Globals.uCurrentThemeIndex == 2 && resets == 1);
+
+    int const oldExports = exports;
+    int const oldDiagnostics = diagnostics;
+    failHeapAt = 1;
+    Style_SaveSettings(false);
+    CHECK(!failHeapAt && exports == oldExports && diagnostics == oldDiagnostics + 1);
+    int const beforeImportFailure = diagnostics;
+    failHeapAt = 1;
+    CHECK(!Style_ImportTheme(1));
+    CHECK(!failHeapAt && diagnostics == beforeImportFailure + 1);
+    CHECK(Style_ImportTheme(-1) && imported == L"factory");
+    fileExists = false;
+    int const oldImports = imports;
+    CHECK(!Style_ImportTheme(1) && imports == oldImports);
+    fileExists = true;
+    CHECK(Style_DynamicThemesMenuCmd(IDM_THEMES_STD_CFG - 1));
+    CHECK(Globals.uCurrentThemeIndex == 0 && imported == L"factory");
+
+    HPATHL exportPath = Path_Allocate(L"C:\\App\\themes\\new.ini");
+    fileExists = false;
+    bool preparationFailed = true;
+    CHECK(TestRealExport(exportPath, false, &preparationFailed) && !preparationFailed);
+    CHECK(creationDisposition == OPEN_ALWAYS && !concurrentFileTruncated);
+    int const beforeExportFailure = diagnostics;
+    failHeapAt = 1;
+    CHECK(!TestRealExport(exportPath, false, &preparationFailed));
+    CHECK(preparationFailed && !failHeapAt && diagnostics == beforeExportFailure + 1);
+    Path_Release(exportPath);
+
+    ThemesItems_Release();
+    Path_Release(Paths.IniFile);
+    Path_Release(Paths.IniFileDefault);
+    std::printf("Theme path checks: %d failures\n", failures);
+    return failures ? 1 : 0;
+}
