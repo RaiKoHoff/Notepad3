@@ -1818,6 +1818,14 @@ INT_PTR RunDlg(HWND hwnd,LPCWSTR lpstrDefault)
 //
 //  OpenWithDlgProc()
 //
+static bool _BrowseDirectorySetting(HWND hwnd, LPCWSTR title, std::wstring& directory, LPCWSTR context)
+{
+    DWORD const error = Path_BrowseDirectoryText(hwnd, title, directory);
+    if (error == ERROR_SUCCESS) { return true; }
+    if (error != ERROR_CANCELLED) { InfoBoxLastError(context, error); }
+    return false;
+}
+
 static INT_PTR CALLBACK OpenWithDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
 {
     static HWND hwndLV = NULL;
@@ -1856,7 +1864,7 @@ static INT_PTR CALLBACK OpenWithDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM
             InfoBoxLastError(L"OpenWithDlg", error);
             return TRUE;
         }
-        if (DirList_Fill(hwndLV, Path_Get(Settings.OpenWithDir), DL_ALLOBJECTS, NULL, false, Flags.NoFadeHidden, DS_NAME, false) < 0) {
+        if (DirList_Fill(hwndLV, Settings.OpenWithDir.c_str(), DL_ALLOBJECTS, NULL, false, Flags.NoFadeHidden, DS_NAME, false) < 0) {
             EndDialog(hwnd, IDCANCEL);
             return TRUE;
         }
@@ -1978,8 +1986,8 @@ CASE_WM_CTLCOLOR_SET:
         case IDC_GETOPENWITHDIR: {
             WCHAR szTitle[MIDSZ_BUFFER] = { L'\0' };
             GetLngString(IDS_MUI_OPENWITH, szTitle, COUNTOF(szTitle));
-            if (Path_BrowseDirectory(hwnd, szTitle, Settings.OpenWithDir, Settings.OpenWithDir, true)) {
-                if (DirList_Fill(hwndLV, Path_Get(Settings.OpenWithDir), DL_ALLOBJECTS, NULL, false, Flags.NoFadeHidden, DS_NAME, false) < 0) {
+            if (_BrowseDirectorySetting(hwnd, szTitle, Settings.OpenWithDir, L"OpenWithDlg")) {
+                if (DirList_Fill(hwndLV, Settings.OpenWithDir.c_str(), DL_ALLOBJECTS, NULL, false, Flags.NoFadeHidden, DS_NAME, false) < 0) {
                     EndDialog(hwnd, IDCANCEL);
                     return TRUE;
                 }
@@ -2132,7 +2140,7 @@ static INT_PTR CALLBACK FavoritesDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARA
             InfoBoxLastError(L"FavoritesDlg", error);
             return TRUE;
         }
-        if (DirList_Fill(hwndLV,Path_Get(Settings.FavoritesDir),DL_ALLOBJECTS,NULL,false,Flags.NoFadeHidden,DS_NAME,false) < 0) {
+        if (DirList_Fill(hwndLV,Settings.FavoritesDir.c_str(),DL_ALLOBJECTS,NULL,false,Flags.NoFadeHidden,DS_NAME,false) < 0) {
             EndDialog(hwnd, IDCANCEL);
             return TRUE;
         }
@@ -2255,8 +2263,8 @@ CASE_WM_CTLCOLOR_SET:
         case IDC_GETFAVORITESDIR: {
             WCHAR szTitle[SMALL_BUFFER] = { L'\0' };
             GetLngString(IDS_MUI_FAVORITES, szTitle, COUNTOF(szTitle));
-            if (Path_BrowseDirectory(hwnd, szTitle, Settings.FavoritesDir, Settings.FavoritesDir, true)) {
-                if (DirList_Fill(hwndLV,Path_Get(Settings.FavoritesDir),DL_ALLOBJECTS,NULL,false,Flags.NoFadeHidden,DS_NAME,false) < 0) {
+            if (_BrowseDirectorySetting(hwnd, szTitle, Settings.FavoritesDir, L"FavoritesDlg")) {
+                if (DirList_Fill(hwndLV,Settings.FavoritesDir.c_str(),DL_ALLOBJECTS,NULL,false,Flags.NoFadeHidden,DS_NAME,false) < 0) {
                     EndDialog(hwnd, IDCANCEL);
                     return TRUE;
                 }
@@ -2470,7 +2478,7 @@ bool AddToFavDlg(HWND hwnd, const HPATHL hTargetPth)
 
     if (IsYesOkay(iResult)) {
         StringCchCat(szDisplayName, COUNTOF(szDisplayName), L".lnk");
-        if (!Path_CreateFavLnk(szDisplayName, hTargetPth, Settings.FavoritesDir)) {
+        if (!Path_CreateFavLnkPath(szDisplayName, hTargetPth, Settings.FavoritesDir.c_str())) {
             InfoBoxLng(MB_ICONWARNING,NULL,IDS_MUI_FAV_FAILURE);
             return false;
         }

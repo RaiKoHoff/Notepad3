@@ -1020,10 +1020,6 @@ static void _InitGlobals()
     Flags.bDocViewOnlyFromFileAttr = DefaultFlags.bDocViewOnlyFromFileAttr = false;
 
 
-    Settings.OpenWithDir = Path_Allocate(NULL);
-    Defaults.OpenWithDir = Path_Allocate(NULL);
-    Settings.FavoritesDir = Path_Allocate(NULL);
-    Defaults.FavoritesDir = Path_Allocate(NULL);
     Settings.DefaultDirectoryOverride = Path_Allocate(NULL);
     Defaults.DefaultDirectoryOverride = Path_Allocate(NULL);
 
@@ -1196,10 +1192,6 @@ static void _CleanUpResources(const HWND hwnd, bool bIsInitialized)
 
     Path_Release(Settings.DefaultDirectoryOverride);
     Path_Release(Defaults.DefaultDirectoryOverride);
-    Path_Release(Settings.FavoritesDir);
-    Path_Release(Defaults.FavoritesDir);
-    Path_Release(Settings.OpenWithDir);
-    Path_Release(Defaults.OpenWithDir);
 
     ReleaseEFR(&(Defaults.EFR_Data));
     ReleaseEFR(&(Settings.EFR_Data));
@@ -6459,7 +6451,7 @@ static bool _HandleFileCommands(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lPar
         sei.fMask = SEE_MASK_DEFAULT;
         sei.hwnd = hwnd;
         sei.lpVerb = NULL;
-        sei.lpFile = Path_Get(Settings.FavoritesDir);
+        sei.lpFile = Settings.FavoritesDir.c_str();
         sei.lpParameters = NULL;
         sei.lpDirectory = NULL;
         sei.nShow = SW_SHOWNORMAL;

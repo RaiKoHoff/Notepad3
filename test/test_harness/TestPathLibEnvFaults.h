@@ -21,6 +21,7 @@ extern "C" BOOL WINAPI TestPathIsRelativeW(LPCWSTR);
 extern "C" HRESULT WINAPI TestPathCoCreateInstance(REFCLSID, LPUNKNOWN, DWORD, REFIID, LPVOID*);
 extern "C" DWORD WINAPI TestPathGetFileAttributesW(LPCWSTR);
 extern "C" BOOL WINAPI TestPathGetFileAttributesExW(LPCWSTR, GET_FILEEX_INFO_LEVELS, LPVOID);
+extern "C" HRESULT WINAPI TestPathCreateItem(LPCWSTR, IBindCtx*, REFIID, void**);
 #define GetEnvironmentVariableW TestPathGetEnvironmentVariableW
 #define OutputDebugStringW TestPathOutputDebugStringW
 #define SearchPathW TestSearchPathW
@@ -36,3 +37,4 @@ extern "C" BOOL WINAPI TestPathGetFileAttributesExW(LPCWSTR, GET_FILEEX_INFO_LEV
 #define CoCreateInstance TestPathCoCreateInstance
 #define GetFileAttributesW TestPathGetFileAttributesW
 #define GetFileAttributesExW TestPathGetFileAttributesExW
+#define SHCreateItemFromParsingName TestPathCreateItem

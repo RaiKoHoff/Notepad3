@@ -28,8 +28,18 @@ try {
     & (Join-Path $temp 'TestPathLib.exe')
     if ($LASTEXITCODE -ne 0) { throw 'PathLib tests failed' }
 
+    & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl $flags /std:c++20 /EHsc `"$PSScriptRoot\TestPathBrowse.cpp`" PathLib.obj DynStrg.obj TestPathLibCpp.obj TestSettings.obj /Fe:TestPathBrowse.exe /link /OPT:REF shell32.lib shlwapi.lib ole32.lib uuid.lib user32.lib"
+    if ($LASTEXITCODE -ne 0) { throw 'Directory browse test build failed' }
+    & (Join-Path $temp 'TestPathBrowse.exe')
+    if ($LASTEXITCODE -ne 0) { throw 'Directory browse tests failed' }
+
     $config = Get-Content -LiteralPath (Join-Path $root 'src\Config\Config.cpp') -Raw
-    $functions = @('static bool _SavePathSetting(', 'static bool _MRU_FindPathChecked(', 'bool MRU_FindPath(',
+    $deleterStart = $config.IndexOf('struct SettingsPathDeleter {', [StringComparison]::Ordinal)
+    if ($deleterStart -lt 0) { throw 'Missing SettingsPathDeleter' }
+    $deleterEnd = $config.IndexOf('};', $deleterStart, [StringComparison]::Ordinal)
+    if ($deleterEnd -lt 0) { throw 'Missing SettingsPathDeleter end' }
+    $deleter = $config.Substring($deleterStart, $deleterEnd + 2 - $deleterStart)
+    $functions = @('static bool _LoadDirectorySetting(', 'static bool _SavePathSettingText(', 'static bool _SavePathSetting(', 'static bool _MRU_FindPathChecked(', 'bool MRU_FindPath(',
         'static bool _MRU_StorePath(', 'extern "C++" bool MRU_AddPathChecked(', 'bool MRU_AddPath(',
         'bool MRU_Load(', 'bool MRU_MergeSave(')
     $extracted = foreach ($name in $functions) {
@@ -41,7 +51,12 @@ try {
         if (!$end.Success) { throw "Missing end for $name" }
         $config.Substring($start, $body + $end.Index + 1 - $start)
     }
-    Set-Content -LiteralPath (Join-Path $temp 'Persistence.inc') -Encoding utf8 -Value ($extracted -join "`n`n")
+    Set-Content -LiteralPath (Join-Path $temp 'Persistence.inc') -Encoding utf8 -Value ($deleter + "`n`n" + ($extracted -join "`n`n"))
+    $directorySaveStart = $config.IndexOf('    if (StringCchCompareXI(Settings.OpenWithDir.c_str()', [StringComparison]::Ordinal)
+    if ($directorySaveStart -lt 0) { throw 'Missing directory settings save block' }
+    $directorySaveEnd = $config.IndexOf('    if (Path_IsNotEmpty(Settings.DefaultDirectoryOverride))', $directorySaveStart, [StringComparison]::Ordinal)
+    if ($directorySaveEnd -lt 0) { throw 'Missing directory settings save block end' }
+    Set-Content -LiteralPath (Join-Path $temp 'DirectorySettingsSave.inc') -Encoding utf8 -Value $config.Substring($directorySaveStart, $directorySaveEnd - $directorySaveStart)
     & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl $flags /std:c++20 /EHsc /I`"$temp`" `"$PSScriptRoot\TestPathPersistence.cpp`" PathLib.obj DynStrg.obj TestPathLibCpp.obj /Fe:TestPathPersistence.exe /link /OPT:REF shell32.lib shlwapi.lib ole32.lib uuid.lib user32.lib"
     if ($LASTEXITCODE -ne 0) { throw 'Persistence test build failed' }
     & (Join-Path $temp 'TestPathPersistence.exe')

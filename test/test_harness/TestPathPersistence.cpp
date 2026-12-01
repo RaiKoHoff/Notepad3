@@ -1,16 +1,23 @@
 #include <cstdio>
 #include <cwchar>
+#include <memory>
+#include <new>
+#include <stdexcept>
 #include <shlobj.h>
 #include "Config\Config.h"
 #include "Encoding.h"
+#include "Helpers.h"
 
 SETTINGS_T Settings = {};
+SETTINGS_T Defaults = {};
 FLAGS_T Flags = {};
 PATHS_T Paths = {};
 extern "C" void TestSetPersistenceMode(int);
 extern "C" void TestSetExpandMode(int);
 extern "C" void TestFailHeap(int);
 extern "C" bool TestHeapFailed();
+extern "C" void TestFailNew(int);
+extern "C" bool TestNewFailed();
 
 static int failures;
 #define CHECK(expr) do { if (!(expr)) { std::fprintf(stderr, "line %d: %s\n", __LINE__, #expr); ++failures; } } while (0)
@@ -27,10 +34,25 @@ static LPWSTR Duplicate(LPCWSTR text)
 
 static WCHAR savedValue[1024];
 static int saves;
-bool IniSectionSetString(LPCWSTR, LPCWSTR, LPCWSTR value)
+static int deletes;
+static WCHAR savedKey[64];
+static WCHAR deletedKey[64];
+static LPCWSTR settingValue;
+static struct TestIni {
+    LPCWSTR GetValue(LPCWSTR, LPCWSTR, LPCWSTR fallback) const {
+        return settingValue ? settingValue : fallback;
+    }
+} s_INI;
+bool IniSectionSetString(LPCWSTR, LPCWSTR key, LPCWSTR value)
 {
     ++saves;
+    StringCchCopyW(savedKey, ARRAYSIZE(savedKey), key);
     return SUCCEEDED(StringCchCopyW(savedValue, ARRAYSIZE(savedValue), value));
+}
+bool IniSectionDelete(LPCWSTR, LPCWSTR key, bool)
+{
+    ++deletes;
+    return SUCCEEDED(StringCchCopyW(deletedKey, ARRAYSIZE(deletedKey), key));
 }
 void DiagLog(const wchar_t*, ...) {}
 
@@ -92,6 +114,11 @@ bool MRU_Add(LPMRULIST, LPCWSTR, cpi_enc_t, DocPos, DocPos, LPCWSTR) { return fa
 #define StrDupW Duplicate
 #include "Persistence.inc"
 #undef StrDupW
+static void SaveDirectorySettings()
+{
+    LPCWSTR const IniSecSettings = L"test";
+#include "DirectorySettingsSave.inc"
+}
 
 int main()
 {
@@ -100,18 +127,68 @@ int main()
     Paths.ModuleDirectory = Path_Allocate(L"D:\\app");
     HPATHL path = Path_Allocate(L"D:\\app\\first.txt");
     CHECK(Paths.ModuleDirectory && path);
+    std::wstring setting = L"previous", defaultSetting = L"old-default";
+    CHECK(_LoadDirectorySetting(setting, defaultSetting, FOLDERID_Desktop, Paths.ModuleDirectory, L"test", L"OpenWithDir"));
+    CHECK(setting == L"D:\\users\\desktop" && defaultSetting == L"D:\\users\\desktop");
+    settingValue = L"\"child\\..\\folder\"";
+    CHECK(_LoadDirectorySetting(setting, defaultSetting, FOLDERID_Favorites, Paths.ModuleDirectory, L"test", L"Favorites"));
+    CHECK(setting == L"D:\\app\\folder" && defaultSetting == L"D:\\users\\favorites");
+    settingValue = L"";
+    CHECK(_LoadDirectorySetting(setting, defaultSetting, FOLDERID_Favorites, Paths.ModuleDirectory, L"test", L"Favorites"));
+    CHECK(setting.empty() && defaultSetting == L"D:\\users\\favorites");
+    setting = L"previous"; defaultSetting = L"old-default";
+    TestSetPersistenceMode(2);
+    CHECK(_LoadDirectorySetting(setting, defaultSetting, FOLDERID_Desktop, Paths.ModuleDirectory, L"test", L"OpenWithDir"));
+    CHECK(setting == L"D:\\app" && defaultSetting == L"old-default");
+    setting = L"previous";
+    TestSetPersistenceMode(3);
+    CHECK(!_LoadDirectorySetting(setting, defaultSetting, FOLDERID_Desktop, Paths.ModuleDirectory, L"test", L"OpenWithDir"));
+    CHECK(setting == L"previous" && defaultSetting == L"old-default");
+    TestSetPersistenceMode(1);
+    settingValue = L"relative\\folder";
+    for (int fault = 1; fault <= 3; ++fault) {
+        TestFailHeap(fault);
+        CHECK(!_LoadDirectorySetting(setting, defaultSetting, FOLDERID_Desktop, Paths.ModuleDirectory, L"test", L"OpenWithDir"));
+        CHECK(TestHeapFailed() && setting == L"previous" && defaultSetting == L"old-default");
+    }
+    TestSetExpandMode(1);
+    CHECK(!_LoadDirectorySetting(setting, defaultSetting, FOLDERID_Desktop, Paths.ModuleDirectory, L"test", L"OpenWithDir"));
+    CHECK(setting == L"previous" && defaultSetting == L"old-default");
+    TestSetExpandMode(0);
+    TestFailNew(1);
+    CHECK(!_LoadDirectorySetting(setting, defaultSetting, FOLDERID_Desktop, Paths.ModuleDirectory, L"test", L"OpenWithDir"));
+    CHECK(TestNewFailed() && setting == L"previous" && defaultSetting == L"old-default");
+    std::wstring oversized(PATHLONG_MAX_CCH, L'x');
+    settingValue = oversized.c_str();
+    CHECK(!_LoadDirectorySetting(setting, defaultSetting, FOLDERID_Desktop, Paths.ModuleDirectory, L"test", L"OpenWithDir"));
+    CHECK(setting == L"previous" && defaultSetting == L"old-default");
+    settingValue = nullptr;
+    Settings.OpenWithDir = L"D:\\app\\other";
+    Defaults.OpenWithDir = L"D:\\users\\desktop";
+    Settings.FavoritesDir = Defaults.FavoritesDir = L"D:\\users\\favorites";
+    SaveDirectorySettings();
+    CHECK(saves == 1 && wcscmp(savedKey, L"OpenWithDir") == 0 && wcscmp(savedValue, L"other\\") == 0);
+    CHECK(deletes == 1 && wcscmp(deletedKey, L"Favorites") == 0);
+    Settings.OpenWithDir = Defaults.OpenWithDir;
+    Settings.FavoritesDir = L"D:\\app\\favorites";
+    SaveDirectorySettings();
+    CHECK(saves == 2 && wcscmp(savedKey, L"Favorites") == 0 && wcscmp(savedValue, L"favorites\\") == 0);
+    CHECK(deletes == 2 && wcscmp(deletedKey, L"OpenWithDir") == 0);
+    saves = 0;
     CHECK(_SavePathSetting(L"test", L"path", path, true));
     CHECK(saves == 1 && wcscmp(savedValue, L"first.txt\\") == 0);
+    CHECK(_SavePathSettingText(L"test", L"path", L"D:\\app\\first.txt", true));
+    CHECK(saves == 2 && wcscmp(savedValue, L"first.txt\\") == 0);
     TestSetPersistenceMode(3);
     CHECK(!_SavePathSetting(L"test", L"path", path, true));
-    CHECK(saves == 1 && wcscmp(savedValue, L"first.txt\\") == 0);
+    CHECK(saves == 2 && wcscmp(savedValue, L"first.txt\\") == 0);
     TestSetPersistenceMode(1);
     CHECK(Path_Reset(path, L"child\\..\\folder") > 0);
     CHECK(_SavePathSetting(L"test", L"path", path, false));
-    CHECK(saves == 2 && wcscmp(savedValue, L"D:\\app\\folder") == 0);
+    CHECK(saves == 3 && wcscmp(savedValue, L"D:\\app\\folder") == 0);
     TestSetExpandMode(1);
     CHECK(!_SavePathSetting(L"test", L"path", path, false));
-    CHECK(saves == 2 && wcscmp(savedValue, L"D:\\app\\folder") == 0);
+    CHECK(saves == 3 && wcscmp(savedValue, L"D:\\app\\folder") == 0);
     TestSetExpandMode(0);
     CHECK(Path_Reset(path, L"D:\\app\\first.txt") > 0);
 

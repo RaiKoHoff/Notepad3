@@ -36,6 +36,7 @@
 #endif
 
 #include <new>
+#include <memory>
 #include <stdexcept>
 #include <string>
 
@@ -1225,6 +1226,68 @@ static void _AssignAdvancedSetting(std::wstring& target, LPCWSTR value, LPCWSTR 
     }
 }
 
+struct SettingsPathDeleter {
+    using pointer = HPATHL;
+    void operator()(HPATHL path) const noexcept { Path_Release(path); }
+};
+
+static bool _LoadDirectorySetting(std::wstring& target, std::wstring& defaultTarget,
+                                  REFKNOWNFOLDERID folder, const HPATHL fallback,
+                                  LPCWSTR section, LPCWSTR key)
+{
+    using OwnedPath = std::unique_ptr<void, SettingsPathDeleter>;
+    OwnedPath const path(Path_Allocate(NULL));
+    if (!path) {
+        DiagLog(L"Settings: unable to prepare %s\n", key);
+        return false;
+    }
+    try {
+        bool failed = false;
+        if (!Path_GetKnownFolderChecked(folder, path.get(), &failed)) {
+            if (failed || !fallback || !Path_Get(fallback)) {
+                DiagLog(L"Settings: unable to prepare %s\n", key);
+                return false;
+            }
+            std::wstring value(Path_Get(fallback));
+            target.swap(value);
+            return true;
+        }
+
+        std::wstring defaultValue(Path_Get(path.get()));
+        LPCWSTR const source = s_INI.GetValue(section, key, defaultValue.c_str());
+        size_t length = 0;
+        if (!source || FAILED(StringCchLengthW(source, PATHLONG_MAX_CCH, &length))) {
+            DiagLog(L"Settings: unable to prepare %s\n", key);
+            return false;
+        }
+        std::wstring value(source, length);
+        if (!value.empty()) {
+            StrTrimW(value.data(), L"\"'");
+            value.resize(wcslen(value.c_str()));
+        }
+        if (!value.empty()) {
+            OwnedPath const candidate(Path_Allocate(value.c_str()));
+            if (!candidate || !Path_Get(candidate.get()) ||
+                wcscmp(Path_Get(candidate.get()), value.c_str()) != 0 ||
+                !Path_AbsoluteFromAppChecked(candidate.get(), true) || !Path_Get(candidate.get())) {
+                DiagLog(L"Settings: unable to prepare %s\n", key);
+                return false;
+            }
+            value.assign(Path_Get(candidate.get()));
+        }
+        defaultTarget.swap(defaultValue);
+        target.swap(value);
+        return true;
+    }
+    catch (const std::bad_alloc&) {
+        DiagLog(L"Settings: unable to prepare %s\n", key);
+    }
+    catch (const std::length_error&) {
+        DiagLog(L"Settings: unable to prepare %s\n", key);
+    }
+    return false;
+}
+
 void LoadSettings()
 {
     WCHAR tchKeyName[MIDSZ_BUFFER] = { L'\0' };
@@ -1702,29 +1765,10 @@ void LoadSettings()
     Defaults.EFR_Data.fuFlags = 0;
     Settings.EFR_Data.fuFlags = (UINT)IniSectionGetLong(IniSecSettings, L"efrData_fuFlags", (long)Defaults.EFR_Data.fuFlags);
 
-    if (Path_GetKnownFolder(FOLDERID_Desktop, Defaults.OpenWithDir)) {
-        LPWSTR const wchOpenWithDir = Path_WriteAccessBuf(Settings.OpenWithDir, PATHLONG_MAX_CCH);
-        if (IniSectionGetStringNoQuotes(IniSecSettings, L"OpenWithDir", Path_Get(Defaults.OpenWithDir), wchOpenWithDir, PATHLONG_MAX_CCH)) {
-            Path_Sanitize(Settings.OpenWithDir);
-            Path_FreeExtra(Settings.OpenWithDir, 0);
-            Path_AbsoluteFromApp(Settings.OpenWithDir, true);
-        }
-    }
-    else {
-        Path_Reset(Settings.OpenWithDir, Path_Get(Paths.ModuleDirectory));
-    }
-
-    if (Path_GetKnownFolder(FOLDERID_Favorites, Defaults.FavoritesDir)) {
-        LPWSTR const wchFavoritesDir = Path_WriteAccessBuf(Settings.FavoritesDir, PATHLONG_MAX_CCH);
-        if (IniSectionGetStringNoQuotes(IniSecSettings, L"Favorites", Path_Get(Defaults.FavoritesDir), wchFavoritesDir, PATHLONG_MAX_CCH)) {
-            Path_Sanitize(Settings.FavoritesDir);
-            Path_FreeExtra(Settings.FavoritesDir, 0);
-            Path_AbsoluteFromApp(Settings.FavoritesDir, true);
-        }
-    }
-    else {
-        Path_Reset(Settings.FavoritesDir, Path_Get(Paths.WorkingDirectory));
-    }
+    _LoadDirectorySetting(Settings.OpenWithDir, Defaults.OpenWithDir, FOLDERID_Desktop,
+                          Paths.ModuleDirectory, IniSecSettings, L"OpenWithDir");
+    _LoadDirectorySetting(Settings.FavoritesDir, Defaults.FavoritesDir, FOLDERID_Favorites,
+                          Paths.WorkingDirectory, IniSecSettings, L"Favorites");
 
     // DefaultDirectoryOverride (user-settable override for Settings2.DefaultDirectory)
     {
@@ -2121,9 +2165,9 @@ void LoadSettings()
   }
 
 
-static bool _SavePathSetting(LPCWSTR section, LPCWSTR key, const HPATHL value, bool relative)
+static bool _SavePathSettingText(LPCWSTR section, LPCWSTR key, LPCWSTR value, bool relative)
 {
-    LPCWSTR const text = Path_Get(value) ? Path_Get(value) : L"";
+    LPCWSTR const text = value ? value : L"";
     HPATHL const path = Path_Allocate(text);
     bool const copied = path && Path_Get(path) && wcscmp(Path_Get(path), text) == 0;
     bool const prepared = copied && (relative
@@ -2133,6 +2177,11 @@ static bool _SavePathSetting(LPCWSTR section, LPCWSTR key, const HPATHL value, b
     if (!saved) { DiagLog(L"Settings path: unable to prepare or store %s\n", key); }
     Path_Release(path);
     return saved;
+}
+
+static bool _SavePathSetting(LPCWSTR section, LPCWSTR key, const HPATHL value, bool relative)
+{
+    return _SavePathSettingText(section, key, Path_Get(value), relative);
 }
 
 static bool _SaveSettings(bool bForceSaveSettings)
@@ -2218,13 +2267,13 @@ static bool _SaveSettings(bool bForceSaveSettings)
         IniSectionDelete(IniSecSettings, L"efrData_fuFlags", false);
     }
 
-    if (StringCchCompareXI(Path_Get(Settings.OpenWithDir), Path_Get(Defaults.OpenWithDir)) != 0) {
-        _SavePathSetting(IniSecSettings, L"OpenWithDir", Settings.OpenWithDir, true);
+    if (StringCchCompareXI(Settings.OpenWithDir.c_str(), Defaults.OpenWithDir.c_str()) != 0) {
+        _SavePathSettingText(IniSecSettings, L"OpenWithDir", Settings.OpenWithDir.c_str(), true);
     } else {
         IniSectionDelete(IniSecSettings, L"OpenWithDir", false);
     }
-    if (StringCchCompareXI(Path_Get(Settings.FavoritesDir), Path_Get(Defaults.FavoritesDir)) != 0) {
-        _SavePathSetting(IniSecSettings, L"Favorites", Settings.FavoritesDir, true);
+    if (StringCchCompareXI(Settings.FavoritesDir.c_str(), Defaults.FavoritesDir.c_str()) != 0) {
+        _SavePathSettingText(IniSecSettings, L"Favorites", Settings.FavoritesDir.c_str(), true);
     } else {
         IniSectionDelete(IniSecSettings, L"Favorites", false);
     }

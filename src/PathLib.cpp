@@ -2121,18 +2121,25 @@ bool PTHAPI Path_IsDirectoryWritable(const HPATHL hpth)
 //
 bool PTHAPI Path_CreateFavLnk(LPCWSTR lpszLinkName, const HPATHL hTargetPth, const HPATHL hDirPth)
 {
+    if (StrIsEmptyW(lpszLinkName)) { return true; }
+    if (!hDirPth) { return false; }
+    LPCWSTR const directory = Path_Get(hDirPth);
+    return Path_CreateFavLnkPath(lpszLinkName, hTargetPth, directory ? directory : L"");
+}
+
+extern "C++" bool Path_CreateFavLnkPath(LPCWSTR lpszLinkName, const HPATHL hTargetPth, LPCWSTR directory)
+{
     if (StrIsEmptyW(lpszLinkName)) {
         return true;
     }
 
     bool bSucceeded = false;
 
-    if (!hDirPth || !Path_Get(hTargetPth)) {
+    if (!directory || !Path_Get(hTargetPth)) {
         return false;
     }
-    OwnedPath const hlnk_pth(Path_Copy(hDirPth));
-    LPCWSTR const directory = Path_Get(hDirPth);
-    if (!hlnk_pth || (directory && (!PathGet(hlnk_pth.get()) || wcscmp(PathGet(hlnk_pth.get()), directory) != 0)) ||
+    OwnedPath const hlnk_pth(Path_Allocate(directory));
+    if (!hlnk_pth || !PathGet(hlnk_pth.get()) || wcscmp(PathGet(hlnk_pth.get()), directory) != 0 ||
         !Path_Append(hlnk_pth.get(), lpszLinkName) || !Path_RenameExtension(hlnk_pth.get(), L".lnk")) {
         return false;
     }
@@ -2248,28 +2255,36 @@ bool PTHAPI Path_CreateDeskLnk(const HPATHL hDocumentPath, LPCWSTR pszDescriptio
 //  Path_BrowseDirectory()
 //
 
-bool PTHAPI Path_BrowseDirectory(HWND hwndParent, LPCWSTR lpszTitle, HPATHL hpth_in_out, const HPATHL hbase, bool bNewDialogStyle)
+static DWORD _PathBrowseError(HRESULT hr)
 {
-    UNREFERENCED_PARAMETER(bNewDialogStyle);
+    if (hr == E_OUTOFMEMORY) { return ERROR_OUTOFMEMORY; }
+    if (HRESULT_FACILITY(hr) == FACILITY_WIN32 && HRESULT_CODE(hr)) { return HRESULT_CODE(hr); }
+    return ERROR_GEN_FAILURE;
+}
 
-    if (!hpth_in_out)
-        return false;
-
-    HPATHL hbase_dir = Path_Allocate(NULL);
-    if (!hbase || Path_IsEmpty(hbase)) {
-        Path_GetCurrentDirectory(hbase_dir);
+static DWORD _PathBrowseDirectory(HWND hwndParent, LPCWSTR lpszTitle, LPCWSTR base, std::wstring& result)
+{
+    std::wstring initial;
+    try {
+        if (base && *base) {
+            initial.assign(base);
+        } else {
+            OwnedPath const current(Path_Allocate(NULL));
+            if (!current) { return ERROR_OUTOFMEMORY; }
+            Path_GetCurrentDirectory(current.get());
+            if (Path_IsEmpty(current.get())) { return ERROR_PATH_NOT_FOUND; }
+            initial.assign(Path_Get(current.get()));
+        }
     }
-    else {
-        Path_Reset(hbase_dir, Path_Get(hbase));
-    }
+    catch (const std::bad_alloc&) { return ERROR_OUTOFMEMORY; }
+    catch (const std::length_error&) { return ERROR_FILENAME_EXCED_RANGE; }
 
     IFileOpenDialog *pfd = NULL;
     HRESULT hr = CoCreateInstance(
         CLSID_FileOpenDialog, NULL, CLSCTX_INPROC_SERVER,
         IID_IFileOpenDialog, (void **)&pfd);
-    if (FAILED(hr)) {
-        Path_Release(hbase_dir);
-        return false;
+    if (FAILED(hr) || !pfd) {
+        return FAILED(hr) ? _PathBrowseError(hr) : ERROR_GEN_FAILURE;
     }
 
     DWORD dwOptions = 0;
@@ -2281,9 +2296,9 @@ bool PTHAPI Path_BrowseDirectory(HWND hwndParent, LPCWSTR lpszTitle, HPATHL hpth
     }
 
     IShellItem *psiDir = NULL;
-    if (Path_IsNotEmpty(hbase_dir)) {
-        if (SUCCEEDED(SHCreateItemFromParsingName(Path_Get(hbase_dir), NULL,
-                IID_IShellItem, (void **)&psiDir))) {
+    if (!initial.empty()) {
+        if (SUCCEEDED(SHCreateItemFromParsingName(initial.c_str(), NULL,
+                IID_IShellItem, (void **)&psiDir)) && psiDir) {
             pfd->lpVtbl->SetFolder(pfd, psiDir);
             psiDir->lpVtbl->Release(psiDir);
         }
@@ -2291,26 +2306,49 @@ bool PTHAPI Path_BrowseDirectory(HWND hwndParent, LPCWSTR lpszTitle, HPATHL hpth
 
     hr = pfd->lpVtbl->Show(pfd, hwndParent);
 
-    bool res = false;
+    DWORD error = _PathBrowseError(hr);
     if (SUCCEEDED(hr)) {
         IShellItem *psiResult = NULL;
         hr = pfd->lpVtbl->GetResult(pfd, &psiResult);
-        if (SUCCEEDED(hr)) {
+        if (SUCCEEDED(hr) && psiResult) {
             LPWSTR pszPath = NULL;
             hr = psiResult->lpVtbl->GetDisplayName(psiResult, SIGDN_FILESYSPATH, &pszPath);
             if (SUCCEEDED(hr) && pszPath) {
-                Path_Reset(hpth_in_out, pszPath);
-                Path_FreeExtra(hpth_in_out, MAX_PATH_EXPLICIT);
-                CoTaskMemFree(pszPath);
-                res = true;
+                try {
+                    std::wstring selected(pszPath);
+                    result.swap(selected);
+                    error = ERROR_SUCCESS;
+                }
+                catch (const std::bad_alloc&) { error = ERROR_OUTOFMEMORY; }
+                catch (const std::length_error&) { error = ERROR_FILENAME_EXCED_RANGE; }
+            } else {
+                error = _PathBrowseError(hr);
             }
+            CoTaskMemFree(pszPath);
             psiResult->lpVtbl->Release(psiResult);
+        } else {
+            error = _PathBrowseError(hr);
         }
     }
 
     pfd->lpVtbl->Release(pfd);
-    Path_Release(hbase_dir);
-    return res;
+    return error;
+}
+
+extern "C++" DWORD Path_BrowseDirectoryText(HWND hwndParent, LPCWSTR title, std::wstring& directory)
+{
+    return _PathBrowseDirectory(hwndParent, title, directory.c_str(), directory);
+}
+
+bool PTHAPI Path_BrowseDirectory(HWND hwndParent, LPCWSTR lpszTitle, HPATHL hpth_in_out, const HPATHL hbase, bool bNewDialogStyle)
+{
+    UNREFERENCED_PARAMETER(bNewDialogStyle);
+    if (!hpth_in_out) { return false; }
+    std::wstring selected;
+    if (_PathBrowseDirectory(hwndParent, lpszTitle, hbase ? Path_Get(hbase) : NULL, selected) != ERROR_SUCCESS) {
+        return false;
+    }
+    return _PathReplaceWithCopy(hpth_in_out, selected.c_str());
 }
 // ----------------------------------------------------------------------------
 
@@ -2608,7 +2646,7 @@ bool PTHAPI Path_RelativePathTo(HPATHL hrecv, const HPATHL hfrom, DWORD attr_fro
 }
 // ----------------------------------------------------------------------------
 
-static bool _PathGetKnownFolderChecked(REFKNOWNFOLDERID rfid, HPATHL output, bool* failed)
+extern "C++" bool Path_GetKnownFolderChecked(REFKNOWNFOLDERID rfid, HPATHL output, bool* failed)
 {
     *failed = false;
     PWSTR folder = NULL;
@@ -2646,7 +2684,7 @@ static bool _PathIsPrefixChecked(HPATHL prefix, HPATHL path, bool* result)
 static bool _PathGetFolderWithFallback(REFKNOWNFOLDERID folder, HPATHL output, bool currentFallback)
 {
     bool failed = false;
-    if (_PathGetKnownFolderChecked(folder, output, &failed)) { return true; }
+    if (Path_GetKnownFolderChecked(folder, output, &failed)) { return true; }
     if (failed) {
         return false;
     }
@@ -2760,7 +2798,7 @@ void PTHAPI Path_RelativeToApp(HPATHL hpth_in_out, bool bSrcIsFile, bool bUnexpa
 bool PTHAPI Path_GetKnownFolder(REFKNOWNFOLDERID rfid, HPATHL hpth_out)
 {
     bool failed = false;
-    return _PathGetKnownFolderChecked(rfid, hpth_out, &failed);
+    return Path_GetKnownFolderChecked(rfid, hpth_out, &failed);
 }
 // ----------------------------------------------------------------------------
 

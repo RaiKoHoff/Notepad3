@@ -760,8 +760,8 @@ typedef struct SETTINGS_T {
 
     RECT PrintMargin;
     EDITFINDREPLACE EFR_Data;
-    HPATHL OpenWithDir;
-    HPATHL FavoritesDir;
+    std::wstring OpenWithDir;
+    std::wstring FavoritesDir;
     HPATHL DefaultDirectoryOverride;
     WCHAR ToolbarButtons[MIDSZ_BUFFER];
     WCHAR MultiEdgeLines[MIDSZ_BUFFER];

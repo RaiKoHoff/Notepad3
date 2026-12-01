@@ -31,6 +31,12 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "Dlapi tests failed: $LASTEXITCODE" }
 
     $dialogs = Get-Content -LiteralPath (Join-Path $root 'src\Dialogs.cpp') -Raw
+    $browseHelper = $dialogs.IndexOf('static bool _BrowseDirectorySetting(', [StringComparison]::Ordinal)
+    if ($browseHelper -lt 0) { throw 'Missing directory browse helper' }
+    $browseBody = $dialogs.IndexOf('{', $browseHelper)
+    $browseHelperEnd = [regex]::Match($dialogs.Substring($browseBody), '(?m)^}')
+    if (!$browseHelperEnd.Success) { throw 'Missing directory browse helper end' }
+    Set-Content -LiteralPath (Join-Path $temp 'BrowseDirectorySetting.inc') -Encoding utf8 -Value $dialogs.Substring($browseHelper, $browseBody + $browseHelperEnd.Index + 1 - $browseHelper)
     foreach ($dialog in @('OpenWith', 'Favorites')) {
         $proc = $dialogs.IndexOf("static INT_PTR CALLBACK ${dialog}DlgProc(", [StringComparison]::Ordinal)
         if ($proc -lt 0) { throw "Missing ${dialog}DlgProc" }

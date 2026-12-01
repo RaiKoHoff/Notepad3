@@ -41,7 +41,7 @@ The language-unit runner links the production unit to a C caller and a test reso
 
 The dynamic-string runner links the production unit to a C caller with test-only heap fault injection. It covers initialization, failed growth, mutation, UTF-8 conversion and command-line escaping, not every allocation-failure path or PathLib integration.
 
-The PathLib runner links production PathLib and DynStrg to C and C++ callers. It covers path comparison, normalization, quoting, relative and UNC paths, a long path and known-folder lookup; it does not exercise shell-link or folder-dialog UI.
+The PathLib runner links production PathLib and DynStrg to C and C++ callers. It covers path comparison, normalization, quoting, relative and UNC paths, a long path and known-folder lookup. It also checks transactional folder browsing and Open With/Favorites setting load/save with mocked Shell and INI; it does not exercise real INI round trips or shell-link or folder-dialog UI.
 
 The Helpers runner links production Helpers, PathLib and DynStrg to a C caller. It covers string/path parsing and escaping; unrelated application callbacks are failure stubs. It also exercises extracted AppID logic with a stub property store, not real Explorer integration or GUI behavior.
 

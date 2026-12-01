@@ -50,6 +50,68 @@ static IShellLinkWVtbl shellLinkVtbl{};
 static IPersistFileVtbl shellPersistVtbl{};
 static IShellLinkW shellLink{ &shellLinkVtbl };
 static IPersistFile shellPersist{ &shellPersistVtbl };
+static int browseMode;
+static int browseShowCount;
+static int browseDialogReleases;
+static int browseItemReleases;
+static WCHAR browseInitial[PATHLONG_MAX_CCH];
+static WCHAR browseResult[PATHLONG_MAX_CCH];
+static IFileOpenDialogVtbl browseVtbl{};
+static IShellItemVtbl browseItemVtbl{};
+static IFileOpenDialog browseDialog{ &browseVtbl };
+static IShellItem browseItem{ &browseItemVtbl };
+
+static ULONG STDMETHODCALLTYPE BrowseRelease(IFileOpenDialog*) { ++browseDialogReleases; return 0; }
+static ULONG STDMETHODCALLTYPE BrowseItemRelease(IShellItem*) { ++browseItemReleases; return 0; }
+static HRESULT STDMETHODCALLTYPE BrowseGetOptions(IFileOpenDialog*, FILEOPENDIALOGOPTIONS* options) { *options = 0; return S_OK; }
+static HRESULT STDMETHODCALLTYPE BrowseSetOptions(IFileOpenDialog*, FILEOPENDIALOGOPTIONS) { return S_OK; }
+static HRESULT STDMETHODCALLTYPE BrowseSetTitle(IFileOpenDialog*, LPCWSTR) { return S_OK; }
+static HRESULT STDMETHODCALLTYPE BrowseSetFolder(IFileOpenDialog*, IShellItem*) { return S_OK; }
+static HRESULT STDMETHODCALLTYPE BrowseShow(IFileOpenDialog*, HWND) {
+    ++browseShowCount;
+    return browseMode == 2 ? HRESULT_FROM_WIN32(ERROR_CANCELLED) : S_OK;
+}
+static HRESULT STDMETHODCALLTYPE BrowseGetResult(IFileOpenDialog*, IShellItem** item) {
+    if (browseMode == 3) { return E_OUTOFMEMORY; }
+    if (browseMode == 6) { *item = nullptr; return S_OK; }
+    *item = &browseItem;
+    return S_OK;
+}
+static HRESULT STDMETHODCALLTYPE BrowseGetDisplayName(IShellItem*, SIGDN, LPWSTR* output) {
+    if (browseMode == 4) { *output = nullptr; return E_FAIL; }
+    if (browseMode == 8) { *output = nullptr; return S_OK; }
+    size_t const bytes = (wcslen(browseResult) + 1) * sizeof(WCHAR);
+    *output = static_cast<LPWSTR>(CoTaskMemAlloc(bytes));
+    if (!*output) { return E_OUTOFMEMORY; }
+    memcpy(*output, browseResult, bytes);
+    if (browseMode == 5) { failNewAt = 1; failNewMinimum = 0; }
+    return S_OK;
+}
+void TestSetBrowseMode(int mode) {
+    browseMode = mode;
+    browseShowCount = browseDialogReleases = browseItemReleases = 0;
+    browseInitial[0] = L'\0';
+    StringCchCopyW(browseResult, ARRAYSIZE(browseResult), L"D:\\selected\\directory-long-enough-to-allocate");
+    browseVtbl.Release = BrowseRelease;
+    browseVtbl.GetOptions = BrowseGetOptions;
+    browseVtbl.SetOptions = BrowseSetOptions;
+    browseVtbl.SetTitle = BrowseSetTitle;
+    browseVtbl.SetFolder = BrowseSetFolder;
+    browseVtbl.Show = BrowseShow;
+    browseVtbl.GetResult = BrowseGetResult;
+    browseItemVtbl.Release = BrowseItemRelease;
+    browseItemVtbl.GetDisplayName = BrowseGetDisplayName;
+}
+int TestBrowseShows() { return browseShowCount; }
+int TestBrowseDialogReleases() { return browseDialogReleases; }
+int TestBrowseItemReleases() { return browseItemReleases; }
+LPCWSTR TestBrowseInitial() { return browseInitial; }
+HRESULT WINAPI TestPathCreateItem(LPCWSTR name, IBindCtx* bind, REFIID iid, void** result) {
+    if (!browseMode) { return SHCreateItemFromParsingName(name, bind, iid, result); }
+    StringCchCopyW(browseInitial, ARRAYSIZE(browseInitial), name);
+    *result = &browseItem;
+    return S_OK;
+}
 
 static HRESULT STDMETHODCALLTYPE ShellQuery(IShellLinkW*, REFIID, void** out) {
     *out = &shellPersist;
@@ -99,6 +161,10 @@ void TestShellSetResult(LPCWSTR path) { StringCchCopyW(shellResult, ARRAYSIZE(sh
 LPCWSTR TestShellSavePath() { return shellSavePath; }
 LPCWSTR TestShellTarget() { return shellTarget; }
 HRESULT WINAPI TestPathCoCreateInstance(REFCLSID clsid, LPUNKNOWN outer, DWORD context, REFIID iid, LPVOID* out) {
+    if (browseMode && IsEqualGUID(clsid, CLSID_FileOpenDialog)) {
+        *out = browseMode == 7 ? nullptr : &browseDialog;
+        return S_OK;
+    }
     if (!shellMode) { return CoCreateInstance(clsid, outer, context, iid, out); }
     *out = &shellLink;
     return S_OK;
