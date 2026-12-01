@@ -125,7 +125,7 @@ static HRESULT STDMETHODCALLTYPE ShellLoad(IPersistFile*, LPCOLESTR, DWORD) {
 }
 static HRESULT STDMETHODCALLTYPE ShellGetPath(IShellLinkW*, LPWSTR out, int size, WIN32_FIND_DATAW*, DWORD) {
     shellPathCapacity = size;
-    if (shellMode == 3) { return E_FAIL; }
+    if (shellMode == 3 || (shellMode == 10 && shellLoads > 1)) { return E_FAIL; }
     if (shellMode == 7) { wmemset(out, L'x', static_cast<size_t>(size)); return S_OK; }
     return StringCchCopyW(out, static_cast<size_t>(size), shellMode == 4 ? L"" : shellResult);
 }

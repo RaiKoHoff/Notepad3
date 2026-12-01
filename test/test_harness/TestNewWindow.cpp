@@ -10,6 +10,7 @@
 #include <new>
 #include <stdexcept>
 #include "..\..\src\TypeDefs.h"
+DEFINE_ENUM_FLAG_OPERATORS(FileLoadFlags)
 extern "C" {
 #include "..\..\src\DynStrg.h"
 #include "..\..\src\Dlapi.h"
@@ -22,6 +23,7 @@ constexpr size_t PATHLONG_MAX_CCH = 0x8000;
 struct TestPath { std::wstring text; };
 PATHS_T Paths{};
 SETTINGS2_T Settings2{};
+SETTINGS_T Settings{};
 FLAGS_T Flags{};
 GLOBALS_T Globals{};
 static int allocatedPaths;
@@ -134,32 +136,27 @@ static int favoriteResult;
 static int favoriteBeeps;
 static UINT favoriteMask;
 static bool favoriteCancel;
-static int favoriteBufferFailure;
 static int favoriteDialogOpens;
-static wchar_t* Path_WriteAccessBuf(HPATHL path, size_t length) {
-    if (!path || favoriteBufferFailure == 1) { return nullptr; }
-    if (favoriteBufferFailure == 2) {
-        AsPath(path)->text.resize(4, L'\0');
-        return AsPath(path)->text.data();
-    }
-    AsPath(path)->text.resize(length + 1, L'\0');
-    return AsPath(path)->text.data();
-}
-[[maybe_unused]] static size_t Path_GetBufCount(HPATHL path) {
-    return path ? AsPath(path)->text.size() : 0;
-}
-static void Path_Sanitize(HPATHL path) {
+static bool openWithMode;
+static bool resolveFailure;
+static bool injectQuoteFailure;
+static int resolveCalls;
+static std::wstring* mutateDuringDialog;
+static std::wstring* mutateCurrentDuringDialog;
+static bool Path_RemoveFileSpec(HPATHL path) {
+    if (!path) { return false; }
     auto& text = AsPath(path)->text;
-    text.resize(wcslen(text.c_str()));
-}
-static void Path_Swap(HPATHL left, HPATHL right) {
-    AsPath(left)->text.swap(AsPath(right)->text);
-}
-static bool TestOpenWithPreparation(LPCWSTR lpstrFile) {
-    DLITEM dliOpenWith = {};
-#include "OpenWithPrepare.inc"
-    Path_Release(hpthFileName);
+    auto const pos = text.find_last_of(L"\\/");
+    text.resize(pos == std::wstring::npos ? text.size() : pos);
     return true;
+}
+static void Path_GetDisplayNamePath(LPWSTR display, DWORD capacity, LPCWSTR path, LPCWSTR, bool) {
+    StringCchCopyW(display, capacity, path);
+}
+static bool Path_ResolveShortcutText(std::wstring&) {
+    ++resolveCalls;
+    if (injectQuoteFailure && resolveCalls == 2) { failNextNew = true; }
+    return !resolveFailure;
 }
 static LONG_PTR TestFavoriteGetWindowLongPtr(HWND, int) {
     return reinterpret_cast<LONG_PTR>(favoriteItem);
@@ -195,16 +192,55 @@ static bool IsYesOkay(INT_PTR answer) {
     return LOWORD(answer) == IDOK || LOWORD(answer) == IDYES;
 }
 #define IDD_MUI_FAVORITES 1
+#define IDD_MUI_OPENWITH 2
+static INT_PTR CALLBACK OpenWithDlgProc(HWND, UINT, WPARAM, LPARAM) { return FALSE; }
 static INT_PTR ThemedDialogBoxParam(HINSTANCE, LPCWSTR, HWND hwnd, DLGPROC proc, LPARAM parameter) {
     ++favoriteDialogOpens;
     favoriteItem = reinterpret_cast<DLITEM*>(parameter);
     favoriteResult = IDCANCEL;
-    if (!favoriteCancel && !failPathAllocation && !favoriteBufferFailure) {
-        proc(hwnd, WM_COMMAND, IDOK, 0);
+    if (mutateDuringDialog) { mutateDuringDialog->assign(L"changed during dialog"); }
+    if (mutateCurrentDuringDialog) { mutateCurrentDuringDialog->assign(L"D:\\changed\\document.txt"); }
+    if (!favoriteCancel) {
+        if (openWithMode) {
+            StringCchCopyW(favoriteItem->pthFileName, PATHLONG_MAX_CCH, L"C:\\Tools\\editor.exe");
+            favoriteResult = IDOK;
+        } else {
+            proc(hwnd, WM_COMMAND, IDOK, 0);
+        }
     }
     return favoriteResult;
 }
 #include "FavoritesDlg.inc"
+#include "OpenWithDlg.inc"
+
+#define IDM_FILE_OPENFAV 11
+static bool favoriteIsDirectory;
+static bool favoriteBrowseResult;
+static bool favoriteIsShortcut;
+static bool favoriteResolveResult;
+static int favoriteLoads;
+static int favoriteBrowseCalls;
+static std::wstring loadedFavorite;
+static bool Path_IsLnkFile(HPATHL) { return favoriteIsShortcut; }
+static bool Path_GetLnkPath(HPATHL input, HPATHL output) {
+    if (favoriteResolveResult && input == output) { AsPath(output)->text = L"C:\\target.txt"; }
+    return favoriteResolveResult;
+}
+static bool Path_IsExistingDirectory(HPATHL) { return favoriteIsDirectory; }
+static bool OpenFileDlg(HWND, HPATHL input, HPATHL output) {
+    ++favoriteBrowseCalls;
+    if (favoriteBrowseResult && input == output) { AsPath(output)->text = L"C:\\chosen.txt"; }
+    return favoriteBrowseResult;
+}
+static void FileLoad(HPATHL path, FileLoadFlags, int, int) {
+    ++favoriteLoads;
+    loadedFavorite = AsPath(path)->text;
+}
+static void RunFavoriteCommand(HWND hwnd) {
+    switch (IDM_FILE_OPENFAV) {
+#include "FavoritesCommand.inc"
+    }
+}
 
 static bool StrIsEmpty(LPCWSTR text) { return !text || !*text; }
 static bool TrimSpcW(LPWSTR text) {
@@ -414,52 +450,98 @@ int main()
 #endif
     CleanupDlgResources();
 
-    TestPath favorite{ L"C:\\original.txt" };
-    HPATHL const favoritePath = reinterpret_cast<HPATHL>(&favorite);
+    std::wstring favorite = L"C:\\original.txt";
     favoriteSelectionType = DLE_FILE;
-    CHECK(FavoritesDlg(nullptr, favoritePath));
-    CHECK(favorite.text == L"C:\\Favorites\\example.txt");
+    CHECK(FavoritesDlg(nullptr, favorite));
+    CHECK(favorite == L"C:\\Favorites\\example.txt");
     CHECK(favoriteMask == (DLI_FILENAME | DLI_TYPE));
     CHECK(allocatedPaths == releasedPaths);
-    favorite.text = L"C:\\original.txt";
+    favorite = L"C:\\original.txt";
     favoriteSelectionType = DLE_NONE;
-    CHECK(!FavoritesDlg(nullptr, favoritePath));
-    CHECK(favorite.text == L"C:\\original.txt" && favoriteBeeps == 1);
+    CHECK(!FavoritesDlg(nullptr, favorite));
+    CHECK(favorite == L"C:\\original.txt" && favoriteBeeps == 1);
     favoriteCancel = true;
-    CHECK(!FavoritesDlg(nullptr, favoritePath));
-    CHECK(favorite.text == L"C:\\original.txt" && allocatedPaths == releasedPaths);
+    CHECK(!FavoritesDlg(nullptr, favorite));
+    CHECK(favorite == L"C:\\original.txt" && allocatedPaths == releasedPaths);
 
     favoriteCancel = false;
     favoriteSelectionType = DLE_FILE;
     favoriteDialogOpens = reportedErrors = 0;
-    failPathAllocation = true;
-    CHECK(!FavoritesDlg(nullptr, favoritePath));
-    failPathAllocation = false;
+    failNextNew = true;
+    CHECK(!FavoritesDlg(nullptr, favorite));
     CHECK(favoriteDialogOpens == 0 && reportedErrors == 1 && reportedError == ERROR_OUTOFMEMORY);
     CHECK(reportedContext && wcscmp(reportedContext, L"FavoritesDlg") == 0);
-    CHECK(favorite.text == L"C:\\original.txt" && allocatedPaths == releasedPaths);
-    for (int failure = 1; failure <= 2; ++failure) {
-        favoriteDialogOpens = reportedErrors = 0;
-        favoriteBufferFailure = failure;
-        CHECK(!FavoritesDlg(nullptr, favoritePath));
-        favoriteBufferFailure = 0;
-        CHECK(favoriteDialogOpens == 0 && reportedErrors == 1 && reportedError == ERROR_OUTOFMEMORY);
-        CHECK(favorite.text == L"C:\\original.txt" && allocatedPaths == releasedPaths);
-    }
+    CHECK(favorite == L"C:\\original.txt" && allocatedPaths == releasedPaths);
+    failNextTitleLength = true;
+    CHECK(!FavoritesDlg(nullptr, favorite));
+    CHECK(favorite == L"C:\\original.txt" && reportedErrors == 2);
 
-    CHECK(TestOpenWithPreparation(L"C:\\original.txt"));
-    for (int failure = 0; failure != 4; ++failure) {
-        reportedErrors = 0;
-        failPathAllocation = failure == 0;
-        failPathCopy = failure == 1;
-        favoriteBufferFailure = failure >= 2 ? failure - 1 : 0;
-        CHECK(!TestOpenWithPreparation(L"C:\\original.txt"));
-        CHECK(reportedErrors == 1 && reportedError == ERROR_OUTOFMEMORY);
-        CHECK(reportedContext && wcscmp(reportedContext, L"OpenWithDlg") == 0);
-        CHECK(allocatedPaths == releasedPaths);
-        failPathAllocation = failPathCopy = false;
-        favoriteBufferFailure = 0;
-    }
+    openWithMode = true;
+    TestPath current{ L"C:\\Work\\document.txt" };
+    Paths.CurrentFile = reinterpret_cast<HPATHL>(&current);
+    std::wstring sourceFile = L"C:\\Work\\a document with a long filename.txt";
+    mutateDuringDialog = &sourceFile;
+    mutateCurrentDuringDialog = &current.text;
+    launches = reportedErrors = resolveCalls = 0;
+    CHECK(OpenWithDlg(nullptr, sourceFile.c_str()));
+    CHECK(launchedFile == L"C:\\Tools\\editor.exe");
+    CHECK(launchedArguments == L"\"C:\\Work\\a document with a long filename.txt\"");
+    CHECK(launchedDirectory == L"C:\\Work" && launches == 1 && resolveCalls == 2);
+    CHECK(allocatedPaths == releasedPaths);
+    mutateDuringDialog = nullptr;
+    mutateCurrentDuringDialog = nullptr;
+    CHECK(OpenWithDlg(nullptr, L"\"already quoted.txt\""));
+    CHECK(launchedArguments == L"\"already quoted.txt\"");
+    CHECK(OpenWithDlg(nullptr, nullptr) && launchedArguments == L"\"\"");
+    favoriteCancel = true;
+    launches = reportedErrors = 0;
+    CHECK(!OpenWithDlg(nullptr, L"C:\\document.txt") && launches == 0 && reportedErrors == 0);
+    favoriteCancel = false;
+    resolveFailure = true;
+    CHECK(!OpenWithDlg(nullptr, L"C:\\document.txt") && launches == 0 && reportedError == ERROR_GEN_FAILURE);
+    resolveFailure = false;
+    failPathAllocation = true;
+    CHECK(!OpenWithDlg(nullptr, L"C:\\document.txt") && launches == 0 && reportedError == ERROR_OUTOFMEMORY);
+    failPathAllocation = false;
+    failPathCopy = true;
+    CHECK(!OpenWithDlg(nullptr, L"C:\\document.txt") && launches == 0 && reportedError == ERROR_OUTOFMEMORY);
+    failPathCopy = false;
+    injectQuoteFailure = true;
+    resolveCalls = 0;
+    CHECK(!OpenWithDlg(nullptr, L"C:\\a document requiring quoted argument allocation.txt") && launches == 0 && reportedError == ERROR_OUTOFMEMORY);
+    injectQuoteFailure = false;
+    CHECK(allocatedPaths == releasedPaths);
+    Paths.CurrentFile = nullptr;
+    openWithMode = false;
+
+    favoriteLoads = favoriteBrowseCalls = reportedErrors = 0;
+    favoriteIsDirectory = false;
+    RunFavoriteCommand(nullptr);
+    CHECK(favoriteLoads == 1 && loadedFavorite == L"C:\\Favorites\\example.txt");
+    favoriteIsDirectory = true;
+    favoriteBrowseResult = true;
+    RunFavoriteCommand(nullptr);
+    CHECK(favoriteBrowseCalls == 1 && favoriteLoads == 2 && loadedFavorite == L"C:\\chosen.txt");
+    favoriteBrowseResult = false;
+    RunFavoriteCommand(nullptr);
+    CHECK(favoriteBrowseCalls == 2 && favoriteLoads == 2);
+    favoriteIsDirectory = false;
+    failPathAllocation = true;
+    RunFavoriteCommand(nullptr);
+    failPathAllocation = false;
+    CHECK(favoriteLoads == 2 && reportedErrors == 1 && reportedError == ERROR_OUTOFMEMORY);
+    failPathCopy = true;
+    RunFavoriteCommand(nullptr);
+    failPathCopy = false;
+    CHECK(favoriteLoads == 2 && reportedErrors == 2 && allocatedPaths == releasedPaths);
+    favoriteIsShortcut = true;
+    favoriteResolveResult = false;
+    RunFavoriteCommand(nullptr);
+    CHECK(favoriteLoads == 2 && reportedErrors == 3 && reportedError == ERROR_GEN_FAILURE);
+    favoriteResolveResult = true;
+    RunFavoriteCommand(nullptr);
+    CHECK(favoriteLoads == 3 && loadedFavorite == L"C:\\target.txt" && allocatedPaths == releasedPaths);
+    favoriteIsShortcut = false;
 
     runText = L"";
     ValidateRunCommandLine(nullptr);

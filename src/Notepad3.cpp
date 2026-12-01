@@ -6415,10 +6415,19 @@ static bool _HandleFileCommands(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lPar
 
     case IDM_FILE_OPENFAV:
         if (FileSave(FSF_Ask)) {
-            HPATHL hfile_pth = Path_Allocate(NULL);
-            if (FavoritesDlg(hwnd, hfile_pth)) {
-                if (Path_IsLnkFile(hfile_pth)) {
-                    Path_GetLnkPath(hfile_pth, hfile_pth);
+            std::wstring favorite;
+            if (FavoritesDlg(hwnd, favorite)) {
+                HPATHL hfile_pth = Path_Allocate(favorite.c_str());
+                if (!hfile_pth || !Path_Get(hfile_pth) ||
+                    wcscmp(Path_Get(hfile_pth), favorite.c_str()) != 0) {
+                    Path_Release(hfile_pth);
+                    InfoBoxLastError(L"FavoritesDlg", ERROR_OUTOFMEMORY);
+                    break;
+                }
+                if (Path_IsLnkFile(hfile_pth) && !Path_GetLnkPath(hfile_pth, hfile_pth)) {
+                    Path_Release(hfile_pth);
+                    InfoBoxLastError(L"FavoritesDlg", ERROR_GEN_FAILURE);
+                    break;
                 }
                 FileLoadFlags fLoadFlags = FLF_DontSave;
                 fLoadFlags |= Settings.SkipUnicodeDetection ? FLF_SkipUnicodeDetect : FLF_None;
@@ -6431,8 +6440,8 @@ static bool _HandleFileCommands(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lPar
                 else {
                     FileLoad(hfile_pth, fLoadFlags, 0, 0);
                 }
+                Path_Release(hfile_pth);
             }
-            Path_Release(hfile_pth);
         }
         break;
 

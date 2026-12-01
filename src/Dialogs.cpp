@@ -2032,70 +2032,59 @@ CASE_WM_CTLCOLOR_SET:
 //
 bool OpenWithDlg(HWND hwnd, LPCWSTR lpstrFile)
 {
-    bool result = false;
+    try {
+        std::wstring params(lpstrFile ? lpstrFile : L"");
+        std::wstring const currentFile(Path_IsNotEmpty(Paths.CurrentFile) ? Path_Get(Paths.CurrentFile) : L"");
+        std::wstring filename(PATHLONG_MAX_CCH, L'\0');
+        DLITEM dliOpenWith = { 0 };
+        dliOpenWith.mask = DLI_FILENAME;
+        dliOpenWith.pthFileName = filename.data();
+        WCHAR chDispayName[MAX_PATH_EXPLICIT] = { L'\0' };
+        Path_GetDisplayNamePath(chDispayName, COUNTOF(chDispayName), params.c_str(), NULL, true);
+        dliOpenWith.strDisplayName = chDispayName;
 
-    DLITEM dliOpenWith = { 0 };
-    dliOpenWith.mask = DLI_FILENAME;
-
-    HPATHL hpthFileName = Path_Allocate(lpstrFile);
-    if (!hpthFileName || (lpstrFile && *lpstrFile &&
-        (!Path_Get(hpthFileName) || wcscmp(Path_Get(hpthFileName), lpstrFile) != 0))) {
-        Path_Release(hpthFileName);
-        InfoBoxLastError(L"OpenWithDlg", ERROR_OUTOFMEMORY);
-        return false;
-    }
-    dliOpenWith.pthFileName = Path_WriteAccessBuf(hpthFileName, PATHLONG_MAX_CCH);
-    if (!dliOpenWith.pthFileName || Path_GetBufCount(hpthFileName) < PATHLONG_MAX_CCH) {
-        Path_Release(hpthFileName);
-        InfoBoxLastError(L"OpenWithDlg", ERROR_OUTOFMEMORY);
-        return false;
-    }
-
-    WCHAR chDispayName[MAX_PATH_EXPLICIT] = { L'\0' };
-    Path_GetDisplayName(chDispayName, COUNTOF(chDispayName), hpthFileName, NULL, true);
-    dliOpenWith.strDisplayName = chDispayName;
-
-    if (IsYesOkay(ThemedDialogBoxParam(Globals.hLngResContainer,MAKEINTRESOURCE(IDD_MUI_OPENWITH),
-                                       hwnd,OpenWithDlgProc,(LPARAM)&dliOpenWith))) {
-
-        Path_Sanitize(hpthFileName);
-        if (Path_IsLnkFile(hpthFileName)) {
-            Path_GetLnkPath(hpthFileName, hpthFileName);
+        if (!IsYesOkay(ThemedDialogBoxParam(Globals.hLngResContainer,MAKEINTRESOURCE(IDD_MUI_OPENWITH),
+                                           hwnd,OpenWithDlgProc,(LPARAM)&dliOpenWith))) {
+            return false;
         }
-
+        filename.resize(wcslen(filename.c_str()));
+        if (!Path_ResolveShortcutText(filename) || !Path_ResolveShortcutText(params)) {
+            InfoBoxLastError(L"OpenWithDlg", ERROR_GEN_FAILURE);
+            return false;
+        }
+        if (params.empty() || params.front() != L'"') {
+            params.insert(params.begin(), L'"');
+            params.push_back(L'"');
+        }
         HPATHL hpthDirectory = NULL;
-        if (Path_IsNotEmpty(Paths.CurrentFile)) {
-            hpthDirectory = Path_Copy(Paths.CurrentFile);
-            Path_RemoveFileSpec(hpthDirectory);
+        if (!currentFile.empty()) {
+            hpthDirectory = Path_Allocate(currentFile.c_str());
+            if (!hpthDirectory || !Path_Get(hpthDirectory) ||
+                wcscmp(Path_Get(hpthDirectory), currentFile.c_str()) != 0 ||
+                !Path_RemoveFileSpec(hpthDirectory)) {
+                Path_Release(hpthDirectory);
+                InfoBoxLastError(L"OpenWithDlg", ERROR_OUTOFMEMORY);
+                return false;
+            }
         }
-        //else {
-        //    pthDirectory = Path_Allocate(NULL);
-        //}
-
-        HPATHL hpthParams = Path_Allocate(lpstrFile);
-        // resolve links and get short path name
-        if (Path_IsLnkFile(hpthParams)) {
-            Path_GetLnkPath(hpthParams, hpthParams);
-        }
-        Path_Sanitize(hpthParams);
-        Path_QuoteSpaces(hpthParams, true);
-
         SHELLEXECUTEINFO sei = { sizeof(SHELLEXECUTEINFO) };
         sei.fMask = SEE_MASK_DEFAULT;
         sei.hwnd = hwnd;
-        sei.lpVerb = NULL;
-        sei.lpFile = Path_Get(hpthFileName);
-        sei.lpParameters = Path_Get(hpthParams);
+        sei.lpFile = filename.c_str();
+        sei.lpParameters = params.c_str();
         sei.lpDirectory = Path_Get(hpthDirectory);
         sei.nShow = SW_SHOWNORMAL;
-        result = ShellExecuteExW(&sei);
-
+        bool const result = ShellExecuteExW(&sei);
         Path_Release(hpthDirectory);
-        Path_Release(hpthParams);
+        return result;
     }
-
-    Path_Release(hpthFileName);
-    return result;
+    catch (const std::bad_alloc&) {
+        InfoBoxLastError(L"OpenWithDlg", ERROR_OUTOFMEMORY);
+    }
+    catch (const std::length_error&) {
+        InfoBoxLastError(L"OpenWithDlg", ERROR_OUTOFMEMORY);
+    }
+    return false;
 }
 
 
@@ -2309,29 +2298,27 @@ CASE_WM_CTLCOLOR_SET:
 //
 //  FavoritesDlg()
 //
-bool FavoritesDlg(HWND hwnd, HPATHL hpath_in_out)
+extern "C++" bool FavoritesDlg(HWND hwnd, std::wstring& path)
 {
-    DLITEM dliFavorite = { 0 };
-    dliFavorite.mask = DLI_FILENAME;
-
-    HPATHL hpthFileName = Path_Allocate(NULL);
-    dliFavorite.pthFileName = Path_WriteAccessBuf(hpthFileName, PATHLONG_MAX_CCH);
-    if (!dliFavorite.pthFileName || Path_GetBufCount(hpthFileName) < PATHLONG_MAX_CCH) {
-        Path_Release(hpthFileName);
+    try {
+        std::wstring filename(PATHLONG_MAX_CCH, L'\0');
+        DLITEM dliFavorite = { 0 };
+        dliFavorite.mask = DLI_FILENAME;
+        dliFavorite.pthFileName = filename.data();
+        if (IsYesOkay(ThemedDialogBoxParam(Globals.hLngResContainer,MAKEINTRESOURCE(IDD_MUI_FAVORITES),
+                                           hwnd,FavoritesDlgProc,(LPARAM)&dliFavorite))) {
+            filename.resize(wcslen(filename.c_str()));
+            path.swap(filename);
+            return true;
+        }
+    }
+    catch (const std::bad_alloc&) {
         InfoBoxLastError(L"FavoritesDlg", ERROR_OUTOFMEMORY);
-        return false;
     }
-
-    bool res = false;
-    if (IsYesOkay(ThemedDialogBoxParam(Globals.hLngResContainer,MAKEINTRESOURCE(IDD_MUI_FAVORITES),
-                                       hwnd,FavoritesDlgProc,(LPARAM)&dliFavorite))) {
-        Path_Sanitize(hpthFileName);
-        Path_Swap(hpath_in_out, hpthFileName);
-        res = true;
+    catch (const std::length_error&) {
+        InfoBoxLastError(L"FavoritesDlg", ERROR_OUTOFMEMORY);
     }
-
-    Path_Release(hpthFileName);
-    return res;
+    return false;
 }
 
 

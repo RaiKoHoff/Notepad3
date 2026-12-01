@@ -134,12 +134,11 @@ try {
 
     $openWithStart = $source.IndexOf('bool OpenWithDlg(HWND hwnd, LPCWSTR lpstrFile)', [StringComparison]::Ordinal)
     if ($openWithStart -lt 0) { throw 'Missing OpenWithDlg' }
-    $openWithPrepare = $source.IndexOf('    HPATHL hpthFileName = Path_Allocate(lpstrFile);', $openWithStart, [StringComparison]::Ordinal)
-    if ($openWithPrepare -lt 0) { throw 'Missing OpenWithDlg path preparation' }
-    $openWithPrepareEnd = $source.IndexOf('    WCHAR chDispayName', $openWithPrepare, [StringComparison]::Ordinal)
-    if ($openWithPrepareEnd -lt 0) { throw 'Missing OpenWithDlg path preparation end' }
-    Set-Content -LiteralPath (Join-Path $temp 'OpenWithPrepare.inc') -Encoding utf8 -Value $source.Substring($openWithPrepare, $openWithPrepareEnd - $openWithPrepare)
-    $favoriteStart = $source.IndexOf('bool FavoritesDlg(HWND hwnd, HPATHL hpath_in_out)', [StringComparison]::Ordinal)
+    $openWithBody = $source.IndexOf('{', $openWithStart)
+    $openWithEnd = [regex]::Match($source.Substring($openWithBody), '(?m)^}')
+    if (!$openWithEnd.Success) { throw 'Missing OpenWithDlg end' }
+    Set-Content -LiteralPath (Join-Path $temp 'OpenWithDlg.inc') -Encoding utf8 -Value $source.Substring($openWithStart, $openWithBody + $openWithEnd.Index + 1 - $openWithStart)
+    $favoriteStart = $source.IndexOf('extern "C++" bool FavoritesDlg(HWND hwnd, std::wstring& path)', [StringComparison]::Ordinal)
     if ($favoriteStart -lt 0) { throw 'Missing FavoritesDlg' }
     $favoriteBody = $source.IndexOf('{', $favoriteStart)
     $favoriteEnd = [regex]::Match($source.Substring($favoriteBody), '(?m)^}')
@@ -151,6 +150,10 @@ try {
         '(?ms)^\s*case IDOK: \{.*?^\s*\}\r?\n\s*break;')
     if (!$favoriteSelect.Success) { throw 'Missing FavoritesDlgProc selection' }
     Set-Content -LiteralPath (Join-Path $temp 'FavoritesSelect.inc') -Encoding utf8 -Value $favoriteSelect.Value
+    $favoriteCommandStart = $notepadSource.IndexOf('    case IDM_FILE_OPENFAV:', [StringComparison]::Ordinal)
+    $favoriteCommandEnd = $notepadSource.IndexOf('    case IDM_FILE_ADDTOFAV:', $favoriteCommandStart, [StringComparison]::Ordinal)
+    if ($favoriteCommandStart -lt 0 -or $favoriteCommandEnd -lt 0) { throw 'Missing Favorites command' }
+    Set-Content -LiteralPath (Join-Path $temp 'FavoritesCommand.inc') -Encoding utf8 -Value $notepadSource.Substring($favoriteCommandStart, $favoriteCommandEnd - $favoriteCommandStart)
     $runStart = $source.IndexOf('static INT_PTR CALLBACK RunDlgProc(', [StringComparison]::Ordinal)
     if ($runStart -lt 0) { throw 'Missing RunDlgProc' }
     $runBrowse = [regex]::Match($source.Substring($runStart), '(?ms)^\s*case IDC_SEARCHEXE: \{.*?^\s*\}\r?\n\s*break;')

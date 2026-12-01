@@ -1945,10 +1945,15 @@ size_t PTHAPI Path_GetLongPathNameEx(HPATHL hpth_in_out)
 //
 void PTHAPI Path_GetDisplayName(LPWSTR lpszDisplayName, const DWORD cchDisplayName, const HPATHL hpth, LPCWSTR repl, bool bStripPath)
 {
+    Path_GetDisplayNamePath(lpszDisplayName, cchDisplayName, PathGet(hpth), repl, bStripPath);
+}
+
+extern "C++" void Path_GetDisplayNamePath(LPWSTR lpszDisplayName, DWORD cchDisplayName, LPCWSTR path, LPCWSTR repl, bool bStripPath)
+{
     if (!lpszDisplayName || (cchDisplayName == 0)) {
         return;
     }
-    if (Path_IsEmpty(hpth)) {
+    if (!path || !*path) {
         if (!StrIsEmptyW(repl)) {
             StringCchCopyW(lpszDisplayName, cchDisplayName, repl);
         }
@@ -1956,7 +1961,7 @@ void PTHAPI Path_GetDisplayName(LPWSTR lpszDisplayName, const DWORD cchDisplayNa
     }
 
     try {
-        std::wstring display(bStripPath ? Path_FindFileName(hpth) : PathGet(hpth));
+        std::wstring display(bStripPath ? Path_FindFileNamePath(path) : path);
         if (display.length() >= cchDisplayName) {
             size_t const infix_len = wcslen(PATHDSPL_INFIX);
             if (cchDisplayName > infix_len * 2 + 2) {
@@ -2056,6 +2061,26 @@ bool PTHAPI Path_IsLnkFile(const HPATHL hpth)
         return false;
     }
     return Path_GetLnkPath(hpth, NULL);
+}
+
+extern "C++" bool Path_ResolveShortcutText(std::wstring& path)
+{
+    LPCWSTR const filename = Path_FindFileNamePath(path.c_str());
+    LPCWSTR const extension = filename ? wcsrchr(filename, L'.') : NULL;
+    if (!extension || _wcsicmp(extension, L".lnk") != 0) {
+        return true;
+    }
+    OwnedPath const handle(Path_Allocate(path.c_str()));
+    if (!handle || !Path_Get(handle.get()) || wcscmp(Path_Get(handle.get()), path.c_str()) != 0) {
+        return false;
+    }
+    if (Path_IsLnkFile(handle.get())) {
+        if (!Path_GetLnkPath(handle.get(), handle.get())) {
+            return false;
+        }
+        path.assign(Path_Get(handle.get()));
+    }
+    return true;
 }
 // ----------------------------------------------------------------------------
 

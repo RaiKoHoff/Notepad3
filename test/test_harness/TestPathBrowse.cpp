@@ -15,6 +15,10 @@ void TestFailHeap(int);
 bool TestHeapFailed();
 void TestSetShellMode(int);
 int TestShellSaves();
+int TestShellLoads();
+void TestShellSetResult(LPCWSTR);
+void TestFailNew(int);
+bool TestNewFailed();
 LPCWSTR TestShellSavePath();
 }
 
@@ -71,6 +75,35 @@ int main()
     TestSetShellMode(5);
     CHECK(!Path_CreateFavLnkPath(L"sample", path, L"C:\\favorites") && TestShellSaves() == 0);
     TestSetShellMode(0);
+    Path_Release(path);
+
+    std::wstring shortcut = L"C:\\folder\\file.txt";
+    TestSetShellMode(1);
+    CHECK(Path_ResolveShortcutText(shortcut) && shortcut == L"C:\\folder\\file.txt" && TestShellLoads() == 0);
+    shortcut = L"C:\\folder\\file.LNK";
+    CHECK(Path_ResolveShortcutText(shortcut) && shortcut == L"C:\\target\\file.txt" && TestShellLoads() == 2);
+    shortcut = L"C:\\folder\\file.lnk";
+    TestSetShellMode(2);
+    CHECK(Path_ResolveShortcutText(shortcut) && shortcut == L"C:\\folder\\file.lnk");
+    TestSetShellMode(1);
+    TestFailNew(1);
+    CHECK(Path_ResolveShortcutText(shortcut) && TestNewFailed() && shortcut == L"C:\\folder\\file.lnk");
+    TestSetShellMode(10);
+    CHECK(!Path_ResolveShortcutText(shortcut) && shortcut == L"C:\\folder\\file.lnk" && TestShellLoads() == 2);
+    TestSetShellMode(1);
+    TestShellSetResult(L"");
+    CHECK(!Path_ResolveShortcutText(shortcut) && shortcut == L"C:\\folder\\file.lnk");
+    TestSetShellMode(1);
+    TestFailHeap(1);
+    CHECK(!Path_ResolveShortcutText(shortcut) && TestHeapFailed() && shortcut == L"C:\\folder\\file.lnk");
+    TestSetShellMode(0);
+
+    WCHAR fromText[16] = L"unchanged";
+    WCHAR fromHandle[16] = L"unchanged";
+    path = Path_Allocate(L"C:\\folder\\abcdefghijklmnopqrst.txt");
+    Path_GetDisplayNamePath(fromText, ARRAYSIZE(fromText), Path_Get(path), nullptr, true);
+    Path_GetDisplayName(fromHandle, ARRAYSIZE(fromHandle), path, nullptr, true);
+    CHECK(wcscmp(fromText, fromHandle) == 0 && wcscmp(fromText, L"abc ... txt") == 0);
     Path_Release(path);
     if (failures) return 1;
     puts("Directory browse checks passed.");
