@@ -27,6 +27,8 @@ Evidence scope: code inspection of long-path prefix conditions, comparison norma
 
 Do not call Win32 file APIs directly with `Path_Get(hpth)`. Use PathLib wrappers, which conditionally apply the `\\?\` prefix when long paths are not enabled and the path is at least 260 characters.
 
+Shell's [`StrRetToBufW`](https://learn.microsoft.com/en-us/windows/win32/api/shlwapi/nf-shlwapi-strrettobufw) truncates names that do not fit; a successful conversion does not by itself establish a complete path. `src\Dlapi.cpp:IL_GetDisplayName` uses this API for selected filenames.
+
 | Wrapper | Win32 API |
 |---|---|
 | `Path_CreateFile` | `CreateFileW` |

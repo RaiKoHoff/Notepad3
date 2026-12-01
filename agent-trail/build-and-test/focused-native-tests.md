@@ -9,6 +9,7 @@ pwsh -NoProfile -File test\test_files\encoding\TestEncodingDetection.ps1
 $tests = 'test\test_harness'
 pwsh -NoProfile -File "$tests\TestOpenDialogDirectory.ps1"
 pwsh -NoProfile -File "$tests\TestCreateDirectory.ps1"
+pwsh -NoProfile -File "$tests\TestDlapi.ps1" -Windowless -Architecture x64
 pwsh -NoProfile -File "$tests\TestLexerDialogSorting.ps1"
 pwsh -NoProfile -File "$tests\TestZoomTooltipPosition.ps1"
 pwsh -NoProfile -File "$tests\TestWebTemplates.ps1"
@@ -44,7 +45,7 @@ The PathLib runner links production PathLib and DynStrg to C and C++ callers. It
 
 The Helpers runner links production Helpers, PathLib and DynStrg to a C caller. It covers string/path parsing and escaping; unrelated application callbacks are failure stubs. It also exercises extracted AppID logic with a stub property store, not real Explorer integration or GUI behavior.
 
-The Dlapi runner links production Dlapi, PathLib and DynStrg to a C caller. It checks filters and display names using shell items, PIDL size and concatenation, and directory-list and icon-thread behavior with a hidden message-only parent and list-view control. It does not exercise visible UI.
+The Dlapi runner links production Dlapi, PathLib and DynStrg to a C caller. It checks filters and display names using shell items, PIDL size and concatenation, and directory-list and icon-thread behavior with a hidden message-only parent and list-view control. `-Windowless` skips the hidden-window and icon-thread checks; it retains Shell item and stubbed selection-failure checks. Neither mode exercises visible UI.
 
 The Styles runner extracts the production lexer registry, selection functions and style-backup copy callbacks, then links them with lexer definitions and a C caller. It covers shebang, name, extension and wildcard matching and backup copying; editor integration and UI are not exercised.
 

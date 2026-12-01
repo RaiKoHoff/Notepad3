@@ -14,6 +14,36 @@ static volatile LONG pidlIconCalls;
 static volatile LONG invalidPidlFlags;
 static volatile LONG failIconPostThread;
 static volatile LONG failedIconPosts;
+static bool failDisplayConversion;
+static LV_ITEMDATA* fakeListItem;
+
+static HRESULT STDMETHODCALLTYPE FailGetDisplayName(IShellFolder* folder, PCUITEMID_CHILD pidl, SHGDNF flags, STRRET* value)
+{
+    (void)folder;
+    (void)pidl;
+    (void)flags;
+    (void)value;
+    return E_FAIL;
+}
+
+LRESULT WINAPI TestDlapiSendMessage(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam)
+{
+    if (hwnd == (HWND)(UINT_PTR)1 && message == LVM_GETITEMW) {
+        LVITEMW* item = (LVITEMW*)lParam;
+        item->lParam = (LPARAM)fakeListItem;
+        return TRUE;
+    }
+    return SendMessageW(hwnd, message, wParam, lParam);
+}
+
+HRESULT WINAPI TestDlapiStrRetToBuf(STRRET* value, PCUITEMID_CHILD pidl, LPWSTR buffer, UINT count)
+{
+    if (failDisplayConversion) {
+        if (value->uType == STRRET_WSTR) CoTaskMemFree(value->pOleStr);
+        return E_FAIL;
+    }
+    return StrRetToBufW(value, pidl, buffer, count);
+}
 
 DWORD_PTR WINAPI TestDlapiGetFileInfo(LPCWSTR path, DWORD attributes, SHFILEINFOW* info, UINT size, UINT flags)
 {
@@ -256,7 +286,22 @@ static void CheckShellItem(LPCWSTR path, bool directory)
     if (SUCCEEDED(hr) && parent && child) {
         WCHAR display[MAX_PATH] = L"";
         bool displayResult = IL_GetDisplayName(parent, child, SHGDN_FORPARSING, display, ARRAYSIZE(display));
-        CHECK(!displayResult && wcscmp(display, path) == 0);
+        CHECK(displayResult && wcscmp(display, path) == 0);
+        failDisplayConversion = true;
+        CHECK(!IL_GetDisplayName(parent, child, SHGDN_FORPARSING, display, ARRAYSIZE(display)));
+        failDisplayConversion = false;
+
+        LV_ITEMDATA listItem = { (LPITEMIDLIST)child, parent };
+        WCHAR filename[PATHLONG_MAX_CCH] = L"";
+        DLITEM selected = { DLI_FILENAME | DLI_TYPE, filename, NULL, DLE_NONE };
+        fakeListItem = &listItem;
+        CHECK(DirList_GetItem((HWND)(UINT_PTR)1, 0, &selected) == 0);
+        CHECK(wcscmp(filename, path) == 0 && selected.ntype == (directory ? DLE_DIR : DLE_FILE));
+        failDisplayConversion = true;
+        CHECK(DirList_GetItem((HWND)(UINT_PTR)1, 0, &selected) == -1);
+        CHECK(selected.ntype == DLE_NONE);
+        failDisplayConversion = false;
+        fakeListItem = NULL;
 
         DL_FILTER filter;
         DirList_CreateFilter(&filter, L"*.txt;*.exe", false);
@@ -278,8 +323,15 @@ static void CheckShellItem(LPCWSTR path, bool directory)
     CoTaskMemFree(absolute);
 }
 
-int main(void)
+int main(int argc, char** argv)
 {
+    if (argc > 2 || (argc == 2 && strcmp(argv[1], "--windowless") != 0)) return 2;
+    IShellFolderVtbl failedVtbl = { 0 };
+    failedVtbl.GetDisplayNameOf = FailGetDisplayName;
+    IShellFolder failedFolder = { &failedVtbl };
+    WCHAR failedName[16] = L"";
+    CHECK(!IL_GetDisplayName(&failedFolder, NULL, SHGDN_FORPARSING, failedName, ARRAYSIZE(failedName)));
+
     unsigned char first[] = { 4, 0, 0x11, 0x22, 0, 0 };
     unsigned char second[] = { 4, 0, 0x33, 0x44, 0, 0 };
     CHECK(IL_GetSize(NULL) == 0);
@@ -309,7 +361,7 @@ int main(void)
             CheckShellItem(executable, false);
             CHECK(PathRemoveFileSpecW(executable));
             CheckShellItem(executable, true);
-            CheckDirectoryPidl(executable);
+            if (argc == 1) CheckDirectoryPidl(executable);
         }
         CoUninitialize();
     }

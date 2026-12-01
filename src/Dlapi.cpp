@@ -681,6 +681,9 @@ bool DirList_Sort(HWND hwnd,int lFlags,bool fRev)
 //
 int DirList_GetItem(HWND hwnd,int iItem,LPDLITEM lpdli)
 {
+    if (lpdli->mask & DLI_TYPE) {
+        lpdli->ntype = DLE_NONE;
+    }
     if (iItem == -1) {
         if (ListView_GetSelectedCount(hwnd)) {
             iItem = ListView_GetNextItem(hwnd,-1,LVNI_ALL | LVNI_SELECTED);
@@ -705,10 +708,11 @@ int DirList_GetItem(HWND hwnd,int iItem,LPDLITEM lpdli)
     LPLV_ITEMDATA lplvid = (LPLV_ITEMDATA)lvi.lParam;
 
     // Filename
-    if (lpdli->mask & DLI_FILENAME)
-
-        IL_GetDisplayName(lplvid->lpsf,lplvid->pidl,SHGDN_FORPARSING,
-            lpdli->pthFileName, PATHLONG_MAX_CCH);
+    if ((lpdli->mask & DLI_FILENAME) &&
+        !IL_GetDisplayName(lplvid->lpsf,lplvid->pidl,SHGDN_FORPARSING,
+            lpdli->pthFileName, PATHLONG_MAX_CCH)) {
+        return -1;
+    }
 
     // Displayname
     if (lpdli->mask & DLI_DISPNAME)
@@ -1467,7 +1471,7 @@ bool IL_GetDisplayName(LPSHELLFOLDER lpsf,
             pidl,
             dwFlags,
             &str)) {
-        return StrRetToBuf(&str,pidl,lpszDisplayName,nDisplayName);
+        return SUCCEEDED(StrRetToBuf(&str,pidl,lpszDisplayName,nDisplayName));
     }
     return false;
 }
