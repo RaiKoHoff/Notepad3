@@ -125,7 +125,10 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "Instance lookup tests failed: $LASTEXITCODE" }
 
     if ($source.Contains('static void _RememberSaveCopyDirectory(')) {
-    $saveCopyFunctions = foreach ($signature in @('static void _PrepareSaveDialogDirectory(', 'static void _RememberSaveCopyDirectory(')) {
+    $hasDefaultDirectoryHelper = $source.Contains('static DWORD _SetDefaultDirectoryFromFile(')
+    $saveCopySignatures = @('static void _PrepareSaveDialogDirectory(', 'static void _RememberSaveCopyDirectory(')
+    if ($hasDefaultDirectoryHelper) { $saveCopySignatures += 'static DWORD _SetDefaultDirectoryFromFile(' }
+    $saveCopyFunctions = foreach ($signature in $saveCopySignatures) {
         $start = $source.IndexOf($signature, [StringComparison]::Ordinal)
         if ($start -lt 0) { throw "Missing $signature" }
         $body = $source.IndexOf('{', $start)
@@ -133,7 +136,10 @@ try {
         if (!$end.Success) { throw "Missing end of $signature" }
         $source.Substring($start, $body + $end.Index + 1 - $start)
     }
-    Set-Content -LiteralPath (Join-Path $temp 'SaveCopyDirectory.inc') -Encoding utf8 -Value ($saveCopyFunctions -join "`n")
+    Set-Content -LiteralPath (Join-Path $temp 'SaveCopyDirectory.inc') -Encoding utf8 -Value @(
+        "#define HAS_DEFAULT_DIRECTORY_HELPER $([int]$hasDefaultDirectoryHelper)",
+        ($saveCopyFunctions -join "`n")
+    )
     & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl $nativeFlags /std:c++20 /EHsc `"$PSScriptRoot\TestSaveCopyDirectory.cpp`" PathLib.obj DynStrg.obj /Fe:TestSaveCopyDirectory.exe /link /OPT:REF /NODEFAULTLIB:user32-stub.lib /NODEFAULTLIB:uxtheme-stub.lib shell32.lib shlwapi.lib ole32.lib uuid.lib user32.lib advapi32.lib gdi32.lib"
     if ($LASTEXITCODE -ne 0) { throw 'Save Copy directory test build failed' }
     & (Join-Path $temp 'TestSaveCopyDirectory.exe')

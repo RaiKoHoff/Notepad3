@@ -17,10 +17,10 @@ struct {
     HPATHL ModuleDirectory;
 } Paths;
 struct {
-    HPATHL DefaultDirectoryOverride;
+    std::wstring DefaultDirectoryOverride;
     bool SaveRecentFiles;
 } Settings;
-struct { HPATHL DefaultDirectory; } Settings2;
+struct { std::wstring DefaultDirectory; } Settings2;
 struct { std::vector<std::wstring>* pFileMRU; } Globals;
 static int FOLDERID_Documents;
 static std::vector<std::wstring> directories;
@@ -80,11 +80,11 @@ static int MRU_Enum(std::vector<std::wstring>* mru, int index, LPWSTR buf, int c
 
 int wmain() {
     TestPath current{}, working{ L"C:\\Working", {} }, module{ L"C:\\App", {} };
-    TestPath overrideDir{}, defaultDir{}, output{};
+    TestPath output{};
     std::vector<std::wstring> mru;
     Paths = { &current, &working, &module };
-    Settings = { &overrideDir, true };
-    Settings2 = { &defaultDir };
+    Settings = { L"", true };
+    Settings2 = { L"" };
     Globals = { &mru };
     directories = { L"C:\\Working", L"C:\\Recent", L"C:\\Current",
                     L"C:\\Override", L"C:\\Default", L"C:\\Explicit", L"C:\\App\\Recent", L"C:\\" };
@@ -121,17 +121,17 @@ int wmain() {
     working.value = L"C:\\Working";
     mru = { L"\"Recent\\file.txt\"" };
     check("quoted relative history", L"C:\\App\\Recent");
-    defaultDir.value = L"C:\\Default";
+    Settings2.DefaultDirectory = L"C:\\Default";
     check("configured default precedes history", L"C:\\Default");
-    overrideDir.value = L"C:\\Override";
+    Settings.DefaultDirectoryOverride = L"C:\\Override";
     check("menu default precedes configured default", L"C:\\Override");
     current.value = L"C:\\Current\\file.txt";
     check("current file precedes defaults", L"C:\\Current");
     output.value = L"C:\\Explicit";
     check("explicit directory precedes current file", L"C:\\Explicit");
     current.value.clear();
-    overrideDir.value.clear();
-    defaultDir.value.clear();
+    Settings.DefaultDirectoryOverride.clear();
+    Settings2.DefaultDirectory.clear();
     mru.clear();
     working.value = L"C:\\Missing";
     check("invalid working directory falls back to Documents", L"C:\\Documents");

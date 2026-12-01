@@ -39,7 +39,7 @@ try {
     $deleterEnd = $config.IndexOf('};', $deleterStart, [StringComparison]::Ordinal)
     if ($deleterEnd -lt 0) { throw 'Missing SettingsPathDeleter end' }
     $deleter = $config.Substring($deleterStart, $deleterEnd + 2 - $deleterStart)
-    $functions = @('static bool _LoadToolSetting(', 'static bool _LoadDirectorySetting(', 'static bool _SavePathSettingText(', 'static bool _SavePathSetting(', 'static bool _MRU_FindPathChecked(', 'bool MRU_FindPath(',
+    $functions = @('static bool _PrepareDefaultDirectory(', 'static void _LoadRedirectDefaultDirectory(', 'static bool _LoadToolSetting(', 'static bool _LoadDirectorySetting(', 'static bool _SavePathSettingText(', 'static bool _MRU_FindPathChecked(', 'bool MRU_FindPath(',
         'static bool _MRU_StorePath(', 'extern "C++" bool MRU_AddPathChecked(', 'bool MRU_AddPath(',
         'bool MRU_Load(', 'bool MRU_MergeSave(')
     $extracted = foreach ($name in $functions) {
@@ -54,7 +54,7 @@ try {
     Set-Content -LiteralPath (Join-Path $temp 'Persistence.inc') -Encoding utf8 -Value ($deleter + "`n`n" + ($extracted -join "`n`n"))
     $directorySaveStart = $config.IndexOf('    if (StringCchCompareXI(Settings.OpenWithDir.c_str()', [StringComparison]::Ordinal)
     if ($directorySaveStart -lt 0) { throw 'Missing directory settings save block' }
-    $directorySaveEnd = $config.IndexOf('    if (Path_IsNotEmpty(Settings.DefaultDirectoryOverride))', $directorySaveStart, [StringComparison]::Ordinal)
+    $directorySaveEnd = $config.IndexOf('    SAVE_VALUE_IF_NOT_EQ_DEFAULT(Int, PathNameFormat);', $directorySaveStart, [StringComparison]::Ordinal)
     if ($directorySaveEnd -lt 0) { throw 'Missing directory settings save block end' }
     Set-Content -LiteralPath (Join-Path $temp 'DirectorySettingsSave.inc') -Encoding utf8 -Value $config.Substring($directorySaveStart, $directorySaveEnd - $directorySaveStart)
     & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl $flags /std:c++20 /EHsc /I`"$temp`" `"$PSScriptRoot\TestPathPersistence.cpp`" PathLib.obj DynStrg.obj TestPathLibCpp.obj /Fe:TestPathPersistence.exe /link /OPT:REF shell32.lib shlwapi.lib ole32.lib uuid.lib user32.lib"

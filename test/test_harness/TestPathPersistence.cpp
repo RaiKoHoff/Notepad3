@@ -10,6 +10,7 @@
 
 SETTINGS_T Settings = {};
 SETTINGS_T Defaults = {};
+SETTINGS2_T Settings2 = {};
 FLAGS_T Flags = {};
 PATHS_T Paths = {};
 extern "C" void TestSetPersistenceMode(int);
@@ -38,6 +39,14 @@ static int deletes;
 static WCHAR savedKey[64];
 static WCHAR deletedKey[64];
 static LPCWSTR settingValue;
+static LPCWSTR redirectValue;
+static struct { LPCWSTR Settings2_Section = L"Settings2"; } testConstants;
+#define Constants testConstants
+extern "C" size_t IniFileGetString(const HPATHL, LPCWSTR, LPCWSTR, LPCWSTR fallback, LPWSTR output, size_t capacity)
+{
+    StringCchCopyW(output, capacity, redirectValue ? redirectValue : fallback);
+    return wcslen(output);
+}
 static struct TestIni {
     LPCWSTR GetValue(LPCWSTR, LPCWSTR, LPCWSTR fallback) const {
         return settingValue ? settingValue : fallback;
@@ -54,7 +63,8 @@ bool IniSectionDelete(LPCWSTR, LPCWSTR key, bool)
     ++deletes;
     return SUCCEEDED(StringCchCopyW(deletedKey, ARRAYSIZE(deletedKey), key));
 }
-void DiagLog(const wchar_t*, ...) {}
+static int diagnostics;
+void DiagLog(const wchar_t*, ...) { ++diagnostics; }
 
 static MRULIST base;
 static MRULIST diskList;
@@ -205,31 +215,94 @@ int main()
     CHECK(!_LoadToolSetting(setting, L"test", L"filebrowser.exe") && setting == L"previous");
     SetEnvironmentVariableW(L"NP3_TOOL_TEST", nullptr);
     settingValue = nullptr;
+    std::wstring directorySetting = L"previous";
+    CHECK(_PrepareDefaultDirectory(directorySetting, L"\"relative\\folder\"", L"DefaultDirectory", true, false, true));
+    CHECK(directorySetting == L"relative\\folder");
+    CHECK(_PrepareDefaultDirectory(directorySetting, L"", L"DefaultDirectory", true, false, true));
+    CHECK(directorySetting == L"relative\\folder");
+    CHECK(_PrepareDefaultDirectory(directorySetting, L"\"child\\..\\folder\"", L"DefaultDirectoryOverride", true, true, false));
+    CHECK(directorySetting == L"D:\\app\\folder");
+    CHECK(_PrepareDefaultDirectory(directorySetting, L"", L"DefaultDirectoryOverride", true, true, false));
+    CHECK(directorySetting.empty());
+    directorySetting = L"previous";
+    int const logsBeforeOversized = diagnostics;
+    CHECK(!_PrepareDefaultDirectory(directorySetting, oversized.c_str(), L"DefaultDirectory", true, false, true));
+    CHECK(directorySetting == L"previous" && diagnostics == logsBeforeOversized + 1);
+    TestFailHeap(1);
+    CHECK(!_PrepareDefaultDirectory(directorySetting, L"child\\folder", L"DefaultDirectoryOverride", true, true, false));
+    CHECK(TestHeapFailed() && directorySetting == L"previous");
+    TestSetExpandMode(1);
+    CHECK(!_PrepareDefaultDirectory(directorySetting, L"child\\folder", L"DefaultDirectoryOverride", true, true, false));
+    CHECK(directorySetting == L"previous");
+    CHECK(!_PrepareDefaultDirectory(directorySetting, L"%UNKNOWN%\\folder", L"DefaultDirectory", true, false, true));
+    CHECK(directorySetting == L"previous");
+    TestSetExpandMode(0);
+    TestFailNew(1);
+    CHECK(!_PrepareDefaultDirectory(directorySetting, L"a sufficiently long directory setting to require allocation", L"DefaultDirectory", true, false, true));
+    CHECK(TestNewFailed() && directorySetting == L"previous");
+    Settings2.DefaultDirectory = L"previous";
+    redirectValue = L"\"first\\directory\"";
+    _LoadRedirectDefaultDirectory(path);
+    CHECK(Settings2.DefaultDirectory == L"first\\directory");
+    for (LPCWSTR input : { L"\"'mixed quotes'\"", L"%CSIDL:DESKTOP%\\folder" }) {
+        HPATHL legacy = Path_Allocate(input);
+        CHECK(Path_ExpandEnvStringsChecked(legacy));
+        redirectValue = input;
+        _LoadRedirectDefaultDirectory(path);
+        CHECK(Path_Get(legacy) && Settings2.DefaultDirectory == Path_Get(legacy));
+        Path_Release(legacy);
+    }
+    redirectValue = L"second\\directory";
+    _LoadRedirectDefaultDirectory(path);
+    CHECK(Settings2.DefaultDirectory == L"second\\directory");
+    redirectValue = L"";
+    _LoadRedirectDefaultDirectory(path);
+    CHECK(Settings2.DefaultDirectory == L"second\\directory");
+    redirectValue = nullptr;
+    _LoadRedirectDefaultDirectory(path);
+    CHECK(Settings2.DefaultDirectory == L"second\\directory");
+    redirectValue = L"\"\"";
+    _LoadRedirectDefaultDirectory(path);
+    CHECK(Settings2.DefaultDirectory.empty());
+    Settings2.DefaultDirectory = L"second\\directory";
+    redirectValue = oversized.c_str();
+    _LoadRedirectDefaultDirectory(path);
+    CHECK(Settings2.DefaultDirectory == L"second\\directory");
+    TestFailNew(1);
+    _LoadRedirectDefaultDirectory(path);
+    CHECK(TestNewFailed() && Settings2.DefaultDirectory == L"second\\directory");
+    redirectValue = nullptr;
     Settings.OpenWithDir = L"D:\\app\\other";
     Defaults.OpenWithDir = L"D:\\users\\desktop";
     Settings.FavoritesDir = Defaults.FavoritesDir = L"D:\\users\\favorites";
     SaveDirectorySettings();
     CHECK(saves == 1 && wcscmp(savedKey, L"OpenWithDir") == 0 && wcscmp(savedValue, L"other\\") == 0);
-    CHECK(deletes == 1 && wcscmp(deletedKey, L"Favorites") == 0);
+    CHECK(deletes == 2 && wcscmp(deletedKey, L"DefaultDirectoryOverride") == 0);
     Settings.OpenWithDir = Defaults.OpenWithDir;
     Settings.FavoritesDir = L"D:\\app\\favorites";
     SaveDirectorySettings();
     CHECK(saves == 2 && wcscmp(savedKey, L"Favorites") == 0 && wcscmp(savedValue, L"favorites\\") == 0);
-    CHECK(deletes == 2 && wcscmp(deletedKey, L"OpenWithDir") == 0);
+    CHECK(deletes == 4 && wcscmp(deletedKey, L"DefaultDirectoryOverride") == 0);
+    Settings.OpenWithDir = Defaults.OpenWithDir;
+    Settings.FavoritesDir = Defaults.FavoritesDir;
+    Settings.DefaultDirectoryOverride = L"child\\..\\folder";
+    SaveDirectorySettings();
+    CHECK(saves == 3 && wcscmp(savedKey, L"DefaultDirectoryOverride") == 0 && wcscmp(savedValue, L"D:\\app\\folder") == 0);
+    Settings.DefaultDirectoryOverride.clear();
     saves = 0;
-    CHECK(_SavePathSetting(L"test", L"path", path, true));
+    CHECK(_SavePathSettingText(L"test", L"path", Path_Get(path), true));
     CHECK(saves == 1 && wcscmp(savedValue, L"first.txt\\") == 0);
     CHECK(_SavePathSettingText(L"test", L"path", L"D:\\app\\first.txt", true));
     CHECK(saves == 2 && wcscmp(savedValue, L"first.txt\\") == 0);
     TestSetPersistenceMode(3);
-    CHECK(!_SavePathSetting(L"test", L"path", path, true));
+    CHECK(!_SavePathSettingText(L"test", L"path", Path_Get(path), true));
     CHECK(saves == 2 && wcscmp(savedValue, L"first.txt\\") == 0);
     TestSetPersistenceMode(1);
     CHECK(Path_Reset(path, L"child\\..\\folder") > 0);
-    CHECK(_SavePathSetting(L"test", L"path", path, false));
+    CHECK(_SavePathSettingText(L"test", L"path", Path_Get(path), false));
     CHECK(saves == 3 && wcscmp(savedValue, L"D:\\app\\folder") == 0);
     TestSetExpandMode(1);
-    CHECK(!_SavePathSetting(L"test", L"path", path, false));
+    CHECK(!_SavePathSettingText(L"test", L"path", Path_Get(path), false));
     CHECK(saves == 3 && wcscmp(savedValue, L"D:\\app\\folder") == 0);
     TestSetExpandMode(0);
     CHECK(Path_Reset(path, L"D:\\app\\first.txt") > 0);

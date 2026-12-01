@@ -1020,11 +1020,6 @@ static void _InitGlobals()
     Flags.bDocViewOnlyFromFileAttr = DefaultFlags.bDocViewOnlyFromFileAttr = false;
 
 
-    Settings.DefaultDirectoryOverride = Path_Allocate(NULL);
-    Defaults.DefaultDirectoryOverride = Path_Allocate(NULL);
-
-    Settings2.DefaultDirectory = Path_Allocate(NULL);
-
     FocusedView.HideNonMatchedLines = false;
     FocusedView.CodeFoldingAvailable = false;
     FocusedView.ShowCodeFolding = true;
@@ -1181,11 +1176,6 @@ static void _CleanUpResources(const HWND hwnd, bool bIsInitialized)
     MRU_Destroy(Globals.pFileMRU);
     MRU_Destroy(Globals.pMRUfind);
     MRU_Destroy(Globals.pMRUreplace);
-
-    Path_Release(Settings2.DefaultDirectory);
-
-    Path_Release(Settings.DefaultDirectoryOverride);
-    Path_Release(Defaults.DefaultDirectoryOverride);
 
     ReleaseEFR(&(Defaults.EFR_Data));
     ReleaseEFR(&(Settings.EFR_Data));
@@ -5974,9 +5964,9 @@ LRESULT MsgInitMenu(HWND hwnd, WPARAM wParam, LPARAM lParam)
 
     CheckCmd(hmenu, IDM_SET_MULTIPLE_SELECTION, Settings.MultipleSelection);
 
-    CheckCmd(hmenu, IDM_SET_DEFAULTDIR, Path_IsNotEmpty(Settings.DefaultDirectoryOverride));
+    CheckCmd(hmenu, IDM_SET_DEFAULTDIR, !Settings.DefaultDirectoryOverride.empty());
     EnableCmd(hmenu, IDM_SET_DEFAULTDIR, Path_IsNotEmpty(Paths.CurrentFile));
-    EnableCmd(hmenu, IDM_SET_DEFAULTDIR_RESET, Path_IsNotEmpty(Settings.DefaultDirectoryOverride));
+    EnableCmd(hmenu, IDM_SET_DEFAULTDIR_RESET, !Settings.DefaultDirectoryOverride.empty());
 
     bool const dwr = (Settings.RenderingTechnology > SC_TECHNOLOGY_DEFAULT);
     //bool const gdi = ((Settings.RenderingTechnology % SC_TECHNOLOGY_DIRECTWRITEDC) == 0);
@@ -7665,6 +7655,31 @@ static bool _HandleEditFind(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam)
 }
 
 
+static DWORD _SetDefaultDirectoryFromFile(std::wstring& target, HPATHL file)
+{
+    LPCWSTR const source = Path_Get(file);
+    if (!source || !*source) { return ERROR_INVALID_DATA; }
+    HPATHL const directory = Path_Copy(file);
+    if (!directory || !Path_Get(directory) || wcscmp(Path_Get(directory), source) != 0 ||
+        !Path_RemoveFileSpec(directory) || !Path_Get(directory)) {
+        Path_Release(directory);
+        return ERROR_OUTOFMEMORY;
+    }
+    DWORD error = ERROR_SUCCESS;
+    try {
+        std::wstring value(Path_Get(directory));
+        target.swap(value);
+    }
+    catch (const std::bad_alloc&) {
+        error = ERROR_OUTOFMEMORY;
+    }
+    catch (const std::length_error&) {
+        error = ERROR_INSUFFICIENT_BUFFER;
+    }
+    Path_Release(directory);
+    return error;
+}
+
 //=============================================================================
 //
 //  _HandleViewAndSettingsCommands() - Handler for MsgCommand()
@@ -7835,18 +7850,15 @@ static bool _HandleViewAndSettingsCommands(HWND hwnd, UINT umsg, WPARAM wParam, 
 
     case IDM_SET_DEFAULTDIR:
         if (IsCmdEnabled(hwnd, IDM_SET_DEFAULTDIR)) {
-            HPATHL hpthDir = Path_Allocate(NULL);
-            Path_Reset(hpthDir, Path_Get(Paths.CurrentFile));
-            Path_RemoveFileSpec(hpthDir);
-            Path_Reset(Settings.DefaultDirectoryOverride, Path_Get(hpthDir));
-            Path_Release(hpthDir);
+            DWORD const error = _SetDefaultDirectoryFromFile(Settings.DefaultDirectoryOverride, Paths.CurrentFile);
+            if (error != ERROR_SUCCESS) { InfoBoxLastError(L"DefaultDirectoryOverride", error); }
         }
         break;
 
 
     case IDM_SET_DEFAULTDIR_RESET:
         if (IsCmdEnabled(hwnd, IDM_SET_DEFAULTDIR_RESET)) {
-            Path_Empty(Settings.DefaultDirectoryOverride, true);
+            Settings.DefaultDirectoryOverride.clear();
         }
         break;
 

@@ -17,6 +17,7 @@ SETTINGS_T Settings{};
 
 static bool failNew;
 static bool failLength;
+static bool failHeap;
 static int logs;
 void* operator new(size_t size)
 {
@@ -28,7 +29,10 @@ void* operator new(size_t size)
 void operator delete(void* memory) noexcept { std::free(memory); }
 void operator delete(void* memory, size_t) noexcept { std::free(memory); }
 extern "C" void DiagLog(const wchar_t*, ...) { ++logs; }
-extern "C" LPVOID WINAPI TestHeapAlloc(HANDLE heap, DWORD flags, SIZE_T bytes) { return HeapAlloc(heap, flags, bytes); }
+extern "C" LPVOID WINAPI TestHeapAlloc(HANDLE heap, DWORD flags, SIZE_T bytes) {
+    if (failHeap) { failHeap = false; return nullptr; }
+    return HeapAlloc(heap, flags, bytes);
+}
 extern "C" LPVOID WINAPI TestHeapReAlloc(HANDLE heap, DWORD flags, LPVOID ptr, SIZE_T bytes) { return HeapReAlloc(heap, flags, ptr, bytes); }
 extern "C" BOOL WINAPI TestHeapFree(HANDLE heap, DWORD flags, LPVOID ptr) { return HeapFree(heap, flags, ptr); }
 
@@ -79,6 +83,25 @@ int main()
     Path_Reset(file, longFile.c_str());
     _RememberSaveCopyDirectory(lastCopyDirectory, file);
     CHECK(lastCopyDirectory == longFile.substr(0, longFile.size() - 9));
+
+#if HAS_DEFAULT_DIRECTORY_HELPER
+    std::wstring overrideDirectory = L"previous";
+    CHECK(_SetDefaultDirectoryFromFile(overrideDirectory, Paths.CurrentFile) == ERROR_SUCCESS);
+    CHECK(overrideDirectory == L"C:\\work");
+    overrideDirectory = L"previous";
+    failHeap = true;
+    CHECK(_SetDefaultDirectoryFromFile(overrideDirectory, Paths.CurrentFile) == ERROR_OUTOFMEMORY);
+    CHECK(!failHeap && overrideDirectory == L"previous");
+    Path_Reset(Paths.CurrentFile, longFile.c_str());
+    failNew = true;
+    CHECK(_SetDefaultDirectoryFromFile(overrideDirectory, Paths.CurrentFile) == ERROR_OUTOFMEMORY);
+    CHECK(!failNew && overrideDirectory == L"previous");
+    failLength = true;
+    CHECK(_SetDefaultDirectoryFromFile(overrideDirectory, Paths.CurrentFile) == ERROR_INSUFFICIENT_BUFFER);
+    CHECK(!failLength && overrideDirectory == L"previous");
+    CHECK(_SetDefaultDirectoryFromFile(overrideDirectory, nullptr) == ERROR_INVALID_DATA);
+    CHECK(overrideDirectory == L"previous");
+#endif
 
     Path_Release(file);
     Path_Release(directory);

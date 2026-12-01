@@ -7704,11 +7704,11 @@ static void _CanonicalizeInitialDir(HPATHL hpth_in_out, bool bMustBeWritable)
             Path_Reset(hpth_in_out, Path_Get(Paths.CurrentFile));
             Path_RemoveFileSpec(hpth_in_out);
         }
-        else if (Path_IsNotEmpty(Settings.DefaultDirectoryOverride)) {
-            Path_Reset(hpth_in_out, Path_Get(Settings.DefaultDirectoryOverride));
+        else if (!Settings.DefaultDirectoryOverride.empty()) {
+            Path_Reset(hpth_in_out, Settings.DefaultDirectoryOverride.c_str());
         }
-        else if (Path_IsNotEmpty(Settings2.DefaultDirectory)) {
-            Path_Reset(hpth_in_out, Path_Get(Settings2.DefaultDirectory));
+        else if (!Settings2.DefaultDirectory.empty()) {
+            Path_Reset(hpth_in_out, Settings2.DefaultDirectory.c_str());
         }
         else {
             Path_Reset(hpth_in_out, Path_Get(Paths.WorkingDirectory));
@@ -7739,7 +7739,7 @@ static void _CanonicalizeInitialDir(HPATHL hpth_in_out, bool bMustBeWritable)
 static void _ResolveOpenInitialDir(HPATHL hpth_in_out)
 {
     if (Path_IsEmpty(hpth_in_out) && Path_IsEmpty(Paths.CurrentFile) &&
-        Path_IsEmpty(Settings.DefaultDirectoryOverride) && Path_IsEmpty(Settings2.DefaultDirectory) &&
+        Settings.DefaultDirectoryOverride.empty() && Settings2.DefaultDirectory.empty() &&
         Settings.SaveRecentFiles && MRU_Count(Globals.pFileMRU) > 0) {
         LPWSTR const fileBuf = Path_WriteAccessBuf(hpth_in_out, PATHLONG_MAX_CCH);
         int const fileLength = MRU_Enum(Globals.pFileMRU, 0, fileBuf, (int)Path_GetBufCount(hpth_in_out));

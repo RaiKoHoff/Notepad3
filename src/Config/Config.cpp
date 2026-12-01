@@ -1023,6 +1023,68 @@ static bool _CheckAndSetIniFile(HPATHL hpth_in_out)
 // ============================================================================
 
 
+static bool _PrepareDefaultDirectory(std::wstring& target, LPCWSTR source, LPCWSTR key,
+                                     bool trimQuotes, bool canonicalize, bool keepEmpty)
+{
+    HPATHL path = NULL;
+    bool prepared = false;
+    try {
+        size_t length = 0;
+        if (source && SUCCEEDED(StringCchLengthW(source, PATHLONG_MAX_CCH, &length))) {
+            std::wstring value(source, length);
+            if (trimQuotes && !value.empty()) {
+                StrTrimW(value.data(), L"\"'");
+                value.resize(wcslen(value.c_str()));
+            }
+            if (value.empty()) {
+                if (!keepEmpty) { target.clear(); }
+                prepared = true;
+            }
+            else if (canonicalize) {
+                path = Path_Allocate(value.c_str());
+                if (path && Path_Get(path) && wcscmp(Path_Get(path), value.c_str()) == 0 &&
+                    Path_CanonicalizeEx(path, Paths.ModuleDirectory) && Path_Get(path)) {
+                    value.assign(Path_Get(path));
+                    if (value.size() < PATHLONG_MAX_CCH) {
+                        target.swap(value);
+                        prepared = true;
+                    }
+                }
+            }
+            else if (Path_ExpandToolSetting(value) == ERROR_SUCCESS && value.size() < PATHLONG_MAX_CCH) {
+                target.swap(value);
+                prepared = true;
+            }
+        }
+    }
+    catch (const std::bad_alloc&) {}
+    catch (const std::length_error&) {}
+    Path_Release(path);
+    if (!prepared) { DiagLog(L"Settings: unable to prepare %s\n", key); }
+    return prepared;
+}
+
+static void _LoadRedirectDefaultDirectory(const HPATHL ini)
+{
+    try {
+        std::wstring buffer(PATHLONG_MAX_CCH + 1, L'\0');
+        size_t const length = IniFileGetString(ini, Constants.Settings2_Section, L"DefaultDirectory",
+                                               L"", buffer.data(), buffer.size());
+        if (length >= PATHLONG_MAX_CCH) {
+            DiagLog(L"Settings: unable to prepare DefaultDirectory\n");
+        }
+        else if (length) {
+            _PrepareDefaultDirectory(Settings2.DefaultDirectory, buffer.c_str(), L"DefaultDirectory", false, false, true);
+        }
+    }
+    catch (const std::bad_alloc&) {
+        DiagLog(L"Settings: unable to prepare DefaultDirectory\n");
+    }
+    catch (const std::length_error&) {
+        DiagLog(L"Settings: unable to prepare DefaultDirectory\n");
+    }
+}
+
 static bool _HandleIniFileRedirect(LPCWSTR lpszSecName, LPCWSTR lpszKeyName, HPATHL hpth_in_out, int maxDepth)
 {
     bool result = false;
@@ -1032,15 +1094,7 @@ static bool _HandleIniFileRedirect(LPCWSTR lpszSecName, LPCWSTR lpszKeyName, HPA
         }
 
         // pick up DefaultDirectory from each redirecting INI (later files override earlier ones)
-        HPATHL hdefDir = Path_Allocate(NULL);
-        LPWSTR const defDirBuf = Path_WriteAccessBuf(hdefDir, PATHLONG_MAX_CCH);
-        if (IniFileGetString(hpth_in_out, Constants.Settings2_Section, L"DefaultDirectory", L"", defDirBuf, PATHLONG_MAX_CCH)) {
-            Path_Sanitize(hdefDir);
-            Path_FreeExtra(hdefDir, 0);
-            Path_Reset(Settings2.DefaultDirectory, Path_Get(hdefDir));
-            Path_ExpandEnvStrings(Settings2.DefaultDirectory);
-        }
-        Path_Release(hdefDir);
+        _LoadRedirectDefaultDirectory(hpth_in_out);
 
         HPATHL hredirect = Path_Allocate(NULL);
         LPWSTR const buf = Path_WriteAccessBuf(hredirect, PATHLONG_MAX_CCH);
@@ -1405,11 +1459,9 @@ void LoadSettings()
         Settings2.DefaultExtension, COUNTOF(Settings2.DefaultExtension));
     StrTrim(Settings2.DefaultExtension, L" \t.");
 
-    IniSectionGetStringNoQuotes(IniSecSettings2, L"DefaultDirectory", L"", pPathBuffer, PATHLONG_MAX_CCH);
-    if (StrIsNotEmpty(pPathBuffer)) {
-        Path_Reset(Settings2.DefaultDirectory, pPathBuffer);
-        Path_ExpandEnvStrings(Settings2.DefaultDirectory);
-    }
+    _PrepareDefaultDirectory(Settings2.DefaultDirectory,
+                             s_INI.GetValue(IniSecSettings2, L"DefaultDirectory", L""),
+                             L"DefaultDirectory", true, false, true);
 
     IniSectionGetStringNoQuotes(IniSecSettings2, L"FileDlgFilters", L"", pPathBuffer, XHUGE_BUFFER);
     if (StrIsNotEmpty(pPathBuffer)) {
@@ -1793,15 +1845,9 @@ void LoadSettings()
                           Paths.WorkingDirectory, IniSecSettings, L"Favorites");
 
     // DefaultDirectoryOverride (user-settable override for Settings2.DefaultDirectory)
-    {
-        LPWSTR const wchDefDirOvrd = Path_WriteAccessBuf(Settings.DefaultDirectoryOverride, PATHLONG_MAX_CCH);
-        if (IniSectionGetStringNoQuotes(IniSecSettings, L"DefaultDirectoryOverride", L"",
-                                         wchDefDirOvrd, PATHLONG_MAX_CCH)) {
-            Path_Sanitize(Settings.DefaultDirectoryOverride);
-            Path_FreeExtra(Settings.DefaultDirectoryOverride, 0);
-            Path_CanonicalizeEx(Settings.DefaultDirectoryOverride, Paths.ModuleDirectory);
-        }
-    }
+    _PrepareDefaultDirectory(Settings.DefaultDirectoryOverride,
+                             s_INI.GetValue(IniSecSettings, L"DefaultDirectoryOverride", L""),
+                             L"DefaultDirectoryOverride", true, true, false);
 
     GET_INT_VALUE_FROM_INISECTION(PathNameFormat, 1, 0, 2);
     GET_INT_VALUE_FROM_INISECTION(WordWrapMode, 0, 0, 1);
@@ -2201,11 +2247,6 @@ static bool _SavePathSettingText(LPCWSTR section, LPCWSTR key, LPCWSTR value, bo
     return saved;
 }
 
-static bool _SavePathSetting(LPCWSTR section, LPCWSTR key, const HPATHL value, bool relative)
-{
-    return _SavePathSettingText(section, key, Path_Get(value), relative);
-}
-
 static bool _SaveSettings(bool bForceSaveSettings)
 {
     if (!IsIniFileCached()) {
@@ -2299,8 +2340,8 @@ static bool _SaveSettings(bool bForceSaveSettings)
     } else {
         IniSectionDelete(IniSecSettings, L"Favorites", false);
     }
-    if (Path_IsNotEmpty(Settings.DefaultDirectoryOverride)) {
-        _SavePathSetting(IniSecSettings, L"DefaultDirectoryOverride", Settings.DefaultDirectoryOverride, false);
+    if (!Settings.DefaultDirectoryOverride.empty()) {
+        _SavePathSettingText(IniSecSettings, L"DefaultDirectoryOverride", Settings.DefaultDirectoryOverride.c_str(), false);
     } else {
         IniSectionDelete(IniSecSettings, L"DefaultDirectoryOverride", false);
     }

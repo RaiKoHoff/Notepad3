@@ -762,7 +762,7 @@ typedef struct SETTINGS_T {
     EDITFINDREPLACE EFR_Data;
     std::wstring OpenWithDir;
     std::wstring FavoritesDir;
-    HPATHL DefaultDirectoryOverride;
+    std::wstring DefaultDirectoryOverride;
     WCHAR ToolbarButtons[MIDSZ_BUFFER];
     WCHAR MultiEdgeLines[MIDSZ_BUFFER];
     WCHAR CurrentThemeName[SMALL_BUFFER];
@@ -873,7 +873,7 @@ typedef struct SETTINGS2_T {
     COLORREF DarkModeTxtColor;
 #endif
 
-    HPATHL DefaultDirectory;
+    std::wstring DefaultDirectory;
     std::wstring FileBrowserPath;
     std::wstring GrepWinPath;
     std::wstring AdministrationTool;
