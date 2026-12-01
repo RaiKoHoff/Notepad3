@@ -1,0 +1,189 @@
+#include <windows.h>
+#include <wininet.h>
+#include <shlwapi.h>
+#include <strsafe.h>
+#include <cstdio>
+
+extern "C" {
+#include "..\..\src\Helpers.h"
+#include "..\..\src\PathLib.h"
+GLOBALS_T Globals{};
+PATHS_T Paths{};
+FLAGS_T Flags{};
+SETTINGS_T Settings{};
+CONSTANTS_T const Constants{};
+}
+
+static int failHeapAt;
+static int heapFrees;
+extern "C" LPVOID WINAPI TestHeapAlloc(HANDLE heap, DWORD flags, SIZE_T bytes)
+{
+    if (failHeapAt && --failHeapAt == 0) return nullptr;
+    return HeapAlloc(heap, flags, bytes);
+}
+extern "C" LPVOID WINAPI TestHeapReAlloc(HANDLE heap, DWORD flags, LPVOID ptr, SIZE_T bytes)
+{
+    if (failHeapAt && --failHeapAt == 0) return nullptr;
+    return HeapReAlloc(heap, flags, ptr, bytes);
+}
+extern "C" BOOL WINAPI TestHeapFree(HANDLE heap, DWORD flags, LPVOID ptr) { ++heapFrees; return HeapFree(heap, flags, ptr); }
+
+static WCHAR const s_wchWndClass[] = L"Notepad3Test";
+#include "InstanceLookupMode.inc"
+#if !SCOPED_INSTANCE_LOOKUP
+static HPATHL s_pthCheckFilePath;
+#endif
+static HPATHL nestedPath;
+static bool triggerNested;
+static bool nestedFound;
+static HWND nestedWindow;
+static bool failFirstWindow;
+#if SCOPED_INSTANCE_LOOKUP
+static int errors;
+static DWORD lastError;
+static DWORD InfoBoxLastError(LPCWSTR, DWORD error) { ++errors; lastError = error; return error; }
+#endif
+static HWND const firstWindow = reinterpret_cast<HWND>(1);
+static HWND const secondWindow = reinterpret_cast<HWND>(2);
+#define IDC_FILENAME 123
+
+static int TestGetClassName(HWND, LPWSTR output, int capacity)
+{
+    return SUCCEEDED(StringCchCopyW(output, capacity, s_wchWndClass)) ? 12 : 0;
+}
+static HWND TestGetDlgItem(HWND hwnd, int) { return hwnd; }
+static LRESULT TestSendMessageTimeout(HWND hwnd, UINT, WPARAM capacity, LPARAM buffer, UINT, UINT, PDWORD_PTR result);
+static BOOL TestEnumWindows(WNDENUMPROC callback, LPARAM context)
+{
+    if (!callback(firstWindow, context)) return FALSE;
+    return callback(secondWindow, context);
+}
+#undef GetClassName
+#undef GetDlgItem
+#undef SendMessageTimeout
+#undef EnumWindows
+#define GetClassName TestGetClassName
+#define GetDlgItem TestGetDlgItem
+#define SendMessageTimeout TestSendMessageTimeout
+#define EnumWindows TestEnumWindows
+
+#include "InstanceLookup.inc"
+
+static LRESULT TestSendMessageTimeout(HWND hwnd, UINT, WPARAM capacity, LPARAM buffer, UINT, UINT, PDWORD_PTR result)
+{
+    if (triggerNested) {
+        triggerNested = false;
+#if SCOPED_INSTANCE_LOOKUP
+        nestedFound = FindOtherInstance(&nestedWindow, nestedPath) == InstanceLookupResult::Found;
+#else
+        nestedFound = FindOtherInstance(&nestedWindow, nestedPath);
+#endif
+    }
+    if (hwnd == firstWindow && failFirstWindow) return 0;
+    LPCWSTR const path = hwnd == firstWindow ? L"C:\\lookup\\inner.txt" : L"C:\\lookup\\outer.txt";
+    HRESULT const copied = StringCchCopyW(reinterpret_cast<LPWSTR>(buffer), capacity, path);
+    *result = SUCCEEDED(copied) ? wcslen(path) : 0;
+    return SUCCEEDED(copied);
+}
+
+#if SCOPED_INSTANCE_LOOKUP
+struct DropEntry { HPATHL eff; HPATHL orig; };
+static int registeredSnapshots, openedDrops, launchedDrops, focusedWindows;
+static void _RegisterDropSnapshot(HPATHL) { ++registeredSnapshots; }
+static LRESULT _OnDropOneFile(HWND, HPATHL, WININFO*) { ++openedDrops; return 0; }
+static BOOL TestSetForegroundWindow(HWND) { ++focusedWindows; return TRUE; }
+static LONG InfoBoxLng(UINT, LPCWSTR, UINT, ...) { return 0; }
+static WININFO GetMyWindowPlacement(HWND, MONITORINFO*, int, bool) { return {}; }
+static bool DialogNewWindow(HWND, bool, HPATHL, WININFO*) { ++launchedDrops; return true; }
+#undef SetForegroundWindow
+#define SetForegroundWindow TestSetForegroundWindow
+#ifndef IDS_MUI_DROP_CAP_EXCEEDED
+#define IDS_MUI_DROP_CAP_EXCEEDED 1
+#endif
+#include "InstanceCallers.inc"
+#endif
+
+static int failures;
+#define CHECK(expr) do { if (!(expr)) { std::fprintf(stderr, "line %d: %s\n", __LINE__, #expr); ++failures; } } while (0)
+
+int main()
+{
+    Globals.hndlProcessHeap = GetProcessHeap();
+    Paths.WorkingDirectory = Path_Allocate(L"C:\\lookup");
+#if !SCOPED_INSTANCE_LOOKUP
+    s_pthCheckFilePath = Path_Allocate(NULL);
+#endif
+    nestedPath = Path_Allocate(L"C:\\lookup\\inner.txt");
+    HPATHL outerPath = Path_Allocate(L"C:\\lookup\\outer.txt");
+    HPATHL missingPath = Path_Allocate(L"C:\\lookup\\missing.txt");
+    HPATHL emptyPath = Path_Allocate(L"");
+    CHECK(Paths.WorkingDirectory && nestedPath && outerPath && missingPath && emptyPath);
+    HWND found = nullptr;
+#if SCOPED_INSTANCE_LOOKUP
+    CHECK(FindOtherInstance(&found, outerPath) == InstanceLookupResult::Found && found == secondWindow);
+    CHECK(FindOtherInstance(&found, missingPath) == InstanceLookupResult::NotFound && !found);
+    CHECK(FindOtherInstance(&found, emptyPath) == InstanceLookupResult::NotFound && !found);
+    HPATHL upperPath = Path_Allocate(L"C:\\LOOKUP\\OUTER.TXT");
+    CHECK(FindOtherInstance(&found, upperPath) == InstanceLookupResult::Found && found == secondWindow);
+    Path_Release(upperPath);
+    HPATHL dottedPath = Path_Allocate(L"C:\\lookup\\folder\\..\\outer.txt");
+    CHECK(Path_StrgComparePath(dottedPath, outerPath, Paths.WorkingDirectory, true) == 0);
+    CHECK(FindOtherInstance(&found, dottedPath) == InstanceLookupResult::Found && found == secondWindow);
+    Path_Release(dottedPath);
+    failFirstWindow = true;
+    CHECK(FindOtherInstance(&found, outerPath) == InstanceLookupResult::Found && found == secondWindow);
+    failFirstWindow = false;
+    triggerNested = true;
+    CHECK(FindOtherInstance(&found, outerPath) == InstanceLookupResult::Found);
+    CHECK(nestedFound && nestedWindow == firstWindow && found == secondWindow);
+
+    for (int failure = 1; failure <= 6; ++failure) {
+        failHeapAt = failure;
+        int const previousErrors = errors;
+        found = firstWindow;
+        CHECK(FindOtherInstance(&found, outerPath) == InstanceLookupResult::Failed);
+        CHECK(!failHeapAt && !found && errors == previousErrors + 1 && lastError == ERROR_OUTOFMEMORY);
+    }
+    CHECK(FindOtherInstance(&found, nullptr) == InstanceLookupResult::Failed && lastError == ERROR_INVALID_PARAMETER);
+
+    HPATHL loadPath = Path_Copy(outerPath);
+    int const previousFrees = heapFrees;
+    failHeapAt = 1;
+    CHECK(!TestLoadLookup(loadPath));
+    CHECK(!failHeapAt && heapFrees >= previousFrees + 2);
+    failHeapAt = 1;
+    CHECK(TestStartupLookup(outerPath) && !failHeapAt);
+    Flags.bSingleFileInstance = true;
+    DropEntry entry{ outerPath, outerPath };
+    failHeapAt = 1;
+    TestDropLookup(&entry, false);
+    CHECK(!failHeapAt && registeredSnapshots == 1 && openedDrops == 0 && launchedDrops == 0 && focusedWindows == 0);
+    TestDropLookup(&entry, false);
+    CHECK(focusedWindows == 1 && registeredSnapshots == 2 && openedDrops == 0 && launchedDrops == 0);
+    entry.orig = missingPath;
+    TestDropLookup(&entry, false);
+    CHECK(openedDrops == 1 && registeredSnapshots == 3 && launchedDrops == 0);
+    TestDropLookup(&entry, true);
+    CHECK(launchedDrops == 1);
+#else
+    CHECK(FindOtherInstance(&found, outerPath) && found == secondWindow);
+    CHECK(!FindOtherInstance(&found, missingPath) && !found);
+    failFirstWindow = true;
+    CHECK(FindOtherInstance(&found, outerPath) && found == secondWindow);
+    failFirstWindow = false;
+    triggerNested = true;
+    CHECK(FindOtherInstance(&found, outerPath));
+    CHECK(nestedFound && nestedWindow == firstWindow);
+    CHECK(found == firstWindow); // Characterize the legacy global being overwritten.
+#endif
+    Path_Release(emptyPath);
+    Path_Release(missingPath);
+    Path_Release(outerPath);
+    Path_Release(nestedPath);
+#if !SCOPED_INSTANCE_LOOKUP
+    Path_Release(s_pthCheckFilePath);
+#endif
+    Path_Release(Paths.WorkingDirectory);
+    std::printf("Instance lookup checks: %d failures\n", failures);
+    return failures ? 1 : 0;
+}
