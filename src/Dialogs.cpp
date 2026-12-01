@@ -2923,7 +2923,7 @@ CASE_WM_CTLCOLOR_SET:
                     break;
 
                 case LVN_GETDISPINFO: {
-                    // done by BackgroundWorker FileMRUIconThread()
+                    // Icons are supplied by the list icon task.
                 }
                 break;
 

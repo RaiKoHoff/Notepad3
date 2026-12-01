@@ -954,12 +954,14 @@ extern FOCUSEDVIEW_T FocusedView;
 
 //=============================================================================
 
+#if defined(BACKGROUND_WORKER) && defined(__cplusplus)
 typedef struct BackgroundWorker {
-    HWND   hwnd;
-    HANDLE eventCancel;
-    HANDLE workerThread;
-    HPATHL hFilePath; // PATHLONG_MAX_CCH
+    HWND   hwnd = NULL;
+    HANDLE eventCancel = NULL;
+    HANDLE workerThread = INVALID_HANDLE_VALUE;
+    std::wstring filePath;
 } BackgroundWorker;
+#endif
 
 //=============================================================================
 

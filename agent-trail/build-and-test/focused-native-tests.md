@@ -42,7 +42,7 @@ The dynamic-string runner links the production unit to a C caller with test-only
 
 The PathLib runner links production PathLib and DynStrg to C and C++ callers. It covers path comparison, normalization, quoting, relative and UNC paths, a long path and known-folder lookup; it does not exercise shell-link or folder-dialog UI.
 
-The Helpers runner links production Helpers, PathLib and DynStrg to a C caller. It covers string/path parsing, escaping and a controlled worker cancellation; unrelated application callbacks are failure stubs, and AppID and GUI behavior are not exercised.
+The Helpers runner links production Helpers, PathLib and DynStrg to a C caller. It covers string/path parsing and escaping; unrelated application callbacks are failure stubs. It also exercises extracted AppID logic with a stub property store, not real Explorer integration or GUI behavior.
 
 The Dlapi runner links production Dlapi, PathLib and DynStrg to a C caller. It checks filters and display names using shell items, PIDL size and concatenation, and directory-list and icon-thread behavior with a hidden message-only parent and list-view control. It does not exercise visible UI.
 

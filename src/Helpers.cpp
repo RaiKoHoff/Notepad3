@@ -616,10 +616,9 @@ bool IsRunAsAdmin()
     return (bool)fIsRunAsAdmin;
 }
 
-//=============================================================================
-
-
-void BackgroundWorker_Init(BackgroundWorker* worker, HWND hwnd, const HPATHL hFilePath)
+#if defined(BACKGROUND_WORKER)
+extern "C++" {
+void BackgroundWorker_Init(BackgroundWorker* worker, HWND hwnd, LPCWSTR filePath)
 {
     if (worker) {
         if (IS_VALID_HANDLE(worker->eventCancel)) {
@@ -630,10 +629,12 @@ void BackgroundWorker_Init(BackgroundWorker* worker, HWND hwnd, const HPATHL hFi
         worker->eventCancel = CreateEvent(NULL, TRUE, FALSE, NULL);
         worker->workerThread = INVALID_HANDLE_VALUE;
         if (IS_VALID_HANDLE(worker->eventCancel)) {
-            worker->hFilePath = Path_Allocate(Path_Get(hFilePath));
-            if (worker->hFilePath) {
+            try {
+                worker->filePath.assign(filePath ? filePath : L"");
                 return;
             }
+            catch (const std::bad_alloc&) {}
+            catch (const std::length_error&) {}
             CloseHandle(worker->eventCancel);
         }
         worker->eventCancel = INVALID_HANDLE_VALUE;
@@ -675,12 +676,13 @@ void BackgroundWorker_Destroy(BackgroundWorker* worker)
         if (IS_VALID_HANDLE(hEvent)) {
             CloseHandle(hEvent);
         }
-        Path_Release(worker->hFilePath);
-        worker->hFilePath = NULL;
+        worker->filePath.clear();
     }
 }
 
 // inline bool BackgroundWorker_Continue(BackgroundWorker* worker);
+}
+#endif
 
 //=============================================================================
 //
