@@ -18,6 +18,7 @@ extern "C" {
 SETTINGS_T Settings{};
 GLOBALS_T Globals{};
 PATHS_T Paths{};
+SETTINGS2_T Settings2{};
 }
 
 #include "RunHelpers.inc"
@@ -49,6 +50,22 @@ static bool growExpansion;
 static int failCurrentDirectory;
 static bool failModuleFileName;
 static bool failLength;
+static int toolErrors;
+static DWORD toolError;
+static int browserWarnings;
+static int exploreCommands;
+static int adminSearchMode;
+static int adminSearchCalls;
+static bool grepExecutableExists;
+static std::wstring grepExecutable;
+static std::wstring grepDirectory;
+static std::wstring grepPreparedOptions;
+static struct {
+    LPCWSTR FileBrowserMiniPath = L"minipath.exe";
+    LPCWSTR FileSearchGrepWin = L"grepWin.exe";
+    struct { LPCWSTR NoAdminTool = L"NoAdminTool"; } SuppressKey;
+} testConstants;
+#define Constants testConstants
 
 void* operator new(size_t size) {
     if (failLength) {
@@ -122,6 +139,7 @@ static BOOL TestShellExecuteExW(SHELLEXECUTEINFOW* info) {
     launchedArguments = info->lpParameters ? info->lpParameters : L"";
     launchedDirectory = info->lpDirectory ? info->lpDirectory : L"";
     launchedMask = info->fMask;
+    info->hInstApp = reinterpret_cast<HINSTANCE>(static_cast<INT_PTR>(shellSuccess ? 33 : 0));
     return shellSuccess;
 }
 static BOOL TestEndDialog(HWND, INT_PTR) { ++closed; return TRUE; }
@@ -183,6 +201,19 @@ static void BrowseRunCommand() {
 }
 
 #include "GrepWinArgs.inc"
+#include "GrepWinHelpers.inc"
+static int modulePathCalls;
+static void TestGrepModulePath(HPATHL path) {
+    ++modulePathCalls;
+    if (path) { Path_Reset(path, L"C:\\Notepad3\\Notepad3.exe"); }
+}
+#define Path_GetModuleFilePath TestGrepModulePath
+static bool TestGrepEditorModule(std::wstring& result) {
+#include "GrepWinEditorModule.inc"
+    result.swap(editorcmd);
+    return editorReady;
+}
+#undef Path_GetModuleFilePath
 static bool TestGrepOptions(std::wstring& options) {
     bool optionsReady = true;
 #include "GrepWinOptions.inc"
@@ -191,6 +222,7 @@ static bool TestGrepOptions(std::wstring& options) {
 static bool grepIniExists;
 static bool TestGrepIniExists(HPATHL) { return grepIniExists; }
 static int TestGrepInfoBox(UINT, LPCWSTR, UINT) { return 0; }
+static DWORD InfoBoxLastError(LPCWSTR, DWORD);
 #define Path_IsExistingFile TestGrepIniExists
 #define InfoBoxLng TestGrepInfoBox
 #define IDS_MUI_ERR_GREPWIN_PORTAPPS 4
@@ -202,6 +234,7 @@ static void TestGrepLaunch(bool optionsReady) {
     std::wstring options = L"/custom";
     HPATHL hGrepWinIniPath = Path_Allocate(L"C:\\grepWin\\grepwin.ini");
     HPATHL pthSearchDir = Path_Allocate(L"C:\\Search Folder");
+    bool const searchDirReady = true;
     HPATHL hExeFilePath = Path_Allocate(L"C:\\grepWin\\grepWin.exe");
     HPATHL hGrepWinDir = Path_Allocate(L"C:\\grepWin");
 #include "GrepWinLaunch.inc"
@@ -220,11 +253,145 @@ static std::wstring TestGrepArguments(bool bIsPortableApps, bool iniExists, LPCW
     return result;
 }
 
+static DWORD InfoBoxLastError(LPCWSTR, DWORD error) { ++toolErrors; toolError = error; return error; }
+static int InfoBoxLng(UINT, LPCWSTR, UINT, ...) { ++browserWarnings; return IDCANCEL; }
+static bool IsYesOkay(INT_PTR answer) { return LOWORD(answer) == IDOK || LOWORD(answer) == IDYES; }
+static void TestSendWMCommand(HWND, int) { ++exploreCommands; }
+#undef SendWMCommand
+#define SendWMCommand TestSendWMCommand
+static DWORD TestAdminSearchPath(LPCWSTR, LPCWSTR, LPCWSTR, DWORD capacity, LPWSTR output, LPWSTR*) {
+    ++adminSearchCalls;
+    if (adminSearchMode == 1) { return 0; }
+    if (adminSearchMode == 2) { return capacity + 1; }
+    StringCchCopyW(output, capacity, L"C:\\Tools\\admin.exe");
+    return static_cast<DWORD>(wcslen(output));
+}
+#define IDS_MUI_ERR_BROWSE 6
+#define IDS_MUI_ERR_ADMINEXE 7
+#define IDM_FILE_EXPLORE_DIR 8
+#define SearchPathW TestAdminSearchPath
+#include "DialogFileBrowse.inc"
+#include "DialogAdminExe.inc"
+#undef SearchPathW
+static bool TestGrepExecutableExists(HPATHL) { return grepExecutableExists; }
+#define Path_IsExistingFile TestGrepExecutableExists
+static void TestGrepPrepare() {
+#include "GrepWinPrepare.inc"
+    grepExecutable = Path_Get(hExeFilePath) ? Path_Get(hExeFilePath) : L"";
+    grepDirectory = Path_Get(hGrepWinDir) ? Path_Get(hGrepWinDir) : L"";
+    grepPreparedOptions = options;
+    Path_Release(hExeFilePath);
+    Path_Release(hGrepWinDir);
+}
+#undef Path_IsExistingFile
+
 static int failures;
 #define CHECK(expr) do { if (!(expr)) { std::printf("Failed at line %d: %s\n", __LINE__, #expr); ++failures; } } while (0)
 
 int main() {
     Globals.hndlProcessHeap = GetProcessHeap();
+    Paths.ModuleDirectory = Path_Allocate(L"C:\\Notepad3");
+    Paths.WorkingDirectory = Path_Allocate(L"C:\\Work");
+    Paths.CurrentFile = Path_Allocate(L"C:\\Docs\\current file.txt");
+    shellSuccess = true;
+    Settings2.FileBrowserPath = L"\"C:\\Tools\\browser.exe\" /flag";
+    DialogFileBrowse(nullptr);
+    CHECK(launches == 1 && launchedFile == L"C:\\Tools\\browser.exe");
+    CHECK(launchedArguments == L"/flag \"C:\\Docs\\current file.txt\"" && toolErrors == 0);
+    Settings2.FileBrowserPath = L"explorer.exe";
+    DialogFileBrowse(nullptr);
+    CHECK(exploreCommands == 1 && launches == 1);
+    Settings2.FileBrowserPath.clear();
+    DialogFileBrowse(nullptr);
+    CHECK(launches == 2 && launchedFile == L"minipath.exe");
+    Settings2.FileBrowserPath.assign(PATHLONG_MAX_CCH, L'x');
+    DialogFileBrowse(nullptr);
+    CHECK(launches == 2 && toolError == ERROR_INSUFFICIENT_BUFFER);
+    Settings2.FileBrowserPath = L"C:\\Tools\\browser.exe";
+    failAllocationAt = 1;
+    DialogFileBrowse(nullptr);
+    CHECK(launches == 2 && toolError == ERROR_OUTOFMEMORY && !failAllocationAt);
+    failNewAt = 1;
+    DialogFileBrowse(nullptr);
+    CHECK(launches == 2 && toolError == ERROR_OUTOFMEMORY && !failNewAt);
+    Settings2.FileBrowserPath = L"C:\\Tools\\browser.exe " + std::wstring(PATHLONG_MAX_CCH - 26, L'x');
+    DialogFileBrowse(nullptr);
+    CHECK(launches == 2 && toolError == ERROR_INSUFFICIENT_BUFFER);
+    launches = toolErrors = 0;
+    Settings2.AdministrationTool = L"admin.exe";
+    DialogAdminExe(nullptr, true);
+    CHECK(launches == 1 && launchedFile == L"C:\\Tools\\admin.exe" && adminSearchCalls == 1);
+    adminSearchMode = 2;
+    DialogAdminExe(nullptr, true);
+    CHECK(launches == 1 && toolError == ERROR_INSUFFICIENT_BUFFER);
+    adminSearchMode = 1;
+    DialogAdminExe(nullptr, true);
+    CHECK(launches == 2 && launchedFile.find(L"admin.exe") != std::wstring::npos);
+    failAllocationAt = 1;
+    DialogAdminExe(nullptr, true);
+    CHECK(launches == 2 && toolError == ERROR_OUTOFMEMORY && !failAllocationAt);
+    failNewAt = 1;
+    DialogAdminExe(nullptr, true);
+    CHECK(launches == 2 && toolError == ERROR_OUTOFMEMORY && !failNewAt);
+    int const searchesBefore = adminSearchCalls;
+    DialogAdminExe(nullptr, false);
+    CHECK(launches == 3 && adminSearchCalls == searchesBefore);
+    Settings2.AdministrationTool.clear();
+    DialogAdminExe(nullptr, true);
+    CHECK(launches == 3);
+    adminSearchMode = 0;
+    Settings2.GrepWinPath = L"\"C:\\Tools\\grepWin.exe\" /custom";
+    grepExecutableExists = true;
+    TestGrepPrepare();
+    CHECK(grepExecutable == L"C:\\Tools\\grepWin.exe" && grepDirectory == L"C:\\Tools" && grepPreparedOptions == L"/custom");
+    Settings2.GrepWinPath.clear();
+    TestGrepPrepare();
+    CHECK(grepExecutable == L"C:\\Notepad3\\grepWin\\grepWin.exe" && grepDirectory == L"C:\\Notepad3\\grepWin");
+    Settings2.GrepWinPath.assign(PATHLONG_MAX_CCH, L'x');
+    toolErrors = 0;
+    TestGrepPrepare();
+    CHECK(toolErrors == 1 && toolError == ERROR_INSUFFICIENT_BUFFER);
+    Settings2.GrepWinPath = L"C:\\missing\\grepWin.exe /custom";
+    failAllocationAt = 1;
+    TestGrepPrepare();
+    CHECK(toolErrors == 2 && toolError == ERROR_OUTOFMEMORY && !failAllocationAt);
+    failAllocationAt = 2;
+    TestGrepPrepare();
+    CHECK(toolErrors == 3 && toolError == ERROR_OUTOFMEMORY && !failAllocationAt);
+    grepExecutableExists = false;
+    failKnownFolder = true;
+    TestGrepPrepare();
+    CHECK(toolErrors == 4 && toolError == ERROR_OUTOFMEMORY);
+    failKnownFolder = false;
+    Path_Release(Paths.ModuleDirectory); Paths.ModuleDirectory = nullptr;
+    Path_Release(Paths.WorkingDirectory); Paths.WorkingDirectory = nullptr;
+    Path_Release(Paths.CurrentFile); Paths.CurrentFile = nullptr;
+    launches = browserWarnings = toolErrors = 0;
+    HPATHL language = Path_Allocate(L"language.ini");
+    HPATHL languageDir = Path_Allocate(L"C:\\grepWin");
+    CHECK(_PrepareGrepWinLanguagePath(language, languageDir, false));
+    CHECK(wcscmp(Path_Get(language), L"C:\\grepWin\\language.ini") == 0);
+    Path_Reset(language, L"language.ini");
+    CHECK(_PrepareGrepWinLanguagePath(language, languageDir, true));
+    CHECK(wcscmp(Path_Get(language), L"C:\\grepWin\\App\\GrepWin\\language.ini") == 0);
+    Path_Reset(language, L"language.ini");
+    failAllocationAt = 1;
+    CHECK(!_PrepareGrepWinLanguagePath(language, languageDir, true) && !failAllocationAt);
+    CHECK(wcscmp(Path_Get(language), L"language.ini") == 0);
+    Path_Release(language);
+    Path_Release(languageDir);
+    std::wstring editorcmd = L"previous";
+    std::wstring longModule(400, L'a');
+    CHECK(_PrepareGrepWinEditorCommand(longModule.c_str(), editorcmd));
+    CHECK(editorcmd == longModule + L" /g %line% - %path%");
+    editorcmd = L"previous";
+    failNewAt = 1;
+    CHECK(!_PrepareGrepWinEditorCommand(longModule.c_str(), editorcmd) && !failNewAt && editorcmd == L"previous");
+    CHECK(!_PrepareGrepWinEditorCommand(nullptr, editorcmd) && editorcmd == L"previous");
+    CHECK(TestGrepEditorModule(editorcmd) && modulePathCalls == 1 &&
+          editorcmd == L"C:\\Notepad3\\Notepad3.exe /g %line% - %path%");
+    failAllocationAt = 1;
+    CHECK(!TestGrepEditorModule(editorcmd) && !failAllocationAt && modulePathCalls == 1);
     CHECK(TestGrepArguments(false, true, L"ignored") == L"/portable /content /custom /searchini:\"C:\\grepWin\\grepwin.ini\" /name:\"np3cmds\" /searchpath:\"C:\\Search Folder\"");
     CHECK(TestGrepArguments(false, false, L"a\"b\\") == L"/portable /content /custom /searchfor:\"a\\\"b\\\\\" /searchpath:\"C:\\Search Folder\"");
     CHECK(TestGrepArguments(true, true, L"a\"b\\") == L"/content /custom /searchfor:\"a\\\"b\\\\\" /searchpath:\"C:\\Search Folder\"");
@@ -252,15 +419,16 @@ int main() {
     CHECK(!TestGrepOptions(grepOptions) && !failNewAt && grepOptions.empty());
     launches = diagnostics = 0;
     TestGrepLaunch(false);
-    CHECK(launches == 0 && diagnostics == 1);
+    CHECK(launches == 0 && toolErrors == 1);
+    toolErrors = 0;
     launches = diagnostics = 0;
     shellSuccess = true;
     TestGrepLaunch(true);
-    CHECK(launches == 1 && diagnostics == 0);
+    CHECK(launches == 1 && toolErrors == 0);
     launches = diagnostics = 0;
     failNewAt = 1;
     TestGrepLaunch(true);
-    CHECK(!failNewAt && launches == 0 && diagnostics == 1);
+    CHECK(!failNewAt && launches == 0 && toolErrors == 1);
     browseSuccess = true;
     browseSelected = L"C:\\Program Files\\chosen.exe";
     runCommand = L"\"C:\\Old Folder\\old.exe\" /argument";

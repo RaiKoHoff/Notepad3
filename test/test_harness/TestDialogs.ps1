@@ -194,6 +194,19 @@ try {
     $grepEnd = [regex]::Match($source.Substring($grepBody), '(?m)^}')
     if (!$grepEnd.Success) { throw 'Missing grepWin argument construction end' }
     Set-Content -LiteralPath (Join-Path $temp 'GrepWinArgs.inc') -Encoding utf8 -Value $source.Substring($grepStart, $grepBody + $grepEnd.Index + 1 - $grepStart)
+    $grepHelpers = foreach ($signature in @('static bool _PrepareGrepWinLanguagePath(', 'static bool _PrepareGrepWinEditorCommand(')) {
+        $start = $source.IndexOf($signature, [StringComparison]::Ordinal)
+        if ($start -lt 0) { throw "Missing $signature" }
+        $body = $source.IndexOf('{', $start)
+        $end = [regex]::Match($source.Substring($body), '(?m)^}')
+        if (!$end.Success) { throw "Missing end of $signature" }
+        $source.Substring($start, $body + $end.Index + 1 - $start)
+    }
+    Set-Content -LiteralPath (Join-Path $temp 'GrepWinHelpers.inc') -Encoding utf8 -Value ($grepHelpers -join "`n")
+    $moduleStart = $source.IndexOf('            HPATHL hpath_np3 = Path_Allocate(NULL);', $grepStart, [StringComparison]::Ordinal)
+    $moduleEnd = $source.IndexOf('            Path_Release(hpath_np3);', $moduleStart, [StringComparison]::Ordinal)
+    if ($moduleStart -lt 0 -or $moduleEnd -lt 0) { throw 'Missing grepWin editor module preparation' }
+    Set-Content -LiteralPath (Join-Path $temp 'GrepWinEditorModule.inc') -Encoding utf8 -Value $source.Substring($moduleStart, $moduleEnd + '            Path_Release(hpath_np3);'.Length - $moduleStart)
     $grepFlags = [regex]::Match($source, '(?ms)^\s*try \{\r?\n\s*options \+= \(\(Settings\.EFR_Data\.fuFlags.*?^\s*\}\r?\n\s*catch \(const std::length_error&\) \{\r?\n\s*options\.clear\(\);\r?\n\s*optionsReady = false;\r?\n\s*\}')
     if (!$grepFlags.Success) { throw 'Missing grepWin option construction' }
     Set-Content -LiteralPath (Join-Path $temp 'GrepWinOptions.inc') -Encoding utf8 -Value $grepFlags.Value
@@ -201,6 +214,18 @@ try {
     $grepLaunchEnd = $source.IndexOf('        Path_Release(hGrepWinIniPath);', $grepLaunchStart, [StringComparison]::Ordinal)
     if ($grepLaunchStart -lt 0 -or $grepLaunchEnd -lt 0) { throw 'Missing grepWin launch' }
     Set-Content -LiteralPath (Join-Path $temp 'GrepWinLaunch.inc') -Encoding utf8 -Value $source.Substring($grepLaunchStart, $grepLaunchEnd - $grepLaunchStart)
+    foreach ($name in @('DialogFileBrowse', 'DialogAdminExe')) {
+        $start = $source.IndexOf("void $name(", [StringComparison]::Ordinal)
+        if ($start -lt 0) { throw "Missing $name" }
+        $body = $source.IndexOf('{', $start)
+        $end = [regex]::Match($source.Substring($body), '(?m)^}')
+        if (!$end.Success) { throw "Missing $name end" }
+        Set-Content -LiteralPath (Join-Path $temp "$name.inc") -Encoding utf8 -Value $source.Substring($start, $body + $end.Index + 1 - $start)
+    }
+    $grepPrepareStart = $source.IndexOf('    HPATHL hExeFilePath = Path_Allocate(NULL);', $grepStart, [StringComparison]::Ordinal)
+    $grepPrepareEnd = $source.IndexOf('    // detect PortableApps installation', $grepPrepareStart, [StringComparison]::Ordinal)
+    if ($grepPrepareStart -lt 0 -or $grepPrepareEnd -lt 0) { throw 'Missing grepWin executable preparation' }
+    Set-Content -LiteralPath (Join-Path $temp 'GrepWinPrepare.inc') -Encoding utf8 -Value $source.Substring($grepPrepareStart, $grepPrepareEnd - $grepPrepareStart)
     & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl $workerFlags /std:c++20 /EHsc /I`"$temp`" `"$PSScriptRoot\TestNewWindow.cpp`" DynStrg.obj /Fe:TestNewWindow.exe /link /OPT:REF user32.lib shlwapi.lib"
     if ($LASTEXITCODE -ne 0) { throw 'New window test build failed' }
     & (Join-Path $temp 'TestNewWindow.exe')

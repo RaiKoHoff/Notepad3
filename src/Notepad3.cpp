@@ -1024,9 +1024,6 @@ static void _InitGlobals()
     Defaults.DefaultDirectoryOverride = Path_Allocate(NULL);
 
     Settings2.DefaultDirectory = Path_Allocate(NULL);
-    Settings2.FileBrowserPath = Path_Allocate(NULL);
-    Settings2.GrepWinPath = Path_Allocate(NULL);
-    Settings2.AdministrationTool = Path_Allocate(NULL);
 
     FocusedView.HideNonMatchedLines = false;
     FocusedView.CodeFoldingAvailable = false;
@@ -1185,9 +1182,6 @@ static void _CleanUpResources(const HWND hwnd, bool bIsInitialized)
     MRU_Destroy(Globals.pMRUfind);
     MRU_Destroy(Globals.pMRUreplace);
 
-    Path_Release(Settings2.AdministrationTool);
-    Path_Release(Settings2.GrepWinPath);
-    Path_Release(Settings2.FileBrowserPath);
     Path_Release(Settings2.DefaultDirectory);
 
     Path_Release(Settings.DefaultDirectoryOverride);
@@ -6046,7 +6040,7 @@ LRESULT MsgInitMenu(HWND hwnd, WPARAM wParam, LPARAM lParam)
     EnableCmd(hmenu, CMD_COPY_HYPERLINK, !mrs && bIsHLink);
     _UpdateWebTemplateMenu(hmenu, !se && bPosInSel && !bIsHLink, mrs);
 
-    i = (int)Path_IsNotEmpty(Settings2.AdministrationTool);
+    i = (int)!Settings2.AdministrationTool.empty();
     EnableCmd(hmenu, IDM_HELP_ADMINEXE, i);
 
     #if defined(HAVE_DYN_LOAD_LIBS_MUI_LNGS)

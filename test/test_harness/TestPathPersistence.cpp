@@ -162,6 +162,48 @@ int main()
     settingValue = oversized.c_str();
     CHECK(!_LoadDirectorySetting(setting, defaultSetting, FOLDERID_Desktop, Paths.ModuleDirectory, L"test", L"OpenWithDir"));
     CHECK(setting == L"previous" && defaultSetting == L"old-default");
+
+    SetEnvironmentVariableW(L"NP3_TOOL_TEST", L"D:\\Tools");
+    for (LPCWSTR input : { L"", L"\"\"C:\\Program Files\\browser.exe\"\"",
+            L"\"%NP3_TOOL_TEST%\\browser.exe\" /option", L"%CSIDL:DESKTOP%\\browser.exe",
+            L"'''quoted.exe'''" }) {
+        std::wstring expected(input);
+        if (!expected.empty()) {
+            StrTrimW(expected.data(), L"\"'");
+            expected.resize(wcslen(expected.c_str()));
+        }
+        HPATHL legacy = Path_Allocate(expected.c_str());
+        CHECK(Path_ExpandEnvStringsChecked(legacy));
+        settingValue = input;
+        CHECK(_LoadToolSetting(setting, L"test", L"filebrowser.exe"));
+        CHECK(Path_Get(legacy) && setting == Path_Get(legacy));
+        Path_Release(legacy);
+    }
+    SetEnvironmentVariableW(L"NP3_TOOL_TEST", nullptr);
+    TestSetPersistenceMode(2);
+    settingValue = L"%CSIDL:DESKTOP%\\tool.exe";
+    HPATHL legacyFallback = Path_Allocate(settingValue);
+    CHECK(Path_ExpandEnvStringsChecked(legacyFallback));
+    CHECK(_LoadToolSetting(setting, L"test", L"filebrowser.exe"));
+    CHECK(Path_Get(legacyFallback) && setting == Path_Get(legacyFallback));
+    Path_Release(legacyFallback);
+    setting = L"previous";
+    TestSetPersistenceMode(3);
+    CHECK(!_LoadToolSetting(setting, L"test", L"filebrowser.exe") && setting == L"previous");
+    TestSetPersistenceMode(1);
+    settingValue = oversized.c_str();
+    CHECK(!_LoadToolSetting(setting, L"test", L"filebrowser.exe") && setting == L"previous");
+    settingValue = L"long enough to require allocation for the tool setting";
+    TestFailNew(1);
+    CHECK(!_LoadToolSetting(setting, L"test", L"filebrowser.exe") && TestNewFailed() && setting == L"previous");
+    TestSetExpandMode(1);
+    CHECK(!_LoadToolSetting(setting, L"test", L"filebrowser.exe") && setting == L"previous");
+    TestSetExpandMode(0);
+    std::wstring largeEnv(PATHLONG_MAX_CCH - 10, L'x');
+    CHECK(SetEnvironmentVariableW(L"NP3_TOOL_TEST", largeEnv.c_str()));
+    settingValue = L"%NP3_TOOL_TEST%\\browser.exe";
+    CHECK(!_LoadToolSetting(setting, L"test", L"filebrowser.exe") && setting == L"previous");
+    SetEnvironmentVariableW(L"NP3_TOOL_TEST", nullptr);
     settingValue = nullptr;
     Settings.OpenWithDir = L"D:\\app\\other";
     Defaults.OpenWithDir = L"D:\\users\\desktop";

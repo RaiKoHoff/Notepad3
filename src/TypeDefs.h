@@ -874,9 +874,9 @@ typedef struct SETTINGS2_T {
 #endif
 
     HPATHL DefaultDirectory;
-    HPATHL FileBrowserPath;
-    HPATHL GrepWinPath;
-    HPATHL AdministrationTool;
+    std::wstring FileBrowserPath;
+    std::wstring GrepWinPath;
+    std::wstring AdministrationTool;
 
     std::wstring WebTemplate1;
     std::wstring WebTemplate2;

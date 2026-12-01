@@ -39,7 +39,7 @@ try {
     $deleterEnd = $config.IndexOf('};', $deleterStart, [StringComparison]::Ordinal)
     if ($deleterEnd -lt 0) { throw 'Missing SettingsPathDeleter end' }
     $deleter = $config.Substring($deleterStart, $deleterEnd + 2 - $deleterStart)
-    $functions = @('static bool _LoadDirectorySetting(', 'static bool _SavePathSettingText(', 'static bool _SavePathSetting(', 'static bool _MRU_FindPathChecked(', 'bool MRU_FindPath(',
+    $functions = @('static bool _LoadToolSetting(', 'static bool _LoadDirectorySetting(', 'static bool _SavePathSettingText(', 'static bool _SavePathSetting(', 'static bool _MRU_FindPathChecked(', 'bool MRU_FindPath(',
         'static bool _MRU_StorePath(', 'extern "C++" bool MRU_AddPathChecked(', 'bool MRU_AddPath(',
         'bool MRU_Load(', 'bool MRU_MergeSave(')
     $extracted = foreach ($name in $functions) {

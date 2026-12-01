@@ -1226,6 +1226,36 @@ static void _AssignAdvancedSetting(std::wstring& target, LPCWSTR value, LPCWSTR 
     }
 }
 
+static bool _LoadToolSetting(std::wstring& target, LPCWSTR section, LPCWSTR key)
+{
+    try {
+        LPCWSTR const source = s_INI.GetValue(section, key, L"");
+        size_t length = 0;
+        if (!source || FAILED(StringCchLengthW(source, PATHLONG_MAX_CCH, &length))) {
+            DiagLog(L"Settings: unable to prepare %s\n", key);
+            return false;
+        }
+        std::wstring value(source, length);
+        if (!value.empty()) {
+            StrTrimW(value.data(), L"\"'");
+            value.resize(wcslen(value.c_str()));
+        }
+        if (Path_ExpandToolSetting(value) != ERROR_SUCCESS || value.size() >= PATHLONG_MAX_CCH) {
+            DiagLog(L"Settings: unable to prepare %s\n", key);
+            return false;
+        }
+        target.swap(value);
+        return true;
+    }
+    catch (const std::bad_alloc&) {
+        DiagLog(L"Settings: unable to prepare %s\n", key);
+    }
+    catch (const std::length_error&) {
+        DiagLog(L"Settings: unable to prepare %s\n", key);
+    }
+    return false;
+}
+
 struct SettingsPathDeleter {
     using pointer = HPATHL;
     void operator()(HPATHL path) const noexcept { Path_Release(path); }
@@ -1515,17 +1545,9 @@ void LoadSettings()
 
     Settings2.FindReplaceOpacityLevel = clampi(IniSectionGetInt(IniSecSettings2, L"FindReplaceOpacityLevel", 50), 10, 100);
 
-    IniSectionGetStringNoQuotes(IniSecSettings2, L"filebrowser.exe", L"", pPathBuffer, PATHLONG_MAX_CCH);
-    Path_Reset(Settings2.FileBrowserPath, pPathBuffer);
-    Path_ExpandEnvStrings(Settings2.FileBrowserPath);
-
-    IniSectionGetStringNoQuotes(IniSecSettings2, L"grepWin.exe", L"", pPathBuffer, PATHLONG_MAX_CCH);
-    Path_Reset(Settings2.GrepWinPath, pPathBuffer);
-    Path_ExpandEnvStrings(Settings2.GrepWinPath);
-
-    IniSectionGetStringNoQuotes(IniSecSettings2, L"AdministrationTool.exe", L"", pPathBuffer, PATHLONG_MAX_CCH);
-    Path_Reset(Settings2.AdministrationTool, pPathBuffer);
-    Path_ExpandEnvStrings(Settings2.AdministrationTool);
+    _LoadToolSetting(Settings2.FileBrowserPath, IniSecSettings2, L"filebrowser.exe");
+    _LoadToolSetting(Settings2.GrepWinPath, IniSecSettings2, L"grepWin.exe");
+    _LoadToolSetting(Settings2.AdministrationTool, IniSecSettings2, L"AdministrationTool.exe");
 
     if (StrIsEmpty(Settings2.AppUserModelID)) { // set via CmdLine ?
         IniSectionGetString(IniSecSettings2, L"ShellAppUserModelID", _W("Rizonesoft." SAPPNAME), Settings2.AppUserModelID, COUNTOF(Settings2.AppUserModelID));

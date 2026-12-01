@@ -1291,6 +1291,36 @@ extern "C++" DWORD Path_ExpandCommandLine(std::wstring& command)
     }
     return error;
 }
+
+extern "C++" DWORD Path_ExpandToolSetting(std::wstring& command)
+{
+    if (command.find(PATH_CSIDL_MYDOCUMENTS) != std::wstring::npos ||
+        command.find(PATH_CSIDL_DESKTOP) != std::wstring::npos ||
+        command.find(PATH_CSIDL_FAVORITES) != std::wstring::npos) {
+        OwnedPath const path(Path_Allocate(command.c_str()));
+        if (!path || !PathGet(path.get()) || wcscmp(PathGet(path.get()), command.c_str()) != 0 ||
+            !Path_ExpandEnvStringsChecked(path.get())) {
+            return ERROR_INVALID_DATA;
+        }
+        std::wstring result(PathGet(path.get()));
+        command.swap(result);
+        return ERROR_SUCCESS;
+    }
+    std::wstring result = command;
+    for (wchar_t quote : { L'"', L'\'' }) {
+        size_t const first = result.find_first_not_of(quote);
+        if (first == std::wstring::npos) {
+            result.clear();
+        }
+        else {
+            result.erase(result.find_last_not_of(quote) + 1);
+            result.erase(0, first);
+        }
+    }
+    DWORD const error = Path_ExpandEnvironment(result);
+    if (error == ERROR_SUCCESS) { command.swap(result); }
+    return error;
+}
 // ----------------------------------------------------------------------------
 
 static DWORD _ExpandEnvironment(LPCWSTR input, std::wstring& output)

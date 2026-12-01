@@ -5420,64 +5420,82 @@ bool DialogNewWindow(HWND hwnd, bool bSaveBeforeOpen, const HPATHL hFilePath, WI
 //
 void DialogFileBrowse(HWND hwnd)
 {
-    wchar_t* const param_buf = (wchar_t*)AllocMem((PATHLONG_MAX_CCH + 1) * sizeof(wchar_t), HEAP_ZERO_MEMORY);
-    if (!param_buf) {
-        return;
+    HPATHL hExeFile = NULL;
+    HPATHL hTemp = NULL;
+    DWORD error = ERROR_SUCCESS;
+    try {
+        error = [&]() -> DWORD {
+            std::wstring params(PATHLONG_MAX_CCH, L'\0');
+            hExeFile = Path_Allocate(NULL);
+            wchar_t* const exe = Path_WriteAccessBuf(hExeFile, PATHLONG_MAX_CCH);
+            if (!exe || Path_GetBufCount(hExeFile) < PATHLONG_MAX_CCH) {
+                return ERROR_OUTOFMEMORY;
+            }
+            if (!Settings2.FileBrowserPath.empty()) {
+                if (Settings2.FileBrowserPath.size() >= PATHLONG_MAX_CCH) {
+                    return ERROR_INSUFFICIENT_BUFFER;
+                }
+                ExtractFirstArgument(Settings2.FileBrowserPath.c_str(), exe, params.data(), PATHLONG_MAX_CCH);
+                Path_Sanitize(hExeFile);
+                if (!Path_ExpandEnvStringsChecked(hExeFile)) {
+                    return ERROR_INVALID_DATA;
+                }
+            }
+            params.resize(wcslen(params.c_str()));
+            if (StrStrIW(Path_Get(hExeFile), L"explorer.exe") && params.empty()) {
+                SendWMCommand(hwnd, IDM_FILE_EXPLORE_DIR);
+                return ERROR_SUCCESS;
+            }
+            if (Path_IsEmpty(hExeFile) &&
+                (Path_Reset(hExeFile, Constants.FileBrowserMiniPath) <= 0 ||
+                 !Path_Get(hExeFile) || wcscmp(Path_Get(hExeFile), Constants.FileBrowserMiniPath) != 0)) {
+                return ERROR_OUTOFMEMORY;
+            }
+            if (Path_IsRelative(hExeFile)) {
+                LPCWSTR const module = Path_Get(Paths.ModuleDirectory);
+                if (!module) { return ERROR_INVALID_DATA; }
+                hTemp = Path_Allocate(module);
+                if (!hTemp || !Path_Get(hTemp) || wcscmp(Path_Get(hTemp), module) != 0 ||
+                    !Path_Append(hTemp, Path_Get(hExeFile))) {
+                    return ERROR_OUTOFMEMORY;
+                }
+                if (Path_IsExistingFile(hTemp)) { Path_Swap(hExeFile, hTemp); }
+                Path_Release(hTemp);
+                hTemp = NULL;
+            }
+            if (Path_IsNotEmpty(Paths.CurrentFile)) {
+                LPCWSTR const current = Path_Get(Paths.CurrentFile);
+                hTemp = Path_Allocate(current);
+                if (!hTemp || !Path_Get(hTemp) || wcscmp(Path_Get(hTemp), current) != 0 ||
+                    !Path_QuoteSpaces(hTemp, true)) {
+                    return ERROR_OUTOFMEMORY;
+                }
+                if (!params.empty()) { params.push_back(L' '); }
+                params.append(Path_Get(hTemp));
+                if (params.size() >= PATHLONG_MAX_CCH) { return ERROR_INSUFFICIENT_BUFFER; }
+            }
+            SHELLEXECUTEINFO sei = { sizeof(SHELLEXECUTEINFO) };
+            sei.fMask = SEE_MASK_FLAG_NO_UI | SEE_MASK_NOZONECHECKS;
+            sei.hwnd = hwnd;
+            sei.lpFile = Path_Get(hExeFile);
+            sei.lpParameters = params.c_str();
+            sei.nShow = SW_SHOWNORMAL;
+            ShellExecuteExW(&sei);
+            if ((INT_PTR)sei.hInstApp < 32) {
+                InfoBoxLng(MB_ICONWARNING, NULL, IDS_MUI_ERR_BROWSE);
+            }
+            return ERROR_SUCCESS;
+        }();
     }
-
-    HPATHL hExeFile = Path_Allocate(NULL);
-    wchar_t* const pth_buf = Path_WriteAccessBuf(hExeFile, PATHLONG_MAX_CCH);
-
-    if (Path_IsNotEmpty(Settings2.FileBrowserPath)) {
-        ExtractFirstArgument(Path_Get(Settings2.FileBrowserPath), pth_buf, param_buf, PATHLONG_MAX_CCH);
-        Path_Sanitize(hExeFile);
-        Path_ExpandEnvStrings(hExeFile);
+    catch (const std::bad_alloc&) {
+        error = ERROR_OUTOFMEMORY;
     }
-
-    if (StrStrIW(Path_Get(hExeFile), L"explorer.exe") && StrIsEmpty(param_buf)) {
-        SendWMCommand(hwnd, IDM_FILE_EXPLORE_DIR);
-        Path_Release(hExeFile);
-        FreeMem(param_buf);
-        return;
+    catch (const std::length_error&) {
+        error = ERROR_INSUFFICIENT_BUFFER;
     }
-
-    if (Path_IsEmpty(hExeFile)) {
-        Path_Reset(hExeFile, Constants.FileBrowserMiniPath);
-    }
-
-    if (Path_IsRelative(hExeFile)) {
-
-        HPATHL hTemp = Path_Copy(Paths.ModuleDirectory);
-        Path_Append(hTemp, Path_Get(hExeFile));
-        if (Path_IsExistingFile(hTemp)) {
-            Path_Swap(hExeFile, hTemp);
-        }
-        Path_Release(hTemp);
-    }
-
-    if (Path_IsNotEmpty(Paths.CurrentFile)) {
-        HPATHL pthTmp = Path_Copy(Paths.CurrentFile);
-        Path_QuoteSpaces(pthTmp, true);
-        StringCchCat(param_buf, PATHLONG_MAX_CCH, Path_Get(pthTmp));
-        Path_Release(pthTmp);
-    }
-
-    SHELLEXECUTEINFO sei = { sizeof(SHELLEXECUTEINFO) };
-    sei.fMask = SEE_MASK_FLAG_NO_UI | SEE_MASK_NOZONECHECKS;
-    sei.hwnd = hwnd;
-    sei.lpVerb = NULL;
-    sei.lpFile = Path_Get(hExeFile);
-    sei.lpParameters = param_buf;
-    sei.lpDirectory = NULL;
-    sei.nShow = SW_SHOWNORMAL;
-    ShellExecuteExW(&sei);
-
-    if ((INT_PTR)sei.hInstApp < 32) {
-        InfoBoxLng(MB_ICONWARNING, NULL, IDS_MUI_ERR_BROWSE);
-    }
-
+    Path_Release(hTemp);
     Path_Release(hExeFile);
-    FreeMem(param_buf);
+    if (error != ERROR_SUCCESS) { InfoBoxLastError(L"DialogFileBrowse", error); }
 }
 
 
@@ -5556,59 +5574,113 @@ static bool _PrepareGrepWinArguments(bool portableApps, bool iniExists, LPCWSTR 
     }
 }
 
+static bool _PrepareGrepWinLanguagePath(HPATHL language, HPATHL directory, bool portableApps)
+{
+    HPATHL base = Path_Copy(directory);
+    bool const ready = base && Path_Get(base) && Path_Get(directory) &&
+        wcscmp(Path_Get(base), Path_Get(directory)) == 0 &&
+        (!portableApps || (Path_Append(base, L"App") && Path_Append(base, L"GrepWin"))) &&
+        Path_CanonicalizeEx(language, base);
+    Path_Release(base);
+    return ready;
+}
+
+static bool _PrepareGrepWinEditorCommand(LPCWSTR module, std::wstring& command)
+{
+    if (!module || !*module) { return false; }
+    try {
+        std::wstring result(module);
+        result += L" /g %line% - %path%";
+        command.swap(result);
+        return true;
+    }
+    catch (const std::bad_alloc&) {
+        return false;
+    }
+    catch (const std::length_error&) {
+        return false;
+    }
+}
+
 void DialogGrepWin(HWND hwnd, LPCWSTR searchPattern)
 {
-    HPATHL hExeFilePath = Path_Allocate(Path_Get(Settings2.GrepWinPath));
+    HPATHL hExeFilePath = Path_Allocate(NULL);
     wchar_t* const exe_pth_buf = Path_WriteAccessBuf(hExeFilePath, PATHLONG_MAX_CCH);
     std::wstring options;
     try {
         options.resize(PATHLONG_MAX_CCH);
     }
     catch (const std::bad_alloc&) {
-        DiagLog(L"grepWin argument preparation failed\n");
+        InfoBoxLastError(L"DialogGrepWin", ERROR_OUTOFMEMORY);
         Path_Release(hExeFilePath);
         return;
     }
     catch (const std::length_error&) {
-        DiagLog(L"grepWin argument preparation failed\n");
+        InfoBoxLastError(L"DialogGrepWin", ERROR_INSUFFICIENT_BUFFER);
         Path_Release(hExeFilePath);
         return;
     }
     if (!exe_pth_buf || Path_GetBufCount(hExeFilePath) < PATHLONG_MAX_CCH) {
-        DiagLog(L"grepWin argument preparation failed\n");
+        InfoBoxLastError(L"DialogGrepWin", ERROR_OUTOFMEMORY);
         Path_Release(hExeFilePath);
         return;
     }
     // find grepWin executable
-    if (Path_IsNotEmpty(hExeFilePath)) {
-        ExtractFirstArgument(Path_Get(Settings2.GrepWinPath), exe_pth_buf, options.data(), PATHLONG_MAX_CCH);
+    if (!Settings2.GrepWinPath.empty()) {
+        if (Settings2.GrepWinPath.size() >= PATHLONG_MAX_CCH) {
+            InfoBoxLastError(L"DialogGrepWin", ERROR_INSUFFICIENT_BUFFER);
+            Path_Release(hExeFilePath);
+            return;
+        }
+        ExtractFirstArgument(Settings2.GrepWinPath.c_str(), exe_pth_buf, options.data(), PATHLONG_MAX_CCH);
         Path_Sanitize(hExeFilePath);
     }
     options.resize(wcslen(options.c_str()));
     if (Path_IsEmpty(hExeFilePath)) {
         // 1st: side-by-side in module directory
-        Path_Reset(hExeFilePath, Path_Get(Paths.ModuleDirectory));
-        Path_Append(hExeFilePath, L"grepWin"); // subdir
-        Path_Append(hExeFilePath, Constants.FileSearchGrepWin);
+        LPCWSTR const module = Path_Get(Paths.ModuleDirectory);
+        if (!module || Path_Reset(hExeFilePath, module) <= 0 ||
+            !Path_Get(hExeFilePath) || wcscmp(Path_Get(hExeFilePath), module) != 0 ||
+            !Path_Append(hExeFilePath, L"grepWin") ||
+            !Path_Append(hExeFilePath, Constants.FileSearchGrepWin)) {
+            InfoBoxLastError(L"DialogGrepWin", ERROR_OUTOFMEMORY);
+            Path_Release(hExeFilePath);
+            return;
+        }
     }
     if (!Path_IsExistingFile(hExeFilePath)) {
         // 2nd: %APPDATA%\Rizonesoft\Notepad3\grepWin\<exe>
         HPATHL happdata = Path_Allocate(NULL);
-        if (Path_GetKnownFolder(FOLDERID_RoamingAppData, happdata)) {
-            Path_Append(happdata, L"Rizonesoft");
-            Path_Append(happdata, L"Notepad3");
-            Path_Append(happdata, L"grepWin");
-            Path_Append(happdata, Constants.FileSearchGrepWin);
-            if (Path_IsExistingFile(happdata)) {
+        bool folderFailed = false;
+        if (!happdata) { folderFailed = true; }
+        bool const foundFolder = happdata && Path_GetKnownFolderChecked(FOLDERID_RoamingAppData, happdata, &folderFailed);
+        if (foundFolder) {
+            if (!Path_Append(happdata, L"Rizonesoft") || !Path_Append(happdata, L"Notepad3") ||
+                !Path_Append(happdata, L"grepWin") || !Path_Append(happdata, Constants.FileSearchGrepWin)) {
+                folderFailed = true;
+            }
+            if (!folderFailed && Path_IsExistingFile(happdata)) {
                 Path_Swap(hExeFilePath, happdata);
             }
         }
         Path_Release(happdata);
+        if (folderFailed) {
+            InfoBoxLastError(L"DialogGrepWin", ERROR_OUTOFMEMORY);
+            Path_Release(hExeFilePath);
+            return;
+        }
     }
 
     // working (grepwin.ini) directory
     HPATHL hGrepWinDir = Path_Allocate(Path_Get(hExeFilePath));
-    Path_RemoveFileSpec(hGrepWinDir);
+    if (!hGrepWinDir || !Path_Get(hGrepWinDir) ||
+        wcscmp(Path_Get(hGrepWinDir), Path_Get(hExeFilePath)) != 0 ||
+        !Path_RemoveFileSpec(hGrepWinDir)) {
+        InfoBoxLastError(L"DialogGrepWin", ERROR_OUTOFMEMORY);
+        Path_Release(hExeFilePath);
+        Path_Release(hGrepWinDir);
+        return;
+    }
 
     // detect PortableApps installation (grepWinPortable.exe launcher)
     LPCWSTR const wchExeFileName = Path_FindFileName(hExeFilePath);
@@ -5624,24 +5696,39 @@ void DialogGrepWin(HWND hwnd, LPCWSTR searchPattern)
     else {
 
         HPATHL hGrepWinIniPath = Path_Copy(hExeFilePath); // side-by-side
+        if (!hGrepWinIniPath || !Path_Get(hGrepWinIniPath) ||
+            wcscmp(Path_Get(hGrepWinIniPath), Path_Get(hExeFilePath)) != 0) {
+            InfoBoxLastError(L"DialogGrepWin", ERROR_OUTOFMEMORY);
+            Path_Release(hGrepWinIniPath);
+            Path_Release(hExeFilePath);
+            Path_Release(hGrepWinDir);
+            return;
+        }
 
         // path to grepWin INI-File
-        Path_RemoveFileSpec(hGrepWinIniPath);
+        bool iniPathReady = Path_RemoveFileSpec(hGrepWinIniPath);
 
         LPCWSTR const wchIniFileName = L"grepwin.ini";
         if (bIsPortableApps) {
             // PortableApps layout: <app-root>\Data\settings\grepwin.ini
-            Path_Append(hGrepWinIniPath, L"Data");
-            Path_Append(hGrepWinIniPath, L"settings");
+            iniPathReady = iniPathReady && Path_Append(hGrepWinIniPath, L"Data") && Path_Append(hGrepWinIniPath, L"settings");
         }
-        Path_Append(hGrepWinIniPath, wchIniFileName);
-        if (Path_IsRelative(hGrepWinIniPath)) {
-            Path_Reset(hGrepWinIniPath, Path_Get(hGrepWinDir));
+        iniPathReady = iniPathReady && Path_Append(hGrepWinIniPath, wchIniFileName);
+        if (iniPathReady && Path_IsRelative(hGrepWinIniPath)) {
+            LPCWSTR const directory = Path_Get(hGrepWinDir);
+            iniPathReady = directory && Path_Reset(hGrepWinIniPath, directory) > 0 &&
+                Path_Get(hGrepWinIniPath) && wcscmp(Path_Get(hGrepWinIniPath), directory) == 0;
             if (bIsPortableApps) {
-                Path_Append(hGrepWinIniPath, L"Data");
-                Path_Append(hGrepWinIniPath, L"settings");
+                iniPathReady = iniPathReady && Path_Append(hGrepWinIniPath, L"Data") && Path_Append(hGrepWinIniPath, L"settings");
             }
-            Path_Append(hGrepWinIniPath, wchIniFileName);
+            iniPathReady = iniPathReady && Path_Append(hGrepWinIniPath, wchIniFileName);
+        }
+        if (!iniPathReady) {
+            InfoBoxLastError(L"DialogGrepWin", ERROR_OUTOFMEMORY);
+            Path_Release(hGrepWinIniPath);
+            Path_Release(hExeFilePath);
+            Path_Release(hGrepWinDir);
+            return;
         }
 
         
@@ -5687,6 +5774,15 @@ void DialogGrepWin(HWND hwnd, LPCWSTR searchPattern)
             HPATHL             hLngFilePath = Path_Allocate(NULL);
             LPWSTR             wchLngPathBuf = Path_WriteAccessBuf(hLngFilePath, PATHLONG_MAX_CCH);
             const WCHAR* const langFile = L"languagefile";
+            if (!wchLngPathBuf || Path_GetBufCount(hLngFilePath) < PATHLONG_MAX_CCH) {
+                Path_Release(hLngFilePath);
+                ResetIniFileCache();
+                InfoBoxLastError(L"DialogGrepWin", ERROR_OUTOFMEMORY);
+                Path_Release(hGrepWinIniPath);
+                Path_Release(hExeFilePath);
+                Path_Release(hGrepWinDir);
+                return;
+            }
 
             if (lngIdx >= 0) {
                 LPCWSTR const langFileName = (bIsPortableApps ? grepWinLangFileNamePortableApps[lngIdx].localename : grepWinLangFileName[lngIdx].localename);
@@ -5697,13 +5793,15 @@ void DialogGrepWin(HWND hwnd, LPCWSTR searchPattern)
                 }
                 else {
                     // PortableApps: language files are in App\GrepWin\, not beside the launcher
-                    HPATHL hLngBaseDir = Path_Copy(hGrepWinDir);
-                    if (bIsPortableApps) {
-                        Path_Append(hLngBaseDir, L"App");
-                        Path_Append(hLngBaseDir, L"GrepWin");
+                    if (!_PrepareGrepWinLanguagePath(hLngFilePath, hGrepWinDir, bIsPortableApps)) {
+                        Path_Release(hLngFilePath);
+                        ResetIniFileCache();
+                        InfoBoxLastError(L"DialogGrepWin", ERROR_OUTOFMEMORY);
+                        Path_Release(hGrepWinIniPath);
+                        Path_Release(hExeFilePath);
+                        Path_Release(hGrepWinDir);
+                        return;
                     }
-                    Path_CanonicalizeEx(hLngFilePath, hLngBaseDir);
-                    Path_Release(hLngBaseDir);
                     IniSectionSetString(globalSection, langFile, Path_Get(hLngFilePath));
                 }
             }
@@ -5728,15 +5826,22 @@ void DialogGrepWin(HWND hwnd, LPCWSTR searchPattern)
 
             // Notepad3 path (for grepWin's EditorCmd)
             HPATHL hpath_np3 = Path_Allocate(NULL);
-            Path_GetModuleFilePath(hpath_np3);
+            if (hpath_np3) { Path_GetModuleFilePath(hpath_np3); }
 
             // If grepWin adds a column placeholder, extend /g to use line,column.
-            StringCchPrintf(value, COUNTOF(value), L"%s /g %%line%% - %%path%%", Path_Get(hpath_np3));
-            //@@@StringCchPrintf(value, COUNTOF(value), L"%s /g %%line%% /mr \"%%pattern%%\" - %%path%%", Path_Get(hpath_np3));
-            IniSectionSetString(globalSection, L"editorcmd", value);
-
+            std::wstring editorcmd;
+            bool const editorReady = _PrepareGrepWinEditorCommand(Path_Get(hpath_np3), editorcmd);
             Path_Release(hpath_np3);
             Path_Release(hLngFilePath);
+            if (!editorReady) {
+                ResetIniFileCache();
+                InfoBoxLastError(L"DialogGrepWin", ERROR_OUTOFMEMORY);
+                Path_Release(hGrepWinIniPath);
+                Path_Release(hExeFilePath);
+                Path_Release(hGrepWinDir);
+                return;
+            }
+            IniSectionSetString(globalSection, L"editorcmd", editorcmd.c_str());
 
 
             // =================================================================
@@ -5794,17 +5899,15 @@ void DialogGrepWin(HWND hwnd, LPCWSTR searchPattern)
         }
 
         // search directory
-        HPATHL pthSearchDir = NULL;
-        if (Path_IsNotEmpty(Paths.CurrentFile)) {
-            pthSearchDir = Path_Copy(Paths.CurrentFile);
-            Path_RemoveFileSpec(pthSearchDir);
-        }
-        else {
-            pthSearchDir = Path_Copy(Paths.WorkingDirectory);
-        }
+        bool const currentFile = Path_IsNotEmpty(Paths.CurrentFile);
+        HPATHL const sourceDir = currentFile ? Paths.CurrentFile : Paths.WorkingDirectory;
+        HPATHL pthSearchDir = sourceDir ? Path_Copy(sourceDir) : NULL;
+        bool const searchDirReady = sourceDir && Path_Get(sourceDir) && pthSearchDir &&
+            Path_Get(pthSearchDir) && wcscmp(Path_Get(pthSearchDir), Path_Get(sourceDir)) == 0 &&
+            (!currentFile || Path_RemoveFileSpec(pthSearchDir));
 
         std::wstring params;
-        bool const prepared = optionsReady && Path_Get(pthSearchDir) && Path_Get(hGrepWinIniPath) &&
+        bool const prepared = optionsReady && searchDirReady && Path_Get(hGrepWinIniPath) &&
             _PrepareGrepWinArguments(bIsPortableApps, Path_IsExistingFile(hGrepWinIniPath),
                 options.c_str(), searchPattern, Path_Get(hGrepWinIniPath), Path_Get(pthSearchDir), params);
         Path_Release(pthSearchDir);
@@ -5823,7 +5926,7 @@ void DialogGrepWin(HWND hwnd, LPCWSTR searchPattern)
             }
         }
         else {
-            DiagLog(L"grepWin argument preparation failed\n");
+            InfoBoxLastError(L"DialogGrepWin", ERROR_OUTOFMEMORY);
         }
         Path_Release(hGrepWinIniPath);
     }
@@ -5840,39 +5943,56 @@ void DialogGrepWin(HWND hwnd, LPCWSTR searchPattern)
 //
 void DialogAdminExe(HWND hwnd, bool bExecInstaller)
 {
-    if (bExecInstaller && Path_IsEmpty(Settings2.AdministrationTool)) {
-        return;
-    }
-
-    HPATHL hexe_pth = Path_Allocate(NULL);
-    wchar_t* const exe_buf = Path_WriteAccessBuf(hexe_pth, PATHLONG_MAX_CCH);
-    if (!SearchPathW(NULL, Path_Get(Settings2.AdministrationTool), L".exe", PATHLONG_MAX_CCH, exe_buf, NULL)) {
-        // try Notepad3's dir path
-        Path_GetAppDirectory(hexe_pth);
-        Path_Append(hexe_pth, Path_Get(Settings2.AdministrationTool));
-    }
-    Path_Sanitize(hexe_pth);
-
     SHELLEXECUTEINFO sei = { sizeof(SHELLEXECUTEINFO) };
     sei.fMask = SEE_MASK_FLAG_NO_UI | SEE_MASK_NOZONECHECKS;
     sei.hwnd = hwnd;
-    sei.lpVerb = NULL;
-    sei.lpFile = Path_Get(hexe_pth);
-    sei.lpParameters = NULL; // tchParam;
     sei.lpDirectory = Path_Get(Paths.WorkingDirectory);
     sei.nShow = SW_SHOWNORMAL;
-    if (bExecInstaller) {
-        ShellExecuteExW(&sei);
-        if (IsYesOkay(InfoBoxLng(MB_OKCANCEL, Constants.SuppressKey.NoAdminTool, IDS_MUI_ERR_ADMINEXE))) {
-            sei.lpFile = VERSION_UPDATE_CHECK;
-            ShellExecuteExW(&sei);
-        }
-    } else {
+    if (!bExecInstaller) {
         sei.lpFile = VERSION_UPDATE_CHECK;
         ShellExecuteExW(&sei);
+        return;
     }
+    if (Settings2.AdministrationTool.empty()) { return; }
 
-    Path_Release(hexe_pth);
+    HPATHL fallback = NULL;
+    DWORD error = ERROR_SUCCESS;
+    try {
+        std::wstring const tool = Settings2.AdministrationTool;
+        std::wstring exe(PATHLONG_MAX_CCH, L'\0');
+        DWORD const length = SearchPathW(NULL, tool.c_str(), L".exe",
+                                         PATHLONG_MAX_CCH, exe.data(), NULL);
+        if (length >= PATHLONG_MAX_CCH) {
+            error = ERROR_INSUFFICIENT_BUFFER;
+        }
+        else if (length) {
+            exe.resize(length);
+        }
+        else {
+            fallback = Path_Allocate(NULL);
+            if (fallback) { Path_GetAppDirectory(fallback); }
+            if (!fallback || Path_IsEmpty(fallback) ||
+                !Path_Append(fallback, tool.c_str())) {
+                error = ERROR_OUTOFMEMORY;
+            }
+        }
+        if (error == ERROR_SUCCESS) {
+            sei.lpFile = fallback ? Path_Get(fallback) : exe.c_str();
+            ShellExecuteExW(&sei);
+            if (IsYesOkay(InfoBoxLng(MB_OKCANCEL, Constants.SuppressKey.NoAdminTool, IDS_MUI_ERR_ADMINEXE))) {
+                sei.lpFile = VERSION_UPDATE_CHECK;
+                ShellExecuteExW(&sei);
+            }
+        }
+    }
+    catch (const std::bad_alloc&) {
+        error = ERROR_OUTOFMEMORY;
+    }
+    catch (const std::length_error&) {
+        error = ERROR_INSUFFICIENT_BUFFER;
+    }
+    Path_Release(fallback);
+    if (error != ERROR_SUCCESS) { InfoBoxLastError(L"DialogAdminExe", error); }
 }
 
 // ============================================================================
