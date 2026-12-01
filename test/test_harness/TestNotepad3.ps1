@@ -79,10 +79,95 @@ try {
     Set-Content -LiteralPath (Join-Path $temp 'RelaunchHelpers.inc') -Encoding utf8 -Value ($helpers -join "`n")
     $includes = "/I`"$root\src`" /I`"$PSScriptRoot`" /I`"$temp`" /I`"$root\scintilla\include`" /I`"$root\lexilla`" /I`"$root\lexilla\include`""
     $nativeFlags = "/nologo /utf-8 /O2 /Gy /MT /W4 /WX /DNDEBUG /DD_NP3_WIN10_DARK_MODE /DUNICODE /D_UNICODE $includes"
+    $standardStartup = $source.Contains('static std::wstring          s_argFilePath;')
+    $parseSignature = if ($standardStartup) { 'DWORD ParseCommandLine(' } else { 'void ParseCommandLine(' }
+    $startupFunctions = foreach ($signature in @($parseSignature, 'bool CheckAutoLoadMostRecent(')) {
+        $start = $source.IndexOf($signature, [StringComparison]::Ordinal)
+        if ($start -lt 0) { throw "Missing $signature" }
+        $body = $source.IndexOf('{', $start)
+        $end = [regex]::Match($source.Substring($body), '(?m)^}')
+        if (!$end.Success) { throw "Missing end of $signature" }
+        $source.Substring($start, $body + $end.Index + 1 - $start)
+    }
+    $startupPathHelpers = if ($standardStartup) {
+        foreach ($signature in @('static HPATHL _CopyStartupPath(', 'static DWORD _StoreStartupPath(', 'static DWORD _PrepareStartupArgument(', 'static DWORD _PrepareElevatedStartupPath(', 'static LPnp3params _AllocateStartupParams(')) {
+            $start = $source.IndexOf($signature, [StringComparison]::Ordinal)
+            if ($start -lt 0) { throw "Missing $signature" }
+            $body = $source.IndexOf('{', $start)
+            $end = [regex]::Match($source.Substring($body), '(?m)^}')
+            if (!$end.Success) { throw "Missing end of $signature" }
+            $source.Substring($start, $body + $end.Index + 1 - $start)
+        }
+    }
+    $startupHelpers = foreach ($signature in @('bool StrLTrimI(', 'void StrTab2Space(')) {
+        $start = $helperSource.IndexOf($signature, [StringComparison]::Ordinal)
+        if ($start -lt 0) { throw "Missing $signature" }
+        $body = $helperSource.IndexOf('{', $start)
+        $end = [regex]::Match($helperSource.Substring($body), '(?m)^}')
+        if (!$end.Success) { throw "Missing end of $signature" }
+        $helperSource.Substring($start, $body + $end.Index + 1 - $start)
+    }
+    Set-Content -LiteralPath (Join-Path $temp 'StartupMode.inc') -Encoding utf8 -Value "#define STANDARD_STARTUP_PATH $([int]$standardStartup)"
+    Set-Content -LiteralPath (Join-Path $temp 'StartupPaths.inc') -Encoding utf8 -Value @($startupPathHelpers, $startupFunctions)
+    Set-Content -LiteralPath (Join-Path $temp 'StartupHelpers.inc') -Encoding utf8 -Value ($startupHelpers -join "`n")
+    if ($standardStartup) {
+        $header = Get-Content -LiteralPath (Join-Path $root 'src\Notepad3.h') -Raw
+        $paramsType = [regex]::Match($header, '(?ms)^typedef struct np3params \{.*?^np3params, \*LPnp3params;')
+        if (!$paramsType.Success) { throw 'Missing startup COPYDATA type' }
+        Set-Content -LiteralPath (Join-Path $temp 'StartupParams.inc') -Encoding utf8 -Value $paramsType.Value
+        $initStart = $source.IndexOf('    HPATHL hfile_pth = _CopyStartupPath(s_argFilePath);', [StringComparison]::Ordinal)
+        $initEnd = $source.IndexOf('    // manual (not automatic) reset', $initStart, [StringComparison]::Ordinal)
+        $lookupStart = $source.IndexOf('    if (Flags.bSingleFileInstance && !s_argFilePath.empty()) {', [StringComparison]::Ordinal)
+        $lookupEnd = $source.IndexOf('        if (lookup == InstanceLookupResult::Found) {', $lookupStart, [StringComparison]::Ordinal)
+        $optionStart = $source.IndexOf('    else if (StrCmpNI(lp1, RELAUNCH_ELEVATED_BUF_ARG,', [StringComparison]::Ordinal)
+        $optionEnd = $source.IndexOf("`n    else {", $optionStart, [StringComparison]::Ordinal)
+        $multiStart = $source.IndexOf('bool RelaunchMultiInst(', [StringComparison]::Ordinal)
+        $multiBody = $source.IndexOf('{', $multiStart)
+        $multiEnd = [regex]::Match($source.Substring($multiBody), '(?m)^}')
+        $reportStart = $source.IndexOf('static void _ReportEarlyStartupError(', [StringComparison]::Ordinal)
+        $reportBody = $source.IndexOf('{', $reportStart)
+        $reportEnd = [regex]::Match($source.Substring($reportBody), '(?m)^}')
+        $earlyStart = $source.IndexOf('    DWORD const commandLineError = ParseCommandLine();', [StringComparison]::Ordinal)
+        $earlyEnd = $source.IndexOf('    // Adapt window class name', $earlyStart, [StringComparison]::Ordinal)
+        $handoffFirst = $source.IndexOf('                LPnp3params params = _AllocateStartupParams(cb, bSetForground);', $lookupEnd, [StringComparison]::Ordinal)
+        $handoffFirstEnd = $source.IndexOf('                params->flagChangeNotify', $handoffFirst, [StringComparison]::Ordinal)
+        $handoffSecond = $source.IndexOf('                LPnp3params params = _AllocateStartupParams(cb, bSetForground);', $handoffFirstEnd, [StringComparison]::Ordinal)
+        $handoffSecondEnd = $source.IndexOf('                params->flagChangeNotify', $handoffSecond, [StringComparison]::Ordinal)
+        if ($initStart -lt 0 -or $initEnd -lt 0 -or $lookupStart -lt 0 -or $lookupEnd -lt 0 -or
+            $optionStart -lt 0 -or $optionEnd -lt 0 -or $multiStart -lt 0 -or !$multiEnd.Success -or
+            $reportStart -lt 0 -or !$reportEnd.Success -or $earlyStart -lt 0 -or $earlyEnd -lt 0 -or
+            $handoffFirst -lt 0 -or $handoffFirstEnd -lt 0 -or $handoffSecond -lt 0 -or $handoffSecondEnd -lt 0) { throw 'Missing startup caller' }
+        Set-Content -LiteralPath (Join-Path $temp 'StartupCallers.inc') -Encoding utf8 -Value @(
+            $source.Substring($reportStart, $reportBody + $reportEnd.Index + 1 - $reportStart),
+            'static int TestEarlyParse() {',
+            $source.Substring($earlyStart, $earlyEnd - $earlyStart),
+            'return 0; }',
+            'static DWORD TestElevatedOption(LPWSTR lp1) { if (false) {}',
+            $source.Substring($optionStart, $optionEnd - $optionStart),
+            'return ERROR_SUCCESS; }',
+            'static HWND TestStartupSnapshot(bool bAutoLoadMostRecent) {',
+            $source.Substring($initStart, $initEnd - $initStart),
+            'Path_Release(hfile_pth); Path_Release(elevatedPath); return reinterpret_cast<HWND>(1); }',
+            'static bool TestStartupNormalize(bool bSetForground) { HWND hwnd = NULL;',
+            $source.Substring($lookupStart, $lookupEnd - $lookupStart),
+            '} return false; }',
+            'static bool TestHandoffWithoutFile(bool bSetForground) { size_t cb = sizeof(np3params);',
+            $source.Substring($handoffFirst, $handoffFirstEnd - $handoffFirst),
+            'FreeMem(params); return false; }',
+            'static bool TestHandoffWithFile(bool bSetForground, LPWSTR output, size_t capacity) { size_t cb = sizeof(np3params) + (s_argFilePath.size() + 1) * sizeof(WCHAR);',
+            $source.Substring($handoffSecond, $handoffSecondEnd - $handoffSecond),
+            'StringCchCopyW(output, capacity, &params->wchData); FreeMem(params); return false; }'
+        )
+        Set-Content -LiteralPath (Join-Path $temp 'StartupMulti.inc') -Encoding utf8 -Value $source.Substring($multiStart, $multiBody + $multiEnd.Index + 1 - $multiStart)
+    }
     & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl /c $nativeFlags /std:c++20 /EHa `"$root\src\PathLib.cpp`" /Fo:PathLib.obj && cl /c $nativeFlags /std:c++20 /EHa /FI`"$PSScriptRoot\TestDynStrgFaults.h`" `"$root\src\DynStrg.cpp`" /Fo:DynStrg.obj && cl $nativeFlags /std:c++20 /EHsc `"$PSScriptRoot\TestRelaunch.cpp`" PathLib.obj DynStrg.obj /Fe:TestRelaunch.exe /link /OPT:REF /NODEFAULTLIB:user32-stub.lib /NODEFAULTLIB:uxtheme-stub.lib shell32.lib shlwapi.lib ole32.lib uuid.lib user32.lib advapi32.lib gdi32.lib"
     if ($LASTEXITCODE -ne 0) { throw 'Elevated relaunch test build failed' }
     & (Join-Path $temp 'TestRelaunch.exe')
     if ($LASTEXITCODE -ne 0) { throw "Elevated relaunch tests failed: $LASTEXITCODE" }
+    & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl $nativeFlags /std:c++20 /EHsc `"$PSScriptRoot\TestStartupPaths.cpp`" PathLib.obj DynStrg.obj /Fe:TestStartupPaths.exe /link /OPT:REF /NODEFAULTLIB:user32-stub.lib /NODEFAULTLIB:uxtheme-stub.lib shell32.lib shlwapi.lib ole32.lib uuid.lib user32.lib advapi32.lib gdi32.lib"
+    if ($LASTEXITCODE -ne 0) { throw 'Startup paths test build failed' }
+    & (Join-Path $temp 'TestStartupPaths.exe')
+    if ($LASTEXITCODE -ne 0) { throw "Startup paths tests failed: $LASTEXITCODE" }
 
     $standardInstance = $source.Contains('enum class InstanceLookupResult')
     $instanceState = if ($standardInstance) {
@@ -104,7 +189,8 @@ try {
     if ($standardInstance) {
         $loadStart = $source.IndexOf('        InstanceLookupResult const lookup = FindOtherInstance(&hwnd, hopen_file);', [StringComparison]::Ordinal)
         $loadEnd = $source.IndexOf('        if (lookup == InstanceLookupResult::Found) {', $loadStart, [StringComparison]::Ordinal)
-        $startupStart = $source.IndexOf('        InstanceLookupResult const lookup = FindOtherInstance(&hwnd, s_pthArgFilePath);', [StringComparison]::Ordinal)
+        $startupPathName = if ($standardStartup) { 'hStartupPath' } else { 's_pthArgFilePath' }
+        $startupStart = $source.IndexOf("        InstanceLookupResult const lookup = FindOtherInstance(&hwnd, $startupPathName);", [StringComparison]::Ordinal)
         $startupEnd = $source.IndexOf('        if (lookup == InstanceLookupResult::Found) {', $startupStart, [StringComparison]::Ordinal)
         $dropStart = $source.IndexOf('            HWND hwndSibling = NULL;', $source.IndexOf('LRESULT MsgDropFiles(', [StringComparison]::Ordinal), [StringComparison]::Ordinal)
         if ($loadStart -lt 0 -or $loadEnd -lt 0 -or $startupStart -lt 0 -or $startupEnd -lt 0 -or $dropStart -lt 0) { throw 'Missing instance lookup caller' }
@@ -113,8 +199,8 @@ try {
         Set-Content -LiteralPath (Join-Path $temp 'InstanceCallers.inc') -Encoding utf8 -Value @(
             'static bool TestLoadLookup(HPATHL hopen_file) { HWND hwnd = NULL;',
             $source.Substring($loadStart, $loadEnd - $loadStart), 'return true; }',
-            'static bool TestStartupLookup(HPATHL s_pthArgFilePath) { HWND hwnd = NULL;',
-            $source.Substring($startupStart, $startupEnd - $startupStart), 'return false; }',
+            "static bool TestStartupLookup(HPATHL $startupPathName) { HWND hwnd = NULL;",
+            $source.Substring($startupStart, $startupEnd - $startupStart).Replace('        Path_Release(hStartupPath);', ''), 'return false; }',
             'static void TestDropLookup(DropEntry* e, bool bForceNew) { HWND hwnd = NULL; UINT i = 0; int spawned = 0; int cap = 5; bool warned = false; int offset = 0; bool fullVis = false;',
             $source.Substring($dropStart, $dropEnd.Index), '}'
         )

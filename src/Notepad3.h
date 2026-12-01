@@ -84,7 +84,7 @@ np3params, *LPnp3params;
 //==== Function Declarations ==================================================
 bool InitApplication(const HINSTANCE hInstance);
 //~bool InitToolbarWndClass(const HINSTANCE hInstance);
-HWND InitInstance(const HINSTANCE hInstance, int nCmdShow);
+HWND InitInstance(const HINSTANCE hInstance, int nCmdShow, bool bAutoLoadMostRecent);
 void CreateBars(HWND hwnd, HINSTANCE hInstance);
 WININFO GetFactoryDefaultWndPos(HWND hwnd, const int flagsPos);
 WININFO GetWinInfoByFlag(HWND hwnd, const int flagsPos);
@@ -98,7 +98,7 @@ void ShowNotifyIcon(HWND hwnd, bool bAdd);
 void SetNotifyIconTitle(HWND hwnd);
 void SetSaveDone();
 
-void ParseCommandLine();
+DWORD ParseCommandLine();
 bool CheckAutoLoadMostRecent();
 void ShowZoomCallTip();
 void ShowWrapAroundCallTip(bool forwardSearch);

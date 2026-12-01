@@ -204,7 +204,7 @@ static int ZoomPercentToSciLevel(int percent);
 
 // ------------------------------------
 
-HPATHL s_hpthRelaunchElevatedFile = NULL;
+static std::wstring s_relaunchElevatedFile;
 
 static bool      s_bInitAppDone = false;
 static bool      s_bIsProcessElevated = false;
@@ -221,7 +221,7 @@ static bool      s_bPasteBoardListening = false;
 static int       s_WinCurrentWidth = 0;
 
 #define FILE_LIST_SIZE 32
-static LPWSTR    s_lpFileList[FILE_LIST_SIZE] = { NULL };
+static std::wstring s_fileList[FILE_LIST_SIZE];
 static int       s_cFileList = 0;
 static int       s_cchiFileList = 0;
 
@@ -909,9 +909,7 @@ static inline void InvalidateStyleRedraw()
 // CommandLine Parsing Flags
 //
 static LPWSTR                s_lpSchemeArg = NULL;
-static LPWSTR                s_lpOrigFileArg = NULL;
-
-static HPATHL                s_pthArgFilePath = NULL;
+static std::wstring          s_argFilePath;
 
 static cpi_enc_t             s_flagSetEncoding = CPI_NONE;
 static int                   s_flagSetEOLMode = 0;
@@ -926,6 +924,92 @@ static bool                  s_flagQuietCreate = false;
 static bool                  s_flagLexerSpecified = false;
 static bool                  s_flagDisplayHelp = false;
 static int                   s_iCaretPolicyV = CARET_EVEN;
+
+static HPATHL _CopyStartupPath(const std::wstring& text)
+{
+    HPATHL const path = Path_Allocate(text.c_str());
+    if (!path || !Path_Get(path) || wcscmp(Path_Get(path), text.c_str()) != 0) {
+        Path_Release(path);
+        return NULL;
+    }
+    return path;
+}
+
+static DWORD _StoreStartupPath(std::wstring& destination, HPATHL path)
+{
+    if (!path || !Path_Get(path)) {
+        return ERROR_OUTOFMEMORY;
+    }
+    try {
+        destination.assign(Path_Get(path));
+        return ERROR_SUCCESS;
+    }
+    catch (const std::bad_alloc&) {
+        return ERROR_OUTOFMEMORY;
+    }
+    catch (const std::length_error&) {
+        return ERROR_INSUFFICIENT_BUFFER;
+    }
+}
+
+static DWORD _PrepareStartupArgument(LPCWSTR text)
+{
+    HPATHL const path = Path_Allocate(text);
+    if (!path || !Path_Get(path) || wcscmp(Path_Get(path), text) != 0) {
+        Path_Release(path);
+        return ERROR_OUTOFMEMORY;
+    }
+    DWORD error = ERROR_SUCCESS;
+    if (!Path_IsRelative(path) && !Path_IsUNC(path) && Path_GetDriveNumber(path) == -1) {
+        HPATHL const root = Path_Copy(Paths.WorkingDirectory);
+        if (!root || !Path_Get(root) || !Path_Get(Paths.WorkingDirectory) ||
+            wcscmp(Path_Get(root), Path_Get(Paths.WorkingDirectory)) != 0) {
+            error = ERROR_OUTOFMEMORY;
+        }
+        else if (!Path_StripToRoot(root)) {
+            error = ERROR_PATH_NOT_FOUND;
+        }
+        else if (!Path_Append(root, Path_Get(path))) {
+            error = ERROR_OUTOFMEMORY;
+        }
+        else {
+            error = _StoreStartupPath(s_argFilePath, root);
+        }
+        Path_Release(root);
+    }
+    else {
+        error = _StoreStartupPath(s_argFilePath, path);
+    }
+    Path_Release(path);
+    return error;
+}
+
+static DWORD _PrepareElevatedStartupPath(LPCWSTR text)
+{
+    HPATHL const path = Path_Allocate(text);
+    if (!path || !Path_Get(path) || wcscmp(Path_Get(path), text) != 0) {
+        Path_Release(path);
+        return ERROR_OUTOFMEMORY;
+    }
+    Path_NormalizeEx(path, Paths.ModuleDirectory, true, Flags.bSearchPathIfRelative);
+    DWORD const error = (*text && Path_IsEmpty(path)) ? ERROR_OUTOFMEMORY : _StoreStartupPath(s_relaunchElevatedFile, path);
+    Path_Release(path);
+    return error;
+}
+
+static LPnp3params _AllocateStartupParams(size_t size, bool report)
+{
+    LPnp3params const params = (LPnp3params)AllocMem(size, HEAP_ZERO_MEMORY);
+    if (!params) {
+        if (report) {
+            InfoBoxLastError(L"ActivatePrevInst", ERROR_OUTOFMEMORY);
+        }
+        else {
+            DiagLog(L"Startup: unable to prepare recent file handoff\n");
+        }
+    }
+    return params;
+}
 
 
 //==============================================================================
@@ -1050,12 +1134,8 @@ static void _InitGlobals()
 
     // --- static locals ---
 
-    s_hpthRelaunchElevatedFile = Path_Allocate(NULL);
-
     ThemesItems_Init();
     FindReplaceInit();
-
-    s_pthArgFilePath = Path_Allocate(NULL);
     
     // don't allow empty extensions settings => use default ext
     Style_InitFileExtensions();
@@ -1168,11 +1248,6 @@ static void _CleanUpResources(const HWND hwnd, bool bIsInitialized)
 
     // ---  free allocated memory  ---
 
-    if (s_lpOrigFileArg) {
-        FreeMem(s_lpOrigFileArg);
-        s_lpOrigFileArg = NULL;
-    }
-
     MRU_Destroy(Globals.pFileMRU);
     MRU_Destroy(Globals.pMRUfind);
     MRU_Destroy(Globals.pMRUreplace);
@@ -1186,12 +1261,8 @@ static void _CleanUpResources(const HWND hwnd, bool bIsInitialized)
     Path_Release(Paths.IniFileDefault);
     Path_Release(Paths.IniFile);
 
-    Path_Release(s_pthArgFilePath);
-
     FindReplaceRelease();
     ThemesItems_Release();
-
-    Path_Release(s_hpthRelaunchElevatedFile);
 
     // ---------------------------------------------
 
@@ -1281,6 +1352,16 @@ void InvalidParameterHandler(const wchar_t* expression,
 //
 //  WinMain()
 //
+static void _ReportEarlyStartupError(DWORD error)
+{
+    WCHAR message[512] = { L'\0' };
+    if (!FormatMessageW(FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS, NULL,
+                        error, 0, message, COUNTOF(message), NULL)) {
+        StringCchPrintfW(message, COUNTOF(message), L"0x%08lX", error);
+    }
+    MessageBoxW(NULL, message, _W(SAPPNAME), MB_OK | MB_ICONERROR);
+}
+
 int WINAPI wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance, _In_ LPWSTR lpCmdLine, _In_ int nShowCmd)
 {
     UNREFERENCED_PARAMETER(lpCmdLine);
@@ -1341,7 +1422,11 @@ int WINAPI wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance, 
     Encoding_InitDefaults();
 
     // Command Line, Ini File and Flags
-    ParseCommandLine();
+    DWORD const commandLineError = ParseCommandLine();
+    if (commandLineError != ERROR_SUCCESS) {
+        _ReportEarlyStartupError(commandLineError);
+        return 1;
+    }
 
     // Adapt window class name
     if (s_flagPasteBoard) {
@@ -1536,7 +1621,7 @@ int WINAPI wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance, 
         }
         // instance with most recent exists,
         // so open empty new instance
-        Path_Empty(s_pthArgFilePath, false);
+        s_argFilePath.clear();
     }
 
     // Command Line Help Dialog
@@ -1562,7 +1647,7 @@ int WINAPI wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance, 
         return 1;
     }
 
-    HWND const hwnd = InitInstance(Globals.hInstance, nShowCmd);
+    HWND const hwnd = InitInstance(Globals.hInstance, nShowCmd, bIsAutoLoadMostRecent);
     if (!hwnd) {
         _CleanUpResources(hwnd, true);
         return 1;
@@ -2062,12 +2147,28 @@ static VOID CALLBACK _DeferMinimizeTimerProc(HWND hwnd, UINT uMsg, UINT_PTR idEv
 //
 //  InitInstance() - DarkMode already initialized !
 //
-HWND InitInstance(const HINSTANCE hInstance, int nCmdShow)
+HWND InitInstance(const HINSTANCE hInstance, int nCmdShow, bool bAutoLoadMostRecent)
 {
+    HPATHL hfile_pth = _CopyStartupPath(s_argFilePath);
+    if (!hfile_pth && bAutoLoadMostRecent) {
+        DiagLog(L"Startup: unable to prepare recent file path\n");
+        s_argFilePath.clear();
+        hfile_pth = _CopyStartupPath(s_argFilePath);
+    }
+    HPATHL const elevatedPath = s_IsThisAnElevatedRelaunch ? _CopyStartupPath(s_relaunchElevatedFile) : NULL;
+    if (!hfile_pth || (s_IsThisAnElevatedRelaunch && !elevatedPath)) {
+        Path_Release(hfile_pth);
+        Path_Release(elevatedPath);
+        InfoBoxLastError(L"Startup path", ERROR_OUTOFMEMORY);
+        return NULL;
+    }
+
     // manual (not automatic) reset & initial state: not signaled (TRUE, FALSE)
     s_hEventAppIsClosing = CreateEvent(NULL, TRUE, FALSE, NULL);
     if (!IS_VALID_HANDLE(s_hEventAppIsClosing)) {
         InfoBoxLastError(L"CreateEvent(s_hEventAppIsClosing)", GetLastError());
+        Path_Release(hfile_pth);
+        Path_Release(elevatedPath);
         return NULL;
     }
 
@@ -2159,7 +2260,6 @@ HWND InitInstance(const HINSTANCE hInstance, int nCmdShow)
     Globals.hwndMain = hwndMain; // make main window globaly available
     SetWindowAppUserModelID(hwndMain, Settings2.AppUserModelID, _W(SAPPNAME));
 
-    HPATHL        hfile_pth = Path_Copy(s_pthArgFilePath);
     FileLoadFlags fLoadFlags = FLF_None;
 
     // Source Encoding
@@ -2225,7 +2325,7 @@ HWND InitInstance(const HINSTANCE hInstance, int nCmdShow)
     bool bOpened = false;
 
     // Pathname parameter
-    if (s_IsThisAnElevatedRelaunch || (Path_IsNotEmpty(s_pthArgFilePath) /*&& !g_flagNewFromClipboard*/))
+    if (s_IsThisAnElevatedRelaunch || (!s_argFilePath.empty() /*&& !g_flagNewFromClipboard*/))
     {
         fLoadFlags |= Settings.SkipUnicodeDetection ? FLF_SkipUnicodeDetect : FLF_None;
         fLoadFlags |= Settings.SkipANSICodePageDetection ? FLF_SkipANSICPDetection : FLF_None;
@@ -2238,7 +2338,7 @@ HWND InitInstance(const HINSTANCE hInstance, int nCmdShow)
                 bOpened = FileLoad(hfile_pth, fLoadFlags, 0, 0);
             }
         } else {
-            HPATHL const hpthFileToOpen = s_IsThisAnElevatedRelaunch ? s_hpthRelaunchElevatedFile : hfile_pth;
+            HPATHL const hpthFileToOpen = s_IsThisAnElevatedRelaunch ? elevatedPath : hfile_pth;
             bOpened = FileLoad(hpthFileToOpen, fLoadFlags, 0, 0);
             if (bOpened) {
                 if (s_IsThisAnElevatedRelaunch) {
@@ -2256,14 +2356,14 @@ HWND InitInstance(const HINSTANCE hInstance, int nCmdShow)
                     }
 
                     // check for temp file and delete
-                    if (s_IsThisAnElevatedRelaunch && Path_IsExistingFile(s_hpthRelaunchElevatedFile)) {
+                    if (s_IsThisAnElevatedRelaunch && Path_IsExistingFile(elevatedPath)) {
                         
-                        Path_DeleteFile(s_hpthRelaunchElevatedFile);
+                        Path_DeleteFile(elevatedPath);
                         
                         // delete possible .tmp guard
-                        Path_RenameExtension(s_hpthRelaunchElevatedFile, L".tmp");
-                        if (Path_IsExistingFile(s_hpthRelaunchElevatedFile)) {
-                            Path_DeleteFile(s_hpthRelaunchElevatedFile);
+                        Path_RenameExtension(elevatedPath, L".tmp");
+                        if (Path_IsExistingFile(elevatedPath)) {
+                            Path_DeleteFile(elevatedPath);
                         }
                         SetSaveNeeded(true);
                     }
@@ -2281,7 +2381,7 @@ HWND InitInstance(const HINSTANCE hInstance, int nCmdShow)
             }
         }
 
-        Path_Empty(s_pthArgFilePath, false);
+        s_argFilePath.clear();
 
     } else {
         cpi_enc_t const forcedEncoding = Encoding_Forced(CPI_GET);
@@ -2431,6 +2531,7 @@ HWND InitInstance(const HINSTANCE hInstance, int nCmdShow)
     }
 
     Path_Release(hfile_pth);
+    Path_Release(elevatedPath);
 
     // Clean up stale drag-and-drop snapshots left behind by crashed/killed
     // child instances (older than 24 h).
@@ -11133,17 +11234,17 @@ LRESULT MsgNotify(HWND hwnd, WPARAM wParam, LPARAM lParam)
 //  ParseCommandLine()
 //
 
-static void ParseCmdLnOption(LPWSTR lp1, LPWSTR lp2, const size_t len); // forward decl
+static DWORD ParseCmdLnOption(LPWSTR lp1, LPWSTR lp2, const size_t len); // forward decl
 
 // -----------------------------------------------------------------------------
 
-void ParseCommandLine()
+DWORD ParseCommandLine()
 {
-    Path_Empty(s_pthArgFilePath, false);
+    s_argFilePath.clear();
 
     LPWSTR lpCmdLine = GetCommandLine();
     if (StrIsEmpty(lpCmdLine)) {
-        return;
+        return ERROR_SUCCESS;
     }
 
     // Good old console can also send args separated by Tabs
@@ -11153,6 +11254,7 @@ void ParseCommandLine()
     LPWSTR const lp1 = (LPWSTR)AllocMem(sizeof(WCHAR)*len,HEAP_ZERO_MEMORY);
     LPWSTR const lp2 = (LPWSTR)AllocMem(sizeof(WCHAR)*len,HEAP_ZERO_MEMORY);
     LPWSTR const lp3 = (LPWSTR)AllocMem(sizeof(WCHAR)*len,HEAP_ZERO_MEMORY);
+    DWORD error = ERROR_SUCCESS;
 
     //assert(!"ParseCommandLine() - ATTACH DEBUGGER NOW");
 
@@ -11184,7 +11286,8 @@ void ParseCommandLine()
             } 
             else if (!bIsFileArg && ((*lp1 == L'/') || (*lp1 == L'-'))) {
                 StrLTrimI(lp1, L"-/"); // LeftTrim
-                ParseCmdLnOption(lp1, lp2, len);
+                error = ParseCmdLnOption(lp1, lp2, len);
+                if (error != ERROR_SUCCESS) { break; }
                 bIsFileArg = false;
             }
             else {
@@ -11200,36 +11303,32 @@ void ParseCommandLine()
                     size_t const fileArgLen = StringCchLen(lp3, len);
                     s_cchiFileList = (int)(StringCchLen(lpCmdLine, len - 2) - fileArgLen);
 
-                    if (s_lpOrigFileArg) {
-                        FreeMem(s_lpOrigFileArg);
-                        s_lpOrigFileArg = NULL;
-                    }
-                    size_t const alloc_spc = sizeof(WCHAR) * (fileArgLen + 1);
-                    s_lpOrigFileArg = (LPWSTR)AllocMem(alloc_spc, HEAP_ZERO_MEMORY); // changed for ActivatePrevInst() needs
-                    StringCchCopy(s_lpOrigFileArg, alloc_spc, lp3);
+                    error = _PrepareStartupArgument(lp3);
 
-                    Path_Reset(s_pthArgFilePath, lp3);
-
-                    if (!Path_IsRelative(s_pthArgFilePath) && !Path_IsUNC(s_pthArgFilePath) && (Path_GetDriveNumber(s_pthArgFilePath) == -1))
-                    {
-                         HPATHL pthAdjustPath = Path_Copy(Paths.WorkingDirectory);
-                         Path_StripToRoot(pthAdjustPath);
-                         Path_Append(pthAdjustPath, Path_Get(s_pthArgFilePath));
-                         Path_Reset(s_pthArgFilePath, Path_Get(pthAdjustPath));
-                         Path_Release(pthAdjustPath);
-                    }
-
-                    HPATHL pthAddFile = Path_Allocate(NULL);
-                    while ((s_cFileList < FILE_LIST_SIZE) && ExtractFirstArgument(lp3, lpFileBuf, lp3, (int)len)) {
-                        Path_Reset(pthAddFile, lpFileBuf);
+                    HPATHL pthAddFile = error == ERROR_SUCCESS ? Path_Allocate(NULL) : NULL;
+                    if (error == ERROR_SUCCESS && !pthAddFile) { error = ERROR_OUTOFMEMORY; }
+                    while (error == ERROR_SUCCESS && (s_cFileList < FILE_LIST_SIZE) && ExtractFirstArgument(lp3, lpFileBuf, lp3, (int)len)) {
+                        if (Path_Reset(pthAddFile, lpFileBuf) <= 0 || !Path_Get(pthAddFile) ||
+                            wcscmp(Path_Get(pthAddFile), lpFileBuf) != 0) {
+                            error = ERROR_OUTOFMEMORY;
+                            break;
+                        }
                         Path_NormalizeEx(pthAddFile, Paths.WorkingDirectory, true, true);
-                        Path_QuoteSpaces(pthAddFile, false);
-                        s_lpFileList[s_cFileList] = StrDupW(Path_Get(pthAddFile)); // LocalAlloc()
-                        s_cFileList += 1;
+                        if (!Path_Get(pthAddFile) || (*lpFileBuf && Path_IsEmpty(pthAddFile)) ||
+                            (wcschr(Path_Get(pthAddFile), L' ') && !Path_QuoteSpaces(pthAddFile, false))) {
+                            error = ERROR_OUTOFMEMORY;
+                            break;
+                        }
+                        error = _StoreStartupPath(s_fileList[s_cFileList], pthAddFile);
+                        if (error == ERROR_SUCCESS) { ++s_cFileList; }
                     }
                     Path_Release(pthAddFile);
                     bContinue = false;
                     FreeMem(lpFileBuf);
+                }
+                else {
+                    error = ERROR_OUTOFMEMORY;
+                    bContinue = false;
                 }
             }
             // Continue with next argument
@@ -11237,13 +11336,15 @@ void ParseCommandLine()
                 StringCchCopy(lp3, len, lp2);
             }
         }
-        FreeMem(lp1);
-        FreeMem(lp2);
-        FreeMem(lp3);
     }
+    else { error = ERROR_OUTOFMEMORY; }
+    FreeMem(lp1);
+    FreeMem(lp2);
+    FreeMem(lp3);
+    return error;
 }
 
-static void ParseCmdLnOption(LPWSTR lp1, LPWSTR lp2, const size_t len)
+static DWORD ParseCmdLnOption(LPWSTR lp1, LPWSTR lp2, const size_t len)
 {
     static bool bIsNotepadReplacement = false;
 
@@ -11303,10 +11404,10 @@ static void ParseCmdLnOption(LPWSTR lp1, LPWSTR lp2, const size_t len)
     }
     // Relaunch elevated
     else if (StrCmpNI(lp1, RELAUNCH_ELEVATED_BUF_ARG, CONSTSTRGLEN(RELAUNCH_ELEVATED_BUF_ARG)) == 0) {
-        Path_Reset(s_hpthRelaunchElevatedFile, lp1 + CONSTSTRGLEN(RELAUNCH_ELEVATED_BUF_ARG));
-        //?TrimSpcW(s_hpthRelaunchElevatedFile);
-        Path_NormalizeEx(s_hpthRelaunchElevatedFile, Paths.ModuleDirectory, true, Flags.bSearchPathIfRelative);
+        DWORD const error = _PrepareElevatedStartupPath(lp1 + CONSTSTRGLEN(RELAUNCH_ELEVATED_BUF_ARG));
+        if (error != ERROR_SUCCESS) { return error; }
         s_IsThisAnElevatedRelaunch = true;
+        return ERROR_SUCCESS;
     }
 
     else {
@@ -11623,6 +11724,7 @@ static void ParseCmdLnOption(LPWSTR lp1, LPWSTR lp2, const size_t len)
             break;
         }
     }
+    return ERROR_SUCCESS;
 }
 
 
@@ -11633,15 +11735,35 @@ static void ParseCmdLnOption(LPWSTR lp1, LPWSTR lp2, const size_t len)
 bool CheckAutoLoadMostRecent()
 {
     // Add most recent from file history
-    if (Settings.AutoLoadMRUFile && !Globals.CmdLnFlag_SingleFileInstance && Path_IsEmpty(s_pthArgFilePath)) {
+    if (Settings.AutoLoadMRUFile && !Globals.CmdLnFlag_SingleFileInstance && s_argFilePath.empty()) {
         if (MRU_Count(Globals.pFileMRU) > 0) {
-            LPWSTR const szFileBuf = Path_WriteAccessBuf(s_pthArgFilePath, PATHLONG_MAX_CCH); // reserve buffer
-            int const    cchFileBuf = (int)Path_GetBufCount(s_pthArgFilePath);
-            MRU_Enum(Globals.pFileMRU, 0, szFileBuf, cchFileBuf);
-            Path_Sanitize(s_pthArgFilePath);
-            Path_UnQuoteSpaces(s_pthArgFilePath);
-            Path_AbsoluteFromApp(s_pthArgFilePath, true);
-            return true;
+            HPATHL path = NULL;
+            try {
+                std::wstring buffer(PATHLONG_MAX_CCH + 1, L'\0');
+                int length = -1;
+                for (;;) {
+                    length = MRU_Enum(Globals.pFileMRU, 0, buffer.data(), (int)buffer.size());
+                    if (length < 0 || (size_t)length < buffer.size() - 1) { break; }
+                    if (buffer.size() > (size_t)INT_MAX / 2) { length = -1; break; }
+                    buffer.resize(buffer.size() * 2, L'\0');
+                }
+                if (length >= 0) {
+                    buffer.resize((size_t)length);
+                    path = _CopyStartupPath(buffer);
+                    if (path) {
+                        Path_UnQuoteSpaces(path);
+                        if (Path_AbsoluteFromAppChecked(path, true) &&
+                            _StoreStartupPath(s_argFilePath, path) == ERROR_SUCCESS) {
+                            Path_Release(path);
+                            return true;
+                        }
+                    }
+                }
+            }
+            catch (const std::bad_alloc&) {}
+            catch (const std::length_error&) {}
+            Path_Release(path);
+            DiagLog(L"Startup: unable to prepare recent file path\n");
         }
     }
     return false;
@@ -13695,11 +13817,29 @@ bool ActivatePrevInst(const bool bSetForground)
         return false;
     }
 
-    if (Flags.bSingleFileInstance && Path_IsNotEmpty(s_pthArgFilePath)) {
+    if (Flags.bSingleFileInstance && !s_argFilePath.empty()) {
 
-        Path_NormalizeEx(s_pthArgFilePath, Paths.WorkingDirectory, true, Flags.bSearchPathIfRelative);
+        HPATHL const hStartupPath = _CopyStartupPath(s_argFilePath);
+        DWORD error = ERROR_OUTOFMEMORY;
+        if (hStartupPath) {
+            Path_NormalizeEx(hStartupPath, Paths.WorkingDirectory, true, Flags.bSearchPathIfRelative);
+            if (Path_IsNotEmpty(hStartupPath)) {
+                error = _StoreStartupPath(s_argFilePath, hStartupPath);
+            }
+        }
+        if (error != ERROR_SUCCESS) {
+            Path_Release(hStartupPath);
+            if (!bSetForground) {
+                DiagLog(L"Startup: unable to prepare recent file lookup\n");
+                s_argFilePath.clear();
+                return false;
+            }
+            InfoBoxLastError(L"Startup path", error);
+            return true;
+        }
 
-        InstanceLookupResult const lookup = FindOtherInstance(&hwnd, s_pthArgFilePath);
+        InstanceLookupResult const lookup = FindOtherInstance(&hwnd, hStartupPath);
+        Path_Release(hStartupPath);
         if (lookup == InstanceLookupResult::Failed) {
             return true;
         }
@@ -13729,7 +13869,8 @@ bool ActivatePrevInst(const bool bSetForground)
                 if (!IsFindPatternEmpty()) {
                     cb += ((LengthOfFindPattern() + 1) * sizeof(WCHAR));
                 }
-                LPnp3params params = (LPnp3params)AllocMem(cb, HEAP_ZERO_MEMORY);
+                LPnp3params params = _AllocateStartupParams(cb, bSetForground);
+                if (!params) { return true; }
                 params->flagFileSpecified = false;
                 params->flagChangeNotify = FWM_DONT_CARE; //(!)
                 params->flagQuietCreate = false;
@@ -13794,10 +13935,10 @@ bool ActivatePrevInst(const bool bSetForground)
             // always set foreground (ignoring: bSetForground here)
             SetForegroundWindow(hwnd);
 
-            if (Path_IsNotEmpty(s_pthArgFilePath))
+            if (!s_argFilePath.empty())
             {
                 size_t cb = sizeof(np3params);
-                cb += (Path_GetLength(s_pthArgFilePath) + 1) * sizeof(WCHAR);
+                cb += (s_argFilePath.size() + 1) * sizeof(WCHAR);
 
                 if (s_lpSchemeArg) {
                     cb += (StringCchLen(s_lpSchemeArg, 0) + 1) * sizeof(WCHAR);
@@ -13810,9 +13951,10 @@ bool ActivatePrevInst(const bool bSetForground)
                     cb += ((LengthOfFindPattern() + 1) * sizeof(WCHAR));
                 }
 
-                LPnp3params params = (LPnp3params)AllocMem(cb, HEAP_ZERO_MEMORY);
+                LPnp3params params = _AllocateStartupParams(cb, bSetForground);
+                if (!params) { return true; }
                 params->flagFileSpecified = true;
-                StringCchCopyW(&params->wchData, Path_GetLength(s_pthArgFilePath) + 1, Path_Get(s_pthArgFilePath));
+                StringCchCopyW(&params->wchData, s_argFilePath.size() + 1, s_argFilePath.c_str());
                 params->flagChangeNotify = s_flagChangeNotify;
                 params->flagQuietCreate = s_flagQuietCreate ? 1 : 0;
                 params->flagLexerSpecified = s_flagLexerSpecified ? 1 : 0;
@@ -13848,7 +13990,7 @@ bool ActivatePrevInst(const bool bSetForground)
                 SendMessage(hwnd,WM_COPYDATA,(WPARAM)NULL,(LPARAM)&cds);
                 FreeMem(params);
                 params = NULL;
-                Path_Empty(s_pthArgFilePath, false);
+                s_argFilePath.clear();
             }
             return true;
         }
@@ -13971,10 +14113,16 @@ bool RelaunchMultiInst()
 
         size_t fl = 0;
         for (int i = 0; i < s_cFileList; i++) {
-            fl = max_s(fl, StringCchLen(s_lpFileList[i], 0));
+            fl = max_s(fl, s_fileList[i].size());
         }
         size_t len = StringCchLen(lpCmdLine,0) + fl + 80ULL;
         LPWSTR lpCmdLineNew = (LPWSTR)AllocMem(sizeof(WCHAR) * len, HEAP_ZERO_MEMORY);
+        if (!lpCmdLine || !lpCmdLineNew) {
+            LocalFree(lpCmdLine);
+            FreeMem(lpCmdLineNew);
+            InfoBoxLastError(L"RelaunchMultiInst", ERROR_OUTOFMEMORY);
+            return true;
+        }
 
         StrTab2Space(lpCmdLine);
         StringCchCopy(lpCmdLine + s_cchiFileList, 2, L"");
@@ -14005,10 +14153,9 @@ bool RelaunchMultiInst()
             StringCchCopy(lpCmdLineNew, len, lpCmdLine);
             StringCchCat(lpCmdLineNew, len, wchPos);
             StringCchCopy(lpCmdLineNew + s_cchiFileList + pl, 8, L" /n - ");
-            StringCchCat(lpCmdLineNew, len, s_lpFileList[i]);
+            StringCchCat(lpCmdLineNew, len, s_fileList[i].c_str());
 
-            LocalFree(s_lpFileList[i]); // StrDup()
-            s_lpFileList[i] = NULL;
+            s_fileList[i].clear();
 
             STARTUPINFO si = { sizeof(STARTUPINFO) };
             PROCESS_INFORMATION pi = { 0 };
@@ -14023,14 +14170,13 @@ bool RelaunchMultiInst()
         lpCmdLine = NULL;
         FreeMem(lpCmdLineNew);
         lpCmdLineNew = NULL;
-        Path_Empty(s_pthArgFilePath, true);
+        s_argFilePath.clear();
 
         return true;
     }
 
     for (int i = 0; i < s_cFileList; i++) {
-        LocalFree(s_lpFileList[i]); // StrDup()
-        s_lpFileList[i] = NULL;
+        s_fileList[i].clear();
     }
 
     return false;
