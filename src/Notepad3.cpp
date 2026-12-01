@@ -912,7 +912,6 @@ static LPWSTR                s_lpSchemeArg = NULL;
 static LPWSTR                s_lpOrigFileArg = NULL;
 
 static HPATHL                s_pthArgFilePath = NULL;
-static HPATHL                s_pthCheckFilePath = NULL;
 
 static cpi_enc_t             s_flagSetEncoding = CPI_NONE;
 static int                   s_flagSetEOLMode = 0;
@@ -1069,7 +1068,6 @@ static void _InitGlobals()
     FindReplaceInit();
 
     s_pthArgFilePath = Path_Allocate(NULL);
-    s_pthCheckFilePath = Path_Allocate(NULL);
     
     // don't allow empty extensions settings => use default ext
     Style_InitFileExtensions();
@@ -1213,7 +1211,6 @@ static void _CleanUpResources(const HWND hwnd, bool bIsInitialized)
     Path_Release(Paths.IniFile);
 
     Path_Release(s_pthArgFilePath);
-    Path_Release(s_pthCheckFilePath);
 
     FindReplaceRelease();
     ThemesItems_Release();
@@ -1892,8 +1889,17 @@ static BOOL CALLBACK _EnumTopmostWndProc(HWND hwnd, LPARAM lParam)
 //
 //  _EnumWndProc2 : find other Notepad3 window w/ same file loaded
 //
+enum class InstanceLookupResult { NotFound, Found, Failed };
+
+struct InstanceLookup {
+    HPATHL path;
+    HWND hwnd;
+    bool failed;
+};
+
 static BOOL CALLBACK _EnumWndProc2(HWND hwnd, LPARAM lParam)
 {
+    auto* const lookup = reinterpret_cast<InstanceLookup*>(lParam);
     BOOL  bContinue = TRUE;
     WCHAR szClassName[128] = { L'\0' };
 
@@ -1909,11 +1915,30 @@ static BOOL CALLBACK _EnumWndProc2(HWND hwnd, LPARAM lParam)
                 return TRUE; // skip unresponsive instance
             }
 
+            if (!*wchFileName) {
+                return TRUE;
+            }
             HPATHL hpthFileName = Path_Allocate(wchFileName);
-            if (Path_StrgComparePath(hpthFileName, s_pthCheckFilePath, Paths.WorkingDirectory, true) == 0) {
-                *(HWND*)lParam = hwnd;
+            if (!hpthFileName || !Path_Get(hpthFileName) ||
+                wcscmp(Path_Get(hpthFileName), wchFileName) != 0) {
+                lookup->failed = true;
+                Path_Release(hpthFileName);
+                return FALSE;
+            }
+            HPATHL const target = Path_Copy(lookup->path);
+            if (!target || !Path_Get(target) || wcscmp(Path_Get(target), Path_Get(lookup->path)) != 0) {
+                lookup->failed = true;
+                Path_Release(target);
+                Path_Release(hpthFileName);
+                return FALSE;
+            }
+            Path_NormalizeEx(hpthFileName, Paths.WorkingDirectory, true, false);
+            Path_NormalizeEx(target, Paths.WorkingDirectory, true, false);
+            if (Path_StrgComparePath(hpthFileName, target, Paths.WorkingDirectory, false) == 0) {
+                lookup->hwnd = hwnd;
                 bContinue = FALSE;
             }
+            Path_Release(target);
             Path_Release(hpthFileName);
         }
     }
@@ -1921,11 +1946,31 @@ static BOOL CALLBACK _EnumWndProc2(HWND hwnd, LPARAM lParam)
 }
 
 
-static bool FindOtherInstance(HWND* phwnd, HPATHL hpthFileName)
+static InstanceLookupResult FindOtherInstance(HWND* phwnd, HPATHL hpthFileName)
 {
-    Path_Reset(s_pthCheckFilePath, Path_Get(hpthFileName));
     *phwnd = NULL;
-    return !EnumWindows(_EnumWndProc2, (LPARAM)phwnd) && (*phwnd != NULL);
+    if (!hpthFileName) {
+        InfoBoxLastError(L"FindOtherInstance", ERROR_INVALID_PARAMETER);
+        return InstanceLookupResult::Failed;
+    }
+    if (Path_IsEmpty(hpthFileName)) {
+        return InstanceLookupResult::NotFound;
+    }
+    HPATHL const path = Path_Copy(hpthFileName);
+    if (!path || !Path_Get(path) || wcscmp(Path_Get(path), Path_Get(hpthFileName)) != 0) {
+        Path_Release(path);
+        InfoBoxLastError(L"FindOtherInstance", ERROR_OUTOFMEMORY);
+        return InstanceLookupResult::Failed;
+    }
+    InstanceLookup lookup{ path, NULL, false };
+    EnumWindows(_EnumWndProc2, reinterpret_cast<LPARAM>(&lookup));
+    Path_Release(path);
+    if (lookup.failed) {
+        InfoBoxLastError(L"FindOtherInstance", ERROR_OUTOFMEMORY);
+        return InstanceLookupResult::Failed;
+    }
+    *phwnd = lookup.hwnd;
+    return lookup.hwnd ? InstanceLookupResult::Found : InstanceLookupResult::NotFound;
 }
 
 
@@ -4538,8 +4583,11 @@ LRESULT MsgDropFiles(HWND hwnd, WPARAM wParam, LPARAM lParam)
             // Honour SingleFileInstance: if the *original* path is already
             // open in another NP3 window, focus that window instead of spawning.
             HWND hwndSibling = NULL;
-            if (Flags.bSingleFileInstance &&
-                FindOtherInstance(&hwndSibling, e->orig) &&
+            InstanceLookupResult const lookup = Flags.bSingleFileInstance ?
+                FindOtherInstance(&hwndSibling, e->orig) : InstanceLookupResult::NotFound;
+            if (lookup == InstanceLookupResult::Failed) {
+                _RegisterDropSnapshot(e->eff);
+            } else if (lookup == InstanceLookupResult::Found &&
                 hwndSibling && (hwndSibling != hwnd)) {
                 SetForegroundWindow(hwndSibling);
                 // Snapshot is unused — register so the sweep at end of dispatch
@@ -12881,7 +12929,12 @@ bool FileLoad(const HPATHL hfile_pth, const FileLoadFlags fLoadFlags, const DocP
     if (!bReloadFile && Flags.bSingleFileInstance) {
 
         HWND hwnd = NULL;
-        if (FindOtherInstance(&hwnd, hopen_file)) {
+        InstanceLookupResult const lookup = FindOtherInstance(&hwnd, hopen_file);
+        if (lookup == InstanceLookupResult::Failed) {
+            Path_Release(hopen_file);
+            return false;
+        }
+        if (lookup == InstanceLookupResult::Found) {
             if (!s_bInitAppDone || IsYesOkay(InfoBoxLng(MB_YESNO | MB_ICONQUESTION, Constants.SuppressKey.InfoInstanceExist, IDS_MUI_ASK_INSTANCE_EXISTS))) {
                 if (IsIconic(hwnd)) {
                     ShowWindowAsync(hwnd, SW_RESTORE);
@@ -13639,7 +13692,11 @@ bool ActivatePrevInst(const bool bSetForground)
 
         Path_NormalizeEx(s_pthArgFilePath, Paths.WorkingDirectory, true, Flags.bSearchPathIfRelative);
 
-        if (FindOtherInstance(&hwnd, s_pthArgFilePath)) {
+        InstanceLookupResult const lookup = FindOtherInstance(&hwnd, s_pthArgFilePath);
+        if (lookup == InstanceLookupResult::Failed) {
+            return true;
+        }
+        if (lookup == InstanceLookupResult::Found) {
 
             // Enabled
             if (IsWindowEnabled(hwnd)) {

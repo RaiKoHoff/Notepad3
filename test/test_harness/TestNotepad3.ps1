@@ -84,6 +84,46 @@ try {
     & (Join-Path $temp 'TestRelaunch.exe')
     if ($LASTEXITCODE -ne 0) { throw "Elevated relaunch tests failed: $LASTEXITCODE" }
 
+    $standardInstance = $source.Contains('enum class InstanceLookupResult')
+    $instanceState = if ($standardInstance) {
+        $state = [regex]::Match($source, '(?ms)^enum class InstanceLookupResult \{.*?^struct InstanceLookup \{.*?^};')
+        if (!$state.Success) { throw 'Missing instance lookup state' }
+        $state.Value
+    } else { '' }
+    $findSignature = if ($standardInstance) { 'static InstanceLookupResult FindOtherInstance(' } else { 'static bool FindOtherInstance(' }
+    $instanceFunctions = foreach ($signature in @('static BOOL CALLBACK _EnumWndProc2(', $findSignature)) {
+        $start = $source.IndexOf($signature, [StringComparison]::Ordinal)
+        if ($start -lt 0) { throw "Missing $signature" }
+        $body = $source.IndexOf('{', $start)
+        $end = [regex]::Match($source.Substring($body), '(?m)^}')
+        if (!$end.Success) { throw "Missing end of $signature" }
+        $source.Substring($start, $body + $end.Index + 1 - $start)
+    }
+    Set-Content -LiteralPath (Join-Path $temp 'InstanceLookupMode.inc') -Encoding utf8 -Value "#define SCOPED_INSTANCE_LOOKUP $([int]$standardInstance)"
+    Set-Content -LiteralPath (Join-Path $temp 'InstanceLookup.inc') -Encoding utf8 -Value @($instanceState, ($instanceFunctions -join "`n"))
+    if ($standardInstance) {
+        $loadStart = $source.IndexOf('        InstanceLookupResult const lookup = FindOtherInstance(&hwnd, hopen_file);', [StringComparison]::Ordinal)
+        $loadEnd = $source.IndexOf('        if (lookup == InstanceLookupResult::Found) {', $loadStart, [StringComparison]::Ordinal)
+        $startupStart = $source.IndexOf('        InstanceLookupResult const lookup = FindOtherInstance(&hwnd, s_pthArgFilePath);', [StringComparison]::Ordinal)
+        $startupEnd = $source.IndexOf('        if (lookup == InstanceLookupResult::Found) {', $startupStart, [StringComparison]::Ordinal)
+        $dropStart = $source.IndexOf('            HWND hwndSibling = NULL;', $source.IndexOf('LRESULT MsgDropFiles(', [StringComparison]::Ordinal), [StringComparison]::Ordinal)
+        if ($loadStart -lt 0 -or $loadEnd -lt 0 -or $startupStart -lt 0 -or $startupEnd -lt 0 -or $dropStart -lt 0) { throw 'Missing instance lookup caller' }
+        $dropEnd = [regex]::Match($source.Substring($dropStart), '(?m)^        \}\r?\n        Path_Release\(e->eff\);')
+        if (!$dropEnd.Success) { throw 'Missing drop instance lookup end' }
+        Set-Content -LiteralPath (Join-Path $temp 'InstanceCallers.inc') -Encoding utf8 -Value @(
+            'static bool TestLoadLookup(HPATHL hopen_file) { HWND hwnd = NULL;',
+            $source.Substring($loadStart, $loadEnd - $loadStart), 'return true; }',
+            'static bool TestStartupLookup(HPATHL s_pthArgFilePath) { HWND hwnd = NULL;',
+            $source.Substring($startupStart, $startupEnd - $startupStart), 'return false; }',
+            'static void TestDropLookup(DropEntry* e, bool bForceNew) { HWND hwnd = NULL; UINT i = 0; int spawned = 0; int cap = 5; bool warned = false; int offset = 0; bool fullVis = false;',
+            $source.Substring($dropStart, $dropEnd.Index), '}'
+        )
+    }
+    & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl $nativeFlags /std:c++20 /EHsc `"$PSScriptRoot\TestInstanceLookup.cpp`" PathLib.obj DynStrg.obj /Fe:TestInstanceLookup.exe /link /OPT:REF /NODEFAULTLIB:user32-stub.lib /NODEFAULTLIB:uxtheme-stub.lib shell32.lib shlwapi.lib ole32.lib uuid.lib user32.lib advapi32.lib gdi32.lib"
+    if ($LASTEXITCODE -ne 0) { throw 'Instance lookup test build failed' }
+    & (Join-Path $temp 'TestInstanceLookup.exe')
+    if ($LASTEXITCODE -ne 0) { throw "Instance lookup tests failed: $LASTEXITCODE" }
+
     if ($source.Contains('static void _RememberSaveCopyDirectory(')) {
     $saveCopyFunctions = foreach ($signature in @('static void _PrepareSaveDialogDirectory(', 'static void _RememberSaveCopyDirectory(')) {
         $start = $source.IndexOf($signature, [StringComparison]::Ordinal)
