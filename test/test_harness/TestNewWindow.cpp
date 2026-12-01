@@ -41,6 +41,7 @@ static bool injectArgumentFailure;
 static bool failNextNew;
 static bool failNextTitleLength;
 static bool failPathAllocation;
+static bool failPathCopy;
 static HPATHL failOnPath;
 static DWORD reportedError;
 static int reportedErrors;
@@ -65,7 +66,7 @@ static TestPath* AsPath(HPATHL path) { return reinterpret_cast<TestPath*>(path);
 HPATHL Path_Allocate(LPCWSTR text) {
     if (failPathAllocation) { return nullptr; }
     ++allocatedPaths;
-    return reinterpret_cast<HPATHL>(new TestPath{ text ? text : L"" });
+    return reinterpret_cast<HPATHL>(new TestPath{ text && !failPathCopy ? text : L"" });
 }
 void Path_Release(HPATHL path) {
     if (path) { ++releasedPaths; delete AsPath(path); }
@@ -153,6 +154,12 @@ static void Path_Sanitize(HPATHL path) {
 }
 static void Path_Swap(HPATHL left, HPATHL right) {
     AsPath(left)->text.swap(AsPath(right)->text);
+}
+static bool TestOpenWithPreparation(LPCWSTR lpstrFile) {
+    DLITEM dliOpenWith = {};
+#include "OpenWithPrepare.inc"
+    Path_Release(hpthFileName);
+    return true;
 }
 static LONG_PTR TestFavoriteGetWindowLongPtr(HWND, int) {
     return reinterpret_cast<LONG_PTR>(favoriteItem);
@@ -438,6 +445,20 @@ int main()
         favoriteBufferFailure = 0;
         CHECK(favoriteDialogOpens == 0 && reportedErrors == 1 && reportedError == ERROR_OUTOFMEMORY);
         CHECK(favorite.text == L"C:\\original.txt" && allocatedPaths == releasedPaths);
+    }
+
+    CHECK(TestOpenWithPreparation(L"C:\\original.txt"));
+    for (int failure = 0; failure != 4; ++failure) {
+        reportedErrors = 0;
+        failPathAllocation = failure == 0;
+        failPathCopy = failure == 1;
+        favoriteBufferFailure = failure >= 2 ? failure - 1 : 0;
+        CHECK(!TestOpenWithPreparation(L"C:\\original.txt"));
+        CHECK(reportedErrors == 1 && reportedError == ERROR_OUTOFMEMORY);
+        CHECK(reportedContext && wcscmp(reportedContext, L"OpenWithDlg") == 0);
+        CHECK(allocatedPaths == releasedPaths);
+        failPathAllocation = failPathCopy = false;
+        favoriteBufferFailure = 0;
     }
 
     runText = L"";

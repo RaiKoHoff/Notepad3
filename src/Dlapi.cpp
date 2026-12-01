@@ -25,6 +25,9 @@ extern "C" {
 #include <pathcch.h>
 #pragma comment(lib, "pathcch")
 #include <string.h>
+#include <new>
+#include <stdexcept>
+#include <string>
 
 extern "C" {
 
@@ -195,7 +198,6 @@ typedef struct tagDLDATA { // dl
     int iDefIconFolder;        // Default Folder Icon
     int iDefIconFile;          // Default File Icon
     bool bNoFadeHidden;        // Flag passed from GetDispInfo()
-    HPATHL hDirectoryPath;     // Pathname to Directory Id
 
 } DLDATA, *LPDLDATA;
 
@@ -211,45 +213,30 @@ static const WCHAR *pDirListProp = L"DirListData";
 //
 //  Initializes the DLDATA structure and sets up the listview control
 //
-bool DirList_Init(HWND hwnd,LPCWSTR pszHeader, const HPATHL hFilePath)
+bool DirList_Init(HWND hwnd,LPCWSTR pszHeader)
 {
     UNREFERENCED_PARAMETER(pszHeader);
 
     // Allocate DirListData Property
     LPDLDATA lpdl = (LPDLDATA)GlobalAlloc(GPTR, sizeof(DLDATA));
-    if (lpdl) {
-        SetProp(hwnd, pDirListProp, (HANDLE)lpdl);
-        // Setup dl
-        lpdl->cbidl = 0;
-        lpdl->pidl = NULL;
-        lpdl->lpsf = NULL;
-        lpdl->hDirectoryPath = Path_Copy(hFilePath);
-        Path_Empty(lpdl->hDirectoryPath, false);
-
-        // Add Imagelists
-        SHFILEINFO shfi = { 0 };
-        HIMAGELIST hil = (HIMAGELIST)SHGetFileInfo(L"C:\\", FILE_ATTRIBUTE_DIRECTORY, &shfi, sizeof(SHFILEINFO),
-                                                            SHGFI_SMALLICON | SHGFI_SYSICONINDEX | SHGFI_USEFILEATTRIBUTES);
-
-        ListView_SetImageList(hwnd, hil, LVSIL_SMALL);
-
-        hil = (HIMAGELIST)SHGetFileInfo(L"C:\\", FILE_ATTRIBUTE_DIRECTORY, &shfi, sizeof(SHFILEINFO),
-                                        SHGFI_LARGEICON | SHGFI_SYSICONINDEX | SHGFI_USEFILEATTRIBUTES);
-
-        ListView_SetImageList(hwnd, hil, LVSIL_NORMAL);
-
-        // Initialize default icons - done in DirList_Fill()
-        //SHGetFileInfo(L"Icon",FILE_ATTRIBUTE_DIRECTORY,&shfi,sizeof(SHFILEINFO),
-        //  SHGFI_USEFILEATTRIBUTES | SHGFI_SMALLICON | SHGFI_SYSICONINDEX);
-        //lpdl->iDefIconFolder = shfi.iIcon;
-
-        //SHGetFileInfo(L"Icon",FILE_ATTRIBUTE_NORMAL,&shfi,sizeof(SHFILEINFO),
-        //  SHGFI_USEFILEATTRIBUTES | SHGFI_SMALLICON | SHGFI_SYSICONINDEX);
-        //lpdl->iDefIconFile = shfi.iIcon;
-
-        lpdl->iDefIconFolder = 0;
-        lpdl->iDefIconFile = 0;
+    if (!lpdl) {
+        SetLastError(ERROR_OUTOFMEMORY);
+        return false;
     }
+    if (!SetProp(hwnd, pDirListProp, (HANDLE)lpdl)) {
+        DWORD const error = GetLastError();
+        GlobalFree(lpdl);
+        SetLastError(error ? error : ERROR_OUTOFMEMORY);
+        return false;
+    }
+    // Add Imagelists
+    SHFILEINFO shfi = { 0 };
+    HIMAGELIST hil = (HIMAGELIST)SHGetFileInfo(L"C:\\", FILE_ATTRIBUTE_DIRECTORY, &shfi, sizeof(SHFILEINFO),
+                                                SHGFI_SMALLICON | SHGFI_SYSICONINDEX | SHGFI_USEFILEATTRIBUTES);
+    ListView_SetImageList(hwnd, hil, LVSIL_SMALL);
+    hil = (HIMAGELIST)SHGetFileInfo(L"C:\\", FILE_ATTRIBUTE_DIRECTORY, &shfi, sizeof(SHFILEINFO),
+                                    SHGFI_LARGEICON | SHGFI_SYSICONINDEX | SHGFI_USEFILEATTRIBUTES);
+    ListView_SetImageList(hwnd, hil, LVSIL_NORMAL);
 
     return true;
 }
@@ -274,7 +261,6 @@ bool DirList_Destroy(HWND hwnd)
     if (lpdl->lpsf) {
         lpdl->lpsf->lpVtbl->Release(lpdl->lpsf);
     }
-    Path_Release(lpdl->hDirectoryPath);
     GlobalFree(lpdl);
 
     return false;
@@ -318,9 +304,29 @@ int DirList_Fill(HWND hwnd,LPCWSTR lpszDir,DWORD grfFlags,LPCWSTR lpszFileSpec,
                  bool bExcludeFilter,bool bNoFadeHidden,
                  int iSortFlags,bool fSortRev)
 {
+    if (!lpszDir || !*lpszDir) {
+        DiagLog(L"Directory list: empty directory\n");
+        return -1;
+    }
+    std::wstring directory;
+    try {
+        directory.assign(lpszDir);
+    }
+    catch (const std::bad_alloc&) {
+        DiagLog(L"Directory list: unable to copy directory (out of memory)\n");
+        return -1;
+    }
+    catch (const std::length_error&) {
+        DiagLog(L"Directory list: directory length limit exceeded\n");
+        return -1;
+    }
+
     LPDLDATA lpdl = (LPDLDATA)GetProp(hwnd, pDirListProp);
     ListIconTask_Cancel(hwnd);
-    if (!lpdl) { return -1; }
+    if (!lpdl) {
+        DiagLog(L"Directory list: missing list state\n");
+        return -1;
+    }
 
     // Initialize default icons
     SHFILEINFO shfi = { 0 };
@@ -331,12 +337,6 @@ int DirList_Fill(HWND hwnd,LPCWSTR lpszDir,DWORD grfFlags,LPCWSTR lpszFileSpec,
     SHGetFileInfo(L"Icon",FILE_ATTRIBUTE_NORMAL,&shfi,sizeof(SHFILEINFO),
                   SHGFI_USEFILEATTRIBUTES | SHGFI_SMALLICON | SHGFI_SYSICONINDEX);
     lpdl->iDefIconFile = shfi.iIcon;
-
-    // A Directory is strongly required
-    if (!lpszDir || !*lpszDir) {
-        return(-1);
-    }
-    Path_Reset(lpdl->hDirectoryPath, lpszDir);
 
     // Init ListView
     SendMessage(hwnd,WM_SETREDRAW,0,0);
@@ -355,15 +355,6 @@ int DirList_Fill(HWND hwnd,LPCWSTR lpszDir,DWORD grfFlags,LPCWSTR lpszFileSpec,
     lvi.cchTextMax = MAX_PATH_EXPLICIT;
     lvi.iImage = I_IMAGECALLBACK;
 
-    // Convert Directory to a UNICODE string
-    /*MultiByteToWideCharEx(CP_ACP,
-                        MB_PRECOMPOSED,
-                        lpszDir,
-                        -1,
-                        wszDir,
-                        MAX_PATH_EXPLICIT);*/
-    LPWSTR const wchDir = Path_WriteAccessBuf(lpdl->hDirectoryPath, 0);
-
     // Get Desktop Folder
     LPSHELLFOLDER lpsf = NULL;
     LPSHELLFOLDER lpsfDesktop = NULL;
@@ -377,7 +368,7 @@ int DirList_Fill(HWND hwnd,LPCWSTR lpszDir,DWORD grfFlags,LPCWSTR lpszFileSpec,
                     lpsfDesktop,
                     hwnd,
                     NULL,
-                    wchDir,
+                    directory.data(),
                     &chParsed,
                     &pidl,
                     &dwAttributes))
@@ -413,6 +404,7 @@ int DirList_Fill(HWND hwnd,LPCWSTR lpszDir,DWORD grfFlags,LPCWSTR lpszFileSpec,
                                 NULL))
 
                     {
+                        bool transferred = false;
 
                         // Add found item to the List
                         // Check if it's part of the Filesystem
@@ -442,12 +434,20 @@ int DirList_Fill(HWND hwnd,LPCWSTR lpszDir,DWORD grfFlags,LPCWSTR lpszFileSpec,
                                     lvi.iImage = (dwAttributes & SFGAO_FOLDER) ?
                                                  lpdl->iDefIconFolder : lpdl->iDefIconFile;
 
-                                    ListView_InsertItem(hwnd, &lvi);
-
-                                    lvi.iItem++;
+                                    if (ListView_InsertItem(hwnd, &lvi) >= 0) {
+                                        transferred = true;
+                                        lvi.iItem++;
+                                    } else {
+                                        lpsf->lpVtbl->Release(lpsf);
+                                        CoTaskMemFree(lplvid);
+                                    }
                                 }
                             }
 
+                        }
+
+                        if (!transferred) {
+                            CoTaskMemFree(pidlEntry);
                         }
 
                     } // IEnumIDList::Next()

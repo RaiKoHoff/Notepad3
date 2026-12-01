@@ -132,6 +132,13 @@ try {
     if (!$drop.Success) { throw 'Missing conditional dropped-file launch' }
     Set-Content -LiteralPath (Join-Path $temp 'NewWindowDrop.inc') -Encoding utf8 -Value $drop.Value
 
+    $openWithStart = $source.IndexOf('bool OpenWithDlg(HWND hwnd, LPCWSTR lpstrFile)', [StringComparison]::Ordinal)
+    if ($openWithStart -lt 0) { throw 'Missing OpenWithDlg' }
+    $openWithPrepare = $source.IndexOf('    HPATHL hpthFileName = Path_Allocate(lpstrFile);', $openWithStart, [StringComparison]::Ordinal)
+    if ($openWithPrepare -lt 0) { throw 'Missing OpenWithDlg path preparation' }
+    $openWithPrepareEnd = $source.IndexOf('    WCHAR chDispayName', $openWithPrepare, [StringComparison]::Ordinal)
+    if ($openWithPrepareEnd -lt 0) { throw 'Missing OpenWithDlg path preparation end' }
+    Set-Content -LiteralPath (Join-Path $temp 'OpenWithPrepare.inc') -Encoding utf8 -Value $source.Substring($openWithPrepare, $openWithPrepareEnd - $openWithPrepare)
     $favoriteStart = $source.IndexOf('bool FavoritesDlg(HWND hwnd, HPATHL hpath_in_out)', [StringComparison]::Ordinal)
     if ($favoriteStart -lt 0) { throw 'Missing FavoritesDlg' }
     $favoriteBody = $source.IndexOf('{', $favoriteStart)

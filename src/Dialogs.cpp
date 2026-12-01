@@ -1821,7 +1821,6 @@ INT_PTR RunDlg(HWND hwnd,LPCWSTR lpstrDefault)
 static INT_PTR CALLBACK OpenWithDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
 {
     static HWND hwndLV = NULL;
-    static HPATHL hFilePath = NULL;
 
     switch(umsg) {
     case WM_INITDIALOG: {
@@ -1830,9 +1829,6 @@ static INT_PTR CALLBACK OpenWithDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM
         SetDialogIconNP3(hwnd);
 
         InitWindowCommon(hwnd, true);
-
-        hFilePath = Path_Allocate(NULL);
-        Path_WriteAccessBuf(hFilePath, PATHLONG_MAX_CCH); // reserve buffer
 
 #ifdef D_NP3_WIN10_DARK_MODE
         if (UseDarkMode()) {
@@ -1854,8 +1850,16 @@ static INT_PTR CALLBACK OpenWithDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM
 
         ListView_SetExtendedListViewStyle(hwndLV, /*LVS_EX_FULLROWSELECT|*/ LVS_EX_DOUBLEBUFFER | LVS_EX_LABELTIP);
         ListView_InsertColumn(hwndLV, 0, &lvc);
-        DirList_Init(hwndLV, NULL, hFilePath);
-        DirList_Fill(hwndLV, Path_Get(Settings.OpenWithDir), DL_ALLOBJECTS, NULL, false, Flags.NoFadeHidden, DS_NAME, false);
+        if (!DirList_Init(hwndLV, NULL)) {
+            DWORD const error = GetLastError();
+            EndDialog(hwnd, IDCANCEL);
+            InfoBoxLastError(L"OpenWithDlg", error);
+            return TRUE;
+        }
+        if (DirList_Fill(hwndLV, Path_Get(Settings.OpenWithDir), DL_ALLOBJECTS, NULL, false, Flags.NoFadeHidden, DS_NAME, false) < 0) {
+            EndDialog(hwnd, IDCANCEL);
+            return TRUE;
+        }
         DirList_StartIconThread(hwndLV);
         ListView_SetItemState(hwndLV, 0, LVIS_FOCUSED, LVIS_FOCUSED);
 
@@ -1879,7 +1883,6 @@ static INT_PTR CALLBACK OpenWithDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM
         DirList_Destroy(hwndLV);
         hwndLV = NULL;
         DeleteBitmapButton(hwnd,IDC_GETOPENWITHDIR);
-        Path_Release(hFilePath);
         ResizeDlg_Destroy(hwnd,&Settings.OpenWithDlgSizeX,&Settings.OpenWithDlgSizeY);
         return FALSE;
 
@@ -1976,7 +1979,10 @@ CASE_WM_CTLCOLOR_SET:
             WCHAR szTitle[MIDSZ_BUFFER] = { L'\0' };
             GetLngString(IDS_MUI_OPENWITH, szTitle, COUNTOF(szTitle));
             if (Path_BrowseDirectory(hwnd, szTitle, Settings.OpenWithDir, Settings.OpenWithDir, true)) {
-                DirList_Fill(hwndLV, Path_Get(Settings.OpenWithDir), DL_ALLOBJECTS, NULL, false, Flags.NoFadeHidden, DS_NAME, false);
+                if (DirList_Fill(hwndLV, Path_Get(Settings.OpenWithDir), DL_ALLOBJECTS, NULL, false, Flags.NoFadeHidden, DS_NAME, false) < 0) {
+                    EndDialog(hwnd, IDCANCEL);
+                    return TRUE;
+                }
                 DirList_StartIconThread(hwndLV);
                 ListView_EnsureVisible(hwndLV, 0, false);
                 ListView_SetItemState(hwndLV, 0, LVIS_FOCUSED, LVIS_FOCUSED);
@@ -2024,7 +2030,18 @@ bool OpenWithDlg(HWND hwnd, LPCWSTR lpstrFile)
     dliOpenWith.mask = DLI_FILENAME;
 
     HPATHL hpthFileName = Path_Allocate(lpstrFile);
+    if (!hpthFileName || (lpstrFile && *lpstrFile &&
+        (!Path_Get(hpthFileName) || wcscmp(Path_Get(hpthFileName), lpstrFile) != 0))) {
+        Path_Release(hpthFileName);
+        InfoBoxLastError(L"OpenWithDlg", ERROR_OUTOFMEMORY);
+        return false;
+    }
     dliOpenWith.pthFileName = Path_WriteAccessBuf(hpthFileName, PATHLONG_MAX_CCH);
+    if (!dliOpenWith.pthFileName || Path_GetBufCount(hpthFileName) < PATHLONG_MAX_CCH) {
+        Path_Release(hpthFileName);
+        InfoBoxLastError(L"OpenWithDlg", ERROR_OUTOFMEMORY);
+        return false;
+    }
 
     WCHAR chDispayName[MAX_PATH_EXPLICIT] = { L'\0' };
     Path_GetDisplayName(chDispayName, COUNTOF(chDispayName), hpthFileName, NULL, true);
@@ -2081,7 +2098,6 @@ bool OpenWithDlg(HWND hwnd, LPCWSTR lpstrFile)
 static INT_PTR CALLBACK FavoritesDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
 {
     static HWND hwndLV = NULL;
-    static HPATHL hFilePath = NULL;
 
     switch(umsg) {
     case WM_INITDIALOG: {
@@ -2089,9 +2105,6 @@ static INT_PTR CALLBACK FavoritesDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARA
         SetDialogIconNP3(hwnd);
 
         InitWindowCommon(hwnd, true);
-
-        hFilePath = Path_Allocate(NULL);
-        Path_WriteAccessBuf(hFilePath, PATHLONG_MAX_CCH); // reserve buffer
 
 #ifdef D_NP3_WIN10_DARK_MODE
         if (UseDarkMode()) {
@@ -2113,8 +2126,16 @@ static INT_PTR CALLBACK FavoritesDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARA
 
         ListView_SetExtendedListViewStyle(hwndLV,/*LVS_EX_FULLROWSELECT|*/LVS_EX_DOUBLEBUFFER|LVS_EX_LABELTIP);
         ListView_InsertColumn(hwndLV,0,&lvc);
-        DirList_Init(hwndLV, NULL, hFilePath);
-        DirList_Fill(hwndLV,Path_Get(Settings.FavoritesDir),DL_ALLOBJECTS,NULL,false,Flags.NoFadeHidden,DS_NAME,false);
+        if (!DirList_Init(hwndLV, NULL)) {
+            DWORD const error = GetLastError();
+            EndDialog(hwnd, IDCANCEL);
+            InfoBoxLastError(L"FavoritesDlg", error);
+            return TRUE;
+        }
+        if (DirList_Fill(hwndLV,Path_Get(Settings.FavoritesDir),DL_ALLOBJECTS,NULL,false,Flags.NoFadeHidden,DS_NAME,false) < 0) {
+            EndDialog(hwnd, IDCANCEL);
+            return TRUE;
+        }
         DirList_StartIconThread(hwndLV);
         ListView_SetItemState(hwndLV,0,LVIS_FOCUSED,LVIS_FOCUSED);
 
@@ -2139,7 +2160,6 @@ static INT_PTR CALLBACK FavoritesDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARA
         DirList_Destroy(hwndLV);
         hwndLV = NULL;
         DeleteBitmapButton(hwnd,IDC_GETFAVORITESDIR);
-        Path_Release(hFilePath);
         ResizeDlg_Destroy(hwnd,&Settings.FavoritesDlgSizeX,&Settings.FavoritesDlgSizeY);
         return FALSE;
 
@@ -2236,7 +2256,10 @@ CASE_WM_CTLCOLOR_SET:
             WCHAR szTitle[SMALL_BUFFER] = { L'\0' };
             GetLngString(IDS_MUI_FAVORITES, szTitle, COUNTOF(szTitle));
             if (Path_BrowseDirectory(hwnd, szTitle, Settings.FavoritesDir, Settings.FavoritesDir, true)) {
-                DirList_Fill(hwndLV,Path_Get(Settings.FavoritesDir),DL_ALLOBJECTS,NULL,false,Flags.NoFadeHidden,DS_NAME,false);
+                if (DirList_Fill(hwndLV,Path_Get(Settings.FavoritesDir),DL_ALLOBJECTS,NULL,false,Flags.NoFadeHidden,DS_NAME,false) < 0) {
+                    EndDialog(hwnd, IDCANCEL);
+                    return TRUE;
+                }
                 DirList_StartIconThread(hwndLV);
                 ListView_EnsureVisible(hwndLV,0,false);
                 ListView_SetItemState(hwndLV,0,LVIS_FOCUSED,LVIS_FOCUSED);

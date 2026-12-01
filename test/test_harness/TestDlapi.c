@@ -16,6 +16,69 @@ static volatile LONG failIconPostThread;
 static volatile LONG failedIconPosts;
 static bool failDisplayConversion;
 static LV_ITEMDATA* fakeListItem;
+static HANDLE fakeProperty;
+static bool failProperty;
+static bool failGlobalAlloc;
+static LPCWSTR nestedDirectory;
+static int nestedResult;
+static volatile LONG liveGlobalAllocations;
+static int fakeMessages;
+static int diagnosticCount;
+static bool failInsert;
+static int failedInserts;
+static int freedFailedItems;
+static int freedFailedPidls;
+static void* failedItem;
+static void* failedPidl;
+static bool countRejectedFrees;
+static int rejectedFrees;
+
+void TestFailNextCppAllocation(void);
+void DiagLog(const wchar_t* format, ...) { (void)format; ++diagnosticCount; }
+
+HANDLE WINAPI TestDlapiGetProp(HWND hwnd, LPCWSTR name)
+{
+    return hwnd == (HWND)(UINT_PTR)2 ? fakeProperty : GetPropW(hwnd, name);
+}
+
+BOOL WINAPI TestDlapiSetProp(HWND hwnd, LPCWSTR name, HANDLE value)
+{
+    if (hwnd != (HWND)(UINT_PTR)2) return SetPropW(hwnd, name, value);
+    if (failProperty) { SetLastError(ERROR_NOT_ENOUGH_MEMORY); return FALSE; }
+    fakeProperty = value;
+    return TRUE;
+}
+
+HANDLE WINAPI TestDlapiRemoveProp(HWND hwnd, LPCWSTR name)
+{
+    if (hwnd != (HWND)(UINT_PTR)2) return RemovePropW(hwnd, name);
+    HANDLE value = fakeProperty;
+    fakeProperty = NULL;
+    return value;
+}
+
+HGLOBAL WINAPI TestDlapiGlobalAlloc(UINT flags, SIZE_T bytes)
+{
+    if (failGlobalAlloc) return NULL;
+    HGLOBAL result = GlobalAlloc(flags, bytes);
+    if (result) InterlockedIncrement(&liveGlobalAllocations);
+    return result;
+}
+
+HGLOBAL WINAPI TestDlapiGlobalFree(HGLOBAL value)
+{
+    HGLOBAL result = GlobalFree(value);
+    if (value && !result) InterlockedDecrement(&liveGlobalAllocations);
+    return result;
+}
+
+void WINAPI TestDlapiCoTaskMemFree(LPVOID value)
+{
+    if (value && countRejectedFrees) ++rejectedFrees;
+    if (value && value == failedItem) { ++freedFailedItems; failedItem = NULL; }
+    if (value && value == failedPidl) { ++freedFailedPidls; failedPidl = NULL; }
+    CoTaskMemFree(value);
+}
 
 static HRESULT STDMETHODCALLTYPE FailGetDisplayName(IShellFolder* folder, PCUITEMID_CHILD pidl, SHGDNF flags, STRRET* value)
 {
@@ -26,8 +89,44 @@ static HRESULT STDMETHODCALLTYPE FailGetDisplayName(IShellFolder* folder, PCUITE
     return E_FAIL;
 }
 
+static HRESULT STDMETHODCALLTYPE OversizedDisplayName(IShellFolder* folder, PCUITEMID_CHILD pidl, SHGDNF flags, STRRET* value)
+{
+    (void)folder;
+    (void)pidl;
+    (void)flags;
+    value->uType = STRRET_WSTR;
+    value->pOleStr = (LPWSTR)CoTaskMemAlloc((PATHLONG_MAX_CCH + 1) * sizeof(WCHAR));
+    if (!value->pOleStr) return E_OUTOFMEMORY;
+    wmemset(value->pOleStr, L'x', PATHLONG_MAX_CCH);
+    value->pOleStr[PATHLONG_MAX_CCH] = L'\0';
+    return S_OK;
+}
+
 LRESULT WINAPI TestDlapiSendMessage(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam)
 {
+    if (hwnd == (HWND)(UINT_PTR)2) {
+        ++fakeMessages;
+        if (message == WM_SETREDRAW && !wParam && nestedDirectory) {
+            LPCWSTR directory = nestedDirectory;
+            nestedDirectory = NULL;
+            nestedResult = DirList_Fill(hwnd, directory, 0, NULL, false, false, DS_NAME, false);
+        }
+        if (message == LVM_INSERTITEMW) {
+            LVITEMW* item = (LVITEMW*)lParam;
+            LV_ITEMDATA* data = (LV_ITEMDATA*)item->lParam;
+            if (failInsert) {
+                ++failedInserts;
+                failedItem = data;
+                failedPidl = data->pidl;
+                return -1;
+            }
+            data->lpsf->lpVtbl->Release(data->lpsf);
+            CoTaskMemFree(data->pidl);
+            CoTaskMemFree(data);
+            return 0;
+        }
+        return 0;
+    }
     if (hwnd == (HWND)(UINT_PTR)1 && message == LVM_GETITEMW) {
         LVITEMW* item = (LVITEMW*)lParam;
         item->lParam = (LPARAM)fakeListItem;
@@ -242,10 +341,8 @@ static void CheckDirectoryPidl(LPCWSTR directory)
     HWND list = CreateWindowExW(0, WC_LISTVIEWW, L"", WS_CHILD | LVS_REPORT, 0, 0, 100, 100, parent, NULL, cls.hInstance, NULL);
     CHECK(list != NULL);
     if (list) {
-        HPATHL path = Path_Allocate(directory);
-        CHECK(path != NULL);
-        if (path) {
-            CHECK(DirList_Init(list, L"", path));
+        {
+            CHECK(DirList_Init(list, L""));
             CHECK(DirList_Fill(list, directory, SHCONTF_FOLDERS | SHCONTF_NONFOLDERS, L"*.*", false, false, 0, false) >= 0);
             TestDirListData* data = (TestDirListData*)GetPropW(list, L"DirListData");
             CHECK(data && data->folder && data->pidl && data->cbidl == IL_GetSize(data->pidl));
@@ -265,7 +362,6 @@ static void CheckDirectoryPidl(LPCWSTR directory)
             CHECK(!InterlockedCompareExchange(&invalidPidlFlags, 0, 0));
             ListView_DeleteAllItems(list);
             DirList_Destroy(list);
-            Path_Release(path);
         }
         CheckAsyncIcons(list);
     }
@@ -323,6 +419,52 @@ static void CheckShellItem(LPCWSTR path, bool directory)
     CoTaskMemFree(absolute);
 }
 
+static void CheckWindowlessDirectoryList(LPCWSTR directory)
+{
+    HWND const list = (HWND)(UINT_PTR)2;
+    failGlobalAlloc = true;
+    CHECK(!DirList_Init(list, NULL) && !fakeProperty);
+    failGlobalAlloc = false;
+    failProperty = true;
+    CHECK(!DirList_Init(list, NULL) && !fakeProperty);
+    CHECK(InterlockedCompareExchange(&liveGlobalAllocations, 0, 0) == 0);
+    failProperty = false;
+    REQUIRE(DirList_Init(list, NULL));
+
+    WCHAR longDirectory[128];
+    wmemset(longDirectory, L'x', ARRAYSIZE(longDirectory) - 1);
+    longDirectory[ARRAYSIZE(longDirectory) - 1] = L'\0';
+    int const previousMessages = fakeMessages;
+    int const previousDiagnostics = diagnosticCount;
+    TestFailNextCppAllocation();
+    CHECK(DirList_Fill(list, longDirectory, 0, NULL, false, false, DS_NAME, false) == -1);
+    CHECK(fakeMessages == previousMessages && diagnosticCount == previousDiagnostics + 1);
+
+    WCHAR parent[MAX_PATH];
+    REQUIRE(SUCCEEDED(StringCchCopyW(parent, ARRAYSIZE(parent), directory)));
+    REQUIRE(PathRemoveFileSpecW(parent));
+    nestedDirectory = parent;
+    nestedResult = -1;
+    CHECK(DirList_Fill(list, directory, 0, NULL, false, false, DS_NAME, false) >= 0);
+    CHECK(nestedResult >= 0);
+    TestDirListData* data = (TestDirListData*)fakeProperty;
+    WCHAR actual[MAX_PATH] = L"";
+    CHECK(data && data->pidl && SHGetPathFromIDListW(data->pidl, actual));
+    CHECK(_wcsicmp(actual, directory) == 0);
+
+    failInsert = true;
+    CHECK(DirList_Fill(list, directory, SHCONTF_NONFOLDERS, NULL, false, false, DS_NAME, false) >= 0);
+    failInsert = false;
+    CHECK(failedInserts > 0);
+    CHECK(freedFailedItems == failedInserts && freedFailedPidls == failedInserts);
+    countRejectedFrees = true;
+    CHECK(DirList_Fill(list, directory, SHCONTF_NONFOLDERS, L"*.notepad3-no-such-extension", false, false, DS_NAME, false) >= 0);
+    countRejectedFrees = false;
+    CHECK(rejectedFrees > failedInserts);
+    DirList_Destroy(list);
+    CHECK(!fakeProperty && InterlockedCompareExchange(&liveGlobalAllocations, 0, 0) == 0);
+}
+
 int main(int argc, char** argv)
 {
     if (argc > 2 || (argc == 2 && strcmp(argv[1], "--windowless") != 0)) return 2;
@@ -331,6 +473,16 @@ int main(int argc, char** argv)
     IShellFolder failedFolder = { &failedVtbl };
     WCHAR failedName[16] = L"";
     CHECK(!IL_GetDisplayName(&failedFolder, NULL, SHGDN_FORPARSING, failedName, ARRAYSIZE(failedName)));
+
+    IShellFolderVtbl oversizedVtbl = { 0 };
+    oversizedVtbl.GetDisplayNameOf = OversizedDisplayName;
+    IShellFolder oversizedFolder = { &oversizedVtbl };
+    LV_ITEMDATA oversizedItem = { NULL, &oversizedFolder };
+    WCHAR oversizedName[PATHLONG_MAX_CCH] = L"";
+    DLITEM oversizedSelection = { DLI_FILENAME, oversizedName, NULL, DLE_NONE };
+    fakeListItem = &oversizedItem;
+    CHECK(DirList_GetItem((HWND)(UINT_PTR)1, 0, &oversizedSelection) == -1);
+    fakeListItem = NULL;
 
     unsigned char first[] = { 4, 0, 0x11, 0x22, 0, 0 };
     unsigned char second[] = { 4, 0, 0x33, 0x44, 0, 0 };
@@ -361,6 +513,7 @@ int main(int argc, char** argv)
             CheckShellItem(executable, false);
             CHECK(PathRemoveFileSpecW(executable));
             CheckShellItem(executable, true);
+            CheckWindowlessDirectoryList(executable);
             if (argc == 1) CheckDirectoryPidl(executable);
         }
         CoUninitialize();
