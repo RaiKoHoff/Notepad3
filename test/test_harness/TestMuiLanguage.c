@@ -14,7 +14,6 @@ GLOBALS_T Globals;
 LPCWSTR TestPreferredLanguageLocaleName(void);
 void TestSetBridgeSettings(void);
 void TestSetSettingsBridgeValues(void);
-PATHS_T Paths;
 CONSTANTS_T const Constants = { 0 };
 WCHAR Default_PreferredLanguageLocaleName[] = L"en-US";
 prefix_t g_mxSBPrefix[STATUS_SECTOR_COUNT];

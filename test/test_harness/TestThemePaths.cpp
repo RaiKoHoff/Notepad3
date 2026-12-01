@@ -90,8 +90,8 @@ static BOOL TestCheckMenu(HMENU, UINT, UINT, UINT, UINT) { return TRUE; }
 static void TestResetLexer(HWND) {}
 static void TestUpdateMargins(bool) {}
 static void TestUpdateUI(HWND) {}
-static int TestComparePaths(HPATHL, HPATHL, HPATHL, bool) { return 1; }
-static size_t TestNormalizePath(HPATHL path, HPATHL, bool, bool) { return Path_GetLength(path); }
+static int TestComparePaths(HPATHL, HPATHL, LPCWSTR, bool) { return 1; }
+static size_t TestNormalizePath(HPATHL path, LPCWSTR, bool, bool) { return Path_GetLength(path); }
 static HANDLE TestCreateFile(HPATHL, DWORD, DWORD, LPSECURITY_ATTRIBUTES, DWORD disposition, DWORD, HANDLE) {
     creationDisposition = disposition;
     concurrentFileTruncated = disposition == CREATE_ALWAYS;
@@ -123,8 +123,8 @@ static int TestInfoBox(UINT, LPCWSTR, UINT) { return 0; }
 #define Style_ResetCurrentLexer TestResetLexer
 #define UpdateMargins TestUpdateMargins
 #define UpdateUI TestUpdateUI
-#define Path_StrgComparePath TestComparePaths
-#define Path_NormalizeEx TestNormalizePath
+#define Path_StrgComparePathText TestComparePaths
+#define Path_NormalizeExText TestNormalizePath
 #define Path_CreateFile TestCreateFile
 #define CloseHandle TestCloseHandle
 #define OpenSettingsFile TestOpenSettings

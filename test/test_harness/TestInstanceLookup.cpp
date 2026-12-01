@@ -109,7 +109,7 @@ static int failures;
 int main()
 {
     Globals.hndlProcessHeap = GetProcessHeap();
-    Paths.WorkingDirectory = Path_Allocate(L"C:\\lookup");
+    Paths.WorkingDirectory = L"C:\\lookup";
 #if !SCOPED_INSTANCE_LOOKUP
     s_pthCheckFilePath = Path_Allocate(NULL);
 #endif
@@ -117,7 +117,7 @@ int main()
     HPATHL outerPath = Path_Allocate(L"C:\\lookup\\outer.txt");
     HPATHL missingPath = Path_Allocate(L"C:\\lookup\\missing.txt");
     HPATHL emptyPath = Path_Allocate(L"");
-    CHECK(Paths.WorkingDirectory && nestedPath && outerPath && missingPath && emptyPath);
+    CHECK(!Paths.WorkingDirectory.empty() && nestedPath && outerPath && missingPath && emptyPath);
     HWND found = nullptr;
 #if SCOPED_INSTANCE_LOOKUP
     CHECK(FindOtherInstance(&found, outerPath) == InstanceLookupResult::Found && found == secondWindow);
@@ -127,7 +127,7 @@ int main()
     CHECK(FindOtherInstance(&found, upperPath) == InstanceLookupResult::Found && found == secondWindow);
     Path_Release(upperPath);
     HPATHL dottedPath = Path_Allocate(L"C:\\lookup\\folder\\..\\outer.txt");
-    CHECK(Path_StrgComparePath(dottedPath, outerPath, Paths.WorkingDirectory, true) == 0);
+    CHECK(Path_StrgComparePathText(dottedPath, outerPath, Paths.WorkingDirectory.c_str(), true) == 0);
     CHECK(FindOtherInstance(&found, dottedPath) == InstanceLookupResult::Found && found == secondWindow);
     Path_Release(dottedPath);
     failFirstWindow = true;
@@ -183,7 +183,6 @@ int main()
 #if !SCOPED_INSTANCE_LOOKUP
     Path_Release(s_pthCheckFilePath);
 #endif
-    Path_Release(Paths.WorkingDirectory);
     std::printf("Instance lookup checks: %d failures\n", failures);
     return failures ? 1 : 0;
 }

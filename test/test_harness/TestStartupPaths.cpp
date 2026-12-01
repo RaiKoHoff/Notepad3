@@ -119,6 +119,37 @@ static int WINAPI TestMessageBox(HWND, LPCWSTR message, LPCWSTR, UINT) {
 #include "StartupCallers.inc"
 static DWORD ParseCmdLnOption(LPWSTR option, LPWSTR, size_t) { return TestElevatedOption(option); }
 
+static bool failModuleLookup;
+static bool failWorkingLookup;
+static bool failWorkingAssignment;
+static int workingLookups;
+static int setDirectoryCalls;
+static WCHAR processDirectory[128];
+static void TestGetAppDirectory(HPATHL path)
+{
+    if (!failModuleLookup) { Path_Reset(path, L"C:\\long-module-directory"); }
+}
+static bool TestGetWorkingDirectory(HPATHL path)
+{
+    ++workingLookups;
+    if (!failWorkingLookup) { Path_Reset(path, L"D:\\long-working-directory"); }
+    if (failWorkingAssignment) { failNew = true; }
+    return !failWorkingLookup;
+}
+static BOOL WINAPI TestSetCurrentDirectory(LPCWSTR path)
+{
+    ++setDirectoryCalls;
+    StringCchCopyW(processDirectory, COUNTOF(processDirectory), path);
+    return TRUE;
+}
+#define Path_GetAppDirectory TestGetAppDirectory
+#define Path_GetCurrentDirectory TestGetWorkingDirectory
+#define SetCurrentDirectoryW TestSetCurrentDirectory
+#include "StartupDirectories.inc"
+#undef Path_GetAppDirectory
+#undef Path_GetCurrentDirectory
+#undef SetCurrentDirectoryW
+
 WININFO g_IniWinInfo{};
 static std::vector<std::wstring> launched;
 static bool failDuplicate;
@@ -168,13 +199,48 @@ static void ResetArguments()
 int main()
 {
     Globals.hndlProcessHeap = GetProcessHeap();
-    Paths.WorkingDirectory = Path_Allocate(L"C:\\startup");
+#if STANDARD_STARTUP_PATH && HAS_STARTUP_DIRECTORIES
+    Paths.ModuleDirectory = L"previous-module-directory";
+    Paths.WorkingDirectory = L"previous-working-directory";
+    failModuleLookup = true;
+    CHECK(TestDirectoryStart() == 1 && earlyMessages == 1 && workingLookups == 0 && setDirectoryCalls == 0);
+    CHECK(Paths.ModuleDirectory == L"previous-module-directory" && Paths.WorkingDirectory == L"previous-working-directory");
+    failModuleLookup = false;
+    failWorkingLookup = true;
+    CHECK(TestDirectoryStart() == 0 && setDirectoryCalls == 1);
+    CHECK(wcscmp(processDirectory, L"C:\\long-module-directory") == 0);
+    CHECK(Paths.ModuleDirectory == L"C:\\long-module-directory" && Paths.WorkingDirectory == Paths.ModuleDirectory);
+    failWorkingLookup = false;
+    CHECK(_InitializeStartupDirectories() == ERROR_SUCCESS);
+    CHECK(Paths.WorkingDirectory == L"D:\\long-working-directory");
+    for (int failure = 1; failure <= 2; ++failure) {
+        failHeapAt = failure;
+        CHECK(_InitializeStartupDirectories() == ERROR_OUTOFMEMORY && !failHeapAt);
+        CHECK(Paths.ModuleDirectory == L"C:\\long-module-directory" && Paths.WorkingDirectory == L"D:\\long-working-directory");
+    }
+    failNew = true;
+    CHECK(_InitializeStartupDirectories() == ERROR_OUTOFMEMORY && !failNew);
+    CHECK(Paths.ModuleDirectory == L"C:\\long-module-directory" && Paths.WorkingDirectory == L"D:\\long-working-directory");
+    failLength = true;
+    CHECK(_InitializeStartupDirectories() == ERROR_INSUFFICIENT_BUFFER && !failLength);
+    CHECK(Paths.ModuleDirectory == L"C:\\long-module-directory" && Paths.WorkingDirectory == L"D:\\long-working-directory");
+    failWorkingAssignment = true;
+    CHECK(_InitializeStartupDirectories() == ERROR_OUTOFMEMORY && !failNew);
+    CHECK(Paths.ModuleDirectory == L"C:\\long-module-directory" && Paths.WorkingDirectory == L"D:\\long-working-directory");
+    failWorkingLookup = true;
+    CHECK(_InitializeStartupDirectories() == ERROR_OUTOFMEMORY && !failNew);
+    CHECK(Paths.ModuleDirectory == L"C:\\long-module-directory" && Paths.WorkingDirectory == L"D:\\long-working-directory");
+    failWorkingLookup = false;
+    failWorkingAssignment = false;
+    earlyMessages = 0;
+#endif
+    Paths.WorkingDirectory = L"C:\\startup";
 #if STANDARD_STARTUP_PATH
-    Paths.ModuleDirectory = Path_Allocate(L"C:\\startup");
-    CHECK(Paths.WorkingDirectory && Paths.ModuleDirectory);
+    Paths.ModuleDirectory = L"C:\\startup";
+    CHECK(!Paths.WorkingDirectory.empty() && !Paths.ModuleDirectory.empty());
 #else
     s_pthArgFilePath = Path_Allocate(L"");
-    CHECK(Paths.WorkingDirectory && s_pthArgFilePath);
+    CHECK(!Paths.WorkingDirectory.empty() && s_pthArgFilePath);
 #endif
 
     commandLine = L"notepad3.exe \"C:\\some folder\\file.txt\"";
@@ -348,11 +414,9 @@ int main()
     CHECK(launched[1].find(L"C:\\two.txt") != std::wstring::npos);
     CHECK(s_argFilePath.empty() && s_fileList[0].empty() && s_fileList[1].empty());
     ResetArguments();
-    Path_Release(Paths.ModuleDirectory);
 #else
     Path_Release(s_pthArgFilePath);
 #endif
-    Path_Release(Paths.WorkingDirectory);
     std::printf("Startup path characterization: %d failures\n", failures);
     return failures ? 1 : 0;
 }

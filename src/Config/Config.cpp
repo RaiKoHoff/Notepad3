@@ -1041,7 +1041,7 @@ static bool _PrepareDefaultDirectory(std::wstring& target, LPCWSTR source, LPCWS
             else if (canonicalize) {
                 path = Path_Allocate(value.c_str());
                 if (path && Path_Get(path) && wcscmp(Path_Get(path), value.c_str()) == 0 &&
-                    Path_CanonicalizeEx(path, Paths.ModuleDirectory) && Path_Get(path)) {
+                    Path_CanonicalizeExText(path, Paths.ModuleDirectory.c_str()) && Path_Get(path)) {
                     value.assign(Path_Get(path));
                     if (value.size() < PATHLONG_MAX_CCH) {
                         target.swap(value);
@@ -1115,7 +1115,7 @@ static bool _HandleIniFileRedirect(LPCWSTR lpszSecName, LPCWSTR lpszKeyName, HPA
                 } else {
                     // Creation failed — remember target for "Save Settings Now"
                     Path_Reset(Paths.IniFileDefault, Path_Get(hredirect));
-                    Path_CanonicalizeEx(hpth_in_out, Paths.ModuleDirectory);
+                    Path_CanonicalizeExText(hpth_in_out, Paths.ModuleDirectory.c_str());
                 }
             }
             result = true;
@@ -1144,7 +1144,7 @@ extern "C" bool FindIniFile()
         if (wcscmp(Path_Get(Paths.IniFile), L"*?") == 0) {
             return bFound;
         }
-        Path_CanonicalizeEx(Paths.IniFile, Paths.ModuleDirectory);
+        Path_CanonicalizeExText(Paths.IniFile, Paths.ModuleDirectory.c_str());
         bFound = _CheckAndSetIniFile(Paths.IniFile);
     } else {
         // Notepad3.ini
@@ -1171,7 +1171,7 @@ extern "C" bool FindIniFile()
         }
     }
 
-    Path_NormalizeEx(Paths.IniFile, Paths.ModuleDirectory, true, false);
+    Path_NormalizeExText(Paths.IniFile, Paths.ModuleDirectory.c_str(), true, false);
 
     return bFound;
 }
@@ -1186,7 +1186,7 @@ extern "C" bool TestIniFile()
         return false;
     }
 
-    Path_NormalizeEx(Paths.IniFile, Paths.ModuleDirectory, true, false);
+    Path_NormalizeExText(Paths.IniFile, Paths.ModuleDirectory.c_str(), true, false);
 
     if (!Path_IsExistingFile(Paths.IniFile)) {
         Path_Reset(Paths.IniFileDefault, Path_Get(Paths.IniFile));
@@ -1314,7 +1314,7 @@ struct SettingsPathDeleter {
 };
 
 static bool _LoadDirectorySetting(std::wstring& target, std::wstring& defaultTarget,
-                                  REFKNOWNFOLDERID folder, const HPATHL fallback,
+                                  REFKNOWNFOLDERID folder, LPCWSTR fallback,
                                   LPCWSTR section, LPCWSTR key)
 {
     using OwnedPath = std::unique_ptr<void, SettingsPathDeleter>;
@@ -1326,11 +1326,11 @@ static bool _LoadDirectorySetting(std::wstring& target, std::wstring& defaultTar
     try {
         bool failed = false;
         if (!Path_GetKnownFolderChecked(folder, path.get(), &failed)) {
-            if (failed || !fallback || !Path_Get(fallback)) {
+            if (failed || !fallback || !*fallback) {
                 DiagLog(L"Settings: unable to prepare %s\n", key);
                 return false;
             }
-            std::wstring value(Path_Get(fallback));
+            std::wstring value(fallback);
             target.swap(value);
             return true;
         }
@@ -1838,9 +1838,9 @@ void LoadSettings()
     Settings.EFR_Data.fuFlags = (UINT)IniSectionGetLong(IniSecSettings, L"efrData_fuFlags", (long)Defaults.EFR_Data.fuFlags);
 
     _LoadDirectorySetting(Settings.OpenWithDir, Defaults.OpenWithDir, FOLDERID_Desktop,
-                          Paths.ModuleDirectory, IniSecSettings, L"OpenWithDir");
+                          Paths.ModuleDirectory.c_str(), IniSecSettings, L"OpenWithDir");
     _LoadDirectorySetting(Settings.FavoritesDir, Defaults.FavoritesDir, FOLDERID_Favorites,
-                          Paths.WorkingDirectory, IniSecSettings, L"Favorites");
+                          Paths.WorkingDirectory.c_str(), IniSecSettings, L"Favorites");
 
     // DefaultDirectoryOverride (user-settable override for Settings2.DefaultDirectory)
     _PrepareDefaultDirectory(Settings.DefaultDirectoryOverride,
@@ -2238,7 +2238,7 @@ static bool _SavePathSettingText(LPCWSTR section, LPCWSTR key, LPCWSTR value, bo
     bool const copied = path && Path_Get(path) && wcscmp(Path_Get(path), text) == 0;
     bool const prepared = copied && (relative
         ? Path_RelativeToAppChecked(path, false, true, Flags.PortableMyDocs)
-        : Path_CanonicalizeEx(path, Paths.ModuleDirectory));
+        : Path_CanonicalizeExText(path, Paths.ModuleDirectory.c_str()));
     bool const saved = prepared && IniSectionSetString(section, key, Path_Get(path));
     if (!saved) { DiagLog(L"Settings path: unable to prepare or store %s\n", key); }
     Path_Release(path);

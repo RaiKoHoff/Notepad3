@@ -214,6 +214,19 @@ try {
     $grepLaunchEnd = $source.IndexOf('        Path_Release(hGrepWinIniPath);', $grepLaunchStart, [StringComparison]::Ordinal)
     if ($grepLaunchStart -lt 0 -or $grepLaunchEnd -lt 0) { throw 'Missing grepWin launch' }
     Set-Content -LiteralPath (Join-Path $temp 'GrepWinLaunch.inc') -Encoding utf8 -Value $source.Substring($grepLaunchStart, $grepLaunchEnd - $grepLaunchStart)
+    $hasBackupText = $source.Contains('std::wstring directory(Paths.WorkingDirectory);')
+    Set-Content -LiteralPath (Join-Path $temp 'BackupFolderMode.inc') -Encoding utf8 -Value "#define HAS_BACKUP_DIRECTORY_TEXT $([int]$hasBackupText)"
+    if ($hasBackupText) {
+        $backupCase = $source.IndexOf('        case IDC_AS_BACKUP_OPENFOLDER:', [StringComparison]::Ordinal)
+        $backupStart = $source.IndexOf('            WCHAR szTitle', $backupCase, [StringComparison]::Ordinal)
+        $backupEnd = $source.IndexOf('        } break;', $backupStart, [StringComparison]::Ordinal)
+        if ($backupCase -lt 0 -or $backupStart -lt 0 -or $backupEnd -lt 0) { throw 'Missing backup-folder browse branch' }
+        Set-Content -LiteralPath (Join-Path $temp 'BackupFolder.inc') -Encoding utf8 -Value @(
+            'static void TestBackupFolder(HWND hwnd) {',
+            $source.Substring($backupStart, $backupEnd - $backupStart),
+            '}'
+        )
+    }
     foreach ($name in @('DialogFileBrowse', 'DialogAdminExe')) {
         $start = $source.IndexOf("void $name(", [StringComparison]::Ordinal)
         if ($start -lt 0) { throw "Missing $name" }

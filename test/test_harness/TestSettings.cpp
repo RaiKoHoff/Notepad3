@@ -2,6 +2,9 @@ extern "C" {
 #include "TypeDefs.h"
 
 SETTINGS_T Settings{};
+#ifdef TEST_DEFINE_PATHS
+PATHS_T Paths{};
+#endif
 
 void TestSetDefaultEncoding(cpi_enc_t value) { Settings.DefaultEncoding = value; }
 void TestSetResolveToUNCPaths(bool value) { Settings.ResolveToUNCPaths = value; }

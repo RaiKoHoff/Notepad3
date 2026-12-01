@@ -1,11 +1,27 @@
 #include <cstdlib>
 #include <new>
+#include <stdexcept>
 #include <string>
 
 extern "C" {
 #include "Helpers.h"
 #include "PathLib.h"
 DWORD InfoBoxLastError(LPCWSTR message, DWORD error);
+PATHS_T Paths{};
+HPATHL* TestCurrentFileSlot() { return &Paths.CurrentFile; }
+bool TestSetWorkingDirectory(LPCWSTR text)
+{
+    try {
+        Paths.WorkingDirectory = text;
+        return true;
+    }
+    catch (const std::bad_alloc&) {
+        return false;
+    }
+    catch (const std::length_error&) {
+        return false;
+    }
+}
 }
 
 #include "ResolveSelectionForOpen.inc"

@@ -255,6 +255,24 @@ static std::wstring TestGrepArguments(bool bIsPortableApps, bool iniExists, LPCW
 
 static DWORD InfoBoxLastError(LPCWSTR, DWORD error) { ++toolErrors; toolError = error; return error; }
 static int InfoBoxLng(UINT, LPCWSTR, UINT, ...) { ++browserWarnings; return IDCANCEL; }
+#include "BackupFolderMode.inc"
+#if HAS_BACKUP_DIRECTORY_TEXT
+static DWORD folderBrowseResult;
+static int folderBrowseCalls;
+static std::wstring folderBrowseInitial;
+static DWORD TestBrowseDirectoryText(HWND, LPCWSTR, std::wstring& directory)
+{
+    ++folderBrowseCalls;
+    folderBrowseInitial = directory;
+    if (folderBrowseResult == ERROR_SUCCESS) { directory = L"D:\\chosen"; }
+    return folderBrowseResult;
+}
+#define IDS_MUI_FAVORITES 6
+#define IDS_MUI_LOADFILE 7
+#define Path_BrowseDirectoryText TestBrowseDirectoryText
+#include "BackupFolder.inc"
+#undef Path_BrowseDirectoryText
+#endif
 static bool IsYesOkay(INT_PTR answer) { return LOWORD(answer) == IDOK || LOWORD(answer) == IDYES; }
 static void TestSendWMCommand(HWND, int) { ++exploreCommands; }
 #undef SendWMCommand
@@ -290,9 +308,27 @@ static int failures;
 
 int main() {
     Globals.hndlProcessHeap = GetProcessHeap();
-    Paths.ModuleDirectory = Path_Allocate(L"C:\\Notepad3");
-    Paths.WorkingDirectory = Path_Allocate(L"C:\\Work");
+    Paths.ModuleDirectory = L"C:\\Notepad3";
+    Paths.WorkingDirectory = L"C:\\Work";
     Paths.CurrentFile = Path_Allocate(L"C:\\Docs\\current file.txt");
+#if HAS_BACKUP_DIRECTORY_TEXT
+    folderBrowseResult = ERROR_SUCCESS;
+    TestBackupFolder(nullptr);
+    CHECK(folderBrowseCalls == 1 && folderBrowseInitial == L"C:\\Work" && browserWarnings == 1 && toolErrors == 0);
+    CHECK(Paths.WorkingDirectory == L"C:\\Work");
+    folderBrowseResult = ERROR_CANCELLED;
+    TestBackupFolder(nullptr);
+    CHECK(folderBrowseCalls == 2 && browserWarnings == 1 && toolErrors == 0);
+    folderBrowseResult = ERROR_ACCESS_DENIED;
+    TestBackupFolder(nullptr);
+    CHECK(folderBrowseCalls == 3 && toolErrors == 1 && toolError == ERROR_ACCESS_DENIED);
+    Paths.WorkingDirectory = L"C:\\working-directory-long-enough-to-allocate";
+    failNewAt = 1;
+    TestBackupFolder(nullptr);
+    CHECK(!failNewAt && folderBrowseCalls == 3 && toolErrors == 2 && toolError == ERROR_OUTOFMEMORY);
+    Paths.WorkingDirectory = L"C:\\Work";
+    browserWarnings = toolErrors = 0;
+#endif
     shellSuccess = true;
     Settings2.FileBrowserPath = L"\"C:\\Tools\\browser.exe\" /flag";
     DialogFileBrowse(nullptr);
@@ -363,8 +399,6 @@ int main() {
     TestGrepPrepare();
     CHECK(toolErrors == 4 && toolError == ERROR_OUTOFMEMORY);
     failKnownFolder = false;
-    Path_Release(Paths.ModuleDirectory); Paths.ModuleDirectory = nullptr;
-    Path_Release(Paths.WorkingDirectory); Paths.WorkingDirectory = nullptr;
     Path_Release(Paths.CurrentFile); Paths.CurrentFile = nullptr;
     launches = browserWarnings = toolErrors = 0;
     HPATHL language = Path_Allocate(L"language.ini");

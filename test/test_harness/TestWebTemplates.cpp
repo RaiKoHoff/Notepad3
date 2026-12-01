@@ -368,14 +368,13 @@ std::wstring MenuText(HMENU menu, UINT id) {
 
 int wmain() {
     TestPath current{};
-    TestPath working{ L"C:\\Work" };
     std::wstring& first = Settings2.WebTemplate1;
     std::wstring& second = Settings2.WebTemplate2;
     std::wstring& third = Settings2.WebTemplate3;
     std::wstring& app = Settings2.HyperlinkShellExURLWithApp;
     std::wstring& arguments = Settings2.HyperlinkShellExURLCmdLnArgs;
     Paths.CurrentFile = reinterpret_cast<HPATHL>(&current);
-    Paths.WorkingDirectory = reinterpret_cast<HPATHL>(&working);
+    Paths.WorkingDirectory = L"C:\\Work";
     Globals.hMainMenu = CreateActionMenu(true);
     const auto reset = [&] {
         current.value = L"C:\\Notes\\readme.md";

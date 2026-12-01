@@ -134,43 +134,46 @@ int main()
 {
     TestSetPersistenceMode(1);
     Settings.PreserveCaretPos = true;
-    Paths.ModuleDirectory = Path_Allocate(L"D:\\app");
+    Paths.ModuleDirectory = L"D:\\app";
     HPATHL path = Path_Allocate(L"D:\\app\\first.txt");
-    CHECK(Paths.ModuleDirectory && path);
+    CHECK(!Paths.ModuleDirectory.empty() && path);
     std::wstring setting = L"previous", defaultSetting = L"old-default";
-    CHECK(_LoadDirectorySetting(setting, defaultSetting, FOLDERID_Desktop, Paths.ModuleDirectory, L"test", L"OpenWithDir"));
+    CHECK(_LoadDirectorySetting(setting, defaultSetting, FOLDERID_Desktop, Paths.ModuleDirectory.c_str(), L"test", L"OpenWithDir"));
     CHECK(setting == L"D:\\users\\desktop" && defaultSetting == L"D:\\users\\desktop");
     settingValue = L"\"child\\..\\folder\"";
-    CHECK(_LoadDirectorySetting(setting, defaultSetting, FOLDERID_Favorites, Paths.ModuleDirectory, L"test", L"Favorites"));
+    CHECK(_LoadDirectorySetting(setting, defaultSetting, FOLDERID_Favorites, Paths.ModuleDirectory.c_str(), L"test", L"Favorites"));
     CHECK(setting == L"D:\\app\\folder" && defaultSetting == L"D:\\users\\favorites");
     settingValue = L"";
-    CHECK(_LoadDirectorySetting(setting, defaultSetting, FOLDERID_Favorites, Paths.ModuleDirectory, L"test", L"Favorites"));
+    CHECK(_LoadDirectorySetting(setting, defaultSetting, FOLDERID_Favorites, Paths.ModuleDirectory.c_str(), L"test", L"Favorites"));
     CHECK(setting.empty() && defaultSetting == L"D:\\users\\favorites");
     setting = L"previous"; defaultSetting = L"old-default";
     TestSetPersistenceMode(2);
-    CHECK(_LoadDirectorySetting(setting, defaultSetting, FOLDERID_Desktop, Paths.ModuleDirectory, L"test", L"OpenWithDir"));
+    CHECK(_LoadDirectorySetting(setting, defaultSetting, FOLDERID_Desktop, Paths.ModuleDirectory.c_str(), L"test", L"OpenWithDir"));
     CHECK(setting == L"D:\\app" && defaultSetting == L"old-default");
+    Paths.WorkingDirectory = L"E:\\working";
+    CHECK(_LoadDirectorySetting(setting, defaultSetting, FOLDERID_Favorites, Paths.WorkingDirectory.c_str(), L"test", L"Favorites"));
+    CHECK(setting == L"E:\\working" && defaultSetting == L"old-default");
     setting = L"previous";
     TestSetPersistenceMode(3);
-    CHECK(!_LoadDirectorySetting(setting, defaultSetting, FOLDERID_Desktop, Paths.ModuleDirectory, L"test", L"OpenWithDir"));
+    CHECK(!_LoadDirectorySetting(setting, defaultSetting, FOLDERID_Desktop, Paths.ModuleDirectory.c_str(), L"test", L"OpenWithDir"));
     CHECK(setting == L"previous" && defaultSetting == L"old-default");
     TestSetPersistenceMode(1);
     settingValue = L"relative\\folder";
     for (int fault = 1; fault <= 3; ++fault) {
         TestFailHeap(fault);
-        CHECK(!_LoadDirectorySetting(setting, defaultSetting, FOLDERID_Desktop, Paths.ModuleDirectory, L"test", L"OpenWithDir"));
+        CHECK(!_LoadDirectorySetting(setting, defaultSetting, FOLDERID_Desktop, Paths.ModuleDirectory.c_str(), L"test", L"OpenWithDir"));
         CHECK(TestHeapFailed() && setting == L"previous" && defaultSetting == L"old-default");
     }
     TestSetExpandMode(1);
-    CHECK(!_LoadDirectorySetting(setting, defaultSetting, FOLDERID_Desktop, Paths.ModuleDirectory, L"test", L"OpenWithDir"));
+    CHECK(!_LoadDirectorySetting(setting, defaultSetting, FOLDERID_Desktop, Paths.ModuleDirectory.c_str(), L"test", L"OpenWithDir"));
     CHECK(setting == L"previous" && defaultSetting == L"old-default");
     TestSetExpandMode(0);
     TestFailNew(1);
-    CHECK(!_LoadDirectorySetting(setting, defaultSetting, FOLDERID_Desktop, Paths.ModuleDirectory, L"test", L"OpenWithDir"));
+    CHECK(!_LoadDirectorySetting(setting, defaultSetting, FOLDERID_Desktop, Paths.ModuleDirectory.c_str(), L"test", L"OpenWithDir"));
     CHECK(TestNewFailed() && setting == L"previous" && defaultSetting == L"old-default");
     std::wstring oversized(PATHLONG_MAX_CCH, L'x');
     settingValue = oversized.c_str();
-    CHECK(!_LoadDirectorySetting(setting, defaultSetting, FOLDERID_Desktop, Paths.ModuleDirectory, L"test", L"OpenWithDir"));
+    CHECK(!_LoadDirectorySetting(setting, defaultSetting, FOLDERID_Desktop, Paths.ModuleDirectory.c_str(), L"test", L"OpenWithDir"));
     CHECK(setting == L"previous" && defaultSetting == L"old-default");
 
     SetEnvironmentVariableW(L"NP3_TOOL_TEST", L"D:\\Tools");
@@ -362,7 +365,6 @@ int main()
     Clear(diskList);
     Clear(savedList);
     Path_Release(path);
-    Path_Release(Paths.ModuleDirectory);
     std::printf("Persistence checks: %d failures\n", failures);
     return failures ? 1 : 0;
 }

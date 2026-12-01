@@ -398,6 +398,9 @@ bool TestKnownFolderCpp(HPATHL path)
     return Path_GetKnownFolder(FOLDERID_Profile, path);
 }
 bool TestExpandPathChecked(HPATHL path) { return Path_ExpandEnvStringsChecked(path); }
+bool TestCanonicalizeText(HPATHL path, LPCWSTR base) { return Path_CanonicalizeExText(path, base); }
+size_t TestNormalizeText(HPATHL path, LPCWSTR base, bool realPath, bool search) { return Path_NormalizeExText(path, base, realPath, search); }
+int TestCompareText(HPATHL first, HPATHL second, LPCWSTR base, bool normalize) { return Path_StrgComparePathText(first, second, base, normalize); }
 bool TestAbsolutePathChecked(HPATHL path, bool expand) { return Path_AbsoluteFromAppChecked(path, expand); }
 bool TestRelativePathChecked(HPATHL path, bool isFile, bool unexpandEnv, bool unexpandDocs)
 {

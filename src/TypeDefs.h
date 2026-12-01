@@ -622,15 +622,19 @@ extern GLOBALS_T Globals;
 
 // ------------------------------------
 
+#ifdef __cplusplus
 typedef struct PATHS_T {
     
     HPATHL CurrentFile;
-    HPATHL ModuleDirectory;
-    HPATHL WorkingDirectory;
     HPATHL IniFile;
     HPATHL IniFileDefault;
+    std::wstring ModuleDirectory;
+    std::wstring WorkingDirectory;
 
 } PATHS_T, *PPATHS_T;
+#else
+typedef struct PATHS_T PATHS_T, *PPATHS_T;
+#endif
 
 extern PATHS_T Paths;
 

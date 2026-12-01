@@ -30,6 +30,10 @@ DWORD Path_ExpandCommandLine(std::wstring& command);
 DWORD Path_ExpandToolSetting(std::wstring& command);
 DWORD Path_ExpandEnvironment(std::wstring& text);
 bool Path_ExpandEnvStringsChecked(HPATHL path);
+// Base text must remain valid during the call; normalization retains the handle API's best-effort failure reporting.
+bool Path_CanonicalizeExText(HPATHL path, LPCWSTR base);
+size_t Path_NormalizeExText(HPATHL path, LPCWSTR base, bool realPath, bool searchPathIfRelative);
+int Path_StrgComparePathText(HPATHL first, HPATHL second, LPCWSTR base, bool normalize);
 bool Path_AbsoluteFromAppChecked(HPATHL path, bool expand);
 bool Path_RelativeToAppChecked(HPATHL path, bool sourceIsFile, bool unexpandEnv, bool unexpandMyDocs);
 bool Path_GetKnownFolderChecked(REFKNOWNFOLDERID folder, HPATHL output, bool* failed);

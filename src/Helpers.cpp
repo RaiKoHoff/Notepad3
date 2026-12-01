@@ -1703,8 +1703,8 @@ void Path_CanonicalizeWithDocAnchor(HPATHL hpth)
         Path_Reset(hAnchor, Path_Get(Paths.CurrentFile));
         Path_RemoveFileSpec(hAnchor);
     }
-    if (Path_IsEmpty(hAnchor) && Path_IsNotEmpty(Paths.WorkingDirectory)) {
-        Path_Reset(hAnchor, Path_Get(Paths.WorkingDirectory));
+    if (Path_IsEmpty(hAnchor) && !Paths.WorkingDirectory.empty()) {
+        Path_Reset(hAnchor, Paths.WorkingDirectory.c_str());
     }
     Path_CanonicalizeEx(hpth, hAnchor);
     Path_Release(hAnchor);

@@ -7,6 +7,9 @@
 void TestSetResolveToUNCPaths(bool value);
 bool TestKnownFolderCpp(HPATHL path);
 bool TestExpandPathChecked(HPATHL path);
+bool TestCanonicalizeText(HPATHL path, LPCWSTR base);
+size_t TestNormalizeText(HPATHL path, LPCWSTR base, bool realPath, bool search);
+int TestCompareText(HPATHL first, HPATHL second, LPCWSTR base, bool normalize);
 bool TestAbsolutePathChecked(HPATHL path, bool expand);
 bool TestRelativePathChecked(HPATHL path, bool isFile, bool unexpandEnv, bool unexpandDocs);
 void TestSetEnvMode(int mode);
@@ -819,8 +822,66 @@ int main(void)
     CHECK(Path_CanonicalizeEx(path, other));
     CHECK(wcscmp(Path_Get(path), expected) == 0);
     CHECK(Path_Reset(path, L"one\\..\\two.txt") > 0);
+    CHECK(TestCanonicalizeText(path, base));
+    CHECK(wcscmp(Path_Get(path), expected) == 0);
+    CHECK(Path_Reset(path, L"relative\\item.txt") > 0);
+    CHECK(Path_Reset(other, Path_Get(path)) > 0);
+    CHECK(TestCanonicalizeText(path, Path_Get(path)) == Path_CanonicalizeEx(other, other));
+    CHECK(wcscmp(Path_Get(path), Path_Get(other)) == 0);
+    CHECK(Path_Reset(other, base) > 0);
+    bool canonicalizeReachedEnd = false;
+    for (int failure = 1; failure <= 32; ++failure) {
+        CHECK(Path_Reset(path, L"one\\..\\two.txt") > 0);
+        TestFailHeap(failure);
+        bool const complete = TestCanonicalizeText(path, base);
+        bool const failed = TestHeapFailed();
+        TestFailHeap(0);
+        if (!failed) {
+            CHECK(complete && wcscmp(Path_Get(path), expected) == 0);
+            canonicalizeReachedEnd = true;
+            break;
+        }
+        CHECK(!complete && wcscmp(Path_Get(path), L"one\\..\\two.txt") == 0);
+    }
+    CHECK(canonicalizeReachedEnd);
+    CHECK(Path_Reset(path, L"one\\..\\two.txt") > 0);
     CHECK(Path_NormalizeEx(path, other, false, false) > 0);
     CHECK(wcscmp(Path_Get(path), expected) == 0);
+    CHECK(Path_Reset(path, L"one\\..\\two.txt") > 0);
+    CHECK(TestNormalizeText(path, base, false, false) > 0);
+    CHECK(wcscmp(Path_Get(path), expected) == 0);
+    CHECK(Path_Reset(path, L"one\\..\\two.txt") > 0);
+    CHECK(Path_Reset(empty, expected) > 0);
+    CHECK(TestCompareText(path, empty, base, true) == Path_StrgComparePath(path, empty, other, true));
+    CHECK(Path_Reset(empty, L"") > 0);
+    CHECK(Path_Reset(path, L"%TEMP%\\subdir\\..\\item.txt") > 0);
+    CHECK(Path_Reset(other, Path_Get(path)) > 0);
+    CHECK(Path_NormalizeEx(path, path, false, false) > 0);
+    CHECK(TestNormalizeText(other, Path_Get(other), false, false) > 0);
+    CHECK(wcscmp(Path_Get(path), Path_Get(other)) == 0);
+    struct TextBaseCase { LPCWSTR input; LPCWSTR base; } const textBaseCases[] = {
+        { L"relative\\..\\item.txt", L"C:\\module" },
+        { L"relative\\item.txt", L"D:\\working" },
+        { L"C:\\absolute\\..\\item.txt", L"D:\\working" },
+        { L"relative\\item.txt", L"" },
+        { L"relative\\item.txt", NULL },
+        { L"", L"C:\\module" }
+    };
+    for (size_t i = 0; i < ARRAYSIZE(textBaseCases); ++i) {
+        HPATHL const baseHandle = textBaseCases[i].base ? Path_Allocate(textBaseCases[i].base) : NULL;
+        CHECK(!textBaseCases[i].base || baseHandle);
+        CHECK(Path_Reset(path, textBaseCases[i].input) > 0);
+        CHECK(Path_Reset(other, textBaseCases[i].input) > 0);
+        bool const handleResult = Path_CanonicalizeEx(path, baseHandle);
+        bool const textResult = TestCanonicalizeText(other, textBaseCases[i].base);
+        CHECK(handleResult == textResult && wcscmp(Path_Get(path), Path_Get(other)) == 0);
+        CHECK(Path_Reset(path, textBaseCases[i].input) > 0);
+        CHECK(Path_Reset(other, textBaseCases[i].input) > 0);
+        size_t const handleLength = Path_NormalizeEx(path, baseHandle, false, false);
+        size_t const textLength = TestNormalizeText(other, textBaseCases[i].base, false, false);
+        CHECK(handleLength == textLength && wcscmp(Path_Get(path), Path_Get(other)) == 0);
+        Path_Release(baseHandle);
+    }
 
     struct RelativeCase {
         LPCWSTR from;

@@ -13,8 +13,8 @@ using HPATHL = TestPath*;
 constexpr size_t PATHLONG_MAX_CCH = 32768;
 struct {
     HPATHL CurrentFile;
-    HPATHL WorkingDirectory;
-    HPATHL ModuleDirectory;
+    std::wstring WorkingDirectory;
+    std::wstring ModuleDirectory;
 } Paths;
 struct {
     std::wstring DefaultDirectoryOverride;
@@ -40,9 +40,9 @@ static void Path_RemoveFileSpec(HPATHL p) {
 static bool Path_IsRelative(HPATHL p) {
     return std::filesystem::path(p->value).is_relative();
 }
-static void Path_CanonicalizeEx(HPATHL p, HPATHL base) {
+static void Path_CanonicalizeExText(HPATHL p, LPCWSTR base) {
     if (Path_IsRelative(p)) {
-        p->value = (std::filesystem::path(base->value) / p->value).wstring();
+        p->value = (std::filesystem::path(base) / p->value).wstring();
     }
     p->value = std::filesystem::path(p->value).lexically_normal().wstring();
 }
@@ -58,7 +58,7 @@ static void Path_UnQuoteSpaces(HPATHL p) {
     }
 }
 static void Path_AbsoluteFromApp(HPATHL p, bool) {
-    Path_CanonicalizeEx(p, Paths.ModuleDirectory);
+    Path_CanonicalizeExText(p, Paths.ModuleDirectory.c_str());
 }
 static bool Path_IsExistingDirectory(HPATHL p) {
     for (const auto& dir : directories) {
@@ -79,10 +79,10 @@ static int MRU_Enum(std::vector<std::wstring>* mru, int index, LPWSTR buf, int c
 #include "OpenDialogDirectory.inc"
 
 int wmain() {
-    TestPath current{}, working{ L"C:\\Working", {} }, module{ L"C:\\App", {} };
+    TestPath current{};
     TestPath output{};
     std::vector<std::wstring> mru;
-    Paths = { &current, &working, &module };
+    Paths = { &current, L"C:\\Working", L"C:\\App" };
     Settings = { L"", true };
     Settings2 = { L"" };
     Globals = { &mru };
@@ -116,9 +116,9 @@ int wmain() {
     check("save does not use history", L"C:\\Working", false);
     mru = { L"C:\\Missing\\file.txt", L"C:\\Recent\\older.txt" };
     check("missing newest directory skips older entries", L"C:\\Working");
-    working.value = L"Recent";
+    Paths.WorkingDirectory = L"Recent";
     check("relative working directory uses shared fallback", L"C:\\App\\Recent");
-    working.value = L"C:\\Working";
+    Paths.WorkingDirectory = L"C:\\Working";
     mru = { L"\"Recent\\file.txt\"" };
     check("quoted relative history", L"C:\\App\\Recent");
     Settings2.DefaultDirectory = L"C:\\Default";
@@ -133,7 +133,7 @@ int wmain() {
     Settings.DefaultDirectoryOverride.clear();
     Settings2.DefaultDirectory.clear();
     mru.clear();
-    working.value = L"C:\\Missing";
+    Paths.WorkingDirectory = L"C:\\Missing";
     check("invalid working directory falls back to Documents", L"C:\\Documents");
     if (failures) { return 1; }
     std::cout << "All 14 open-directory cases passed.\n";

@@ -168,7 +168,7 @@ bool SettingsDialogsLayoutRTL(void) { return Settings.DialogsLayoutRTL; }
 bool SettingsMuteMessageBeep(void) { return Settings.MuteMessageBeep; }
 }
 
-PATHS_T Paths = { 0 };
+PATHS_T Paths{};
 
 FOCUSEDVIEW_T  FocusedView = { 0 };
 FILEWATCHING_T FileWatching = { 0 };
@@ -961,9 +961,9 @@ static DWORD _PrepareStartupArgument(LPCWSTR text)
     }
     DWORD error = ERROR_SUCCESS;
     if (!Path_IsRelative(path) && !Path_IsUNC(path) && Path_GetDriveNumber(path) == -1) {
-        HPATHL const root = Path_Copy(Paths.WorkingDirectory);
-        if (!root || !Path_Get(root) || !Path_Get(Paths.WorkingDirectory) ||
-            wcscmp(Path_Get(root), Path_Get(Paths.WorkingDirectory)) != 0) {
+        HPATHL const root = Path_Allocate(Paths.WorkingDirectory.c_str());
+        if (!root || !Path_Get(root) ||
+            wcscmp(Path_Get(root), Paths.WorkingDirectory.c_str()) != 0) {
             error = ERROR_OUTOFMEMORY;
         }
         else if (!Path_StripToRoot(root)) {
@@ -991,7 +991,7 @@ static DWORD _PrepareElevatedStartupPath(LPCWSTR text)
         Path_Release(path);
         return ERROR_OUTOFMEMORY;
     }
-    Path_NormalizeEx(path, Paths.ModuleDirectory, true, Flags.bSearchPathIfRelative);
+    Path_NormalizeExText(path, Paths.ModuleDirectory.c_str(), true, Flags.bSearchPathIfRelative);
     DWORD const error = (*text && Path_IsEmpty(path)) ? ERROR_OUTOFMEMORY : _StoreStartupPath(s_relaunchElevatedFile, path);
     Path_Release(path);
     return error;
@@ -1112,8 +1112,6 @@ static void _InitGlobals()
     FileWatching.MonitoringLog = false;
 
     Paths.CurrentFile = Path_Allocate(NULL);
-    Paths.ModuleDirectory = Path_Allocate(NULL);
-    Paths.WorkingDirectory = Path_Allocate(NULL);
     Paths.IniFile = Path_Allocate(NULL);
     Paths.IniFileDefault = Path_Allocate(NULL);
 
@@ -1256,8 +1254,6 @@ static void _CleanUpResources(const HWND hwnd, bool bIsInitialized)
     ReleaseEFR(&(Settings.EFR_Data));
 
     Path_Release(Paths.CurrentFile);
-    Path_Release(Paths.ModuleDirectory);
-    Path_Release(Paths.WorkingDirectory);
     Path_Release(Paths.IniFileDefault);
     Path_Release(Paths.IniFile);
 
@@ -1362,6 +1358,40 @@ static void _ReportEarlyStartupError(DWORD error)
     MessageBoxW(NULL, message, _W(SAPPNAME), MB_OK | MB_ICONERROR);
 }
 
+static DWORD _InitializeStartupDirectories()
+{
+    HPATHL const module = Path_Allocate(NULL);
+    HPATHL const working = Path_Allocate(NULL);
+    DWORD error = ERROR_SUCCESS;
+    if (!module || !working) {
+        error = ERROR_OUTOFMEMORY;
+    }
+    else {
+        Path_GetAppDirectory(module);
+        if (Path_IsEmpty(module)) {
+            error = ERROR_GEN_FAILURE;
+        }
+        else {
+            try {
+                std::wstring app(Path_Get(module));
+                std::wstring cwd = Path_GetCurrentDirectory(working) && Path_IsNotEmpty(working)
+                    ? Path_Get(working) : app;
+                Paths.ModuleDirectory.swap(app);
+                Paths.WorkingDirectory.swap(cwd);
+            }
+            catch (const std::bad_alloc&) {
+                error = ERROR_OUTOFMEMORY;
+            }
+            catch (const std::length_error&) {
+                error = ERROR_INSUFFICIENT_BUFFER;
+            }
+        }
+    }
+    Path_Release(working);
+    Path_Release(module);
+    return error;
+}
+
 int WINAPI wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance, _In_ LPWSTR lpCmdLine, _In_ int nShowCmd)
 {
     UNREFERENCED_PARAMETER(lpCmdLine);
@@ -1389,13 +1419,13 @@ int WINAPI wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance, 
     s_SelectionBuffer = (char*)AllocMem(128, HEAP_ZERO_MEMORY);
 
 
-    Path_GetAppDirectory(Paths.ModuleDirectory);
-
-    if (!Path_GetCurrentDirectory(Paths.WorkingDirectory)) {
-        Path_Reset(Paths.WorkingDirectory, Path_Get(Paths.ModuleDirectory));
+    DWORD const directoryError = _InitializeStartupDirectories();
+    if (directoryError != ERROR_SUCCESS) {
+        _ReportEarlyStartupError(directoryError);
+        return 1;
     }
     // Don't keep working directory locked
-    SetCurrentDirectoryW(Path_Get(Paths.ModuleDirectory));
+    SetCurrentDirectoryW(Paths.ModuleDirectory.c_str());
 
     SetErrorMode(SEM_FAILCRITICALERRORS|SEM_NOOPENFILEERRORBOX);
 
@@ -1993,9 +2023,9 @@ static BOOL CALLBACK _EnumWndProc2(HWND hwnd, LPARAM lParam)
                 Path_Release(hpthFileName);
                 return FALSE;
             }
-            Path_NormalizeEx(hpthFileName, Paths.WorkingDirectory, true, false);
-            Path_NormalizeEx(target, Paths.WorkingDirectory, true, false);
-            if (Path_StrgComparePath(hpthFileName, target, Paths.WorkingDirectory, false) == 0) {
+            Path_NormalizeExText(hpthFileName, Paths.WorkingDirectory.c_str(), true, false);
+            Path_NormalizeExText(target, Paths.WorkingDirectory.c_str(), true, false);
+            if (Path_StrgComparePathText(hpthFileName, target, Paths.WorkingDirectory.c_str(), false) == 0) {
                 lookup->hwnd = hwnd;
                 bContinue = FALSE;
             }
@@ -2331,7 +2361,7 @@ HWND InitInstance(const HINSTANCE hInstance, int nCmdShow, bool bAutoLoadMostRec
         fLoadFlags |= Settings.SkipANSICodePageDetection ? FLF_SkipANSICPDetection : FLF_None;
 
         // Open from Directory
-        Path_CanonicalizeEx(hfile_pth, Paths.WorkingDirectory);
+        Path_CanonicalizeExText(hfile_pth, Paths.WorkingDirectory.c_str());
 
         if (!s_IsThisAnElevatedRelaunch && Path_IsExistingDirectory(hfile_pth)) {
             if (OpenFileDlg(Globals.hwndMain, hfile_pth, hfile_pth)) {
@@ -2344,7 +2374,7 @@ HWND InitInstance(const HINSTANCE hInstance, int nCmdShow, bool bAutoLoadMostRec
                 if (s_IsThisAnElevatedRelaunch) {
                     InstallFileWatching(false);
                     if (Path_IsNotEmpty(hfile_pth)) {
-                        Path_NormalizeEx(hfile_pth, Paths.WorkingDirectory, true, false);
+                        Path_NormalizeExText(hfile_pth, Paths.WorkingDirectory.c_str(), true, false);
                         Path_Reset(Paths.CurrentFile, Path_Get(hfile_pth));
                     } else {
                         Path_Empty(Paths.CurrentFile, false);
@@ -3527,7 +3557,7 @@ bool SelectExternalToolBar(HWND hwnd)
             FOS_FILEMUSTEXIST | FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR |
             FOS_DONTADDTORECENT | FOS_SHAREAWARE | FOS_NODEREFERENCELINKS)) {
         Path_Sanitize(hfile_pth);
-        if (!Path_CanonicalizeEx(hfile_pth, Paths.ModuleDirectory)) {
+        if (!Path_CanonicalizeExText(hfile_pth, Paths.ModuleDirectory.c_str())) {
             Path_Release(hfile_pth);
             DiagLog(L"Toolbar bitmap path preparation failed\n");
             return false;
@@ -4434,7 +4464,7 @@ static void _PruneOldDropSnapshots(DWORD maxAgeSecs)
         HPATHL hFile = Path_Copy(hDir);
         Path_Append(hFile, fd.cFileName);
         // Never delete our own currently-loaded snapshot.
-        if (Path_StrgComparePath(hFile, Paths.CurrentFile, Paths.ModuleDirectory, true) != 0) {
+        if (Path_StrgComparePathText(hFile, Paths.CurrentFile, Paths.ModuleDirectory.c_str(), true) != 0) {
             Path_DeleteFile(hFile);
         }
         Path_Release(hFile);
@@ -4484,7 +4514,7 @@ static void _RegisterDropSnapshot(const HPATHL hpth)
         return;
     }
     for (DropSnapshotEntry* e = s_dropSnapshots; e; e = e->next) {
-        if (Path_StrgComparePath(e->hpth, hpth, Paths.ModuleDirectory, true) == 0) {
+        if (Path_StrgComparePathText(e->hpth, hpth, Paths.ModuleDirectory.c_str(), true) == 0) {
             return; // already registered
         }
     }
@@ -4509,8 +4539,8 @@ static void _CleanupDropSnapshots(bool dropAll)
         DropSnapshotEntry* e = *pp;
         bool const keep = !dropAll &&
                           Path_IsNotEmpty(Paths.CurrentFile) &&
-                          (Path_StrgComparePath(e->hpth, Paths.CurrentFile,
-                                                Paths.ModuleDirectory, true) == 0);
+                          (Path_StrgComparePathText(e->hpth, Paths.CurrentFile,
+                                                    Paths.ModuleDirectory.c_str(), true) == 0);
         if (keep) {
             pp = &e->next;
             continue;
@@ -4671,8 +4701,8 @@ LRESULT MsgDropFiles(HWND hwnd, WPARAM wParam, LPARAM lParam)
                 // (or the exit drain) cleans it up.
                 _RegisterDropSnapshot(e->eff);
             } else {
-                bool const sameFile = (Path_StrgComparePath(e->eff, Paths.CurrentFile,
-                                                             Paths.ModuleDirectory, true) == 0);
+                bool const sameFile = (Path_StrgComparePathText(e->eff, Paths.CurrentFile,
+                                                                 Paths.ModuleDirectory.c_str(), true) == 0);
                 bool const spawnThis = bForceNew || (i > 0);
                 if (spawnThis) {
                     if (spawned >= cap) {
@@ -6404,7 +6434,7 @@ static bool _HandleFileCommands(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lPar
             break;
         }
         PIDLIST_ABSOLUTE pidl = NULL;
-        SHParseDisplayName(Path_IsNotEmpty(Paths.CurrentFile) ? Path_Get(Paths.CurrentFile) : Path_Get(Paths.WorkingDirectory),
+        SHParseDisplayName(Path_IsNotEmpty(Paths.CurrentFile) ? Path_Get(Paths.CurrentFile) : Paths.WorkingDirectory.c_str(),
                            NULL, &pidl, SFGAO_BROWSABLE | SFGAO_FILESYSTEM, NULL);
         if (pidl) {
             SHOpenFolderAndSelectItems(pidl, 0, NULL, 0);
@@ -9732,7 +9762,7 @@ void HandleDWellStartEnd(const DocPos position, const UINT uid)
                         cchPath = (DWORD)Path_GetLength(hurl_pth);
                     }
                     Path_Sanitize(hurl_pth);
-                    Path_NormalizeEx(hurl_pth, Paths.WorkingDirectory, true, false);
+                    Path_NormalizeExText(hurl_pth, Paths.WorkingDirectory.c_str(), true, false);
  
                     bool found = true;
                     if (Path_IsExistingFile(hurl_pth)) {
@@ -11313,7 +11343,7 @@ DWORD ParseCommandLine()
                             error = ERROR_OUTOFMEMORY;
                             break;
                         }
-                        Path_NormalizeEx(pthAddFile, Paths.WorkingDirectory, true, true);
+                        Path_NormalizeExText(pthAddFile, Paths.WorkingDirectory.c_str(), true, true);
                         if (!Path_Get(pthAddFile) || (*lpFileBuf && Path_IsEmpty(pthAddFile)) ||
                             (wcschr(Path_Get(pthAddFile), L' ') && !Path_QuoteSpaces(pthAddFile, false))) {
                             error = ERROR_OUTOFMEMORY;
@@ -11447,7 +11477,7 @@ static DWORD ParseCmdLnOption(LPWSTR lp1, LPWSTR lp2, const size_t len)
                 WCHAR wchPath[INTERNET_MAX_URL_LENGTH];
                 StringCchCopyN(wchPath, COUNTOF(wchPath), lp1, len);
                 Path_Reset(Paths.IniFile, wchPath);
-                Path_NormalizeEx(Paths.IniFile, Paths.ModuleDirectory, true, false);
+                Path_NormalizeExText(Paths.IniFile, Paths.ModuleDirectory.c_str(), true, false);
             }
             break;
 
@@ -13049,9 +13079,9 @@ bool FileLoad(const HPATHL hfile_pth, const FileLoadFlags fLoadFlags, const DocP
         Path_Reset(hopen_file, Path_Get(hfile_pth));
     }
 
-    Path_NormalizeEx(hopen_file, Paths.WorkingDirectory, true, Flags.bSearchPathIfRelative);
+    Path_NormalizeExText(hopen_file, Paths.WorkingDirectory.c_str(), true, Flags.bSearchPathIfRelative);
 
-    if (!bReloadFile && Path_StrgComparePath(hopen_file, Paths.CurrentFile, Paths.WorkingDirectory, true) == 0) {
+    if (!bReloadFile && Path_StrgComparePathText(hopen_file, Paths.CurrentFile, Paths.WorkingDirectory.c_str(), true) == 0) {
         Path_Release(hopen_file);
         return false;
     }
@@ -13090,7 +13120,7 @@ bool FileLoad(const HPATHL hfile_pth, const FileLoadFlags fLoadFlags, const DocP
             Path_GetDisplayName(szDisplayName, COUNTOF(szDisplayName), hopen_file, NULL, false); //~Path_FindFileName(hopen_file)
 
             if (IsYesOkay(InfoBoxLng(MB_YESNO | MB_ICONQUESTION, NULL, IDS_MUI_ASK_CREATE, szDisplayName))) {
-                Path_CanonicalizeEx(hopen_file, Paths.WorkingDirectory);
+                Path_CanonicalizeExText(hopen_file, Paths.WorkingDirectory.c_str());
                 bCreateFile = true;
             }
         }
@@ -13202,7 +13232,7 @@ bool FileLoad(const HPATHL hfile_pth, const FileLoadFlags fLoadFlags, const DocP
         }
 
         // consistent settings file handling (if loaded in editor)
-        Flags.bSettingsFileSoftLocked = (Path_StrgComparePath(Paths.CurrentFile, Paths.IniFile, Paths.WorkingDirectory, true) == 0);
+        Flags.bSettingsFileSoftLocked = (Path_StrgComparePathText(Paths.CurrentFile, Paths.IniFile, Paths.WorkingDirectory.c_str(), true) == 0);
 
         // the .LOG feature ... (initial open only)
         if (!bReloadFile && IsFileVarLogFile()) {
@@ -13656,7 +13686,7 @@ bool FileSave(FileSaveFlags fSaveFlags)
             if (fSuccess) {
                 if (!(fSaveFlags & FSF_SaveCopy)) {
                     // normalize for consistency with FileLoad (resolve long names, real path)
-                    Path_NormalizeEx(hfile_pth, Paths.WorkingDirectory, true, false);
+                    Path_NormalizeExText(hfile_pth, Paths.WorkingDirectory.c_str(), true, false);
                     Path_Swap(Paths.CurrentFile, hfile_pth);
                     Flags.bDocViewOnlyFromFileAttr = IsFileReadOnly();
                     UpdateDocumentReadOnlyState();
@@ -13822,7 +13852,7 @@ bool ActivatePrevInst(const bool bSetForground)
         HPATHL const hStartupPath = _CopyStartupPath(s_argFilePath);
         DWORD error = ERROR_OUTOFMEMORY;
         if (hStartupPath) {
-            Path_NormalizeEx(hStartupPath, Paths.WorkingDirectory, true, Flags.bSearchPathIfRelative);
+            Path_NormalizeExText(hStartupPath, Paths.WorkingDirectory.c_str(), true, Flags.bSearchPathIfRelative);
             if (Path_IsNotEmpty(hStartupPath)) {
                 error = _StoreStartupPath(s_argFilePath, hStartupPath);
             }
@@ -14068,7 +14098,7 @@ bool LaunchNewInstance(HWND hwnd, LPCWSTR lpszParameter, LPCWSTR lpszFilePath)
     }
     WCHAR wchPos[80] = { L'\0' };
     if (!hasFilePath) {
-        Path_Reset(hdir_pth, Path_Get(Paths.WorkingDirectory));
+        Path_Reset(hdir_pth, Paths.WorkingDirectory.c_str());
     }
     else {
         int const offset = Settings2.LaunchInstanceWndPosOffset;
@@ -14159,7 +14189,7 @@ bool RelaunchMultiInst()
 
             STARTUPINFO si = { sizeof(STARTUPINFO) };
             PROCESS_INFORMATION pi = { 0 };
-            CreateProcessW(NULL, lpCmdLineNew, NULL, NULL, false, CREATE_NEW_PROCESS_GROUP, NULL, Path_Get(Paths.WorkingDirectory), &si, &pi);
+            CreateProcessW(NULL, lpCmdLineNew, NULL, NULL, false, CREATE_NEW_PROCESS_GROUP, NULL, Paths.WorkingDirectory.c_str(), &si, &pi);
             //~WaitForSingleObject(pi.hProcess, INFINITE);
             WaitForSingleObject(pi.hProcess, 125); // pause 125ms to start next
             CloseHandle(pi.hThread);
@@ -14250,7 +14280,7 @@ bool RelaunchElevated(LPCWSTR lpNewCmdLnArgs)
             sei.lpVerb = L"runas";
             sei.lpFile = Path_Get(hfile);
             sei.lpParameters = args.c_str();
-            sei.lpDirectory = Path_Get(Paths.WorkingDirectory);
+            sei.lpDirectory = Paths.WorkingDirectory.c_str();
             sei.nShow = si.wShowWindow ? si.wShowWindow : SW_SHOWNORMAL;
             res = ShellExecuteExW(&sei);
             return res ? ERROR_SUCCESS : GetLastError();

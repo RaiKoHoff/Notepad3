@@ -5,7 +5,6 @@
 #include "TestFindReplaceSupport.h"
 
 GLOBALS_T Globals;
-PATHS_T Paths;
 HANDLE g_hndlScintilla;
 
 #define UNEXPECTED() do { fprintf(stderr, "Unexpected application stub: %s\n", __func__); abort(); } while (0)

@@ -988,7 +988,7 @@ static int _StrgComparePathNormalized(const HPATHL hpth1, const HPATHL hpth2)
 // ----------------------------------------------------------------------------
 
 
-int PTHAPI Path_StrgComparePath(const HPATHL hpth1, const HPATHL hpth2, const HPATHL hpth_wrkdir, const bool bNormalize)
+static int _PathStrgComparePath(const HPATHL hpth1, const HPATHL hpth2, const HPATHL hpth_wrkdir, LPCWSTR base_text, const bool bNormalize)
 {
     if (!bNormalize) {
         return _StrgComparePathNormalized(hpth1, hpth2);
@@ -1004,8 +1004,14 @@ int PTHAPI Path_StrgComparePath(const HPATHL hpth1, const HPATHL hpth2, const HP
     HPATHL hpth1_tmp = Path_Copy(hpth1);
     HPATHL hpth2_tmp = Path_Copy(hpth2);
 
-    Path_NormalizeEx(hpth1_tmp, hpth_wrkdir, true, false);
-    Path_NormalizeEx(hpth2_tmp, hpth_wrkdir, true, false);
+    if (hpth_wrkdir) {
+        Path_NormalizeEx(hpth1_tmp, hpth_wrkdir, true, false);
+        Path_NormalizeEx(hpth2_tmp, hpth_wrkdir, true, false);
+    }
+    else {
+        Path_NormalizeExText(hpth1_tmp, base_text, true, false);
+        Path_NormalizeExText(hpth2_tmp, base_text, true, false);
+    }
 
     int const cmp = _StrgComparePathNormalized(hpth1_tmp, hpth2_tmp);
 
@@ -1013,6 +1019,16 @@ int PTHAPI Path_StrgComparePath(const HPATHL hpth1, const HPATHL hpth2, const HP
     Path_Release(hpth2_tmp);
 
     return cmp;
+}
+
+int PTHAPI Path_StrgComparePath(const HPATHL hpth1, const HPATHL hpth2, const HPATHL hpth_wrkdir, const bool bNormalize)
+{
+    return _PathStrgComparePath(hpth1, hpth2, hpth_wrkdir, NULL, bNormalize);
+}
+
+extern "C++" int Path_StrgComparePathText(HPATHL first, HPATHL second, LPCWSTR base, bool normalize)
+{
+    return _PathStrgComparePath(first, second, NULL, base, normalize);
 }
 // ----------------------------------------------------------------------------
 
@@ -2412,7 +2428,7 @@ bool PTHAPI Path_BrowseDirectory(HWND hwndParent, LPCWSTR lpszTitle, HPATHL hpth
 //
 //  PathCanonicalizeEx()
 //
-bool PTHAPI Path_CanonicalizeEx(HPATHL hpth_in_out, const HPATHL hdir_rel_base)
+static bool _PathCanonicalizeEx(HPATHL hpth_in_out, const HPATHL hdir_rel_base, LPCWSTR base_text)
 {
     if (!hpth_in_out) { return false; }
     LPCWSTR const input = PathGet(hpth_in_out) ? PathGet(hpth_in_out) : L"";
@@ -2428,10 +2444,11 @@ bool PTHAPI Path_CanonicalizeEx(HPATHL hpth_in_out, const HPATHL hdir_rel_base)
         return false;
     }
 
-    HPATHL const base = hdir_rel_base == hpth_in_out ? candidate.get() : hdir_rel_base;
-    if (!Path_IsEmpty(base) && _Path_IsRelative(candidate.get())) {
-        OwnedPath const combined(Path_Copy(base));
-        if (Path_IsEmpty(combined.get()) || wcscmp(PathGet(combined.get()), PathGet(base)) != 0 ||
+    LPCWSTR const base = (hdir_rel_base == hpth_in_out || base_text == input)
+        ? PathGet(candidate.get()) : (hdir_rel_base ? PathGet(hdir_rel_base) : base_text);
+    if (base && *base && _Path_IsRelative(candidate.get())) {
+        OwnedPath const combined(Path_Allocate(base));
+        if (Path_IsEmpty(combined.get()) || wcscmp(PathGet(combined.get()), base) != 0 ||
             !_PathAppendChecked(combined.get(), PathGet(candidate.get()))) {
             _LogPathFailure(L"Path canonicalization: relative path preparation failed\n");
             return false;
@@ -2445,6 +2462,16 @@ bool PTHAPI Path_CanonicalizeEx(HPATHL hpth_in_out, const HPATHL hdir_rel_base)
     Path_Swap(hpth_in_out, candidate.get());
     return true;
 }
+
+bool PTHAPI Path_CanonicalizeEx(HPATHL hpth_in_out, const HPATHL hdir_rel_base)
+{
+    return _PathCanonicalizeEx(hpth_in_out, hdir_rel_base, NULL);
+}
+
+extern "C++" bool Path_CanonicalizeExText(HPATHL path, LPCWSTR base)
+{
+    return _PathCanonicalizeEx(path, NULL, base);
+}
 // ----------------------------------------------------------------------------
 
 
@@ -2452,7 +2479,7 @@ bool PTHAPI Path_CanonicalizeEx(HPATHL hpth_in_out, const HPATHL hdir_rel_base)
 //
 //  NormalizePathEx()
 //
-size_t PTHAPI Path_NormalizeEx(HPATHL hpth_in_out, const HPATHL hpth_wrkdir, bool bRealPath, bool bSearchPathIfRelative)
+static size_t _PathNormalizeEx(HPATHL hpth_in_out, const HPATHL hpth_wrkdir, LPCWSTR base_text, bool bRealPath, bool bSearchPathIfRelative)
 {
     HSTRINGW hstr_io = ToHStrgW(hpth_in_out); // inplace hpth_in_out
     if (!hstr_io)
@@ -2463,7 +2490,7 @@ size_t PTHAPI Path_NormalizeEx(HPATHL hpth_in_out, const HPATHL hpth_wrkdir, boo
     if (_Path_IsRelative(hpth_in_out)) {
         
         HPATHL hsrch_pth = Path_Allocate(PathGet(hpth_in_out));
-        Path_CanonicalizeEx(hsrch_pth, hpth_wrkdir);
+        _PathCanonicalizeEx(hsrch_pth, hpth_wrkdir, base_text);
 
         if (Path_IsExistingFile(hsrch_pth)) {
             Path_Swap(hpth_in_out, hsrch_pth);
@@ -2563,6 +2590,19 @@ size_t PTHAPI Path_NormalizeEx(HPATHL hpth_in_out, const HPATHL hpth_wrkdir, boo
         }
     }
     return Path_GetLength(hpth_in_out);
+}
+
+size_t PTHAPI Path_NormalizeEx(HPATHL path, const HPATHL base, bool realPath, bool searchPathIfRelative)
+{
+    return _PathNormalizeEx(path, base, NULL, realPath, searchPathIfRelative);
+}
+
+extern "C++" size_t Path_NormalizeExText(HPATHL path, LPCWSTR base, bool realPath, bool searchPathIfRelative)
+{
+    if (path && base && base == PathGet(path)) {
+        return _PathNormalizeEx(path, path, NULL, realPath, searchPathIfRelative);
+    }
+    return _PathNormalizeEx(path, NULL, base, realPath, searchPathIfRelative);
 }
 // ----------------------------------------------------------------------------
 

@@ -29,7 +29,7 @@ static std::wstring selected = L"C:\\toolbar\\a_very_long_toolbar_bitmap_name.bm
 static std::wstring iniDefault, iniHot, iniDisabled;
 static std::wstring g_tchToolbarBitmap, g_tchToolbarBitmapHot, g_tchToolbarBitmapDisabled;
 static struct { bool bCanSaveIniFile = true; } Globals;
-static struct { HPATHL IniFile = nullptr; HPATHL ModuleDirectory = nullptr; } Paths;
+static struct { HPATHL IniFile = nullptr; std::wstring ModuleDirectory; } Paths;
 static struct { int ToolBarTheme = 0; } Settings;
 constexpr size_t CMDLN_LENGTH_LIMIT = 8192;
 constexpr size_t MIDSZ_BUFFER = 512;
@@ -67,7 +67,7 @@ static bool Path_Append(HPATHL p, LPCWSTR name)
 static bool Path_IsExistingFile(HPATHL) { return exists; }
 static bool Path_IsNotEmpty(HPATHL p) { return p && !p->text.empty(); }
 static void Path_Sanitize(HPATHL) {}
-static bool Path_CanonicalizeEx(HPATHL, HPATHL) { return true; }
+static bool Path_CanonicalizeExText(HPATHL, LPCWSTR) { return true; }
 static bool Path_RenameExtension(HPATHL p, LPCWSTR)
 {
     if (failRename) { failRename = false; return false; }

@@ -110,6 +110,25 @@ try {
     Set-Content -LiteralPath (Join-Path $temp 'StartupMode.inc') -Encoding utf8 -Value "#define STANDARD_STARTUP_PATH $([int]$standardStartup)"
     Set-Content -LiteralPath (Join-Path $temp 'StartupPaths.inc') -Encoding utf8 -Value @($startupPathHelpers, $startupFunctions)
     Set-Content -LiteralPath (Join-Path $temp 'StartupHelpers.inc') -Encoding utf8 -Value ($startupHelpers -join "`n")
+    $directoryStart = $source.IndexOf('static DWORD _InitializeStartupDirectories(', [StringComparison]::Ordinal)
+    if ($directoryStart -ge 0) {
+        $directoryBody = $source.IndexOf('{', $directoryStart)
+        $directoryEnd = [regex]::Match($source.Substring($directoryBody), '(?m)^}')
+        if (!$directoryEnd.Success) { throw 'Missing startup-directory helper end' }
+        $directoryCall = $source.IndexOf('    DWORD const directoryError = _InitializeStartupDirectories();', [StringComparison]::Ordinal)
+        $directoryCallEnd = $source.IndexOf('    SetErrorMode(', $directoryCall, [StringComparison]::Ordinal)
+        if ($directoryCall -lt 0 -or $directoryCallEnd -lt 0) { throw 'Missing startup-directory error handling' }
+        Set-Content -LiteralPath (Join-Path $temp 'StartupDirectories.inc') -Encoding utf8 -Value @(
+            '#define HAS_STARTUP_DIRECTORIES 1',
+            $source.Substring($directoryStart, $directoryBody + $directoryEnd.Index + 1 - $directoryStart),
+            'static int TestDirectoryStart() {',
+            $source.Substring($directoryCall, $directoryCallEnd - $directoryCall),
+            'return 0; }'
+        )
+    }
+    else {
+        Set-Content -LiteralPath (Join-Path $temp 'StartupDirectories.inc') -Encoding utf8 -Value '#define HAS_STARTUP_DIRECTORIES 0'
+    }
     if ($standardStartup) {
         $header = Get-Content -LiteralPath (Join-Path $root 'src\Notepad3.h') -Raw
         $paramsType = [regex]::Match($header, '(?ms)^typedef struct np3params \{.*?^np3params, \*LPnp3params;')

@@ -295,10 +295,9 @@ int main()
 {
     Globals.hndlProcessHeap = GetProcessHeap();
     TestPath ini{ L"C:\\Settings Folder\\Notepad3.ini" };
-    TestPath work{ L"C:\\Work" };
     TestPath file{ L"C:\\Notes\\some file.txt" };
     Paths.IniFile = reinterpret_cast<HPATHL>(&ini);
-    Paths.WorkingDirectory = reinterpret_cast<HPATHL>(&work);
+    Paths.WorkingDirectory = L"C:\\Work";
     HPATHL const filePath = reinterpret_cast<HPATHL>(&file);
     Paths.CurrentFile = filePath;
     StringCchCopyW(Settings2.AppUserModelID, COUNTOF(Settings2.AppUserModelID), L"NP3.Test");

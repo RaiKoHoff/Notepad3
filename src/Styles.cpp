@@ -1225,7 +1225,7 @@ static void _ReadFromIniCache() {
 bool Style_ImportFromFile(const HPATHL hpath)
 {
     bool const bHaveFileResource = Path_IsNotEmpty(hpath);
-    bool const bIsStdIniFile = bHaveFileResource ? (Path_StrgComparePath(hpath, Paths.IniFile, Paths.ModuleDirectory, true) == 0) : false;
+    bool const bIsStdIniFile = bHaveFileResource ? (Path_StrgComparePathText(hpath, Paths.IniFile, Paths.ModuleDirectory.c_str(), true) == 0) : false;
 
     bool result = bIsStdIniFile ? OpenSettingsFile(__func__) : (bHaveFileResource ? LoadIniFileCache(hpath) : true);
     if (result) {
@@ -1471,7 +1471,7 @@ static bool _Style_ExportToFile(const HPATHL hpath, bool bForceAll, bool* prepar
         return false;
     }
 
-    bool const bIsStdIniFile = (Path_StrgComparePath(hpath, Paths.IniFile, Paths.ModuleDirectory, true) == 0);
+    bool const bIsStdIniFile = (Path_StrgComparePathText(hpath, Paths.IniFile, Paths.ModuleDirectory.c_str(), true) == 0);
 
     // special handling of standard .ini-file
     bool ok = false;
@@ -1490,7 +1490,7 @@ static bool _Style_ExportToFile(const HPATHL hpath, bool bForceAll, bool* prepar
             DiagLog(L"Themes: unable to prepare theme export path\n");
             return false;
         }
-        Path_NormalizeEx(hpth_tmp, Paths.WorkingDirectory, true, false);
+        Path_NormalizeExText(hpth_tmp, Paths.WorkingDirectory.c_str(), true, false);
         if (Path_IsNotEmpty(hpth_tmp)) {
             if (!Path_IsExistingFile(hpth_tmp)) {
                 HANDLE hFile = Path_CreateFile(hpth_tmp,
