@@ -913,6 +913,9 @@ int main(void)
         { L"C:\\base\\alpha", FILE_ATTRIBUTE_DIRECTORY, L"C:\\base\\beta", FILE_ATTRIBUTE_DIRECTORY, true, L"..\\beta\\" },
         { L"C:\\base\\alpha\\\\", FILE_ATTRIBUTE_DIRECTORY, L"C:\\base\\beta\\", FILE_ATTRIBUTE_DIRECTORY, true, L"..\\beta\\" },
         { L"C:\\base\\dir", FILE_ATTRIBUTE_DIRECTORY, L"C:\\base\\dir", FILE_ATTRIBUTE_DIRECTORY, true, L"" },
+        { L"C:\\", FILE_ATTRIBUTE_DIRECTORY, L"C:\\base\\file.txt", FILE_ATTRIBUTE_NORMAL, true, L"base\\file.txt" },
+        { L"C:\\base\\dir", FILE_ATTRIBUTE_DIRECTORY, L"D:\\other\\dir\\", FILE_ATTRIBUTE_DIRECTORY, false, L"D:\\other\\dir\\" },
+        { L"\\\\server\\share\\one\\", FILE_ATTRIBUTE_DIRECTORY, L"\\\\server\\share\\two\\", FILE_ATTRIBUTE_DIRECTORY, true, L"..\\two\\" },
         { L"C:\\base\\dir", FILE_ATTRIBUTE_DIRECTORY, L"D:\\other\\file.txt", FILE_ATTRIBUTE_NORMAL, false, L"D:\\other\\file.txt" },
         { L"\\\\server\\share\\one\\file", FILE_ATTRIBUTE_NORMAL, L"\\\\server\\share\\two\\file", FILE_ATTRIBUTE_NORMAL, true, L"..\\two\\file" },
         { L"relative\\one", FILE_ATTRIBUTE_NORMAL, L"relative\\two", FILE_ATTRIBUTE_NORMAL, false, L"relative\\two" }
@@ -971,17 +974,32 @@ int main(void)
             CHECK((failure ? TestLengthFailed() : TestNewFailed()) && TestDiagnosticCount() == before + 1);
             CHECK(wcscmp(Path_Get(relative), L"previous") == 0);
         }
+        for (int failure = 1; failure <= 2; ++failure) {
+            CHECK(Path_Reset(relative, L"previous") > 0);
+            int const before = TestDiagnosticCount();
+            TestFailNew(failure);
+            CHECK(!Path_RelativePathTo(relative, path, FILE_ATTRIBUTE_DIRECTORY, other, FILE_ATTRIBUTE_DIRECTORY));
+            CHECK(TestNewFailed() && TestDiagnosticCount() == before + 1);
+            CHECK(wcscmp(Path_Get(relative), L"previous") == 0);
+        }
+        CHECK(Path_Reset(other, L"D:\\target\\a-long-destination-name.txt") > 0);
         CHECK(Path_Reset(relative, L"previous") > 0);
-        TestFailRealloc();
         int const before = TestDiagnosticCount();
-        CHECK(!Path_RelativePathTo(relative, path, FILE_ATTRIBUTE_DIRECTORY, other, FILE_ATTRIBUTE_NORMAL));
+        TestFailRealloc();
+        CHECK(!Path_RelativePathTo(relative, path, FILE_ATTRIBUTE_NORMAL, other, FILE_ATTRIBUTE_DIRECTORY));
         CHECK(TestReallocFailed() && TestDiagnosticCount() == before + 1);
         CHECK(wcscmp(Path_Get(relative), L"previous") == 0);
-        TestFailRealloc();
-        int const targetBefore = TestDiagnosticCount();
-        CHECK(!Path_RelativePathTo(relative, path, FILE_ATTRIBUTE_NORMAL, other, FILE_ATTRIBUTE_DIRECTORY));
-        CHECK(TestReallocFailed() && TestDiagnosticCount() == targetBefore + 1);
-        CHECK(wcscmp(Path_Get(relative), L"previous") == 0);
+
+        CHECK(Path_Reset(path, L"C:\\1234") > 0);
+        CHECK(Path_Reset(other, L"D:\\5678") > 0);
+        for (int failure = 1; failure <= 2; ++failure) {
+            CHECK(Path_Reset(relative, L"previous") > 0);
+            int const beforeGrowth = TestDiagnosticCount();
+            TestFailNew(failure);
+            CHECK(!Path_RelativePathTo(relative, path, FILE_ATTRIBUTE_DIRECTORY, other, FILE_ATTRIBUTE_DIRECTORY));
+            CHECK(TestNewFailed() && TestDiagnosticCount() == beforeGrowth + 1);
+            CHECK(wcscmp(Path_Get(relative), L"previous") == 0);
+        }
         Path_Release(relative);
     }
     CHECK(Path_Reset(other, base) > 0);

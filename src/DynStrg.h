@@ -48,7 +48,6 @@ void STRAPI              StrgEmpty(const HSTRINGW hstr, bool truncate); // -> L"
 
 int STRAPI               StrgReset(HSTRINGW hstr, LPCWSTR str);
 void STRAPI              StrgSwap(HSTRINGW hstr1, HSTRINGW hstr2); // ensure not NULL
-void STRAPI              StrgCat(HSTRINGW hstr, LPCWSTR str); /* concatenate */
 size_t STRAPI            StrgInsert(HSTRINGW hstr, const size_t index, LPCWSTR str);
 size_t STRAPI            StrgReplace(HSTRINGW hstr, const wchar_t *pOld, const wchar_t *pNew);
 size_t STRAPI            StrgDelete(HSTRINGW hstr, const size_t index, size_t count);

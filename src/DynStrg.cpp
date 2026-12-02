@@ -234,20 +234,6 @@ static void FreeUnusedData(STRINGW* pstr, size_t keep_length)
 }
 // ----------------------------------------------------------------------------
 
-static void ConcatW(STRINGW* pstr, size_t len, LPCWSTR p)
-{
-    if (len == 0)
-        return;
-
-    size_t const new_len = pstr->data_length + len;
-    if (pstr->alloc_length <= new_len) {
-        ReAllocW(pstr, new_len); // copies old data
-    }
-    StringCchCatNW(pstr->data, pstr->alloc_length, p, len);
-    pstr->data_length = StrlenW(pstr->data);
-}
-// ----------------------------------------------------------------------------
-
 /**************************************************/
 /*                                                */
 /*              PUBLIC API                        */
@@ -382,16 +368,6 @@ void STRAPI StrgSwap(HSTRINGW hstr1, HSTRINGW hstr2)
     pstr2->data = ptmp_data;
     pstr2->data_length = tmp_data_len;
     pstr2->alloc_length = tmp_alloc_len;
-}
-// ----------------------------------------------------------------------------
-
-
-void STRAPI StrgCat(HSTRINGW hstr, LPCWSTR str)
-{
-    STRINGW* pstr = ToWStrg(hstr);
-    if (!pstr)
-        return;
-    ConcatW(pstr, StrlenW(str), str);
 }
 // ----------------------------------------------------------------------------
 

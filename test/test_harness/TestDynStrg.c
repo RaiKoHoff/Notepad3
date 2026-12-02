@@ -133,7 +133,7 @@ int main(void)
 
     HSTRINGW copy = StrgCreate(StrgGet(text));
     CHECK(copy != NULL && wcscmp(StrgGet(copy), L"edited") == 0);
-    StrgCat(text, L" text");
+    CHECK(StrgInsert(text, StrgGetLength(text), L" text") == 11);
     CHECK(wcscmp(StrgGet(copy), L"edited") == 0);
     CHECK(StrgInsert(text, 6, L" new") == 15);
     CHECK(wcscmp(StrgGet(text), L"edited new text") == 0);
