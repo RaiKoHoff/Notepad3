@@ -89,7 +89,7 @@ static LRESULT TestSendMessageTimeout(HWND hwnd, UINT, WPARAM capacity, LPARAM b
 #if SCOPED_INSTANCE_LOOKUP
 struct DropEntry { HPATHL eff; HPATHL orig; };
 static int registeredSnapshots, openedDrops, launchedDrops, focusedWindows;
-static void _RegisterDropSnapshot(HPATHL) { ++registeredSnapshots; }
+static bool _RegisterDropForDispatch(HPATHL, bool) { ++registeredSnapshots; return true; }
 static LRESULT _OnDropOneFile(HWND, HPATHL, WININFO*) { ++openedDrops; return 0; }
 static BOOL TestSetForegroundWindow(HWND) { ++focusedWindows; return TRUE; }
 static LONG InfoBoxLng(UINT, LPCWSTR, UINT, ...) { return 0; }

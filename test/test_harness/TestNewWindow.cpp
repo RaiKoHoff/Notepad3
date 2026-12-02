@@ -278,10 +278,11 @@ void CloseApplication() { ++closes; }
 void RunNewWindowReload() {
 #include "NewWindowReload.inc"
 }
-void _RegisterDropSnapshot(HPATHL) { ++registeredSnapshots; }
+bool _RegisterDropForDispatch(HPATHL, bool) { ++registeredSnapshots; return true; }
 void RunDroppedFile(HPATHL path, int& spawned) {
-    struct DropEntry { HPATHL eff; } entry{ path };
-    DropEntry* e = &entry;
+    struct DropEntry { HPATHL eff; } handles{ path };
+    DropEntry* e = &handles;
+    struct { bool snapshot = false; } entry;
     HWND hwnd = nullptr;
     bool sameFile = false;
     WININFO wi{ 10, 20, 800, 600, false, 110, 96 };

@@ -67,11 +67,13 @@ static HPATHL Path_Allocate(LPCWSTR s) { return new TestPath{ s ? s : L"" }; }
 static void Path_Release(HPATHL p) { delete p; }
 static HPATHL Path_Copy(const HPATHL p) { return new TestPath{ p->value }; }
 static bool Path_IsNotEmpty(const HPATHL p) { return !p->value.empty(); }
-static void Path_Append(HPATHL p, LPCWSTR s) {
+static LPCWSTR Path_Get(HPATHL p) { return p ? p->value.c_str() : nullptr; }
+static bool Path_Append(HPATHL p, LPCWSTR s) {
     if (!p->value.empty() && p->value.back() != L'\\') {
         p->value += L'\\';
     }
     p->value += s;
+    return true;
 }
 static void Path_RemoveFileSpec(HPATHL p) {
     size_t const pos = p->value.find_last_of(L'\\');

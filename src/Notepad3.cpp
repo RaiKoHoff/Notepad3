@@ -394,8 +394,8 @@ static void _DelayClearCallTip(const LONG64 delay);
 static void _DelaySplitUndoTransaction(const LONG64 delay);
 static void _DelayUpdateVisibleIndicators(const LONG64 delay);
 static void _PruneOldDropSnapshots(DWORD maxAgeSecs);
-static bool _IsDropSnapshotPath(const HPATHL hpth);
-static void _RegisterDropSnapshot(const HPATHL hpth);
+static bool _IsDropSnapshotPath(const HPATHL hpth, bool* failed = NULL);
+static bool _RegisterDropSnapshot(const HPATHL hpth);
 static void _CleanupDropSnapshots(bool dropAll);
 static LRESULT HandleFileWatchFailure(WPARAM wParam, LPARAM lParam);
 static void InstallFileWatchingImpl(bool install, bool resetFlags, const WIN32_FILE_ATTRIBUTE_DATA* baseline);
@@ -2570,8 +2570,8 @@ HWND InitInstance(const HINSTANCE hInstance, int nCmdShow, bool bAutoLoadMostRec
     // If this instance was launched with a snapshot path as CLI argument
     // (i.e. spawned by a parent NP3 in MsgDropFiles), register it so we
     // own its cleanup on exit.
-    if (_IsDropSnapshotPath(Paths.CurrentFile)) {
-        _RegisterDropSnapshot(Paths.CurrentFile);
+    if (_IsDropSnapshotPath(Paths.CurrentFile) && !_RegisterDropSnapshot(Paths.CurrentFile)) {
+        DiagLog(L"Drop snapshot registration failed at startup\n");
     }
 
     s_bInitAppDone = true;
@@ -4293,10 +4293,16 @@ static bool _GetDropSnapshotDir(HPATHL hpth_out)
     WCHAR wchTemp[MAX_PATH_EXPLICIT] = { L'\0' };
     DWORD const len = GetTempPathW(COUNTOF(wchTemp), wchTemp);
     if ((len == 0) || (len >= COUNTOF(wchTemp))) {
+        if (len >= COUNTOF(wchTemp)) { SetLastError(ERROR_INSUFFICIENT_BUFFER); }
+        else if (!GetLastError()) { SetLastError(ERROR_GEN_FAILURE); }
         return false;
     }
-    Path_Reset(hpth_out, wchTemp);
-    Path_Append(hpth_out, DROP_SNAPSHOT_SUBDIR);
+    if (!hpth_out || Path_Reset(hpth_out, wchTemp) <= 0 ||
+        !Path_Get(hpth_out) || wcscmp(Path_Get(hpth_out), wchTemp) != 0 ||
+        !Path_Append(hpth_out, DROP_SNAPSHOT_SUBDIR)) {
+        SetLastError(ERROR_OUTOFMEMORY);
+        return false;
+    }
     return true;
 }
 
@@ -4331,63 +4337,88 @@ static bool _PathHasPrefixW(const HPATHL hpth, LPCWSTR pfx)
     return (p[pfxLen] == L'\\') || (p[pfxLen] == L'/');
 }
 
-static bool _IsEphemeralPath(const HPATHL hpth)
+static DWORD _IsEphemeralPath(const HPATHL hpth, bool* ephemeral)
 {
+    *ephemeral = false;
     if (Path_IsEmpty(hpth)) {
-        return false;
+        return ERROR_INVALID_PARAMETER;
     }
 
     WCHAR wchTemp[MAX_PATH_EXPLICIT] = { L'\0' };
-    if (GetTempPathW(COUNTOF(wchTemp), wchTemp) && _PathHasPrefixW(hpth, wchTemp)) {
-        return true;
+    DWORD const length = GetTempPathW(COUNTOF(wchTemp), wchTemp);
+    if (!length || length >= COUNTOF(wchTemp)) {
+        return length ? ERROR_INSUFFICIENT_BUFFER : (GetLastError() ? GetLastError() : ERROR_GEN_FAILURE);
+    }
+    if (_PathHasPrefixW(hpth, wchTemp)) {
+        *ephemeral = true;
+        return ERROR_SUCCESS;
     }
 
     HPATHL hLocalAppData = Path_Allocate(NULL);
-    bool   result = false;
-    if (Path_GetKnownFolder(FOLDERID_LocalAppData, hLocalAppData)) {
+    if (!hLocalAppData) {
+        return ERROR_OUTOFMEMORY;
+    }
+    DWORD error = ERROR_SUCCESS;
+    bool failed = false;
+    if (Path_GetKnownFolderChecked(FOLDERID_LocalAppData, hLocalAppData, &failed)) {
         HPATHL hCandidate = Path_Copy(hLocalAppData);
-        Path_Append(hCandidate, L"Temp");
-        if (_PathHasPrefixW(hpth, Path_Get(hCandidate))) {
-            result = true;
+        if (!hCandidate || !Path_Get(hCandidate) || wcscmp(Path_Get(hCandidate), Path_Get(hLocalAppData)) != 0 ||
+            !Path_Append(hCandidate, L"Temp")) {
+            error = ERROR_OUTOFMEMORY;
+        } else if (_PathHasPrefixW(hpth, Path_Get(hCandidate))) {
+            *ephemeral = true;
         }
         Path_Release(hCandidate);
 
-        if (!result) {
+        if (!error && !*ephemeral) {
             hCandidate = Path_Copy(hLocalAppData);
-            Path_Append(hCandidate, L"Microsoft\\Windows\\INetCache");
-            if (_PathHasPrefixW(hpth, Path_Get(hCandidate))) {
-                result = true;
+            if (!hCandidate || !Path_Get(hCandidate) || wcscmp(Path_Get(hCandidate), Path_Get(hLocalAppData)) != 0 ||
+                !Path_Append(hCandidate, L"Microsoft\\Windows\\INetCache")) {
+                error = ERROR_OUTOFMEMORY;
+            } else if (_PathHasPrefixW(hpth, Path_Get(hCandidate))) {
+                *ephemeral = true;
             }
             Path_Release(hCandidate);
         }
+    } else if (failed) {
+        error = ERROR_OUTOFMEMORY;
     }
     Path_Release(hLocalAppData);
-    return result;
+    return error;
 }
 
 static HPATHL _BuildSnapshotPath(const HPATHL orig, UINT idx)
 {
     HPATHL hDir = Path_Allocate(NULL);
-    if (!_GetDropSnapshotDir(hDir)) {
+    if (!hDir || !_GetDropSnapshotDir(hDir)) {
+        DWORD const error = hDir && GetLastError() ? GetLastError() : ERROR_OUTOFMEMORY;
         Path_Release(hDir);
+        SetLastError(error);
         return NULL;
     }
     HRESULT const hr = Path_CreateDirectoryEx(hDir);
     if (FAILED(hr) && (hr != HRESULT_FROM_WIN32(ERROR_ALREADY_EXISTS))) {
         Path_Release(hDir);
+        SetLastError(HRESULT_CODE(hr));
         return NULL;
     }
 
     LPCWSTR const baseName = Path_FindFileName(orig);
     WCHAR wchLeaf[MAX_PATH_EXPLICIT];
-    StringCchPrintfW(wchLeaf, COUNTOF(wchLeaf), L"np3drop-%lu-%llu-%u-%s",
-                     (unsigned long)GetCurrentProcessId(),
-                     (unsigned long long)GetTickCount64(), idx,
-                     (baseName && *baseName) ? baseName : L"untitled");
+    HRESULT const formatted = StringCchPrintfW(wchLeaf, COUNTOF(wchLeaf), L"np3drop-%lu-%llu-%u-%s",
+                                               (unsigned long)GetCurrentProcessId(),
+                                               (unsigned long long)GetTickCount64(), idx,
+                                               (baseName && *baseName) ? baseName : L"untitled");
 
-    HPATHL hSnap = Path_Copy(hDir);
-    Path_Append(hSnap, wchLeaf);
+    HPATHL hSnap = SUCCEEDED(formatted) ? Path_Copy(hDir) : NULL;
+    DWORD error = ERROR_SUCCESS;
+    if (!hSnap || !Path_Get(hSnap) || wcscmp(Path_Get(hSnap), Path_Get(hDir)) != 0 || !Path_Append(hSnap, wchLeaf)) {
+        Path_Release(hSnap);
+        hSnap = NULL;
+        error = FAILED(formatted) ? ERROR_INSUFFICIENT_BUFFER : ERROR_OUTOFMEMORY;
+    }
     Path_Release(hDir);
+    if (error) { SetLastError(error); }
     return hSnap;
 }
 
@@ -4464,7 +4495,8 @@ static void _PruneOldDropSnapshots(DWORD maxAgeSecs)
         HPATHL hFile = Path_Copy(hDir);
         Path_Append(hFile, fd.cFileName);
         // Never delete our own currently-loaded snapshot.
-        if (Path_StrgComparePathText(hFile, Paths.CurrentFile, Paths.ModuleDirectory.c_str(), true) != 0) {
+        if (Path_StrgComparePathText(hFile, Paths.CurrentFile, NULL, false) != 0 &&
+            Path_StrgComparePathText(hFile, Paths.CurrentFile, Paths.ModuleDirectory.c_str(), true) != 0) {
             Path_DeleteFile(hFile);
         }
         Path_Release(hFile);
@@ -4487,44 +4519,55 @@ static void _PruneOldDropSnapshots(DWORD maxAgeSecs)
 //  Snapshots handed off to spawned child instances are NOT registered by the
 //  spawner — the child registers its own when it sees a snapshot-dir CLI arg.
 //
-typedef struct _DropSnapshotEntry {
-    HPATHL                     hpth;
-    struct _DropSnapshotEntry* next;
-} DropSnapshotEntry;
+static std::vector<std::wstring> s_dropSnapshots;
 
-static DropSnapshotEntry* s_dropSnapshots = NULL;
-
-static bool _IsDropSnapshotPath(const HPATHL hpth)
+static bool _IsDropSnapshotPath(const HPATHL hpth, bool* failed)
 {
+    if (failed) { *failed = false; }
     if (Path_IsEmpty(hpth)) {
         return false;
     }
     HPATHL hDir = Path_Allocate(NULL);
     bool   result = false;
-    if (_GetDropSnapshotDir(hDir)) {
+    if (hDir && _GetDropSnapshotDir(hDir)) {
         result = _PathHasPrefixW(hpth, Path_Get(hDir));
+    } else if (failed) {
+        *failed = true;
     }
+    DWORD const error = hDir ? GetLastError() : ERROR_OUTOFMEMORY;
     Path_Release(hDir);
+    if (failed && *failed) { SetLastError(error); }
     return result;
 }
 
-static void _RegisterDropSnapshot(const HPATHL hpth)
+static bool _RegisterDropSnapshot(const HPATHL hpth)
 {
-    if (!_IsDropSnapshotPath(hpth)) {
-        return;
+    bool failed = false;
+    if (!_IsDropSnapshotPath(hpth, &failed)) {
+        return !failed;
     }
-    for (DropSnapshotEntry* e = s_dropSnapshots; e; e = e->next) {
-        if (Path_StrgComparePathText(e->hpth, hpth, Paths.ModuleDirectory.c_str(), true) == 0) {
-            return; // already registered
+    for (const std::wstring& text : s_dropSnapshots) {
+        HPATHL const registered = _CopyStartupPath(text);
+        if (!registered) {
+            SetLastError(ERROR_OUTOFMEMORY);
+            return false;
         }
+        bool const same = Path_StrgComparePathText(registered, hpth, Paths.ModuleDirectory.c_str(), true) == 0;
+        Path_Release(registered);
+        if (same) { return true; }
     }
-    DropSnapshotEntry* e = (DropSnapshotEntry*)AllocMem(sizeof(*e), HEAP_ZERO_MEMORY);
-    if (!e) {
-        return;
+    try {
+        s_dropSnapshots.emplace_back(Path_Get(hpth));
+        return true;
     }
-    e->hpth = Path_Copy(hpth);
-    e->next = s_dropSnapshots;
-    s_dropSnapshots = e;
+    catch (const std::bad_alloc&) {
+        SetLastError(ERROR_OUTOFMEMORY);
+        return false;
+    }
+    catch (const std::length_error&) {
+        SetLastError(ERROR_INSUFFICIENT_BUFFER);
+        return false;
+    }
 }
 
 // Delete registered snapshots and remove their entries.
@@ -4534,21 +4577,26 @@ static void _RegisterDropSnapshot(const HPATHL hpth)
 //                      process exit).
 static void _CleanupDropSnapshots(bool dropAll)
 {
-    DropSnapshotEntry** pp = &s_dropSnapshots;
-    while (*pp) {
-        DropSnapshotEntry* e = *pp;
-        bool const keep = !dropAll &&
-                          Path_IsNotEmpty(Paths.CurrentFile) &&
-                          (Path_StrgComparePathText(e->hpth, Paths.CurrentFile,
-                                                    Paths.ModuleDirectory.c_str(), true) == 0);
-        if (keep) {
-            pp = &e->next;
+    size_t i = 0;
+    while (i < s_dropSnapshots.size()) {
+        HPATHL const path = _CopyStartupPath(s_dropSnapshots[i]);
+        if (!path) {
+            DiagLog(L"Drop snapshot cleanup: path allocation failed\n");
+            ++i;
             continue;
         }
-        Path_DeleteFile(e->hpth);
-        Path_Release(e->hpth);
-        *pp = e->next;
-        FreeMem(e);
+        bool const keep = !dropAll &&
+                          Path_IsNotEmpty(Paths.CurrentFile) &&
+                          (Path_StrgComparePathText(path, Paths.CurrentFile, NULL, false) == 0 ||
+                           Path_StrgComparePathText(path, Paths.CurrentFile, Paths.ModuleDirectory.c_str(), true) == 0);
+        if (keep) {
+            Path_Release(path);
+            ++i;
+            continue;
+        }
+        Path_DeleteFile(path);
+        Path_Release(path);
+        s_dropSnapshots.erase(s_dropSnapshots.begin() + i);
     }
 }
 
@@ -4587,6 +4635,75 @@ static LRESULT _OnDropOneFile(HWND hwnd, HPATHL hFilePath, WININFO* wi)
     return FALSE;
 }
 
+struct DropEntry {
+    std::wstring orig;
+    std::wstring eff;
+    bool isDir = false;
+    bool isOk = false;
+    bool snapshot = false;
+    DWORD error = ERROR_SUCCESS;
+};
+
+struct DropPath {
+    HPATHL value;
+    explicit DropPath(HPATHL path) : value(path) {}
+    ~DropPath() { Path_Release(value); }
+    DropPath(const DropPath&) = delete;
+    DropPath& operator=(const DropPath&) = delete;
+};
+
+static DWORD _PrepareDropEntry(HDROP drop, UINT index, DropEntry& entry)
+{
+    try {
+        UINT const length = DragQueryFileW(drop, index, NULL, 0);
+        if (!length) { return ERROR_INVALID_DATA; }
+        if (length >= PATHLONG_MAX_CCH) { return ERROR_INSUFFICIENT_BUFFER; }
+        entry.orig.resize(static_cast<size_t>(length) + 1);
+        UINT const copied = DragQueryFileW(drop, index, entry.orig.data(), length + 1);
+        if (copied != length || entry.orig[length] != L'\0') { return ERROR_INVALID_DATA; }
+        entry.orig.resize(length);
+
+        DropPath const original(_CopyStartupPath(entry.orig));
+        if (!original.value) { return ERROR_OUTOFMEMORY; }
+        DWORD const attrs = Path_GetFileAttributes(original.value);
+        if (attrs == INVALID_FILE_ATTRIBUTES) { return ERROR_SUCCESS; }
+        entry.isDir = (attrs & FILE_ATTRIBUTE_DIRECTORY) != 0;
+        if (!entry.isDir) {
+            bool ephemeral = false;
+            DWORD const error = _IsEphemeralPath(original.value, &ephemeral);
+            if (error) { return error; }
+            if (ephemeral) {
+                DropPath const snapshot(_BuildSnapshotPath(original.value, index));
+                if (!snapshot.value) { return GetLastError() ? GetLastError() : ERROR_GEN_FAILURE; }
+                entry.eff.assign(Path_Get(snapshot.value));
+                if (!CopyFileW(Path_Get(original.value), Path_Get(snapshot.value), TRUE)) {
+                    DWORD const copyFailure = GetLastError();
+                    return copyFailure ? copyFailure : ERROR_GEN_FAILURE;
+                }
+                entry.snapshot = true;
+            }
+        }
+        if (!entry.snapshot) { entry.eff = entry.orig; }
+        entry.isOk = true;
+        return ERROR_SUCCESS;
+    }
+    catch (const std::bad_alloc&) {
+        return ERROR_OUTOFMEMORY;
+    }
+    catch (const std::length_error&) {
+        return ERROR_INSUFFICIENT_BUFFER;
+    }
+}
+
+static bool _RegisterDropForDispatch(HPATHL path, bool created)
+{
+    if (_RegisterDropSnapshot(path)) { return true; }
+    DWORD const error = GetLastError() ? GetLastError() : ERROR_GEN_FAILURE;
+    if (created) { Path_DeleteFile(path); }
+    InfoBoxLastError(L"Drop snapshot", error);
+    return false;
+}
+
 
 //=============================================================================
 //
@@ -4620,48 +4737,25 @@ LRESULT MsgDropFiles(HWND hwnd, WPARAM wParam, LPARAM lParam)
     _PruneOldDropSnapshots(60UL * 60UL);
 
     // Phase 1: synchronously snapshot ephemeral sources before DragFinish.
-    typedef struct _DropEntry {
-        HPATHL eff;   // path the dispatcher will hand off (snapshot or original)
-        HPATHL orig;  // path as DragQueryFileW reported it
-        bool   isDir;
-        bool   isOk;
-    } DropEntry;
-
-    DropEntry* entries = (DropEntry*)AllocMem(sizeof(DropEntry) * cnt, HEAP_ZERO_MEMORY);
-    if (!entries) {
+    std::vector<DropEntry> entries;
+    try {
+        entries.resize(cnt);
+    }
+    catch (const std::bad_alloc&) {
         DragFinish(hDrop);
+        InfoBoxLastError(L"Drop files", ERROR_OUTOFMEMORY);
         return 0;
     }
-
-    {
-        HPATHL         hScratch = Path_Allocate(NULL);
-        wchar_t* const buf      = Path_WriteAccessBuf(hScratch, STRINGW_MAX_URL_LENGTH);
-        for (UINT i = 0; i < cnt; ++i) {
-            DragQueryFileW(hDrop, i, buf, (UINT)Path_GetBufCount(hScratch));
-            Path_Sanitize(hScratch);
-            entries[i].orig = Path_Copy(hScratch);
-            // Single attribute lookup covers both dir and file existence checks.
-            DWORD const attrs = Path_GetFileAttributes(entries[i].orig);
-            entries[i].isOk  = (attrs != INVALID_FILE_ATTRIBUTES);
-            entries[i].isDir = entries[i].isOk && (attrs & FILE_ATTRIBUTE_DIRECTORY);
-            if (entries[i].isOk && !entries[i].isDir && _IsEphemeralPath(entries[i].orig)) {
-                HPATHL snap = _BuildSnapshotPath(entries[i].orig, i);
-                if (snap && CopyFileW(Path_Get(entries[i].orig), Path_Get(snap), FALSE)) {
-                    entries[i].eff = snap;
-                } else {
-                    if (snap) {
-                        Path_Release(snap);
-                    }
-                    entries[i].eff = Path_Copy(entries[i].orig);
-                }
-            } else {
-                entries[i].eff = Path_Copy(entries[i].orig);
-            }
-        }
-        Path_Release(hScratch);
+    catch (const std::length_error&) {
+        DragFinish(hDrop);
+        InfoBoxLastError(L"Drop files", ERROR_INSUFFICIENT_BUFFER);
+        return 0;
+    }
+    for (UINT i = 0; i < cnt; ++i) {
+        entries[i].error = _PrepareDropEntry(hDrop, i, entries[i]);
     }
 
-    DragFinish(hDrop); // safe — sources have been snapshotted (or were already stable)
+    DragFinish(hDrop);
 
     // Phase 2: dispatch. Pause the watcher around the dispatch so an external
     // mtime change to Paths.CurrentFile mid-load can't post WM_FILECHANGEDNOTIFY
@@ -4681,10 +4775,34 @@ LRESULT MsgDropFiles(HWND hwnd, WPARAM wParam, LPARAM lParam)
     bool       warned  = false;
 
     for (UINT i = 0; i < cnt; ++i) {
-        DropEntry* const e = &entries[i];
-        if (!e->isOk) {
+        DropEntry const& entry = entries[i];
+        if (entry.error) {
+            InfoBoxLastError(L"Drop file", entry.error);
+            continue;
+        }
+        if (!entry.isOk) {
             InfoBoxLng(MB_ICONWARNING, NULL, IDS_MUI_DROP_NO_FILE);
-        } else if (e->isDir) {
+            continue;
+        }
+        struct DropHandles { HPATHL eff; HPATHL orig; };
+        DropHandles handles{ _CopyStartupPath(entry.eff), _CopyStartupPath(entry.orig) };
+        DropHandles* const e = &handles;
+        if (!e->eff || !e->orig) {
+            if (entry.snapshot) {
+                HPATHL const cleanup = e->eff ? e->eff : _CopyStartupPath(entry.eff);
+                if (cleanup) {
+                    Path_DeleteFile(cleanup);
+                    if (cleanup != e->eff) { Path_Release(cleanup); }
+                } else {
+                    DiagLog(L"Drop snapshot cleanup: path allocation failed\n");
+                }
+            }
+            Path_Release(e->eff);
+            Path_Release(e->orig);
+            InfoBoxLastError(L"Drop file", ERROR_OUTOFMEMORY);
+            continue;
+        }
+        if (entry.isDir) {
             _OnDropOneFile(hwnd, e->eff, NULL);
         } else {
             // Honour SingleFileInstance: if the *original* path is already
@@ -4693,13 +4811,14 @@ LRESULT MsgDropFiles(HWND hwnd, WPARAM wParam, LPARAM lParam)
             InstanceLookupResult const lookup = Flags.bSingleFileInstance ?
                 FindOtherInstance(&hwndSibling, e->orig) : InstanceLookupResult::NotFound;
             if (lookup == InstanceLookupResult::Failed) {
-                _RegisterDropSnapshot(e->eff);
+                _RegisterDropForDispatch(e->eff, entry.snapshot);
             } else if (lookup == InstanceLookupResult::Found &&
                 hwndSibling && (hwndSibling != hwnd)) {
-                SetForegroundWindow(hwndSibling);
                 // Snapshot is unused — register so the sweep at end of dispatch
                 // (or the exit drain) cleans it up.
-                _RegisterDropSnapshot(e->eff);
+                if (_RegisterDropForDispatch(e->eff, entry.snapshot)) {
+                    SetForegroundWindow(hwndSibling);
+                }
             } else {
                 bool const sameFile = (Path_StrgComparePathText(e->eff, Paths.CurrentFile,
                                                                  Paths.ModuleDirectory.c_str(), true) == 0);
@@ -4712,7 +4831,7 @@ LRESULT MsgDropFiles(HWND hwnd, WPARAM wParam, LPARAM lParam)
                             warned = true;
                         }
                         // Over cap — snapshot orphan, register for sweep/drain.
-                        _RegisterDropSnapshot(e->eff);
+                        _RegisterDropForDispatch(e->eff, entry.snapshot);
                     } else {
                         WININFO wi = GetMyWindowPlacement(hwnd, NULL,
                                                           offset * (spawned + 1), fullVis);
@@ -4720,22 +4839,21 @@ LRESULT MsgDropFiles(HWND hwnd, WPARAM wParam, LPARAM lParam)
                             // The child registers its CLI-arg snapshot and owns cleanup.
                             spawned++;
                         } else {
-                            _RegisterDropSnapshot(e->eff);
+                            _RegisterDropForDispatch(e->eff, entry.snapshot);
                         }
                     }
                 } else {
                     // In-process load — register before _OnDropOneFile so the
                     // sweep below leaves it alone (it becomes Paths.CurrentFile).
-                    _RegisterDropSnapshot(e->eff);
-                    _OnDropOneFile(hwnd, e->eff, NULL);
+                    if (_RegisterDropForDispatch(e->eff, entry.snapshot)) {
+                        _OnDropOneFile(hwnd, e->eff, NULL);
+                    }
                 }
             }
         }
         Path_Release(e->eff);
         Path_Release(e->orig);
     }
-    FreeMem(entries);
-
     // Drop any registered snapshot that is no longer the current document,
     // then re-arm the watcher on whatever is current now.
     _CleanupDropSnapshots(false);
