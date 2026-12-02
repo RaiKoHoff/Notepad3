@@ -489,11 +489,18 @@ static bool _UnExpandEnvStrgs(HSTRINGW hstr_in_out)
                 }
                 size_t const hstr_len = StrgGetLength(hstr_in_out);
                 if (hstr_len >= len) {
-                    size_t const idx = StrgFind(hstr_in_out, buf.c_str(), 0);
-                    if (idx == 0) {
+                    LPCWSTR const text = StrgGet(hstr_in_out);
+                    if (text && std::wstring_view(text).starts_with(buf.c_str())) {
                         StringCchPrintfW(var_strg, COUNTOF(var_strg), L"%%%s%%", env_var_list[i]);
-                        if (!StrgReplace(hstr_in_out, buf.c_str(), var_strg)) {
-                            _LogPathFailure(L"Path environment unexpansion: replacement failed\n");
+                        std::wstring result(text);
+                        size_t const replacementLength = wcslen(var_strg);
+                        size_t pos = 0;
+                        do {
+                            result.replace(pos, copied, var_strg);
+                            pos = result.find(buf.c_str(), pos + replacementLength);
+                        } while (pos != std::wstring::npos);
+                        if (!_PathReplaceWithCopy((HPATHL)hstr_in_out, result.c_str())) {
+                            _LogPathFailure(L"Path environment unexpansion: result copy failed\n");
                             return false;
                         }
                     }

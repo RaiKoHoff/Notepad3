@@ -1247,6 +1247,12 @@ int main(void)
     CHECK(Path_Reset(path, L"C:\\fixture") > 0);
     Path_UnExpandEnvStrings(path);
     CHECK(wcscmp(Path_Get(path), L"C:\\fixture") == 0);
+    CHECK(Path_Reset(path, L"C:\\fixtureX\\C:\\fixture") > 0);
+    Path_UnExpandEnvStrings(path);
+    CHECK(wcscmp(Path_Get(path), L"%ALLUSERSPROFILE%X\\%ALLUSERSPROFILE%") == 0);
+    CHECK(Path_Reset(path, L"prefix\\C:\\fixture") > 0);
+    Path_UnExpandEnvStrings(path);
+    CHECK(wcscmp(Path_Get(path), L"prefix\\C:\\fixture") == 0);
 
     for (int mode = 1; mode <= 2; ++mode) {
         TestSetEnvMode(mode);
@@ -1269,15 +1275,27 @@ int main(void)
     TestFailNew(2);
     Path_UnExpandEnvStrings(path);
     CHECK(TestNewFailed() && TestDiagnosticCount() == previousDiagnostics + 2);
+    CHECK(wcscmp(Path_Get(path), L"C:\\fixture\\file") == 0);
+    TestFailNew(4);
+    Path_UnExpandEnvStrings(path);
+    CHECK(TestNewFailed() && TestDiagnosticCount() == previousDiagnostics + 3);
     CHECK(wcscmp(Path_Get(path), L"%ALLUSERSPROFILE%\\file") == 0);
 
     HPATHL const replacement = Path_Allocate(L"C:\\fixture\\C:\\fixture\\C:\\fixture\\C:\\fixture");
     CHECK(replacement != NULL);
     if (replacement) {
-        TestFailRealloc();
+        TestFailLength();
         Path_UnExpandEnvStrings(replacement);
-        CHECK(TestReallocFailed() && TestDiagnosticCount() == previousDiagnostics + 3);
+        CHECK(TestLengthFailed() && TestDiagnosticCount() == previousDiagnostics + 4);
         CHECK(wcscmp(Path_Get(replacement), L"C:\\fixture\\C:\\fixture\\C:\\fixture\\C:\\fixture") == 0);
+        for (int failure = 1; failure <= 2; ++failure) {
+            TestFailHeap(failure);
+            Path_UnExpandEnvStrings(replacement);
+            CHECK(TestHeapFailed() && TestDiagnosticCount() == previousDiagnostics + 4 + failure);
+            CHECK(wcscmp(Path_Get(replacement), L"C:\\fixture\\C:\\fixture\\C:\\fixture\\C:\\fixture") == 0);
+        }
+        Path_UnExpandEnvStrings(replacement);
+        CHECK(wcscmp(Path_Get(replacement), L"%ALLUSERSPROFILE%\\%ALLUSERSPROFILE%\\%ALLUSERSPROFILE%\\%ALLUSERSPROFILE%") == 0);
         Path_Release(replacement);
     }
 
