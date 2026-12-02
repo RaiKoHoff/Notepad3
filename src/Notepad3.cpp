@@ -7942,25 +7942,17 @@ static DWORD _SetDefaultDirectoryFromFile(std::wstring& target, HPATHL file)
 {
     LPCWSTR const source = Path_Get(file);
     if (!source || !*source) { return ERROR_INVALID_DATA; }
-    HPATHL const directory = Path_Copy(file);
-    if (!directory || !Path_Get(directory) || wcscmp(Path_Get(directory), source) != 0 ||
-        !Path_RemoveFileSpec(directory) || !Path_Get(directory)) {
-        Path_Release(directory);
-        return ERROR_OUTOFMEMORY;
-    }
-    DWORD error = ERROR_SUCCESS;
     try {
-        std::wstring value(Path_Get(directory));
+        std::wstring value(Path_DirectoryView(file));
         target.swap(value);
+        return ERROR_SUCCESS;
     }
     catch (const std::bad_alloc&) {
-        error = ERROR_OUTOFMEMORY;
+        return ERROR_OUTOFMEMORY;
     }
     catch (const std::length_error&) {
-        error = ERROR_INSUFFICIENT_BUFFER;
+        return ERROR_INSUFFICIENT_BUFFER;
     }
-    Path_Release(directory);
-    return error;
 }
 
 //=============================================================================
@@ -13721,12 +13713,16 @@ static void _PrepareSaveDialogDirectory(HPATHL directory, const std::wstring& la
 
 static void _RememberSaveCopyDirectory(std::wstring& lastCopyDirectory, HPATHL file)
 {
-    if (!Path_RemoveFileSpec(file)) {
+    if (!file) {
         return;
     }
     try {
-        LPCWSTR const directory = Path_Get(file);
-        lastCopyDirectory.assign(directory ? directory : L"");
+        std::wstring_view const directory = Path_DirectoryView(file);
+        if (directory.empty()) {
+            lastCopyDirectory.clear();
+        } else {
+            lastCopyDirectory.assign(directory);
+        }
     }
     catch (const std::bad_alloc&) {
         DiagLog(L"Save Copy directory preparation failed: out of memory\n");

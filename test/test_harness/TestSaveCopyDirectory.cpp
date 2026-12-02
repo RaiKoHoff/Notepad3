@@ -272,12 +272,26 @@ int main()
     Path_Reset(file, L"C:\\file.txt");
     _RememberSaveCopyDirectory(lastCopyDirectory, file);
     CHECK(lastCopyDirectory == L"C:\\");
+#if STANDARD_DIRECTORY_CACHE
+    CHECK(wcscmp(Path_Get(file), L"C:\\file.txt") == 0);
+#endif
     Path_Reset(file, L"\\\\?\\C:\\folder\\file.txt");
     _RememberSaveCopyDirectory(lastCopyDirectory, file);
     CHECK(lastCopyDirectory == L"\\\\?\\C:\\folder");
     Path_Reset(file, L"\\\\server\\share\\file.txt");
     _RememberSaveCopyDirectory(lastCopyDirectory, file);
     CHECK(lastCopyDirectory == L"\\\\server\\share");
+    Path_Reset(file, L"folder\\/file.txt");
+    _RememberSaveCopyDirectory(lastCopyDirectory, file);
+    CHECK(lastCopyDirectory == L"folder\\");
+    HPATHL const lazyFile = Path_Allocate(NULL);
+    CHECK(lazyFile);
+    lastCopyDirectory = L"previous";
+    _RememberSaveCopyDirectory(lastCopyDirectory, nullptr);
+    CHECK(lastCopyDirectory == L"previous");
+    _RememberSaveCopyDirectory(lastCopyDirectory, lazyFile);
+    CHECK(lastCopyDirectory.empty());
+    Path_Release(lazyFile);
 
     std::wstring longFile = L"C:\\" + std::wstring(200, L'x') + L"\\file.txt";
     Path_Reset(file, longFile.c_str());
@@ -285,6 +299,9 @@ int main()
     failNew = true;
     _RememberSaveCopyDirectory(lastCopyDirectory, file);
     CHECK(!failNew && lastCopyDirectory == previous && logs == 1);
+#if STANDARD_DIRECTORY_CACHE
+    CHECK(wcscmp(Path_Get(file), longFile.c_str()) == 0);
+#endif
     Path_Reset(file, longFile.c_str());
     failLength = true;
     _RememberSaveCopyDirectory(lastCopyDirectory, file);
@@ -297,10 +314,27 @@ int main()
     std::wstring overrideDirectory = L"previous";
     CHECK(_SetDefaultDirectoryFromFile(overrideDirectory, Paths.CurrentFile) == ERROR_SUCCESS);
     CHECK(overrideDirectory == L"C:\\work");
+    CHECK(Path_Reset(Paths.CurrentFile, L"C:\\file.txt") > 0);
+    CHECK(_SetDefaultDirectoryFromFile(overrideDirectory, Paths.CurrentFile) == ERROR_SUCCESS);
+    CHECK(overrideDirectory == L"C:\\");
+    CHECK(Path_Reset(Paths.CurrentFile, L"folder\\/file.txt") > 0);
+    CHECK(_SetDefaultDirectoryFromFile(overrideDirectory, Paths.CurrentFile) == ERROR_SUCCESS);
+    CHECK(overrideDirectory == L"folder\\");
+    CHECK(Path_Reset(Paths.CurrentFile, L"\\file.txt") > 0);
+    CHECK(_SetDefaultDirectoryFromFile(overrideDirectory, Paths.CurrentFile) == ERROR_SUCCESS);
+    CHECK(overrideDirectory.empty());
+    CHECK(Path_Reset(Paths.CurrentFile, L"C:\\work\\document.txt") > 0);
     overrideDirectory = L"previous";
     failHeap = true;
+#if STANDARD_DIRECTORY_CACHE
+    CHECK(_SetDefaultDirectoryFromFile(overrideDirectory, Paths.CurrentFile) == ERROR_SUCCESS);
+    CHECK(failHeap && overrideDirectory == L"C:\\work");
+    failHeap = false;
+    overrideDirectory = L"previous";
+#else
     CHECK(_SetDefaultDirectoryFromFile(overrideDirectory, Paths.CurrentFile) == ERROR_OUTOFMEMORY);
     CHECK(!failHeap && overrideDirectory == L"previous");
+#endif
     Path_Reset(Paths.CurrentFile, longFile.c_str());
     failNew = true;
     CHECK(_SetDefaultDirectoryFromFile(overrideDirectory, Paths.CurrentFile) == ERROR_OUTOFMEMORY);
@@ -309,6 +343,9 @@ int main()
     CHECK(_SetDefaultDirectoryFromFile(overrideDirectory, Paths.CurrentFile) == ERROR_INSUFFICIENT_BUFFER);
     CHECK(!failLength && overrideDirectory == L"previous");
     CHECK(_SetDefaultDirectoryFromFile(overrideDirectory, nullptr) == ERROR_INVALID_DATA);
+    CHECK(overrideDirectory == L"previous");
+    Path_Empty(Paths.CurrentFile, false);
+    CHECK(_SetDefaultDirectoryFromFile(overrideDirectory, Paths.CurrentFile) == ERROR_INVALID_DATA);
     CHECK(overrideDirectory == L"previous");
 #endif
 

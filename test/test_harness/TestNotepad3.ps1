@@ -282,6 +282,7 @@ try {
     }
     Set-Content -LiteralPath (Join-Path $temp 'SaveCopyDirectory.inc') -Encoding utf8 -Value @(
         "#define HAS_DEFAULT_DIRECTORY_HELPER $([int]$hasDefaultDirectoryHelper)",
+        "#define STANDARD_DIRECTORY_CACHE $([int]$saveCopyFunctions[1].Contains('Path_DirectoryView'))",
         ($saveCopyFunctions -join "`n")
     )
     $launchStart = $source.IndexOf('    case IDM_FILE_LAUNCH: {', [StringComparison]::Ordinal)
