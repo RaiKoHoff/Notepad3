@@ -2308,54 +2308,55 @@ bool PTHAPI Path_CreateDeskLnk(const HPATHL hDocumentPath, LPCWSTR pszDescriptio
 
     bool bSucceeded = false;
 
-    // Try to construct a valid filename...
-    HPATHL       hlnkfile_pth = Path_Allocate(NULL);
-    LPWSTR const lnkfile_buf = Path_WriteAccessBuf(hlnkfile_pth, PATHLONG_MAX_CCH);
+    try {
+        std::wstring lnkfile(PATHLONG_MAX_CCH + 1, L'\xffff'); // Detect missing Shell termination.
+        BOOL fMustCopy = FALSE;
+        if (SHGetNewLinkInfoW(Path_Get(hDocumentPath), Path_Get(hdsk_pth), lnkfile.data(), &fMustCopy, SHGNLI_PREFIXNAME) &&
+            lnkfile.find(L'\0') != std::wstring::npos) {
 
-    BOOL fMustCopy = FALSE;
-    if (lnkfile_buf && Path_GetBufCount(hlnkfile_pth) >= PATHLONG_MAX_CCH &&
-        SHGetNewLinkInfoW(Path_Get(hDocumentPath), Path_Get(hdsk_pth), lnkfile_buf, &fMustCopy, SHGNLI_PREFIXNAME)) {
-        Path_Sanitize(hlnkfile_pth);
+            IShellLink* psl = NULL;
+            if (SUCCEEDED(CoCreateInstance(CLSID_ShellLink, NULL,
+                    CLSCTX_INPROC_SERVER,
+                    IID_IShellLink, (void**)&psl))) {
 
-        IShellLink* psl = NULL;
-        if (SUCCEEDED(CoCreateInstance(CLSID_ShellLink, NULL,
-                CLSCTX_INPROC_SERVER,
-                IID_IShellLink, (void**)&psl))) {
+                try {
+                    LPCWSTR const document = Path_Get(hDocumentPath);
+                    std::wstring args = L"-n ";
+                    bool const quote = document[0] != L'"';
+                    if (quote) { args += L'"'; }
+                    args += document;
+                    if (quote) { args += L'"'; }
 
-            try {
-                LPCWSTR const document = Path_Get(hDocumentPath);
-                std::wstring args = L"-n ";
-                bool const quote = document[0] != L'"';
-                if (quote) { args += L'"'; }
-                args += document;
-                if (quote) { args += L'"'; }
-
-                HPATHL hmod_pth = Path_Allocate(NULL);
-                if (hmod_pth) {
-                    Path_GetModuleFilePath(hmod_pth);
-                    IPersistFile* ppf = NULL;
-                    if (Path_IsNotEmpty(hmod_pth) &&
-                        SUCCEEDED(psl->lpVtbl->QueryInterface(psl, IID_IPersistFile, (void**)&ppf))) {
-                        if (SUCCEEDED(psl->lpVtbl->SetPath(psl, Path_Get(hmod_pth))) &&
-                            SUCCEEDED(psl->lpVtbl->SetArguments(psl, args.c_str())) &&
-                            SUCCEEDED(psl->lpVtbl->SetDescription(psl, pszDescription)) &&
-                            SUCCEEDED(ppf->lpVtbl->Save(ppf, Path_Get(hlnkfile_pth), true))) {
-                            bSucceeded = true;
+                    HPATHL hmod_pth = Path_Allocate(NULL);
+                    if (hmod_pth) {
+                        Path_GetModuleFilePath(hmod_pth);
+                        IPersistFile* ppf = NULL;
+                        if (Path_IsNotEmpty(hmod_pth) &&
+                            SUCCEEDED(psl->lpVtbl->QueryInterface(psl, IID_IPersistFile, (void**)&ppf))) {
+                            if (SUCCEEDED(psl->lpVtbl->SetPath(psl, Path_Get(hmod_pth))) &&
+                                SUCCEEDED(psl->lpVtbl->SetArguments(psl, args.c_str())) &&
+                                SUCCEEDED(psl->lpVtbl->SetDescription(psl, pszDescription)) &&
+                                SUCCEEDED(ppf->lpVtbl->Save(ppf, lnkfile.c_str(), true))) {
+                                bSucceeded = true;
+                            }
+                            ppf->lpVtbl->Release(ppf);
                         }
-                        ppf->lpVtbl->Release(ppf);
                     }
+                    Path_Release(hmod_pth);
                 }
-                Path_Release(hmod_pth);
+                catch (const std::bad_alloc&) {
+                }
+                catch (const std::length_error&) {
+                }
+                psl->lpVtbl->Release(psl);
             }
-            catch (const std::bad_alloc&) {
-            }
-            catch (const std::length_error&) {
-            }
-            psl->lpVtbl->Release(psl);
         }
     }
+    catch (const std::bad_alloc&) {
+    }
+    catch (const std::length_error&) {
+    }
 
-    Path_Release(hlnkfile_pth);
     Path_Release(hdsk_pth);
     return bSucceeded;
 }

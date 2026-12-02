@@ -23,12 +23,18 @@ static IPersistFileVtbl persistVtbl{};
 static IShellLinkW link{ &linkVtbl };
 static IPersistFile persist{ &persistVtbl };
 static WCHAR arguments[1024];
+static WCHAR shortcutFilename[1024];
 static int saves;
 static int linkReleases;
 static int persistReleases;
 static int failSetter;
 static bool failModule;
 static bool failSave;
+static bool failNewLink;
+#if STANDARD_DESKTOP_FILENAME
+static bool unterminatedLink;
+static bool maxLengthLink;
+#endif
 
 static HRESULT STDMETHODCALLTYPE TestQueryInterface(IShellLinkW*, REFIID, void** result) {
     *result = &persist;
@@ -42,8 +48,9 @@ static HRESULT STDMETHODCALLTYPE TestSetArguments(IShellLinkW*, LPCWSTR text) {
     return failSetter == 2 ? E_FAIL : S_OK;
 }
 static HRESULT STDMETHODCALLTYPE TestSetDescription(IShellLinkW*, LPCWSTR) { return failSetter == 3 ? E_FAIL : S_OK; }
-static HRESULT STDMETHODCALLTYPE TestSave(IPersistFile*, LPCOLESTR, BOOL) {
+static HRESULT STDMETHODCALLTYPE TestSave(IPersistFile*, LPCOLESTR filename, BOOL) {
     ++saves;
+    if (filename) { StringCchCopyW(shortcutFilename, ARRAYSIZE(shortcutFilename), filename); }
     return failSave ? E_FAIL : S_OK;
 }
 static bool TestDesktopFolder(REFKNOWNFOLDERID, HPATHL path) {
@@ -53,6 +60,18 @@ static void TestModuleFilePath(HPATHL path) {
     if (!failModule) { Path_Reset(path, L"C:\\Notepad3\\Notepad3.exe"); }
 }
 static BOOL WINAPI TestNewLinkInfo(LPCWSTR, LPCWSTR, LPWSTR output, BOOL*, UINT) {
+    if (failNewLink) { return FALSE; }
+#if STANDARD_DESKTOP_FILENAME
+    if (unterminatedLink) {
+        wmemset(output, L'x', MAX_PATH);
+        return TRUE;
+    }
+    if (maxLengthLink) {
+        wmemset(output, L'x', MAX_PATH - 1);
+        output[MAX_PATH - 1] = L'\0';
+        return TRUE;
+    }
+#endif
     return SUCCEEDED(StringCchCopyW(output, MAX_PATH, L"C:\\Desktop\\test.lnk"));
 }
 static HRESULT WINAPI TestCoCreateInstance(REFCLSID, LPUNKNOWN, DWORD, REFIID, LPVOID* result) {
@@ -80,16 +99,33 @@ int main() {
     HPATHL path = Path_Allocate(L"C:\\Work Folder\\document.txt");
     CHECK(path && Path_CreateDeskLnk(path, L"description"));
     CHECK(wcscmp(arguments, L"-n \"C:\\Work Folder\\document.txt\"") == 0);
+    CHECK(wcscmp(shortcutFilename, L"C:\\Desktop\\test.lnk") == 0);
     CHECK(saves == 1 && linkReleases == 1 && persistReleases == 1);
     CHECK(Path_Reset(path, L"\"C:\\Work Folder\\document.txt\"") > 0);
     CHECK(Path_CreateDeskLnk(path, L"description"));
     CHECK(wcscmp(arguments, L"-n \"C:\\Work Folder\\document.txt\"") == 0);
     CHECK(saves == 2 && linkReleases == 2 && persistReleases == 2);
+    failNewLink = true;
+    CHECK(!Path_CreateDeskLnk(path, L"description"));
+    CHECK(saves == 2 && linkReleases == 2 && persistReleases == 2);
+    failNewLink = false;
+#if STANDARD_DESKTOP_FILENAME
+    unterminatedLink = true;
+    CHECK(!Path_CreateDeskLnk(path, L"description"));
+    CHECK(saves == 2 && linkReleases == 2 && persistReleases == 2);
+    unterminatedLink = false;
+#endif
     failSave = true;
     CHECK(!Path_CreateDeskLnk(path, L"description"));
     CHECK(saves == 3 && linkReleases == 3 && persistReleases == 3);
 #if STANDARD_DESKTOP_LINK
     failSave = false;
+#if STANDARD_DESKTOP_FILENAME
+    maxLengthLink = true;
+    CHECK(Path_CreateDeskLnk(path, L"description"));
+    CHECK(wcslen(shortcutFilename) == MAX_PATH - 1);
+    maxLengthLink = false;
+#endif
     for (int setter = 1; setter <= 3; ++setter) {
         int const before = saves;
         int const beforeLinks = linkReleases;
@@ -110,11 +146,16 @@ int main() {
     int const beforeAllocPersist = persistReleases;
     TestFailNew(1);
     CHECK(!Path_CreateDeskLnk(path, L"description"));
+#if STANDARD_DESKTOP_FILENAME
+    CHECK(TestNewFailed() && saves == before && linkReleases == beforeAllocLinks && persistReleases == beforeAllocPersist);
+    TestFailNew(2);
+    CHECK(!Path_CreateDeskLnk(path, L"description"));
+#endif
     CHECK(TestNewFailed() && saves == before && linkReleases == beforeAllocLinks + 1 && persistReleases == beforeAllocPersist);
     TestFailLength();
     CHECK(!Path_CreateDeskLnk(path, L"description"));
     CHECK(TestLengthFailed() && saves == before);
-    for (int failure = 1; failure <= 6; ++failure) {
+    for (int failure = 1; failure <= (STANDARD_DESKTOP_FILENAME ? 4 : 6); ++failure) {
         TestFailHeap(failure);
         CHECK(!Path_CreateDeskLnk(path, L"description"));
         CHECK(TestHeapFailed() && saves == before);
