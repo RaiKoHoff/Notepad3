@@ -109,6 +109,7 @@ try {
         $helperSource.Substring($start, $body + $end.Index + 1 - $start)
     }
     Set-Content -LiteralPath (Join-Path $temp 'StartupMode.inc') -Encoding utf8 -Value "#define STANDARD_STARTUP_PATH $([int]$standardStartup)"
+    Add-Content -LiteralPath (Join-Path $temp 'StartupMode.inc') -Encoding utf8 -Value "#define STARTUP_ARGUMENT_TEXT $([int]$source.Contains('Path_IsRootRelativePath(text)'))"
     Add-Content -LiteralPath (Join-Path $temp 'StartupMode.inc') -Encoding utf8 -Value "#define STARTUP_APP_TEXT $([int]$source.Contains('Path_GetAppDirectoryText'))"
     Add-Content -LiteralPath (Join-Path $temp 'StartupMode.inc') -Encoding utf8 -Value "#define STARTUP_CURRENT_TEXT $([int]$source.Contains('Path_GetCurrentDirectoryText'))"
     Set-Content -LiteralPath (Join-Path $temp 'StartupPaths.inc') -Encoding utf8 -Value @($startupPathHelpers, $startupFunctions)

@@ -15,6 +15,7 @@ $hasModuleText = [int]$source.Contains('Path_GetModuleFilePathText(')
 $hasAppDirectoryText = [int]$source.Contains('Path_GetAppDirectoryText(')
 $hasCurrentDirectoryText = [int]$source.Contains('Path_GetCurrentDirectoryText(')
 $hasRelativePathText = [int]$source.Contains('Path_IsRelativePath(')
+$hasRootRelativePathText = [int]$source.Contains('Path_IsRootRelativePath(')
 $options = if ([IO.Path]::GetExtension($PathLibSource) -eq '.cpp') { '/std:c++20 /EHa' } else { '/std:c17' }
 $tempRoot = Join-Path $root 'test\test_tmp'
 [void](New-Item -ItemType Directory -Force -Path $tempRoot)
@@ -26,7 +27,7 @@ try {
     if (!$vs) { throw 'Visual C++ build tools not found' }
     $vcvars = Join-Path $vs "VC\Auxiliary\Build\vcvars$($Architecture.Replace('x86', '32').Replace('x64', '64')).bat"
     $includes = "/I`"$root\src`" /I`"$root\scintilla\include`" /I`"$root\lexilla`" /I`"$root\lexilla\include`""
-    $flags = "/nologo /utf-8 /O2 /Gy /MT /W4 /WX /DNDEBUG /DD_NP3_WIN10_DARK_MODE /DUNICODE /D_UNICODE /DHAS_RAW_ATTRIBUTES=$hasRawAttributes /DHAS_MRU_PATHS=$hasMRUPaths /DHAS_MODULE_TEXT=$hasModuleText /DHAS_APP_DIRECTORY_TEXT=$hasAppDirectoryText /DHAS_CURRENT_DIRECTORY_TEXT=$hasCurrentDirectoryText /DHAS_RELATIVE_PATH_TEXT=$hasRelativePathText $includes"
+    $flags = "/nologo /utf-8 /O2 /Gy /MT /W4 /WX /DNDEBUG /DD_NP3_WIN10_DARK_MODE /DUNICODE /D_UNICODE /DHAS_RAW_ATTRIBUTES=$hasRawAttributes /DHAS_MRU_PATHS=$hasMRUPaths /DHAS_MODULE_TEXT=$hasModuleText /DHAS_APP_DIRECTORY_TEXT=$hasAppDirectoryText /DHAS_CURRENT_DIRECTORY_TEXT=$hasCurrentDirectoryText /DHAS_RELATIVE_PATH_TEXT=$hasRelativePathText /DHAS_ROOT_RELATIVE_PATH_TEXT=$hasRootRelativePathText $includes"
     & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl /c $flags $options /FI`"$PSScriptRoot\TestPathLibEnvFaults.h`" `"$PathLibSource`" /Fo:PathLib.obj && cl /c $flags /std:c++20 /EHa /FI`"$PSScriptRoot\TestDynStrgFaults.h`" `"$root\src\DynStrg.cpp`" /Fo:DynStrg.obj && cl /c $flags /std:c++20 /EHa `"$PSScriptRoot\TestPathLibCpp.cpp`" /Fo:TestPathLibCpp.obj && cl /c $flags /std:c++20 /EHsc `"$PSScriptRoot\TestSettings.cpp`" /Fo:TestSettings.obj && cl $flags /std:c17 `"$PSScriptRoot\TestPathLib.c`" PathLib.obj DynStrg.obj TestPathLibCpp.obj TestSettings.obj /Fe:TestPathLib.exe /link /OPT:REF shell32.lib shlwapi.lib ole32.lib uuid.lib user32.lib"
     if ($LASTEXITCODE -ne 0) { throw 'PathLib test build failed' }
     & (Join-Path $temp 'TestPathLib.exe')

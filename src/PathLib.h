@@ -50,6 +50,8 @@ bool Path_GetFileAttributesExPath(LPCWSTR path, GET_FILEEX_INFO_LEVELS level, LP
 DWORD Path_GetFileAttributesPath(LPCWSTR path);
 bool Path_IsValidUNCPath(LPCWSTR path);
 bool Path_IsRelativePath(LPCWSTR path);
+// Uses the legacy startup drive-root predicate, not general Windows path validation.
+bool Path_IsRootRelativePath(LPCWSTR path);
 LPCWSTR Path_FindFileNamePath(LPCWSTR path);
 // Views are invalidated by mutation or release of their source and may not be NUL-terminated.
 std::wstring_view Path_DirectoryViewText(LPCWSTR path);

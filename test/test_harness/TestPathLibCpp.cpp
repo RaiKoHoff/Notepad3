@@ -353,17 +353,27 @@ bool TestCurrentDirectoryText(HPATHL path) {
 bool TestRelativePathText() {
     if (!Path_IsRelativePath(nullptr)) { return false; }
     for (LPCWSTR input : { L"", L"file.exe", L"..\\file.exe", L"C:file.exe", L"C:\\file.exe",
-            L"\\rooted", L"\\\\server\\share\\file", L"\\\\?\\C:\\file", L"\\\\?\\UNC\\server\\share\\file",
-            L"\\\\.\\device\\file" }) {
+            L"\\rooted", L"\\\\server\\share", L"\\\\server\\share\\file", L"\\\\?\\C:\\file",
+            L"\\\\?\\UNC\\server\\share\\file", L"\\\\.\\UNC\\server\\share\\file", L"\\\\.\\device\\file",
+            L":\\file", L"0:\\file", L"@:\\file", L"\"C:\\one.txt\" \"C:\\two.txt\"" }) {
         HPATHL const path = Path_Allocate(input);
-        bool const matches = path && Path_IsRelative(path) == Path_IsRelativePath(input);
+        bool matches = path && Path_IsRelative(path) == Path_IsRelativePath(input);
+#if HAS_ROOT_RELATIVE_PATH_TEXT
+        matches = matches && Path_IsRootRelativePath(input) ==
+            (!Path_IsRelative(path) && !Path_IsUNC(path) && Path_GetDriveNumber(path) == -1);
+        if (wcscmp(input, L"0:\\file") == 0) { matches = matches && Path_GetDriveNumber(path) == -17; }
+#endif
         Path_Release(path);
         if (!matches) { return false; }
     }
     for (LPCWSTR prefix : { L"relative\\", L"C:\\", L"\\\\server\\share\\", L"\\\\?\\C:\\", L"\\\\?\\UNC\\server\\share\\" }) {
         std::wstring const input = std::wstring(prefix) + std::wstring(MAX_PATH_EXPLICIT + 5, L'x');
         HPATHL const path = Path_Allocate(input.c_str());
-        bool const matches = path && Path_IsRelative(path) == Path_IsRelativePath(input.c_str());
+        bool matches = path && Path_IsRelative(path) == Path_IsRelativePath(input.c_str());
+#if HAS_ROOT_RELATIVE_PATH_TEXT
+        matches = matches && Path_IsRootRelativePath(input.c_str()) ==
+            (!Path_IsRelative(path) && !Path_IsUNC(path) && Path_GetDriveNumber(path) == -1);
+#endif
         Path_Release(path);
         if (!matches) { return false; }
     }

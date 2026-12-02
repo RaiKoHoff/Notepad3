@@ -1769,16 +1769,14 @@ void PTHAPI Path_UnQuoteSpaces(HPATHL hpth_in_out)
 // ----------------------------------------------------------------------------
 
 
-int PTHAPI Path_GetDriveNumber(const HPATHL hpth)
+static int _Path_GetDriveNumberText(LPCWSTR path)
 {
-    int      res = -1;
-    HSTRINGW hstr = ToHStrgW(hpth);
-    if (!hstr || StrgIsEmpty(hstr))
-        return res;
+    int res = -1;
+    if (!path || !*path) { return res; }
 
-    LPCWSTR const skip = _Path_SkipLPPrefix(hstr);
+    LPCWSTR const skip = _Path_SkipLPPrefixText(path);
     LPCWSTR const colon = wcschr(skip, L':');
-    if (colon && ((colon - 1) == skip)) {
+    if (colon && (colon == skip + 1)) {
         WCHAR buf[2] = { 0 };
         StringCchCopy(buf, COUNTOF(buf), (colon - 1));
         if (_wcsupr_s(buf, COUNTOF(buf)) == 0) {
@@ -1788,16 +1786,17 @@ int PTHAPI Path_GetDriveNumber(const HPATHL hpth)
     }
     return res;
 }
+
+int PTHAPI Path_GetDriveNumber(const HPATHL hpth)
+{
+    HSTRINGW hstr = ToHStrgW(hpth);
+    return (!hstr || StrgIsEmpty(hstr)) ? -1 : _Path_GetDriveNumberText(StrgGet(hstr));
+}
 // ----------------------------------------------------------------------------
 
 
-bool PTHAPI Path_IsUNC(const HPATHL hpth)
+static bool _Path_IsUNCText(LPCWSTR p)
 {
-    HSTRINGW hstr = ToHStrgW(hpth);
-    if (!hstr || StrgIsEmpty(hstr))
-        return false;
-
-    LPCWSTR const p = StrgGet(hstr);
     if (!p || p[0] != L'\\' || p[1] != L'\\')
         return false;
 
@@ -1807,6 +1806,18 @@ bool PTHAPI Path_IsUNC(const HPATHL hpth)
 
     // regular UNC (\\server\share), but not \\?\ or \\.\ long path prefix
     return (p[2] != L'?' && p[2] != L'.');
+}
+
+bool PTHAPI Path_IsUNC(const HPATHL hpth)
+{
+    HSTRINGW hstr = ToHStrgW(hpth);
+    return hstr && !StrgIsEmpty(hstr) && _Path_IsUNCText(StrgGet(hstr));
+}
+
+extern "C++" bool Path_IsRootRelativePath(LPCWSTR path)
+{
+    return !_Path_IsRelativeText(path, path ? wcslen(path) : 0) &&
+        !_Path_IsUNCText(path) && _Path_GetDriveNumberText(path) == -1;
 }
 // ----------------------------------------------------------------------------
 

@@ -954,13 +954,9 @@ static DWORD _StoreStartupPath(std::wstring& destination, HPATHL path)
 
 static DWORD _PrepareStartupArgument(LPCWSTR text)
 {
-    HPATHL const path = Path_Allocate(text);
-    if (!path || !Path_Get(path) || wcscmp(Path_Get(path), text) != 0) {
-        Path_Release(path);
-        return ERROR_OUTOFMEMORY;
-    }
-    DWORD error = ERROR_SUCCESS;
-    if (!Path_IsRelative(path) && !Path_IsUNC(path) && Path_GetDriveNumber(path) == -1) {
+    if (!text) { return ERROR_OUTOFMEMORY; }
+    if (Path_IsRootRelativePath(text)) {
+        DWORD error = ERROR_SUCCESS;
         HPATHL const root = Path_Allocate(Paths.WorkingDirectory.c_str());
         if (!root || !Path_Get(root) ||
             wcscmp(Path_Get(root), Paths.WorkingDirectory.c_str()) != 0) {
@@ -969,19 +965,22 @@ static DWORD _PrepareStartupArgument(LPCWSTR text)
         else if (!Path_StripToRoot(root)) {
             error = ERROR_PATH_NOT_FOUND;
         }
-        else if (!Path_Append(root, Path_Get(path))) {
+        else if (!Path_Append(root, text)) {
             error = ERROR_OUTOFMEMORY;
         }
         else {
             error = _StoreStartupPath(s_argFilePath, root);
         }
         Path_Release(root);
+        return error;
     }
-    else {
-        error = _StoreStartupPath(s_argFilePath, path);
+    try {
+        std::wstring value(text);
+        s_argFilePath.swap(value);
+        return ERROR_SUCCESS;
     }
-    Path_Release(path);
-    return error;
+    catch (const std::bad_alloc&) { return ERROR_OUTOFMEMORY; }
+    catch (const std::length_error&) { return ERROR_INSUFFICIENT_BUFFER; }
 }
 
 static DWORD _PrepareElevatedStartupPath(LPCWSTR text)

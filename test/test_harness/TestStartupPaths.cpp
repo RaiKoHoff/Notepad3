@@ -340,16 +340,59 @@ int main()
     Globals.CmdLnFlag_SingleFileInstance = 0;
 
     s_argFilePath = L"previous";
+    CHECK(_PrepareStartupArgument(nullptr) == ERROR_OUTOFMEMORY && s_argFilePath == L"previous");
+#if STARTUP_ARGUMENT_TEXT
+    failNew = true;
+    CHECK(_PrepareStartupArgument(L"C:\\long path\\file.txt") == ERROR_OUTOFMEMORY && !failNew);
+    CHECK(s_argFilePath == L"previous");
+    failLength = true;
+    CHECK(_PrepareStartupArgument(L"C:\\long path\\file.txt") == ERROR_INSUFFICIENT_BUFFER && !failLength);
+    CHECK(s_argFilePath == L"previous");
+    failHeapAt = 1;
+    CHECK(_PrepareStartupArgument(L"C:\\long path\\file.txt") == ERROR_SUCCESS && failHeapAt == 1);
+    failHeapAt = 0;
+#else
     failHeapAt = 1;
     CHECK(_PrepareStartupArgument(L"C:\\long path\\file.txt") == ERROR_OUTOFMEMORY && !failHeapAt);
     CHECK(s_argFilePath == L"previous");
+#endif
     CHECK(_PrepareStartupArgument(L"C:\\long path\\file.txt") == ERROR_SUCCESS);
     CHECK(s_argFilePath == L"C:\\long path\\file.txt");
+#if STARTUP_ARGUMENT_TEXT
+    failHeapAt = 1;
+#else
     failHeapAt = 3;
+#endif
     CHECK(_PrepareStartupArgument(L"\\folder\\file.txt") == ERROR_OUTOFMEMORY && !failHeapAt);
     CHECK(s_argFilePath == L"C:\\long path\\file.txt");
     CHECK(_PrepareStartupArgument(L"\\folder\\file.txt") == ERROR_SUCCESS);
     CHECK(s_argFilePath == L"C:\\folder\\file.txt");
+#if STARTUP_ARGUMENT_TEXT
+    failHeapAt = 2;
+    CHECK(_PrepareStartupArgument(L"\\folder\\file.txt") == ERROR_OUTOFMEMORY && !failHeapAt);
+    CHECK(s_argFilePath == L"C:\\folder\\file.txt");
+    failNew = true;
+    CHECK(_PrepareStartupArgument(L"\\a-directory-long-enough-to-allocate\\file.txt") == ERROR_OUTOFMEMORY && !failNew);
+    CHECK(s_argFilePath == L"C:\\folder\\file.txt");
+    failLength = true;
+    CHECK(_PrepareStartupArgument(L"\\a-directory-long-enough-to-allocate\\file.txt") == ERROR_OUTOFMEMORY && !failLength);
+    CHECK(s_argFilePath == L"C:\\folder\\file.txt");
+    failNewAt = 2;
+    CHECK(_PrepareStartupArgument(L"\\a-directory-long-enough-to-allocate\\file.txt") == ERROR_OUTOFMEMORY && !failNewAt);
+    CHECK(s_argFilePath == L"C:\\folder\\file.txt");
+#endif
+    for (LPCWSTR input : { L"relative\\file.txt", L"C:relative.txt", L"\\\\server\\share",
+                           L"\\\\server\\share\\file.txt", L"\\\\?\\C:\\long\\file.txt",
+                           L"\\\\?\\UNC\\server\\share\\file.txt", L"\\\\.\\UNC\\server\\share\\file.txt",
+                           L"\"C:\\one.txt\" \"C:\\two.txt\"" }) {
+        CHECK(_PrepareStartupArgument(input) == ERROR_SUCCESS);
+        CHECK(s_argFilePath == input);
+    }
+#if STARTUP_ARGUMENT_TEXT
+    s_argFilePath = L"C:\\a-long-aliased-startup-argument.txt";
+    CHECK(_PrepareStartupArgument(s_argFilePath.c_str()) == ERROR_SUCCESS);
+    CHECK(s_argFilePath == L"C:\\a-long-aliased-startup-argument.txt");
+#endif
     CHECK(_PrepareStartupArgument(L"C:\\long path\\file.txt") == ERROR_SUCCESS);
     HPATHL snapshot = _CopyStartupPath(s_argFilePath);
     CHECK(snapshot && wcscmp(Path_Get(snapshot), s_argFilePath.c_str()) == 0);
@@ -377,7 +420,11 @@ int main()
     commandLine = L"notepad3.exe C:\\startup\\file.txt";
     failHeapAt = 1;
     CHECK(ParseCommandLine() == ERROR_OUTOFMEMORY && !failHeapAt);
+#if STARTUP_ARGUMENT_TEXT
+    CHECK(s_argFilePath == L"C:\\startup\\file.txt" && s_cFileList == 0);
+#else
     CHECK(s_argFilePath.empty() && s_cFileList == 0);
+#endif
     for (int failure = 1; failure <= 4; ++failure) {
         failAppAllocAt = failure;
         CHECK(ParseCommandLine() == ERROR_OUTOFMEMORY && !failAppAllocAt);
