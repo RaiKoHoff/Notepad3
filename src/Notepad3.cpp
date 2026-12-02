@@ -7291,6 +7291,20 @@ void EditOpenFileFromSelection(HWND hwnd)
 }
 
 
+static void _CopyCurrentDirectory(HWND hwnd)
+{
+    try {
+        std::wstring const directory(Path_DirectoryView(Paths.CurrentFile));
+        SetClipboardText(hwnd, directory.c_str(), directory.size());
+    }
+    catch (const std::bad_alloc&) {
+        InfoBoxLastError(L"CopyDirectory", ERROR_OUTOFMEMORY);
+    }
+    catch (const std::length_error&) {
+        InfoBoxLastError(L"CopyDirectory", ERROR_OUTOFMEMORY);
+    }
+}
+
 //=============================================================================
 //
 //  _HandleEditLineManipulation() - Handler for MsgCommand()
@@ -7557,15 +7571,11 @@ static bool _HandleEditLineManipulation(HWND hwnd, UINT umsg, WPARAM wParam, LPA
     case IDM_EDIT_INSERT_PATHNAME: {
         if (Path_IsNotEmpty(Paths.CurrentFile)) {
             if (iLoWParam == IDM_EDIT_INSERT_FILENAME) {
-                HPATHL hfilename = Path_Allocate(Path_FindFileName(Paths.CurrentFile));
-                SetClipboardText(hwnd, Path_Get(hfilename), Path_GetLength(hfilename));
-                Path_Release(hfilename);
+                LPCWSTR const filename = Path_FindFileName(Paths.CurrentFile);
+                SetClipboardText(hwnd, filename, StringCchLen(filename, 0));
             }
             else if (iLoWParam == IDM_EDIT_INSERT_DIRNAME) {
-                HPATHL hcpy = Path_Copy(Paths.CurrentFile);
-                Path_RemoveFileSpec(hcpy);
-                SetClipboardText(hwnd, Path_Get(hcpy), Path_GetLength(hcpy));
-                Path_Release(hcpy);
+                _CopyCurrentDirectory(hwnd);
             } else {
                 SetClipboardText(hwnd, Path_Get(Paths.CurrentFile), Path_GetLength(Paths.CurrentFile));
             }
@@ -14516,9 +14526,7 @@ void SetNotifyIconTitle(HWND hwnd)
         StringCchPrintf(tchTitle,COUNTOF(tchTitle),tchFormat,s_wchTitleExcerpt);
     }
     else if (Path_IsNotEmpty(Paths.CurrentFile)) {
-        HPATHL hfilename = Path_Allocate(Path_FindFileName(Paths.CurrentFile));
-        StringCchCopy(tchTitle, COUNTOF(tchTitle), Path_Get(hfilename));
-        Path_Release(hfilename);
+        StringCchCopy(tchTitle, COUNTOF(tchTitle), Path_FindFileName(Paths.CurrentFile));
     } else {
         GetLngString(IDS_MUI_UNTITLED, tchTitle, COUNTOF(tchTitle) - 4);
     }

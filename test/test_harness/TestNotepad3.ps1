@@ -294,6 +294,29 @@ try {
         $launchCommand,
         '} }'
     )
+    $clipStart = $source.IndexOf('    case IDM_EDIT_INSERT_FILENAME:', [StringComparison]::Ordinal)
+    $clipEnd = $source.IndexOf('    case IDM_EDIT_INSERT_GUID:', $clipStart, [StringComparison]::Ordinal)
+    if ($clipStart -lt 0 -or $clipEnd -lt 0) { throw 'Missing path clipboard commands' }
+    $clipCommand = $source.Substring($clipStart, $clipEnd - $clipStart)
+    $trayStart = $source.IndexOf('void SetNotifyIconTitle(', [StringComparison]::Ordinal)
+    $trayBody = $source.IndexOf('{', $trayStart)
+    $trayEnd = [regex]::Match($source.Substring($trayBody), '(?m)^}')
+    if ($trayStart -lt 0 -or !$trayEnd.Success) { throw 'Missing tray title function' }
+    $directoryStart = $source.IndexOf('static void _CopyCurrentDirectory(', [StringComparison]::Ordinal)
+    $directoryHelper = if ($directoryStart -ge 0) {
+        $directoryBody = $source.IndexOf('{', $directoryStart)
+        $directoryEnd = [regex]::Match($source.Substring($directoryBody), '(?m)^}')
+        if (!$directoryEnd.Success) { throw 'Missing clipboard directory helper end' }
+        $source.Substring($directoryStart, $directoryBody + $directoryEnd.Index + 1 - $directoryStart)
+    } else { '' }
+    Set-Content -LiteralPath (Join-Path $temp 'CurrentFileDisplay.inc') -Encoding utf8 -Value @(
+        "#define STANDARD_CLIPBOARD_PATH $([int]($directoryStart -ge 0))",
+        $directoryHelper,
+        'static void TestPathClipboard(HWND hwnd, int iLoWParam) { switch (iLoWParam) {',
+        $clipCommand,
+        '} }',
+        $source.Substring($trayStart, $trayBody + $trayEnd.Index + 1 - $trayStart)
+    )
     & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl $nativeFlags /std:c++20 /EHsc `"$PSScriptRoot\TestSaveCopyDirectory.cpp`" PathLib.obj DynStrg.obj /Fe:TestSaveCopyDirectory.exe /link /OPT:REF /NODEFAULTLIB:user32-stub.lib /NODEFAULTLIB:uxtheme-stub.lib shell32.lib shlwapi.lib ole32.lib uuid.lib user32.lib advapi32.lib gdi32.lib"
     if ($LASTEXITCODE -ne 0) { throw 'Save Copy directory test build failed' }
     & (Join-Path $temp 'TestSaveCopyDirectory.exe')

@@ -15,6 +15,7 @@ GLOBALS_T Globals{};
 PATHS_T Paths{};
 FLAGS_T Flags{};
 SETTINGS_T Settings{};
+SETTINGS2_T Settings2{};
 }
 
 static bool failNew;
@@ -80,6 +81,46 @@ static BOOL TestShellExecuteExW(SHELLEXECUTEINFOW* info)
 #define ShellExecuteExW TestShellExecuteExW
 #include "FileLaunchCommand.inc"
 #undef ShellExecuteExW
+
+static WCHAR clipboardText[1024];
+static int clipboardCalls;
+static bool mutateAfterCopy;
+static WCHAR trayText[128];
+static int trayUpdates;
+static bool modified;
+static bool changed;
+static bool deleted;
+static WCHAR s_wchTitleExcerpt[128];
+static bool TestClipboardText(HWND, LPCWSTR text, size_t length)
+{
+    ++clipboardCalls;
+    if (!text || wcslen(text) != length) { std::abort(); }
+    StringCchCopyW(clipboardText, ARRAYSIZE(clipboardText), text);
+    if (mutateAfterCopy) { Path_Reset(Paths.CurrentFile, L"D:\\changed\\other.txt"); }
+    return true;
+}
+static void GetLngString(int id, LPWSTR output, size_t capacity)
+{
+    StringCchCopyW(output, capacity, id == IDS_MUI_UNTITLED ? L"Untitled" : L"[%s]");
+}
+static bool IsSaveNeeded() { return modified; }
+static bool IsFileChangedFlagSet() { return changed; }
+static bool IsFileDeletedFlagSet() { return deleted; }
+static BOOL TestIsWindow(HWND) { return TRUE; }
+static BOOL TestNotifyIcon(DWORD, NOTIFYICONDATAW* data)
+{
+    ++trayUpdates;
+    StringCchCopyW(trayText, ARRAYSIZE(trayText), data->szTip);
+    return TRUE;
+}
+#define SetClipboardText TestClipboardText
+#define IsWindow TestIsWindow
+#undef Shell_NotifyIcon
+#define Shell_NotifyIcon TestNotifyIcon
+#include "CurrentFileDisplay.inc"
+#undef SetClipboardText
+#undef IsWindow
+#undef Shell_NotifyIcon
 
 static int failures;
 #define CHECK(expr) do { if (!(expr)) { std::fprintf(stderr, "line %d: %s\n", __LINE__, #expr); ++failures; } } while (0)
@@ -152,6 +193,69 @@ int main()
     failLength = true;
     TestFileLaunch(nullptr);
     CHECK(!failLength && launches == 0 && errors == 1 && reportedError == ERROR_OUTOFMEMORY);
+    CHECK(Path_Reset(Paths.CurrentFile, L"C:\\work\\document.txt") > 0);
+#endif
+
+    CHECK(Path_Reset(Paths.CurrentFile, L"C:\\work\\document.txt") > 0);
+    TestPathClipboard(nullptr, IDM_EDIT_INSERT_FILENAME);
+    CHECK(clipboardCalls == 1 && wcscmp(clipboardText, L"document.txt") == 0);
+    TestPathClipboard(nullptr, IDM_EDIT_INSERT_DIRNAME);
+    CHECK(clipboardCalls == 2 && wcscmp(clipboardText, L"C:\\work") == 0);
+    TestPathClipboard(nullptr, IDM_EDIT_INSERT_PATHNAME);
+    CHECK(clipboardCalls == 3 && wcscmp(clipboardText, L"C:\\work\\document.txt") == 0);
+    CHECK(Path_Reset(Paths.CurrentFile, L"C:\\document.txt") > 0);
+    TestPathClipboard(nullptr, IDM_EDIT_INSERT_DIRNAME);
+    CHECK(wcscmp(clipboardText, L"C:\\") == 0);
+    CHECK(Path_Reset(Paths.CurrentFile, L"\\\\?\\C:\\folder\\\x03a9.txt") > 0);
+    TestPathClipboard(nullptr, IDM_EDIT_INSERT_FILENAME);
+    CHECK(wcscmp(clipboardText, L"\x03a9.txt") == 0);
+    TestPathClipboard(nullptr, IDM_EDIT_INSERT_DIRNAME);
+    CHECK(wcscmp(clipboardText, L"\\\\?\\C:\\folder") == 0);
+    CHECK(Path_Reset(Paths.CurrentFile, L"\\document.txt") > 0);
+    TestPathClipboard(nullptr, IDM_EDIT_INSERT_DIRNAME);
+    CHECK(!*clipboardText);
+    Path_Empty(Paths.CurrentFile, false);
+    TestPathClipboard(nullptr, IDM_EDIT_INSERT_FILENAME);
+    CHECK(wcscmp(clipboardText, L"Untitled") == 0);
+    CHECK(Path_Reset(Paths.CurrentFile, L"C:\\work\\document.txt") > 0);
+    SetNotifyIconTitle(nullptr);
+    CHECK(trayUpdates == 1 && wcscmp(trayText, L"document.txt") == 0);
+    modified = true;
+    changed = true;
+    StringCchCopyW(Settings2.FileChangedIndicator, ARRAYSIZE(Settings2.FileChangedIndicator), L"changed");
+    SetNotifyIconTitle(nullptr);
+    CHECK(trayUpdates == 2 && wcscmp(trayText, L"* changed document.txt") == 0);
+    modified = changed = false;
+    Path_Empty(Paths.CurrentFile, false);
+    SetNotifyIconTitle(nullptr);
+    CHECK(trayUpdates == 3 && wcscmp(trayText, L"Untitled") == 0);
+    CHECK(Path_Reset(Paths.CurrentFile, L"C:\\work\\document.txt") > 0);
+
+#if STANDARD_CLIPBOARD_PATH
+    failHeap = true;
+    TestPathClipboard(nullptr, IDM_EDIT_INSERT_FILENAME);
+    CHECK(failHeap && wcscmp(clipboardText, L"document.txt") == 0);
+    SetNotifyIconTitle(nullptr);
+    CHECK(failHeap && wcscmp(trayText, L"document.txt") == 0);
+    failHeap = false;
+    mutateAfterCopy = true;
+    TestPathClipboard(nullptr, IDM_EDIT_INSERT_DIRNAME);
+    CHECK(wcscmp(clipboardText, L"C:\\work") == 0);
+    CHECK(wcscmp(Path_Get(Paths.CurrentFile), L"D:\\changed\\other.txt") == 0);
+    mutateAfterCopy = false;
+    CHECK(Path_Reset(Paths.CurrentFile, L"C:\\a-directory-long-enough-to-allocate\\file.txt") > 0);
+    int const previousClipboardCalls = clipboardCalls;
+    WCHAR previousClipboard[ARRAYSIZE(clipboardText)];
+    StringCchCopyW(previousClipboard, ARRAYSIZE(previousClipboard), clipboardText);
+    errors = 0;
+    failNew = true;
+    TestPathClipboard(nullptr, IDM_EDIT_INSERT_DIRNAME);
+    CHECK(!failNew && clipboardCalls == previousClipboardCalls && errors == 1 && reportedError == ERROR_OUTOFMEMORY);
+    CHECK(wcscmp(clipboardText, previousClipboard) == 0);
+    failLength = true;
+    TestPathClipboard(nullptr, IDM_EDIT_INSERT_DIRNAME);
+    CHECK(!failLength && clipboardCalls == previousClipboardCalls && errors == 2 && reportedError == ERROR_OUTOFMEMORY);
+    CHECK(wcscmp(clipboardText, previousClipboard) == 0);
     CHECK(Path_Reset(Paths.CurrentFile, L"C:\\work\\document.txt") > 0);
 #endif
 
