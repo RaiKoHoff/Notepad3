@@ -162,7 +162,9 @@ int main()
     openDialogVtbl.GetResult = OpenGetResult;
     itemVtbl.Release = ItemRelease;
     itemVtbl.GetDisplayName = GetDisplayName;
-    HPATHL path = Path_Allocate(L"C:\\old\\file.txt");
+    HPATHL path = nullptr;
+#if HAS_HANDLE_SAVE_DIALOG
+    path = Path_Allocate(L"C:\\old\\file.txt");
     CHECK(path != nullptr);
     CHECK(FileSaveDlg(nullptr, path, L"C:\\initial", nullptr, nullptr, 0));
     CHECK(wcscmp(Path_Get(path), expectedPath) == 0);
@@ -207,7 +209,12 @@ int main()
         CHECK(wcscmp(Path_Get(path), L"old") == 0 && errors == showMode + 1);
         CHECK(reportedError == static_cast<DWORD>(showMode == 4 ? ERROR_GEN_FAILURE : ERROR_OUTOFMEMORY));
     }
+#endif
+    Path_Release(path);
+#endif
+#if STANDARD_SAVE_DIALOG_TEXT
     showMode = 0;
+    errors = 0;
     std::wstring appPath = L"file.txt";
     CHECK(SaveFileDlg(nullptr, appPath, L"C:\\initial"));
     CHECK(appPath == expectedPath && wcscmp(resolvedDirectory, L"C:\\initial") == 0);
@@ -219,16 +226,15 @@ int main()
     appPath = L"file.txt";
     showMode = 1;
     CHECK(!SaveFileDlg(nullptr, appPath, L"C:\\initial"));
-    CHECK(appPath == L"file.txt" && errors == 6);
+    CHECK(appPath == L"file.txt" && errors == 0);
     showMode = 0;
     failHeap = true;
     CHECK(!SaveFileDlg(nullptr, appPath, L"C:\\initial"));
-    CHECK(appPath == L"file.txt" && errors == 7 && !failHeap);
+    CHECK(appPath == L"file.txt" && errors == 1 && !failHeap);
     failHeapAfter = 2;
     CHECK(!SaveFileDlg(nullptr, appPath, L"C:\\initial"));
-    CHECK(appPath == L"file.txt" && errors == 8 && !failHeapAfter);
+    CHECK(appPath == L"file.txt" && errors == 2 && !failHeapAfter);
 #endif
-    Path_Release(path);
 
     errors = 0;
     path = Path_Allocate(L"C:\\old\\file.txt");
@@ -294,6 +300,15 @@ int main()
     Path_Release(path);
 #if HAS_TEXT_FILE_DIALOGS
     for (bool save : { false, true }) {
+        std::wstring empty;
+        capturedFile[0] = L'\0';
+        int const previousDialogs = dialogReleases;
+        int const previousItems = itemReleases;
+        showMode = 0;
+        CHECK(save ? FileSaveDlg(nullptr, empty, L"C:\\initial", nullptr, nullptr, 0)
+                   : FileOpenDlg(nullptr, empty, L"C:\\initial", nullptr, nullptr, 0));
+        CHECK(empty == expectedPath && capturedFile[0] == L'\0');
+        CHECK(dialogReleases == previousDialogs + 1 && itemReleases == previousItems + 2);
         std::wstring selected = L"C:\\old\\file.txt";
         errors = 0;
         showMode = 0;

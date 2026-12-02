@@ -334,8 +334,6 @@ extern "C++" bool SaveFileDlg(HWND hwnd, std::wstring& filePath, const std::wstr
 // General-purpose IFileDialog wrappers (FOS_ option flags)
 bool FileOpenDlg(HWND hwnd, HPATHL hfile_pth_io, LPCWSTR lpInitialDir,
                  LPCWSTR lpFilter, LPCWSTR lpDefExt, DWORD dwFosOptions);
-bool FileSaveDlg(HWND hwnd, HPATHL hfile_pth_io, LPCWSTR lpInitialDir,
-                 LPCWSTR lpFilter, LPCWSTR lpDefExt, DWORD dwFosOptions);
 #ifdef __cplusplus
 extern "C++" bool FileOpenDlg(HWND hwnd, std::wstring& filePath, LPCWSTR lpInitialDir,
                               LPCWSTR lpFilter, LPCWSTR lpDefExt, DWORD dwFosOptions);

@@ -317,10 +317,14 @@ try {
     $saveDialogStart = $source.IndexOf('static bool _ShowFileSaveDialog(', [StringComparison]::Ordinal)
     $saveDialogEnd = $source.IndexOf('// ============================================================================', $saveDialogStart, [StringComparison]::Ordinal)
     $saveWrapperStart = $source.IndexOf('bool FileSaveDlg(HWND hwnd, HPATHL', $saveDialogEnd, [StringComparison]::Ordinal)
-    $saveWrapperBody = $source.IndexOf('{', $saveWrapperStart)
-    $saveWrapperEnd = [regex]::Match($source.Substring($saveWrapperBody), '(?m)^}')
+    $saveWrapper = if ($saveWrapperStart -ge 0) {
+        $saveWrapperBody = $source.IndexOf('{', $saveWrapperStart)
+        $saveWrapperEnd = [regex]::Match($source.Substring($saveWrapperBody), '(?m)^}')
+        if (!$saveWrapperEnd.Success) { throw 'Missing FileSaveDlg wrapper end' }
+        $source.Substring($saveWrapperStart, $saveWrapperBody + $saveWrapperEnd.Index + 1 - $saveWrapperStart)
+    }
     $appSaveStart = $source.IndexOf('extern "C++" bool SaveFileDlg(', [StringComparison]::Ordinal)
-    if ($saveDialogStart -lt 0 -or $saveDialogEnd -lt 0 -or $saveWrapperStart -lt 0 -or !$saveWrapperEnd.Success) { throw 'Missing save dialog functions' }
+    if ($saveDialogStart -lt 0 -or $saveDialogEnd -lt 0) { throw 'Missing save dialog functions' }
     $appSave = if ($appSaveStart -ge 0) {
         $appSaveBody = $source.IndexOf('{', $appSaveStart)
         $appSaveEnd = [regex]::Match($source.Substring($appSaveBody), '(?m)^}')
@@ -344,13 +348,15 @@ try {
         if (!$end.Success) { throw "Missing $name text overload end" }
         $source.Substring($start, $body + $end.Index + 1 - $start)
     }
+    if ($saveWrapperStart -lt 0 -and $textDialogFunctions.Count -ne 2) { throw 'Missing file dialog overloads' }
     Set-Content -LiteralPath (Join-Path $temp 'SaveFileDialog.inc') -Encoding utf8 -Value @(
         "#define STANDARD_SAVE_DIALOG_TEXT $([int]($appSaveStart -ge 0))",
         "#define STANDARD_OPEN_DIALOG_TEXT $([int]$openFunctions[0].Contains('std::wstring'))",
         "#define HAS_TEXT_FILE_DIALOGS $([int]($textDialogFunctions.Count -eq 2))",
+        "#define HAS_HANDLE_SAVE_DIALOG $([int]($saveWrapperStart -ge 0))",
         ($openFunctions -join "`n"),
         $saveDialog,
-        $source.Substring($saveWrapperStart, $saveWrapperBody + $saveWrapperEnd.Index + 1 - $saveWrapperStart),
+        $saveWrapper,
         $appSave,
         ($textDialogFunctions -join "`n")
     )

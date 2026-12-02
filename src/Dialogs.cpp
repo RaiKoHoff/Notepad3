@@ -8175,39 +8175,6 @@ bool FileOpenDlg(HWND hwnd, HPATHL hfile_pth_io, LPCWSTR lpInitialDir,
     return false;
 }
 
-bool FileSaveDlg(HWND hwnd, HPATHL hfile_pth_io, LPCWSTR lpInitialDir,
-                 LPCWSTR lpFilter, LPCWSTR lpDefExt, DWORD dwFosOptions)
-{
-    if (!hfile_pth_io) {
-        InfoBoxLastError(L"FileSaveDlg", ERROR_OUTOFMEMORY);
-        return false;
-    }
-    try {
-        LPCWSTR const initialFile = Path_Get(hfile_pth_io);
-        std::wstring filePath(initialFile ? initialFile : L"");
-        if (!_ShowFileSaveDialog(hwnd, filePath, lpInitialDir, lpFilter, lpDefExt, dwFosOptions)) {
-            return false;
-        }
-        HPATHL const selected = Path_Allocate(filePath.c_str());
-        bool const copied = selected && Path_Get(selected) && wcscmp(Path_Get(selected), filePath.c_str()) == 0;
-        if (copied) {
-            Path_Swap(hfile_pth_io, selected);
-        } else {
-            InfoBoxLastError(L"FileSaveDlg", ERROR_OUTOFMEMORY);
-        }
-        Path_Release(selected);
-        return copied;
-    }
-    catch (const std::bad_alloc&) {
-        InfoBoxLastError(L"FileSaveDlg", ERROR_OUTOFMEMORY);
-    }
-    catch (const std::length_error&) {
-        InfoBoxLastError(L"FileSaveDlg", ERROR_OUTOFMEMORY);
-    }
-    return false;
-}
-
-
 // ============================================================================
 //
 //  OpenFileDlg()
