@@ -11447,97 +11447,100 @@ DWORD ParseCommandLine()
     // Good old console can also send args separated by Tabs
     StrTab2Space(lpCmdLine);
 
-    size_t const len = StringCchLen(lpCmdLine,0) + 2UL;
-    LPWSTR const lp1 = (LPWSTR)AllocMem(sizeof(WCHAR)*len,HEAP_ZERO_MEMORY);
-    LPWSTR const lp2 = (LPWSTR)AllocMem(sizeof(WCHAR)*len,HEAP_ZERO_MEMORY);
-    LPWSTR const lp3 = (LPWSTR)AllocMem(sizeof(WCHAR)*len,HEAP_ZERO_MEMORY);
+    size_t const commandLength = StringCchLen(lpCmdLine, 0);
+    if (commandLength > (size_t)INT_MAX - 2) { return ERROR_INSUFFICIENT_BUFFER; }
+    size_t const len = commandLength + 2;
+    std::wstring argumentBuffer1;
+    std::wstring argumentBuffer2;
+    std::wstring argumentBuffer3;
+    try {
+        argumentBuffer1.resize(len, L'\0');
+        argumentBuffer2.resize(len, L'\0');
+        argumentBuffer3.resize(len, L'\0');
+    }
+    catch (const std::bad_alloc&) { return ERROR_OUTOFMEMORY; }
+    catch (const std::length_error&) { return ERROR_INSUFFICIENT_BUFFER; }
+    LPWSTR const lp1 = argumentBuffer1.data();
+    LPWSTR const lp2 = argumentBuffer2.data();
+    LPWSTR const lp3 = argumentBuffer3.data();
     DWORD error = ERROR_SUCCESS;
 
     //assert(!"ParseCommandLine() - ATTACH DEBUGGER NOW");
 
-    if (lp1 && lp2 && lp3) {
+    // Start with 2nd argument
+    ExtractFirstArgument(lpCmdLine, lp1, lp3, (int)len);
 
-        // Start with 2nd argument
-        ExtractFirstArgument(lpCmdLine, lp1, lp3, (int)len);
+    bool bContinue = true;
+    bool bIsFileArg = false;
+    s_flagSetEncoding = CPI_NONE;
 
-        bool bContinue = true;
-        bool bIsFileArg = false;
-        s_flagSetEncoding = CPI_NONE;
+    while (bContinue && ExtractFirstArgument(lp3, lp1, lp2, (int)len)) {
+        // options
+        size_t const lp3_len = StringCchLen(lp3, len);
+        bIsFileArg = bIsFileArg || (lp3[0] == L'"') && (lp3[lp3_len - 1] == L'"');
+        if (!bIsFileArg && (lp1[0] == L'+') && (lp1[1] == L'\0')) {
+            Globals.CmdLnFlag_MultiFileArg = 2;
+            bIsFileArg = true;
+            StringCchCopy(lp3, len, lp2); // next arg
+        }
+        else if (!bIsFileArg && (lp1[0] == L'-') && (lp1[1] == L'\0')) {
+            Globals.CmdLnFlag_MultiFileArg = 1;
+            bIsFileArg = true;
+            StringCchCopy(lp3, len, lp2); // next arg
+        }
+        else if (!bIsFileArg && ((*lp1 == L'/') && (*lp2 == '\0')) && (StrStrW(&lp1[1], L"/") != NULL)) {
+            bIsFileArg = true; // WSL2 filepath (at least 2 slashes needed)
+        }
+        else if (!bIsFileArg && ((*lp1 == L'/') || (*lp1 == L'-'))) {
+            StrLTrimI(lp1, L"-/"); // LeftTrim
+            error = ParseCmdLnOption(lp1, lp2, len);
+            if (error != ERROR_SUCCESS) { break; }
+            bIsFileArg = false;
+        }
+        else {
+            bIsFileArg = true;
+        }
+        // pathname
 
-        while (bContinue && ExtractFirstArgument(lp3, lp1, lp2, (int)len)) {
-            // options
-            size_t const lp3_len = StringCchLen(lp3, len);
-            bIsFileArg = bIsFileArg || (lp3[0] == L'"') && (lp3[lp3_len - 1] == L'"');
-            if (!bIsFileArg && (lp1[0] == L'+') && (lp1[1] == L'\0')) {
-                Globals.CmdLnFlag_MultiFileArg = 2;
-                bIsFileArg = true;
-                StringCchCopy(lp3, len, lp2); // next arg
+        if (bIsFileArg) {
+            std::wstring fileBuffer;
+            try {
+                fileBuffer.resize(len, L'\0');
             }
-            else if (!bIsFileArg && (lp1[0] == L'-') && (lp1[1] == L'\0')) {
-                Globals.CmdLnFlag_MultiFileArg = 1;
-                bIsFileArg = true;
-                StringCchCopy(lp3, len, lp2); // next arg
-            }
-            else if (!bIsFileArg && ((*lp1 == L'/') && (*lp2 == '\0')) && (StrStrW(&lp1[1], L"/") != NULL)) {
-                bIsFileArg = true; // WSL2 filepath (at least 2 slashes needed)
-            } 
-            else if (!bIsFileArg && ((*lp1 == L'/') || (*lp1 == L'-'))) {
-                StrLTrimI(lp1, L"-/"); // LeftTrim
-                error = ParseCmdLnOption(lp1, lp2, len);
-                if (error != ERROR_SUCCESS) { break; }
-                bIsFileArg = false;
-            }
-            else {
-                bIsFileArg = true;
-            }
-            // pathname
+            catch (const std::bad_alloc&) { return ERROR_OUTOFMEMORY; }
+            catch (const std::length_error&) { return ERROR_INSUFFICIENT_BUFFER; }
+            LPWSTR const lpFileBuf = fileBuffer.data();
 
-            if (bIsFileArg) {
+            size_t const fileArgLen = StringCchLen(lp3, len);
+            s_cchiFileList = (int)(StringCchLen(lpCmdLine, len - 2) - fileArgLen);
 
-                LPWSTR const lpFileBuf = (LPWSTR)AllocMem(sizeof(WCHAR) * len, HEAP_ZERO_MEMORY);
-                if (lpFileBuf) {
+            error = _PrepareStartupArgument(lp3);
 
-                    size_t const fileArgLen = StringCchLen(lp3, len);
-                    s_cchiFileList = (int)(StringCchLen(lpCmdLine, len - 2) - fileArgLen);
-
-                    error = _PrepareStartupArgument(lp3);
-
-                    HPATHL pthAddFile = error == ERROR_SUCCESS ? Path_Allocate(NULL) : NULL;
-                    if (error == ERROR_SUCCESS && !pthAddFile) { error = ERROR_OUTOFMEMORY; }
-                    while (error == ERROR_SUCCESS && (s_cFileList < FILE_LIST_SIZE) && ExtractFirstArgument(lp3, lpFileBuf, lp3, (int)len)) {
-                        if (Path_Reset(pthAddFile, lpFileBuf) <= 0 || !Path_Get(pthAddFile) ||
-                            wcscmp(Path_Get(pthAddFile), lpFileBuf) != 0) {
-                            error = ERROR_OUTOFMEMORY;
-                            break;
-                        }
-                        Path_NormalizeExText(pthAddFile, Paths.WorkingDirectory.c_str(), true, true);
-                        if (!Path_Get(pthAddFile) || (*lpFileBuf && Path_IsEmpty(pthAddFile)) ||
-                            (wcschr(Path_Get(pthAddFile), L' ') && !Path_QuoteSpaces(pthAddFile, false))) {
-                            error = ERROR_OUTOFMEMORY;
-                            break;
-                        }
-                        error = _StoreStartupPath(s_fileList[s_cFileList], pthAddFile);
-                        if (error == ERROR_SUCCESS) { ++s_cFileList; }
-                    }
-                    Path_Release(pthAddFile);
-                    bContinue = false;
-                    FreeMem(lpFileBuf);
-                }
-                else {
+            HPATHL pthAddFile = error == ERROR_SUCCESS ? Path_Allocate(NULL) : NULL;
+            if (error == ERROR_SUCCESS && !pthAddFile) { error = ERROR_OUTOFMEMORY; }
+            while (error == ERROR_SUCCESS && (s_cFileList < FILE_LIST_SIZE) && ExtractFirstArgument(lp3, lpFileBuf, lp3, (int)len)) {
+                if (Path_Reset(pthAddFile, lpFileBuf) <= 0 || !Path_Get(pthAddFile) ||
+                    wcscmp(Path_Get(pthAddFile), lpFileBuf) != 0) {
                     error = ERROR_OUTOFMEMORY;
-                    bContinue = false;
+                    break;
                 }
+                Path_NormalizeExText(pthAddFile, Paths.WorkingDirectory.c_str(), true, true);
+                if (!Path_Get(pthAddFile) || (*lpFileBuf && Path_IsEmpty(pthAddFile)) ||
+                    (wcschr(Path_Get(pthAddFile), L' ') && !Path_QuoteSpaces(pthAddFile, false))) {
+                    error = ERROR_OUTOFMEMORY;
+                    break;
+                }
+                error = _StoreStartupPath(s_fileList[s_cFileList], pthAddFile);
+                if (error == ERROR_SUCCESS) { ++s_cFileList; }
             }
-            // Continue with next argument
-            if (bContinue) {
-                StringCchCopy(lp3, len, lp2);
-            }
+            Path_Release(pthAddFile);
+            bContinue = false;
+        }
+        // Continue with next argument
+        if (bContinue) {
+            StringCchCopy(lp3, len, lp2);
         }
     }
-    else { error = ERROR_OUTOFMEMORY; }
-    FreeMem(lp1);
-    FreeMem(lp2);
-    FreeMem(lp3);
     return error;
 }
 

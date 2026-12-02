@@ -23,8 +23,10 @@ static int failHeapAt;
 static bool failNew;
 static int failNewAt;
 static bool failLength;
+static int failLengthAt;
 void* operator new(size_t size) {
     if (failLength) { failLength = false; throw std::length_error("injected"); }
+    if (failLengthAt && --failLengthAt == 0) throw std::length_error("injected");
     if (failNew) { failNew = false; throw std::bad_alloc(); }
     if (failNewAt && --failNewAt == 0) throw std::bad_alloc();
     if (void* memory = std::malloc(size ? size : 1)) return memory;
@@ -294,6 +296,14 @@ int main()
     CHECK(s_cFileList == 1);
     ResetArguments();
 
+    commandLine = L"notepad3.exe\t-\t\"C:\\one folder\\one.txt\"\t\"C:\\two.txt\"";
+    ParseCommandLine();
+    CHECK(Globals.CmdLnFlag_MultiFileArg == 1 && s_cFileList == 2);
+#if STANDARD_STARTUP_PATH
+    CHECK(s_fileList[0] == L"\"C:\\one folder\\one.txt\"" && s_fileList[1] == L"C:\\two.txt");
+#endif
+    ResetArguments();
+
     commandLine = L"notepad3.exe - \"C:\\one.txt\" \"C:\\two.txt\"";
     ParseCommandLine();
     CHECK(Globals.CmdLnFlag_MultiFileArg == 1 && s_cFileList == 2);
@@ -426,14 +436,38 @@ int main()
     CHECK(s_argFilePath.empty() && s_cFileList == 0);
 #endif
     for (int failure = 1; failure <= 4; ++failure) {
+#if STARTUP_PARSE_TEXT
+        failNewAt = failure;
+        CHECK(ParseCommandLine() == ERROR_OUTOFMEMORY && !failNewAt);
+#else
         failAppAllocAt = failure;
         CHECK(ParseCommandLine() == ERROR_OUTOFMEMORY && !failAppAllocAt);
+#endif
         CHECK(s_argFilePath.empty() && s_cFileList == 0);
     }
+#if STARTUP_PARSE_TEXT
+    for (int failure = 1; failure <= 4; ++failure) {
+        failLengthAt = failure;
+        CHECK(ParseCommandLine() == ERROR_INSUFFICIENT_BUFFER && !failLengthAt);
+        CHECK(s_argFilePath.empty() && s_cFileList == 0);
+    }
+    commandLine = L"notepad3.exe - \"C:\\one.txt\" \"C:\\two.txt\"";
+    failNewAt = 4;
+    CHECK(ParseCommandLine() == ERROR_OUTOFMEMORY && !failNewAt);
+    CHECK(Globals.CmdLnFlag_MultiFileArg == 1 && s_argFilePath.empty() && s_cFileList == 0);
+    ResetArguments();
+    commandLine = L"notepad3.exe C:\\startup\\file.txt";
+    failNew = true;
+#else
     failAppAllocAt = 1;
+#endif
     CHECK(TestEarlyParse() == 1 && earlyMessages == 1 && wcscmp(earlyMessage, L"localized system error") == 0);
     formatFails = true;
+#if STARTUP_PARSE_TEXT
+    failNew = true;
+#else
     failAppAllocAt = 1;
+#endif
     CHECK(TestEarlyParse() == 1 && earlyMessages == 2 && wcscmp(earlyMessage, L"0x0000000E") == 0);
     formatFails = false;
 
