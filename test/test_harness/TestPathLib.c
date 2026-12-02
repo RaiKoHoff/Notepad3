@@ -41,6 +41,9 @@ bool TestHeapFailed(void);
 #if HAS_MODULE_TEXT
 bool TestModulePathText(HPATHL path);
 #endif
+#if HAS_APP_DIRECTORY_TEXT
+bool TestAppDirectoryText(HPATHL path);
+#endif
 void TestObservePath(LPCWSTR path, LPCWSTR expected);
 int TestObservedPathCalls(void);
 int TestObservedPathChanges(void);
@@ -230,6 +233,9 @@ int main(void)
     TestSetCacheMode(0);
 #if HAS_MODULE_TEXT
     CHECK(TestModulePathText(path));
+#endif
+#if HAS_APP_DIRECTORY_TEXT
+    CHECK(TestAppDirectoryText(path));
 #endif
 
     TestSetPersistenceMode(1);

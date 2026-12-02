@@ -1524,11 +1524,55 @@ void PTHAPI Path_GetModuleFilePath(HPATHL hpth_out)
 //  Returns the directory containing the current module's executable.
 //  Result is cached on first call. Pass NULL to release the cache.
 //
-void PTHAPI Path_GetAppDirectory(HPATHL hpth_out)
+static std::wstring& _AppDirectoryCache()
 {
     static std::wstring happdir_path;
+    return happdir_path;
+}
 
+static bool _EnsureAppDirectory()
+{
+    std::wstring& happdir_path = _AppDirectoryCache();
+    if (happdir_path.empty()) {
+        if (!_EnsureModulePath()) {
+            _LogPathFailure(L"Application directory: module path unavailable\n");
+            return false;
+        }
+        std::wstring_view const directory = Path_DirectoryViewText(_ModulePathCache().c_str());
+        if (directory.empty()) {
+            _LogPathFailure(L"Application directory: module path unavailable\n");
+            return false;
+        }
+        try {
+            std::wstring value(directory);
+            happdir_path.swap(value);
+        }
+        catch (const std::bad_alloc&) {
+            _LogPathFailure(L"Application directory: allocation failed\n");
+            return false;
+        }
+        catch (const std::length_error&) {
+            _LogPathFailure(L"Application directory: length limit exceeded\n");
+            return false;
+        }
+    }
+    return true;
+}
+
+extern "C++" bool Path_GetAppDirectoryText(std::wstring& output)
+{
+    if (!_EnsureAppDirectory()) {
+        return false;
+    }
+    std::wstring value(_AppDirectoryCache());
+    output.swap(value);
+    return true;
+}
+
+void PTHAPI Path_GetAppDirectory(HPATHL hpth_out)
+{
     if (!hpth_out) {
+        std::wstring& happdir_path = _AppDirectoryCache();
         if (!happdir_path.empty()) {
             std::wstring().swap(happdir_path);
         }
@@ -1538,31 +1582,7 @@ void PTHAPI Path_GetAppDirectory(HPATHL hpth_out)
         return;
     }
 
-    if (happdir_path.empty()) {
-        if (!_EnsureModulePath()) {
-            _LogPathFailure(L"Application directory: module path unavailable\n");
-            return;
-        }
-        std::wstring_view const directory = Path_DirectoryViewText(_ModulePathCache().c_str());
-        if (directory.empty()) {
-            _LogPathFailure(L"Application directory: module path unavailable\n");
-            return;
-        }
-        try {
-            std::wstring value(directory);
-            happdir_path.swap(value);
-        }
-        catch (const std::bad_alloc&) {
-            _LogPathFailure(L"Application directory: allocation failed\n");
-            return;
-        }
-        catch (const std::length_error&) {
-            _LogPathFailure(L"Application directory: length limit exceeded\n");
-            return;
-        }
-    }
-
-    if (!_PathReplaceWithCopy(hpth_out, happdir_path.c_str())) {
+    if (_EnsureAppDirectory() && !_PathReplaceWithCopy(hpth_out, _AppDirectoryCache().c_str())) {
         _LogPathFailure(L"Application directory: result copy failed\n");
     }
 }

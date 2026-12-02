@@ -274,6 +274,42 @@ bool TestModulePathText(HPATHL path) {
     return true;
 }
 #endif
+#if HAS_APP_DIRECTORY_TEXT
+bool TestAppDirectoryText(HPATHL path) {
+    std::wstring output = L"retained";
+    TestSetCacheMode(3);
+    if (Path_GetAppDirectoryText(output) || output != L"retained" || TestModuleCalls() != 1) { return false; }
+    TestSetCacheMode(1);
+    Path_GetModuleFilePath(path);
+    TestFailNew(1);
+    if (Path_GetAppDirectoryText(output) || !TestNewFailed() || output != L"retained" || TestModuleCalls() != 1) { return false; }
+    if (!Path_GetAppDirectoryText(output) || output != L"D:\\first" || TestModuleCalls() != 1) { return false; }
+    Path_GetAppDirectory(path);
+    if (wcscmp(Path_Get(path), output.c_str()) != 0 || TestModuleCalls() != 1) { return false; }
+    std::wstring snapshot(output);
+    TestSetCacheMode(2);
+    TestFailNew(1);
+    bool threw = false;
+    try { Path_GetAppDirectoryText(output); }
+    catch (const std::bad_alloc&) { threw = true; }
+    if (!threw || !TestNewFailed() || output != snapshot || TestModuleCalls() != 0) { return false; }
+    TestFailLength();
+    threw = false;
+    try { Path_GetAppDirectoryText(output); }
+    catch (const std::length_error&) { threw = true; }
+    if (!threw || !TestLengthFailed() || output != snapshot || TestModuleCalls() != 0) { return false; }
+    Path_GetAppDirectory(NULL);
+    Path_GetModuleFilePath(NULL);
+    if (!Path_GetAppDirectoryText(output) || output != L"E:\\second" ||
+        snapshot != L"D:\\first" || TestModuleCalls() != 1) { return false; }
+    Path_GetAppDirectory(path);
+    if (wcscmp(Path_Get(path), output.c_str()) != 0 || TestModuleCalls() != 1) { return false; }
+    Path_GetAppDirectory(NULL);
+    Path_GetModuleFilePath(NULL);
+    TestSetCacheMode(0);
+    return true;
+}
+#endif
 LPVOID WINAPI TestHeapAlloc(HANDLE heap, DWORD flags, SIZE_T size) {
     if (failHeapAt && --failHeapAt == 0) { return nullptr; }
     return HeapAlloc(heap, flags, size);

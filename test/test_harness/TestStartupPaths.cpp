@@ -127,10 +127,21 @@ static bool failWorkingAssignment;
 static int workingLookups;
 static int setDirectoryCalls;
 static WCHAR processDirectory[128];
+#if STARTUP_APP_TEXT
+static bool TestGetAppDirectoryText(std::wstring& output)
+{
+    if (failModuleLookup) { return false; }
+    output = L"C:\\long-module-directory";
+    return true;
+}
+#define Path_GetAppDirectoryText TestGetAppDirectoryText
+#else
 static void TestGetAppDirectory(HPATHL path)
 {
     if (!failModuleLookup) { Path_Reset(path, L"C:\\long-module-directory"); }
 }
+#define Path_GetAppDirectory TestGetAppDirectory
+#endif
 static bool TestGetWorkingDirectory(HPATHL path)
 {
     ++workingLookups;
@@ -144,11 +155,11 @@ static BOOL WINAPI TestSetCurrentDirectory(LPCWSTR path)
     StringCchCopyW(processDirectory, COUNTOF(processDirectory), path);
     return TRUE;
 }
-#define Path_GetAppDirectory TestGetAppDirectory
 #define Path_GetCurrentDirectory TestGetWorkingDirectory
 #define SetCurrentDirectoryW TestSetCurrentDirectory
 #include "StartupDirectories.inc"
 #undef Path_GetAppDirectory
+#undef Path_GetAppDirectoryText
 #undef Path_GetCurrentDirectory
 #undef SetCurrentDirectoryW
 
@@ -211,7 +222,7 @@ int main()
     failWorkingLookup = false;
     CHECK(_InitializeStartupDirectories() == ERROR_SUCCESS);
     CHECK(Paths.WorkingDirectory == L"D:\\long-working-directory");
-    for (int failure = 1; failure <= 2; ++failure) {
+    for (int failure = 1; failure <= (STARTUP_APP_TEXT ? 1 : 2); ++failure) {
         failHeapAt = failure;
         CHECK(_InitializeStartupDirectories() == ERROR_OUTOFMEMORY && !failHeapAt);
         CHECK(Paths.ModuleDirectory == L"C:\\long-module-directory" && Paths.WorkingDirectory == L"D:\\long-working-directory");
