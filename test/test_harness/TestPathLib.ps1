@@ -67,7 +67,7 @@ try {
 
     $typeDefs = Get-Content -LiteralPath (Join-Path $root 'src\TypeDefs.h') -Raw
     $standardFallback = [int]($typeDefs -match 'std::wstring\s+IniFileDefault;')
-    $fallbackSignatures = @('static DWORD _ReadIniRedirect(', 'static bool _HandleIniFileRedirect(', 'extern "C" bool TestIniFile(', 'void CmdSaveSettingsNow(')
+    $fallbackSignatures = @('static DWORD _ReadIniRedirect(', 'static bool _HandleIniFileRedirect(', 'extern "C" bool FindIniFile(', 'extern "C" bool TestIniFile(', 'void CmdSaveSettingsNow(')
     if ($standardFallback) { $fallbackSignatures = @('static void _SetIniFileFallback(') + $fallbackSignatures }
     $fallbackFunctions = foreach ($signature in $fallbackSignatures) {
         $start = $config.IndexOf($signature, [StringComparison]::Ordinal)
@@ -79,6 +79,7 @@ try {
     }
     Set-Content -LiteralPath (Join-Path $temp 'IniFallback.inc') -Encoding utf8 -Value @(
         "#define STANDARD_INI_FALLBACK $standardFallback",
+        "#define INI_MODULE_DIRECTORY_TEXT $([int]$config.Contains('SetEnvironmentVariableW(NOTEPAD3_MODULE_DIR_ENV_VAR, Paths.ModuleDirectory.c_str())'))",
         ($fallbackFunctions -join "`n")
     )
     & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl $flags /std:c++20 /EHsc /I`"$temp`" `"$PSScriptRoot\TestIniFallback.cpp`" PathLib.obj DynStrg.obj TestPathLibCpp.obj /Fe:TestIniFallback.exe /link /OPT:REF shell32.lib shlwapi.lib ole32.lib uuid.lib user32.lib"

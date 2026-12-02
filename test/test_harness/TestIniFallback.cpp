@@ -37,10 +37,23 @@ extern "C" void TestFailNew(int);
 extern "C" bool TestNewFailed();
 extern "C" void TestFailLength();
 extern "C" bool TestLengthFailed();
+extern "C" void TestSetCacheMode(int);
 
 extern "C" void DiagLog(const wchar_t*, ...) { ++diagnostics; }
+static int moduleEnvCalls;
+static bool moduleEnvNull;
+static WCHAR moduleEnvValue[PATHLONG_MAX_CCH];
+static int iniCheckCalls;
+static BOOL WINAPI TestSetEnvironmentVariable(LPCWSTR name, LPCWSTR value)
+{
+    ++moduleEnvCalls;
+    moduleEnvNull = !value;
+    if (wcscmp(name, NOTEPAD3_MODULE_DIR_ENV_VAR) != 0) { return FALSE; }
+    StringCchCopyW(moduleEnvValue, ARRAYSIZE(moduleEnvValue), value ? value : L"");
+    return TRUE;
+}
 static bool TestExists(HPATHL) { return exists; }
-static bool TestCheck(HPATHL) { return checkSuccess; }
+static bool TestCheck(HPATHL) { ++iniCheckCalls; return checkSuccess; }
 static void TestLoadRedirect(HPATHL) {}
 static size_t TestReadRedirect(HPATHL, LPCWSTR, LPCWSTR, LPCWSTR, LPWSTR output, size_t count)
 {
@@ -86,10 +99,12 @@ static DWORD TestError(LPCWSTR, DWORD error) { ++errors; reportedError = error; 
 #define InfoBoxLng TestMessage
 #define IsYesOkay TestYes
 #define InfoBoxLastError TestError
+#define SetEnvironmentVariableW TestSetEnvironmentVariable
 #define IDS_MUI_CREATEINI_FAIL 1
 #define IDS_MUI_INIFILE_READONLY 2
 #define IDS_MUI_SAVEDSETTINGS 3
 #define IDS_MUI_WRITEINI_FAIL 4
+#define SAPPNAME "Notepad3"
 #include "IniFallback.inc"
 
 static int failures;
@@ -121,6 +136,40 @@ int main()
 #if !STANDARD_INI_FALLBACK
     Paths.IniFileDefault = Path_Allocate(L"");
 #endif
+
+    TestSetCacheMode(1);
+    HPATHL const appDirectory = Path_Allocate(NULL);
+    CHECK(appDirectory != nullptr);
+    Path_GetAppDirectory(appDirectory);
+    CHECK(Path_IsNotEmpty(appDirectory));
+    if (Path_Get(appDirectory)) { Paths.ModuleDirectory = Path_Get(appDirectory); }
+    Path_Release(appDirectory);
+    CHECK(Path_Reset(Paths.IniFile, L"*?") > 0);
+    CHECK(!FindIniFile() && moduleEnvCalls == 1 && !moduleEnvNull);
+    CHECK(wcscmp(moduleEnvValue, L"D:\\first") == 0);
+    for (int failure = 1; failure <= 2; ++failure) {
+        TestFailHeap(failure);
+        CHECK(!FindIniFile());
+#if INI_MODULE_DIRECTORY_TEXT
+        CHECK(!TestHeapFailed() && !moduleEnvNull && wcscmp(moduleEnvValue, L"D:\\first") == 0);
+        TestFailHeap(0);
+#else
+        CHECK(TestHeapFailed() && moduleEnvNull);
+#endif
+    }
+    CHECK(moduleEnvCalls == 3 && wcscmp(Path_Get(Paths.IniFile), L"*?") == 0);
+    CHECK(iniCheckCalls == 0);
+    CHECK(Path_Reset(Paths.IniFile, L"C:\\chosen.ini") > 0);
+    checkSuccess = true;
+    CHECK(FindIniFile() && iniCheckCalls == 1 && wcscmp(Path_Get(Paths.IniFile), L"C:\\chosen.ini") == 0);
+    checkSuccess = false;
+    Path_Empty(Paths.IniFile, false);
+    CHECK(!FindIniFile() && iniCheckCalls == 3);
+    CHECK(wcscmp(Path_Get(Paths.IniFile), L"D:\\first\\Notepad3.ini") == 0);
+    Path_GetAppDirectory(NULL);
+    Path_GetModuleFilePath(NULL);
+    TestSetCacheMode(0);
+    Paths.ModuleDirectory = L"C:\\App";
 
     SetFallback(L"C:\\old.ini");
     Path_Reset(Paths.IniFile, L"*?");

@@ -1205,10 +1205,7 @@ extern "C" bool FindIniFile()
 {
     bool bFound = false;
 
-    HPATHL hdir_pth = Path_Allocate(NULL);
-    Path_GetAppDirectory(hdir_pth);
-    SetEnvironmentVariableW(NOTEPAD3_MODULE_DIR_ENV_VAR, Path_Get(hdir_pth));
-    Path_Release(hdir_pth);
+    SetEnvironmentVariableW(NOTEPAD3_MODULE_DIR_ENV_VAR, Paths.ModuleDirectory.c_str());
 
     if (Path_IsNotEmpty(Paths.IniFile)) {
         if (wcscmp(Path_Get(Paths.IniFile), L"*?") == 0) {
