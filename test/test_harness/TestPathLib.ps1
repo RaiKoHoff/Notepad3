@@ -64,7 +64,7 @@ try {
 
     $typeDefs = Get-Content -LiteralPath (Join-Path $root 'src\TypeDefs.h') -Raw
     $standardFallback = [int]($typeDefs -match 'std::wstring\s+IniFileDefault;')
-    $fallbackSignatures = @('static bool _HandleIniFileRedirect(', 'extern "C" bool TestIniFile(', 'void CmdSaveSettingsNow(')
+    $fallbackSignatures = @('static DWORD _ReadIniRedirect(', 'static bool _HandleIniFileRedirect(', 'extern "C" bool TestIniFile(', 'void CmdSaveSettingsNow(')
     if ($standardFallback) { $fallbackSignatures = @('static void _SetIniFileFallback(') + $fallbackSignatures }
     $fallbackFunctions = foreach ($signature in $fallbackSignatures) {
         $start = $config.IndexOf($signature, [StringComparison]::Ordinal)

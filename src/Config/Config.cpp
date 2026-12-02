@@ -1099,6 +1099,20 @@ static void _SetIniFileFallback(HPATHL path)
     DiagLog(L"Settings: unable to retain fallback INI path\n");
 }
 
+static DWORD _ReadIniRedirect(HPATHL ini, LPCWSTR section, LPCWSTR key, std::wstring& value)
+{
+    try {
+        std::wstring buffer(PATHLONG_MAX_CCH + 1, L'\0');
+        size_t const length = IniFileGetString(ini, section, key, L"", buffer.data(), buffer.size());
+        if (length >= PATHLONG_MAX_CCH) { return ERROR_INSUFFICIENT_BUFFER; }
+        buffer.resize(length);
+        value.swap(buffer);
+        return ERROR_SUCCESS;
+    }
+    catch (const std::bad_alloc&) { return ERROR_OUTOFMEMORY; }
+    catch (const std::length_error&) { return ERROR_INSUFFICIENT_BUFFER; }
+}
+
 static bool _HandleIniFileRedirect(LPCWSTR lpszSecName, LPCWSTR lpszKeyName, HPATHL hpth_in_out, int maxDepth)
 {
     bool result = false;
@@ -1110,9 +1124,18 @@ static bool _HandleIniFileRedirect(LPCWSTR lpszSecName, LPCWSTR lpszKeyName, HPA
         // pick up DefaultDirectory from each redirecting INI (later files override earlier ones)
         _LoadRedirectDefaultDirectory(hpth_in_out);
 
-        HPATHL hredirect = Path_Allocate(NULL);
-        LPWSTR const buf = Path_WriteAccessBuf(hredirect, PATHLONG_MAX_CCH);
-        if (IniFileGetString(hpth_in_out, lpszSecName, lpszKeyName, L"", buf, PATHLONG_MAX_CCH)) {
+        std::wstring redirect;
+        if (_ReadIniRedirect(hpth_in_out, lpszSecName, lpszKeyName, redirect) != ERROR_SUCCESS) {
+            DiagLog(L"Settings: unable to prepare INI redirect\n");
+            break;
+        }
+        if (!redirect.empty()) {
+            HPATHL hredirect = Path_Allocate(redirect.c_str());
+            if (!hredirect || !Path_Get(hredirect) || wcscmp(Path_Get(hredirect), redirect.c_str()) != 0) {
+                Path_Release(hredirect);
+                DiagLog(L"Settings: unable to prepare INI redirect\n");
+                break;
+            }
             Path_Sanitize(hredirect);
             Path_FreeExtra(hredirect, 0);
             if (_CheckAndSetIniFile(hredirect)) {
@@ -1122,9 +1145,11 @@ static bool _HandleIniFileRedirect(LPCWSTR lpszSecName, LPCWSTR lpszKeyName, HPA
             else {
                 // Redirect target doesn't exist — try to create it
                 // (admin explicitly configured this redirect)
-                Path_ExpandEnvStrings(hredirect);
-                if (Path_IsRelative(hredirect)) {
-                    Path_RelativeToApp(hredirect, false, false, true);
+                if (!Path_ExpandEnvStringsChecked(hredirect) ||
+                    (Path_IsRelative(hredirect) && !Path_RelativeToAppChecked(hredirect, false, false, true))) {
+                    Path_Release(hredirect);
+                    DiagLog(L"Settings: unable to prepare INI redirect\n");
+                    break;
                 }
                 if (CreateIniFile(hredirect, NULL)) {
                     Path_Swap(hpth_in_out, hredirect);
@@ -1135,12 +1160,11 @@ static bool _HandleIniFileRedirect(LPCWSTR lpszSecName, LPCWSTR lpszKeyName, HPA
                 }
             }
             result = true;
+            Path_Release(hredirect);
         }
         else {
-            Path_Release(hredirect);
             break;  // no redirect entry found, stop chaining
         }
-        Path_Release(hredirect);
     }
     return result;
 }

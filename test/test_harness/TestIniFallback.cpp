@@ -20,32 +20,44 @@ CONSTANTS_T const Constants{};
 
 static bool exists;
 static bool createSuccess;
+static bool failNewOnCreate;
+static bool checkSuccess;
+static bool expandSuccess = true;
+static bool relative;
+static bool relativeSuccess = true;
 static int creates, saves, warnings, diagnostics, errors;
 static DWORD reportedError;
 static std::wstring createdPath;
 static LPCWSTR redirectValue = L"C:\\User\\Notepad3.ini";
+static LPCWSTR secondRedirectValue;
+static int redirectReads;
 extern "C" void TestFailHeap(int);
 extern "C" bool TestHeapFailed();
 extern "C" void TestFailNew(int);
 extern "C" bool TestNewFailed();
+extern "C" void TestFailLength();
+extern "C" bool TestLengthFailed();
 
 extern "C" void DiagLog(const wchar_t*, ...) { ++diagnostics; }
 static bool TestExists(HPATHL) { return exists; }
-static bool TestCheck(HPATHL) { return false; }
+static bool TestCheck(HPATHL) { return checkSuccess; }
 static void TestLoadRedirect(HPATHL) {}
 static size_t TestReadRedirect(HPATHL, LPCWSTR, LPCWSTR, LPCWSTR, LPWSTR output, size_t count)
 {
-    return SUCCEEDED(StringCchCopyW(output, count, redirectValue)) ? wcslen(output) : 0;
+    LPCWSTR value = (redirectReads++ && secondRedirectValue) ? secondRedirectValue : redirectValue;
+    StringCchCopyW(output, count, value);
+    return wcslen(output);
 }
-static void TestExpand(HPATHL) {}
-static bool TestRelative(HPATHL) { return false; }
-static void TestRelativeToApp(HPATHL, bool, bool, bool) {}
+static bool TestExpand(HPATHL) { return expandSuccess; }
+static bool TestRelative(HPATHL) { return relative; }
+static bool TestRelativeToApp(HPATHL, bool, bool, bool) { return relativeSuccess; }
 static bool TestCanonicalize(HPATHL, LPCWSTR) { return true; }
 static size_t TestNormalize(HPATHL path, LPCWSTR, bool, bool) { return Path_GetLength(path); }
 static bool TestCreateIni(HPATHL path, DWORD* size)
 {
     ++creates;
     createdPath = Path_Get(path) ? Path_Get(path) : L"";
+    if (failNewOnCreate) { failNewOnCreate = false; TestFailNew(1); }
     if (size) { *size = 0; }
     return createSuccess;
 }
@@ -61,9 +73,9 @@ static DWORD TestError(LPCWSTR, DWORD error) { ++errors; reportedError = error; 
 #define _CheckAndSetIniFile TestCheck
 #define _LoadRedirectDefaultDirectory TestLoadRedirect
 #define IniFileGetString TestReadRedirect
-#define Path_ExpandEnvStrings TestExpand
+#define Path_ExpandEnvStringsChecked TestExpand
 #define Path_IsRelative TestRelative
-#define Path_RelativeToApp TestRelativeToApp
+#define Path_RelativeToAppChecked TestRelativeToApp
 #define Path_CanonicalizeExText TestCanonicalize
 #define Path_NormalizeExText TestNormalize
 #define CreateIniFile TestCreateIni
@@ -156,7 +168,7 @@ int main()
     exists = true;
     createSuccess = false;
     int const beforeRedirectFailure = diagnostics;
-    TestFailNew(1);
+    failNewOnCreate = true;
     CHECK(_HandleIniFileRedirect(L"Notepad3", L"Notepad3.ini", Paths.IniFile, 1));
     CHECK(TestNewFailed() && !*GetFallback() && diagnostics == beforeRedirectFailure + 1);
     CHECK(wcscmp(Path_Get(Paths.IniFile), L"C:\\admin.ini") == 0);
@@ -178,6 +190,61 @@ int main()
     CHECK(wcscmp(GetFallback(), redirectValue) == 0);
 #endif
 
+    Paths.IniFile = Paths.IniFile ? Paths.IniFile : Path_Allocate(L"");
+    Path_Reset(Paths.IniFile, L"C:\\admin.ini");
+    exists = true;
+    createSuccess = false;
+    std::wstring boundary(PATHLONG_MAX_CCH - 1, L'x');
+    redirectValue = boundary.c_str();
+    int const beforeBoundary = creates;
+    CHECK(_HandleIniFileRedirect(L"Notepad3", L"Notepad3.ini", Paths.IniFile, 1));
+    CHECK(creates == beforeBoundary + 1 && createdPath == boundary);
+    SetFallback(L"C:\\existing-fallback.ini");
+    std::wstring oversized(PATHLONG_MAX_CCH, L'x');
+    redirectValue = oversized.c_str();
+    int const beforeOversized = creates;
+    int const beforeOversizedDiagnostics = diagnostics;
+    bool const redirected = _HandleIniFileRedirect(L"Notepad3", L"Notepad3.ini", Paths.IniFile, 1);
+    CHECK(!redirected && creates == beforeOversized);
+    CHECK(diagnostics == beforeOversizedDiagnostics + 1);
+    CHECK(wcscmp(GetFallback(), L"C:\\existing-fallback.ini") == 0);
+    CHECK(wcscmp(Path_Get(Paths.IniFile), L"C:\\admin.ini") == 0);
+
+    redirectValue = L"";
+    int const beforeEmpty = diagnostics;
+    CHECK(!_HandleIniFileRedirect(L"Notepad3", L"Notepad3.ini", Paths.IniFile, 1));
+    CHECK(creates == beforeOversized && diagnostics == beforeEmpty);
+
+    redirectValue = L"C:\\long-redirect-settings-directory\\Notepad3.ini";
+    int const beforePreparation = creates;
+    int const beforeDiagnostics = diagnostics;
+    TestFailNew(1);
+    CHECK(!_HandleIniFileRedirect(L"Notepad3", L"Notepad3.ini", Paths.IniFile, 1) && TestNewFailed());
+    TestFailLength();
+    CHECK(!_HandleIniFileRedirect(L"Notepad3", L"Notepad3.ini", Paths.IniFile, 1) && TestLengthFailed());
+    for (int failure = 1; failure <= 2; ++failure) {
+        TestFailHeap(failure);
+        CHECK(!_HandleIniFileRedirect(L"Notepad3", L"Notepad3.ini", Paths.IniFile, 1) && TestHeapFailed());
+    }
+    expandSuccess = false;
+    CHECK(!_HandleIniFileRedirect(L"Notepad3", L"Notepad3.ini", Paths.IniFile, 1));
+    expandSuccess = true;
+    relative = true;
+    relativeSuccess = false;
+    CHECK(!_HandleIniFileRedirect(L"Notepad3", L"Notepad3.ini", Paths.IniFile, 1));
+    relative = false;
+    relativeSuccess = true;
+    CHECK(creates == beforePreparation && diagnostics == beforeDiagnostics + 6);
+    CHECK(wcscmp(Path_Get(Paths.IniFile), L"C:\\admin.ini") == 0);
+    CHECK(wcscmp(GetFallback(), L"C:\\existing-fallback.ini") == 0);
+
+    checkSuccess = true;
+    redirectReads = 0;
+    secondRedirectValue = oversized.c_str();
+    int const beforeChain = diagnostics;
+    CHECK(_HandleIniFileRedirect(L"Notepad3", L"Notepad3.ini", Paths.IniFile, 2));
+    CHECK(wcscmp(Path_Get(Paths.IniFile), redirectValue) == 0);
+    CHECK(creates == beforePreparation && diagnostics == beforeChain + 1);
     Path_Release(Paths.IniFile);
 #if !STANDARD_INI_FALLBACK
     Path_Release(Paths.IniFileDefault);
