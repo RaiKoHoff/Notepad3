@@ -1537,6 +1537,21 @@ observe:
 //
 //  EditSaveFile()
 //
+static bool _PrepareAtomicSaveTemporaryFile(HPATHL file, LPWSTR tempFile)
+{
+    try {
+        std::wstring const directory(Path_DirectoryView(file));
+        return !directory.empty() && GetTempFileNameW(directory.c_str(), L"NP3", 0, tempFile);
+    }
+    catch (const std::bad_alloc&) {
+        DiagLog(L"Atomic save directory preparation failed: out of memory\n");
+    }
+    catch (const std::length_error&) {
+        DiagLog(L"Atomic save directory preparation failed: length limit exceeded\n");
+    }
+    return false;
+}
+
 bool EditSaveFile(
     HWND hwnd,
     const HPATHL hfile_pth,
@@ -1599,13 +1614,7 @@ bool EditSaveFile(
         // If file doesn't exist yet (new file), that's OK — no modTime to capture
 
         // Create temp file in same directory as target (ensures same-volume rename)
-        HPATHL hTempDir = Path_Copy(hfile_pth);
-        Path_RemoveFileSpec(hTempDir);
-        if (Path_IsNotEmpty(hTempDir) &&
-            GetTempFileNameW(Path_Get(hTempDir), L"NP3", 0, wchTempFile)) {
-            bUseTempFile = true;
-        }
-        Path_Release(hTempDir);
+        bUseTempFile = _PrepareAtomicSaveTemporaryFile(hfile_pth, wchTempFile);
     }
 
     ///~ FlushFileBuffers() in WriteFileXL() provides the durability guarantee

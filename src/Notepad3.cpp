@@ -13782,16 +13782,25 @@ bool FileSave(FileSaveFlags fSaveFlags)
         GetLngString(IDS_MUI_UNTITLED, wchFileName, COUNTOF(wchFileName));
         if (Path_IsNotEmpty(Paths.CurrentFile)) {
             // Format as "<filename>\n=>\n<dir>" for readability
-            WCHAR wchFileOnly[MAX_PATH_EXPLICIT] = { L'\0' };
-            Path_GetDisplayName(wchFileOnly, COUNTOF(wchFileOnly), Paths.CurrentFile, NULL, true);
-
-            HPATHL hpthDir = Path_Copy(Paths.CurrentFile);
-            Path_RemoveFileSpec(hpthDir);
-            WCHAR wchDirDisplay[MAX_PATH_EXPLICIT] = { L'\0' };
-            Path_GetDisplayName(wchDirDisplay, COUNTOF(wchDirDisplay), hpthDir, NULL, false);
-            Path_Release(hpthDir);
-
-            StringCchPrintfW(wchFileName, COUNTOF(wchFileName), L"\n%s\n\n➤ [%s]", wchFileOnly, wchDirDisplay);
+            try {
+                std::wstring const directory(Path_DirectoryView(Paths.CurrentFile));
+                WCHAR wchFileOnly[MAX_PATH_EXPLICIT] = { L'\0' };
+                WCHAR wchDirDisplay[MAX_PATH_EXPLICIT] = { L'\0' };
+                if (!Path_GetDisplayNamePathChecked(wchFileOnly, COUNTOF(wchFileOnly), Path_Get(Paths.CurrentFile), NULL, true) ||
+                    !Path_GetDisplayNamePathChecked(wchDirDisplay, COUNTOF(wchDirDisplay), directory.c_str(), NULL, false)) {
+                    InfoBoxLastError(L"FileSave", ERROR_OUTOFMEMORY);
+                    return false;
+                }
+                StringCchPrintfW(wchFileName, COUNTOF(wchFileName), L"\n%s\n\n➤ [%s]", wchFileOnly, wchDirDisplay);
+            }
+            catch (const std::bad_alloc&) {
+                InfoBoxLastError(L"FileSave", ERROR_OUTOFMEMORY);
+                return false;
+            }
+            catch (const std::length_error&) {
+                InfoBoxLastError(L"FileSave", ERROR_OUTOFMEMORY);
+                return false;
+            }
         }
 
         bool const  bDiscardOptOut = Settings2.DiscardOnClosingUntitledPasteBoard && Path_IsEmpty(Paths.CurrentFile) && IsPasteBoardActive();

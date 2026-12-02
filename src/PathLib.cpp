@@ -2073,14 +2073,19 @@ void PTHAPI Path_GetDisplayName(LPWSTR lpszDisplayName, const DWORD cchDisplayNa
 
 extern "C++" void Path_GetDisplayNamePath(LPWSTR lpszDisplayName, DWORD cchDisplayName, LPCWSTR path, LPCWSTR repl, bool bStripPath)
 {
+    Path_GetDisplayNamePathChecked(lpszDisplayName, cchDisplayName, path, repl, bStripPath);
+}
+
+extern "C++" bool Path_GetDisplayNamePathChecked(LPWSTR lpszDisplayName, DWORD cchDisplayName, LPCWSTR path, LPCWSTR repl, bool bStripPath)
+{
     if (!lpszDisplayName || (cchDisplayName == 0)) {
-        return;
+        return false;
     }
     if (!path || !*path) {
         if (!StrIsEmptyW(repl)) {
             StringCchCopyW(lpszDisplayName, cchDisplayName, repl);
         }
-        return;
+        return true;
     }
 
     try {
@@ -2094,6 +2099,7 @@ extern "C++" void Path_GetDisplayNamePath(LPWSTR lpszDisplayName, DWORD cchDispl
             }
         }
         StringCchCopyW(lpszDisplayName, cchDisplayName, display.c_str());
+        return true;
     }
     catch (const std::bad_alloc&) {
         _LogPathFailure(L"Path display name: allocation failed\n");
@@ -2101,6 +2107,7 @@ extern "C++" void Path_GetDisplayNamePath(LPWSTR lpszDisplayName, DWORD cchDispl
     catch (const std::length_error&) {
         _LogPathFailure(L"Path display name: length limit exceeded\n");
     }
+    return false;
 }
 // ----------------------------------------------------------------------------
 

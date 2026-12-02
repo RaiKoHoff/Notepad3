@@ -305,6 +305,34 @@ try {
         $runCommand,
         '} }'
     )
+    $fileSaveStart = $source.IndexOf('bool FileSave(FileSaveFlags fSaveFlags)', [StringComparison]::Ordinal)
+    $promptStart = $source.IndexOf('        // File or "Untitled" ...', $fileSaveStart, [StringComparison]::Ordinal)
+    $promptEnd = $source.IndexOf('        bool const  bDiscardOptOut', $promptStart, [StringComparison]::Ordinal)
+    if ($fileSaveStart -lt 0 -or $promptStart -lt 0 -or $promptEnd -lt 0) { throw 'Missing save confirmation path preparation' }
+    $prompt = $source.Substring($promptStart, $promptEnd - $promptStart)
+    Set-Content -LiteralPath (Join-Path $temp 'SavePrompt.inc') -Encoding utf8 -Value @(
+        "#define STANDARD_SAVE_PROMPT $([int]$prompt.Contains('Path_DirectoryView'))",
+        'static bool TestSavePromptText() {',
+        $prompt,
+        'StringCchCopyW(savePrompt, COUNTOF(savePrompt), wchFileName); return true;',
+        '}'
+    )
+    $editSource = Get-Content -LiteralPath (Join-Path $root 'src\Edit.cpp') -Raw
+    $atomic = [regex]::Match($editSource, '(?ms)^static bool _PrepareAtomicSaveTemporaryFile\(.*?^\}')
+    if (!$atomic.Success) { throw 'Missing atomic save directory preparation' }
+    $atomicStart = $editSource.IndexOf('        // Create temp file in same directory as target', [StringComparison]::Ordinal)
+    if ($atomicStart -lt 0) { throw 'Missing atomic save setup' }
+    $atomicEnd = [regex]::Match($editSource.Substring($atomicStart), '(?m)^    \}\r?$')
+    if (!$atomicEnd.Success) { throw 'Missing atomic save setup end' }
+    Set-Content -LiteralPath (Join-Path $temp 'AtomicDirectory.inc') -Encoding utf8 -Value @(
+        '#define STANDARD_ATOMIC_DIRECTORY 1',
+        $atomic.Value,
+        'static bool TestAtomicDirectory(HPATHL hfile_pth) {',
+        'WCHAR wchTempFile[MAX_PATH_EXPLICIT + 1] = {}; bool bUseTempFile = false;',
+        $editSource.Substring($atomicStart, $atomicEnd.Index),
+        'return bUseTempFile;',
+        '}'
+    )
     $clipStart = $source.IndexOf('    case IDM_EDIT_INSERT_FILENAME:', [StringComparison]::Ordinal)
     $clipEnd = $source.IndexOf('    case IDM_EDIT_INSERT_GUID:', $clipStart, [StringComparison]::Ordinal)
     if ($clipStart -lt 0 -or $clipEnd -lt 0) { throw 'Missing path clipboard commands' }

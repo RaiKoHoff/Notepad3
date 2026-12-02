@@ -117,6 +117,26 @@ static void GetLngString(int id, LPWSTR output, size_t capacity)
 {
     StringCchCopyW(output, capacity, id == IDS_MUI_UNTITLED ? L"Untitled" : L"[%s]");
 }
+static WCHAR savePrompt[XHUGE_BUFFER];
+#include "SavePrompt.inc"
+
+static int tempCalls;
+static bool tempSucceeds;
+static bool mutateDuringTemp;
+static WCHAR tempDirectory[1024];
+static UINT WINAPI TestGetTempFileNameW(LPCWSTR directory, LPCWSTR prefix, UINT unique, LPWSTR output)
+{
+    ++tempCalls;
+    if (wcscmp(prefix, L"NP3") != 0 || unique != 0) { std::abort(); }
+    if (mutateDuringTemp) { Path_Reset(Paths.CurrentFile, L"D:\\changed\\replacement.txt"); }
+    StringCchCopyW(tempDirectory, COUNTOF(tempDirectory), directory);
+    if (tempSucceeds) { StringCchCopyW(output, MAX_PATH_EXPLICIT + 1, L"C:\\temp.tmp"); }
+    return tempSucceeds ? 1 : 0;
+}
+#define GetTempFileNameW TestGetTempFileNameW
+#include "AtomicDirectory.inc"
+#undef GetTempFileNameW
+
 static bool IsSaveNeeded() { return modified; }
 static bool IsFileChangedFlagSet() { return changed; }
 static bool IsFileDeletedFlagSet() { return deleted; }
@@ -246,6 +266,57 @@ int main()
     CHECK(Paths.CurrentFile != nullptr);
     Settings.SaveBeforeRunningTools = false;
 
+    struct SaveDirectoryCase { LPCWSTR input; LPCWSTR directory; } const saveCases[] = {
+        { L"C:\\folder\\file.txt", L"C:\\folder" },
+        { L"C:\\file.txt", L"C:\\" },
+        { L"\\\\server\\share\\file.txt", L"\\\\server\\share" },
+        { L"folder\\/file.txt", L"folder\\" },
+        { L"file.txt", L"file.txt" },
+    };
+    tempSucceeds = true;
+    for (auto const& test : saveCases) {
+        CHECK(Path_Reset(Paths.CurrentFile, test.input) > 0);
+        CHECK(TestSavePromptText());
+        std::wstring const expected = std::wstring(L"[") + test.directory + L"]";
+        CHECK(wcsstr(savePrompt, expected.c_str()) != nullptr);
+        int const previousCalls = tempCalls;
+        CHECK(TestAtomicDirectory(Paths.CurrentFile));
+        CHECK(tempCalls == previousCalls + 1 && wcscmp(tempDirectory, test.directory) == 0);
+    }
+    tempSucceeds = false;
+    CHECK(!TestAtomicDirectory(Paths.CurrentFile));
+    CHECK(Path_Reset(Paths.CurrentFile, L"") > 0);
+    int const previousCalls = tempCalls;
+    CHECK(!TestAtomicDirectory(Paths.CurrentFile) && tempCalls == previousCalls);
+    CHECK(TestSavePromptText() && wcscmp(savePrompt, L"Untitled") == 0);
+
+#if STANDARD_SAVE_PROMPT && STANDARD_ATOMIC_DIRECTORY
+    LPCWSTR const longSavePath = L"C:\\long directory name for save\\long filename for save.txt";
+    CHECK(Path_Reset(Paths.CurrentFile, longSavePath) > 0);
+    for (int failAt = 1; failAt <= 3; ++failAt) {
+        errors = 0;
+        failNewAfter = failAt;
+        CHECK(!TestSavePromptText());
+        CHECK(!failNewAfter && errors == 1 && reportedError == ERROR_OUTOFMEMORY);
+    }
+    for (int kind = 0; kind < 2; ++kind) {
+        errors = 0;
+        if (kind == 0) { failNew = true; } else { failLength = true; }
+        CHECK(!TestSavePromptText());
+        CHECK(!failNew && !failLength && errors == 1 && reportedError == ERROR_OUTOFMEMORY);
+        int const callsBeforeFailure = tempCalls;
+        int const logsBeforeFailure = logs;
+        if (kind == 0) { failNew = true; } else { failLength = true; }
+        CHECK(!TestAtomicDirectory(Paths.CurrentFile));
+        CHECK(!failNew && !failLength && tempCalls == callsBeforeFailure && logs == logsBeforeFailure + 1);
+    }
+    tempSucceeds = true;
+    mutateDuringTemp = true;
+    CHECK(TestAtomicDirectory(Paths.CurrentFile));
+    CHECK(wcscmp(tempDirectory, L"C:\\long directory name for save") == 0);
+    mutateDuringTemp = false;
+#endif
+
 #if STANDARD_FILE_RUN
     CHECK(Path_Reset(Paths.CurrentFile, L"C:\\long directory name\\long filename.txt") > 0);
     for (int kind = 0; kind < 2; ++kind) {
@@ -361,6 +432,7 @@ int main()
     std::wstring longFile = L"C:\\" + std::wstring(200, L'x') + L"\\file.txt";
     Path_Reset(file, longFile.c_str());
     std::wstring const previous = lastCopyDirectory;
+    logs = 0;
     failNew = true;
     _RememberSaveCopyDirectory(lastCopyDirectory, file);
     CHECK(!failNew && lastCopyDirectory == previous && logs == 1);
