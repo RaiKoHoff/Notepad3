@@ -2588,7 +2588,7 @@ static bool _ShellOpenFolderInExplorer(HWND hwnd, const HPATHL hdir, DWORD* prep
 //  FileMRU helpers
 //
 struct FileMRUDialogData {
-    HPATHL output;
+    std::wstring* output;
     HWND list;
     unsigned long generation;
     bool closed;
@@ -2674,15 +2674,20 @@ static DWORD _FileMRU_GetSelectedPath(HWND hwndLV, HPATHL* output, int* selected
     }
 }
 
-static bool _FileMRU_PublishResult(HPATHL output, HPATHL path)
+static bool _FileMRU_PublishResult(std::wstring* output, HPATHL path)
 {
     if (!output || !path || !Path_Get(path)) { return false; }
-    size_t const length = Path_GetLength(path);
-    if (!Path_WriteAccessBuf(output, length) || Path_GetBufCount(output) <= length) {
+    try {
+        std::wstring result(Path_Get(path));
+        output->swap(result);
+        return true;
+    }
+    catch (const std::bad_alloc&) {
         return false;
     }
-    return Path_Reset(output, Path_Get(path)) > 0 && Path_Get(output) &&
-           wcscmp(Path_Get(output), Path_Get(path)) == 0;
+    catch (const std::length_error&) {
+        return false;
+    }
 }
 
 static void _FileMRU_ContextMenu(HWND hwnd, HWND hwndLV, LPARAM lParam)
@@ -3274,9 +3279,9 @@ CASE_WM_CTLCOLOR_SET:
 //  FileMRUDlg()
 //
 //
-bool FileMRUDlg(HWND hwnd, HPATHL hFilePath_out)
+extern "C++" bool FileMRUDlg(HWND hwnd, std::wstring& filePath)
 {
-    FileMRUDialogData data = { hFilePath_out, NULL, 0, false, false };
+    FileMRUDialogData data = { &filePath, NULL, 0, false, false };
     return (IsYesOkay(ThemedDialogBoxParam(Globals.hLngResContainer, MAKEINTRESOURCE(IDD_MUI_FILEMRU),
                       hwnd, FileMRUDlgProc, (LPARAM)&data)));
 }

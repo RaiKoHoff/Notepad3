@@ -6730,14 +6730,19 @@ static bool _HandleFileCommands(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lPar
     case IDM_FILE_RECENT:
         if (MRU_Count(Globals.pFileMRU) > 0) {
             if (FileSave(FSF_Ask)) {
-                HPATHL hfile_pth = Path_Allocate(NULL);
-                if (FileMRUDlg(hwnd, hfile_pth)) {
+                std::wstring filePath;
+                if (FileMRUDlg(hwnd, filePath)) {
+                    HPATHL const hfile_pth = _CopyStartupPath(filePath);
+                    if (!hfile_pth) {
+                        InfoBoxLastError(L"FileMRUDlg", ERROR_OUTOFMEMORY);
+                        break;
+                    }
                     FileLoadFlags fLoadFlags = FLF_DontSave;
                     fLoadFlags |= Settings.SkipUnicodeDetection ? FLF_SkipUnicodeDetect : FLF_None;
                     fLoadFlags |= Settings.SkipANSICodePageDetection ? FLF_SkipANSICPDetection : FLF_None;
                     FileLoad(hfile_pth, fLoadFlags, 0, 0);
+                    Path_Release(hfile_pth);
                 }
-                Path_Release(hfile_pth);
             }
         }
         break;

@@ -56,7 +56,9 @@ bool OpenWithDlg(HWND hwnd,LPCWSTR lpstrFile);
 extern "C++" bool FavoritesDlg(HWND hwnd, std::wstring& path);
 #endif
 bool AddToFavDlg(HWND hwnd, HPATHL hTargetPth);
-bool FileMRUDlg(HWND hwnd, HPATHL hFilePath_out);
+#ifdef __cplusplus
+extern "C++" bool FileMRUDlg(HWND hwnd, std::wstring& filePath);
+#endif
 bool ShellRevealInExplorer(const HPATHL hpth);
 bool ChangeNotifyDlg(HWND hwnd);
 bool ColumnWrapDlg(HWND hwnd,UINT uidDlg,UINT * iNumber);

@@ -110,7 +110,17 @@ try {
                 if (!$end.Success) { throw "Missing end of $signature" }
                 $source.Substring($start, $body + $end.Index + 1 - $start)
             }
-            Set-Content -LiteralPath (Join-Path $temp 'MRUDialog.inc') -Encoding utf8 -Value @($mruData.Value, ($mruDialogFunctions -join "`n"))
+            $mruTextResult = [int]$mruData.Value.Contains('std::wstring* output')
+            Set-Content -LiteralPath (Join-Path $temp 'MRUDialogMode.inc') -Encoding utf8 -Value "#define MRU_TEXT_RESULT $mruTextResult"
+            $mruWrapper = if ($mruTextResult) {
+                $start = $source.IndexOf('extern "C++" bool FileMRUDlg(', [StringComparison]::Ordinal)
+                if ($start -lt 0) { throw 'Missing FileMRUDlg wrapper' }
+                $body = $source.IndexOf('{', $start)
+                $end = [regex]::Match($source.Substring($body), '(?m)^}')
+                if (!$end.Success) { throw 'Missing FileMRUDlg wrapper end' }
+                $source.Substring($start, $body + $end.Index + 1 - $start)
+            }
+            Set-Content -LiteralPath (Join-Path $temp 'MRUDialog.inc') -Encoding utf8 -Value @($mruData.Value, ($mruDialogFunctions -join "`n"), $mruWrapper)
             & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl $workerFlags /std:c++20 /EHsc /I`"$temp`" `"$PSScriptRoot\TestFileMRUDialog.cpp`" MRUIconWorker.obj PathLib.obj DynStrg.obj TestSettings.obj /Fe:TestFileMRUDialog.exe /link /OPT:REF shell32.lib shlwapi.lib ole32.lib uuid.lib user32.lib comctl32.lib"
             if ($LASTEXITCODE -ne 0) { throw 'File MRU dialog test build failed' }
             & (Join-Path $temp 'TestFileMRUDialog.exe')
