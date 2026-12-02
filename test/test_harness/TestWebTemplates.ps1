@@ -55,18 +55,22 @@ try {
     if (!$source.Contains('bool LaunchNewInstance(')) { throw 'Missing new-instance launch function' }
     Set-Content (Join-Path $temp 'LaunchNewInstance.inc') ($launchFunctions -join "`n") -Encoding utf8
     $config = Get-Content (Join-Path $root 'src\Config\Config.cpp') -Raw
+    $iniReaders = foreach ($signature in @('static size_t _CopyIniString(', 'extern "C" size_t TmpCacheGetString(', 'extern "C" size_t IniSectionGetString(', 'extern "C" size_t IniSectionGetStringNoQuotes(')) {
+        $start = $config.IndexOf($signature, [StringComparison]::Ordinal)
+        if ($start -lt 0) { continue }
+        $body = $config.IndexOf('{', $start)
+        $functionEnd = [regex]::Match($config.Substring($body), '(?m)^}')
+        if (!$functionEnd.Success) { throw "Missing end of $signature" }
+        $config.Substring($start, $body + $functionEnd.Index + 1 - $start)
+    }
+    if ($iniReaders.Count -ne 4) { throw 'Missing INI string copy helper or readers' }
+    Set-Content (Join-Path $temp 'IniStringReaders.inc') ($iniReaders -join "`n") -Encoding utf8
     $assignment = $config.IndexOf('static void _AssignAdvancedSetting(', [StringComparison]::Ordinal)
     if ($assignment -lt 0) { throw 'Missing advanced setting assignment' }
     $body = $config.IndexOf('{', $assignment)
     $assignmentEnd = [regex]::Match($config.Substring($body), '(?m)^}')
     if (!$assignmentEnd.Success) { throw 'Missing advanced setting assignment end' }
     Set-Content (Join-Path $temp 'AdvancedSettingAssignment.inc') $config.Substring($assignment, $body + $assignmentEnd.Index + 1 - $assignment) -Encoding utf8
-    $menuName = $config.IndexOf('static void _LoadWebTemplateMenuName(', [StringComparison]::Ordinal)
-    if ($menuName -lt 0) { throw 'Missing WebTemplate menu-name loader' }
-    $body = $config.IndexOf('{', $menuName)
-    $menuNameEnd = [regex]::Match($config.Substring($body), '(?m)^}')
-    if (!$menuNameEnd.Success) { throw 'Missing WebTemplate menu-name loader end' }
-    Set-Content (Join-Path $temp 'WebTemplateMenuName.inc') $config.Substring($menuName, $body + $menuNameEnd.Index + 1 - $menuName) -Encoding utf8
     $filters = $config.IndexOf('    IniSectionGetStringNoQuotes(IniSecSettings2, L"FileDlgFilters"', [StringComparison]::Ordinal)
     if ($filters -lt 0) { throw 'Missing file filter settings block' }
     $filtersEnd = $config.IndexOf('    // handle deprecated', $filters, [StringComparison]::Ordinal)

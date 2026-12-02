@@ -280,20 +280,21 @@ void EnableCmd(HMENU menu, int id, bool state) {
     enabled[id] = state;
     EnableMenuItem(menu, id, MF_BYCOMMAND | (state ? MF_ENABLED : MF_GRAYED));
 }
-size_t IniSectionGetStringNoQuotes(LPCWSTR, LPCWSTR key, LPCWSTR fallback, LPWSTR output, size_t count) {
-    const auto value = iniValues.find(key);
-    StringCchCopyW(output, count, value == iniValues.end() ? fallback : value->second.c_str());
-    StrTrimW(output, L"\"'");
-    if (failSettingKey && wcscmp(failSettingKey, key) == 0) {
-        failSettingKey = nullptr;
-        failNextNew = true;
+struct TestIni {
+    LPCWSTR GetValue(LPCWSTR, LPCWSTR key, LPCWSTR fallback, bool*) const {
+        const auto value = iniValues.find(key);
+        if (failSettingKey && wcscmp(failSettingKey, key) == 0) {
+            failSettingKey = nullptr;
+            failNextNew = true;
+        }
+        return value == iniValues.end() ? fallback : value->second.c_str();
     }
-    return wcslen(output);
-}
+};
+TestIni s_INI, s_TMPINI;
+#include "IniStringReaders.inc"
 int settingsDiagnostics = 0;
 void DiagLog(LPCWSTR, ...) { ++settingsDiagnostics; }
 #include "AdvancedSettingAssignment.inc"
-#include "WebTemplateMenuName.inc"
 
 void LoadWebTemplateSettings() {
     LPCWSTR const IniSecSettings2 = L"Settings2";
@@ -442,6 +443,44 @@ int wmain() {
         ++checks;
         if (!result) { std::cerr << "FAIL: " << name << '\n'; ++failures; }
     };
+    using IniReader = size_t (*)(LPCWSTR, LPCWSTR, LPCWSTR, LPWSTR, size_t);
+    for (IniReader read : {TmpCacheGetString, IniSectionGetString, IniSectionGetStringNoQuotes}) {
+        WCHAR buffer[4]{};
+        iniValues[L"unicode"] = L"ab\U0001F600";
+        size_t length = read(L"s", L"unicode", L"", buffer, COUNTOF(buffer));
+        check("INI string reader avoids a split surrogate at the boundary",
+            length == 2 && std::wstring(buffer) == L"ab");
+        length = read(L"s", L"unicode", L"", buffer, 3);
+        check("INI string reader retains a full prefix before the pair",
+            length == 2 && std::wstring(buffer) == L"ab");
+        length = read(L"s", L"missing", L"x\U0001F600", buffer, COUNTOF(buffer));
+        check("INI string reader retains a complete pair in the default",
+            length == 3 && std::wstring(buffer) == L"x\U0001F600");
+        length = read(L"s", L"unicode", L"", buffer, 1);
+        check("INI string reader terminates a one-unit buffer",
+            length == 0 && buffer[0] == L'\0');
+        buffer[0] = L'z';
+        length = read(L"s", L"unicode", L"", buffer, 0);
+        check("INI string reader handles zero capacity", length == 0 && buffer[0] == L'z');
+    }
+    WCHAR quoted[41]{};
+    iniValues[L"quoted"] = L"\"" + std::wstring(40, L'b') + L"\"";
+    check("quoted INI string keeps the full bounded value",
+        IniSectionGetStringNoQuotes(L"s", L"quoted", L"", quoted, COUNTOF(quoted)) == 40
+        && std::wstring(quoted) == std::wstring(40, L'b'));
+    iniValues[L"quoted"] = L"\"ab'cd\"";
+    WCHAR truncated[4]{};
+    check("quoted INI string retains an interior quote at the truncation boundary",
+        IniSectionGetStringNoQuotes(L"s", L"quoted", L"", truncated, COUNTOF(truncated)) == 3
+        && std::wstring(truncated) == L"ab'");
+    iniValues[L"quoted"] = L"'\"a'b\"'";
+    check("INI string reader trims multiple quotes at either end",
+        IniSectionGetStringNoQuotes(L"s", L"quoted", L"", quoted, COUNTOF(quoted)) == 3
+        && std::wstring(quoted) == L"a'b");
+    iniValues[L"quoted"] = L"\"'";
+    check("INI string reader handles quote-only values",
+        IniSectionGetStringNoQuotes(L"s", L"quoted", L"", quoted, COUNTOF(quoted)) == 0
+        && quoted[0] == L'\0');
     reset();
     check("new instance quotes file and passes window position",
         LaunchNewInstance(nullptr, L"/n", L"C:\\Notes\\some file.txt")

@@ -291,6 +291,34 @@ extern "C" void CloseIniFileSaveMutex(void)
 
 static CSimpleIni s_TMPINI(s_bIsUTF8, s_bUseMultiKey, s_bUseMultiLine);
 
+static size_t _CopyIniString(LPCWSTR value, LPWSTR output, size_t count, bool stripQuotes)
+{
+    if (!output || !count) {
+        return 0;
+    }
+    if (!value) {
+        output[0] = L'\0';
+        return 0;
+    }
+    if (stripQuotes) {
+        while (*value == L'"' || *value == L'\'') {
+            ++value;
+        }
+    }
+    size_t length = wcslen(value);
+    if (stripQuotes) {
+        while (length && (value[length - 1] == L'"' || value[length - 1] == L'\'')) {
+            --length;
+        }
+    }
+    size_t copied = min(length, count - 1);
+    if (copied && value[copied - 1] >= 0xD800 && value[copied - 1] <= 0xDBFF) {
+        --copied;
+    }
+    StringCchCopyNW(output, count, value, copied);
+    return copied;
+}
+
 extern "C" bool CopyToTmpCache(LPCSTR lpIniFileResource) {
     if (StrIsEmptyA(lpIniFileResource)) {
         return false;
@@ -302,10 +330,11 @@ extern "C" bool CopyToTmpCache(LPCSTR lpIniFileResource) {
 extern "C" size_t TmpCacheGetString(LPCWSTR lpSectionName, LPCWSTR lpKeyName, LPCWSTR lpDefault,
     LPWSTR lpReturnedString, const size_t cchReturnedString) {
     bool bHasMultiple = false;
-    StringCchCopy(lpReturnedString, cchReturnedString,
-        s_TMPINI.GetValue(lpSectionName, lpKeyName, lpDefault, &bHasMultiple));
+    size_t const length = _CopyIniString(
+        s_TMPINI.GetValue(lpSectionName, lpKeyName, lpDefault, &bHasMultiple),
+        lpReturnedString, cchReturnedString, false);
     //assert(!bHasMultiple);
-    return StringCchLen(lpReturnedString, cchReturnedString);
+    return length;
 }
 
 extern "C" bool TmpCacheSetString(LPCWSTR lpSectionName, LPCWSTR lpKeyName, LPCWSTR lpString) {
@@ -485,10 +514,11 @@ extern "C" size_t IniSectionGetString(LPCWSTR lpSectionName, LPCWSTR lpKeyName, 
                                       LPWSTR lpReturnedString, const size_t cchReturnedString)
 {
     bool bHasMultiple = false;
-    StringCchCopy(lpReturnedString, cchReturnedString,
-                   s_INI.GetValue(lpSectionName, lpKeyName, lpDefault, &bHasMultiple));
+    size_t const length = _CopyIniString(
+        s_INI.GetValue(lpSectionName, lpKeyName, lpDefault, &bHasMultiple),
+        lpReturnedString, cchReturnedString, false);
     //assert(!bHasMultiple);
-    return StringCchLen(lpReturnedString, cchReturnedString);
+    return length;
 }
 // ============================================================================
 
@@ -497,11 +527,11 @@ extern "C" size_t IniSectionGetStringNoQuotes(LPCWSTR lpSectionName, LPCWSTR lpK
                                               LPWSTR lpReturnedString, const size_t cchReturnedString)
 {
     bool bHasMultiple = false;
-    StringCchCopy(lpReturnedString, cchReturnedString,
-                   s_INI.GetValue(lpSectionName, lpKeyName, lpDefault, &bHasMultiple));
+    size_t const length = _CopyIniString(
+        s_INI.GetValue(lpSectionName, lpKeyName, lpDefault, &bHasMultiple),
+        lpReturnedString, cchReturnedString, true);
     //assert(!bHasMultiple);
-    StrTrim(lpReturnedString, L"\"'");
-    return StringCchLen(lpReturnedString, cchReturnedString);
+    return length;
 }
 // ============================================================================
 
@@ -1318,17 +1348,6 @@ static void _AssignAdvancedSetting(std::wstring& target, LPCWSTR value, LPCWSTR 
     }
 }
 
-static void _LoadWebTemplateMenuName(LPCWSTR section, LPCWSTR key, LPWSTR output, size_t count)
-{
-    WCHAR value[WEBTEMPLATE_MENU_NAME_MAX + 3] = { L'\0' };
-    IniSectionGetStringNoQuotes(section, key, L"", value, COUNTOF(value));
-    StringCchCopyW(output, count, value);
-    size_t const length = wcslen(output);
-    if (length && output[length - 1] >= 0xD800 && output[length - 1] <= 0xDBFF) {
-        output[length - 1] = L'\0';
-    }
-}
-
 static bool _LoadToolSetting(std::wstring& target, LPCWSTR section, LPCWSTR key)
 {
     try {
@@ -1674,16 +1693,16 @@ void LoadSettings()
     IniSectionGetStringNoQuotes(IniSecSettings2, L"WebTemplate1", L"https://google.com/search?q=%s", pPathBuffer, PATHLONG_MAX_CCH);
     _AssignAdvancedSetting(Settings2.WebTemplate1, pPathBuffer, L"WebTemplate1");
     //~GetMenuStringW(Globals.hCtxMenu, CMD_WEBACTION1, WebTmpl1MenuName, COUNTOF(WebTmpl1MenuName), MF_BYCOMMAND))
-    _LoadWebTemplateMenuName(IniSecSettings2, L"WebTmpl1MenuName", Settings2.WebTmpl1MenuName, COUNTOF(Settings2.WebTmpl1MenuName));
+    IniSectionGetStringNoQuotes(IniSecSettings2, L"WebTmpl1MenuName", L"", Settings2.WebTmpl1MenuName, COUNTOF(Settings2.WebTmpl1MenuName));
 
     IniSectionGetStringNoQuotes(IniSecSettings2, L"WebTemplate2", L"https://en.wikipedia.org/w/index.php?search=%s", pPathBuffer, PATHLONG_MAX_CCH);
     _AssignAdvancedSetting(Settings2.WebTemplate2, pPathBuffer, L"WebTemplate2");
     //~GetMenuStringW(Globals.hMainMenu, CMD_WEBACTION2, WebTmpl2MenuName, COUNTOF(WebTmpl2MenuName), MF_BYCOMMAND))
-    _LoadWebTemplateMenuName(IniSecSettings2, L"WebTmpl2MenuName", Settings2.WebTmpl2MenuName, COUNTOF(Settings2.WebTmpl2MenuName));
+    IniSectionGetStringNoQuotes(IniSecSettings2, L"WebTmpl2MenuName", L"", Settings2.WebTmpl2MenuName, COUNTOF(Settings2.WebTmpl2MenuName));
 
     IniSectionGetStringNoQuotes(IniSecSettings2, L"WebTemplate3", L"${FILE_URL}", pPathBuffer, PATHLONG_MAX_CCH);
     _AssignAdvancedSetting(Settings2.WebTemplate3, pPathBuffer, L"WebTemplate3");
-    _LoadWebTemplateMenuName(IniSecSettings2, L"WebTmpl3MenuName", Settings2.WebTmpl3MenuName, COUNTOF(Settings2.WebTmpl3MenuName));
+    IniSectionGetStringNoQuotes(IniSecSettings2, L"WebTmpl3MenuName", L"", Settings2.WebTmpl3MenuName, COUNTOF(Settings2.WebTmpl3MenuName));
 
     Settings2.LexerSQLNumberSignAsComment = IniSectionGetBool(IniSecSettings2, L"LexerSQLNumberSignAsComment", true);
 
