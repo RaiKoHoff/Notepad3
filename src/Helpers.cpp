@@ -1696,18 +1696,31 @@ extern "C++" bool ExtractSelectionOrTokenAtCaret(std::wstring& token)
 //  Safe to call for both relative and absolute paths — Path_CanonicalizeEx
 //  only joins the anchor when the path IS relative.
 //
-void Path_CanonicalizeWithDocAnchor(HPATHL hpth)
+bool Path_CanonicalizeWithDocAnchor(HPATHL hpth)
 {
-    HPATHL hAnchor = Path_Allocate(NULL);
-    if (Path_IsNotEmpty(Paths.CurrentFile)) {
-        Path_Reset(hAnchor, Path_Get(Paths.CurrentFile));
-        Path_RemoveFileSpec(hAnchor);
+    try {
+        std::wstring anchor;
+        if (Path_IsNotEmpty(Paths.CurrentFile)) {
+            std::wstring_view const directory = Path_DirectoryView(Paths.CurrentFile);
+            if (!directory.empty()) {
+                anchor.assign(directory);
+            }
+        }
+        LPCWSTR const base = anchor.empty() ? Paths.WorkingDirectory.c_str() : anchor.c_str();
+        if (Path_CanonicalizeExText(hpth, base)) {
+            return true;
+        }
     }
-    if (Path_IsEmpty(hAnchor) && !Paths.WorkingDirectory.empty()) {
-        Path_Reset(hAnchor, Paths.WorkingDirectory.c_str());
+    catch (const std::bad_alloc&) {
+        InfoBoxLastError(L"Path_CanonicalizeWithDocAnchor", ERROR_OUTOFMEMORY);
+        return false;
     }
-    Path_CanonicalizeEx(hpth, hAnchor);
-    Path_Release(hAnchor);
+    catch (const std::length_error&) {
+        InfoBoxLastError(L"Path_CanonicalizeWithDocAnchor", ERROR_OUTOFMEMORY);
+        return false;
+    }
+    InfoBoxLastError(L"Path_CanonicalizeWithDocAnchor", ERROR_INVALID_DATA);
+    return false;
 }
 
 
@@ -1781,7 +1794,9 @@ bool ResolveSelectionToPath(LPCWSTR token, HPATHL hpthOut, bool* isDir)
         return false;
     }
 
-    Path_CanonicalizeWithDocAnchor(hpthOut);
+    if (!Path_CanonicalizeWithDocAnchor(hpthOut)) {
+        return false;
+    }
 
     if (Path_IsExistingFile(hpthOut)) {
         return true;

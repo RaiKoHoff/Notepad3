@@ -1074,6 +1074,41 @@ extern "C++" int Path_StrgComparePathText(HPATHL first, HPATHL second, LPCWSTR b
 // ----------------------------------------------------------------------------
 
 
+extern "C++" {
+static std::wstring_view _PathTrimDirectory(std::wstring_view original)
+{
+    std::wstring_view result = original;
+    while (!result.empty() && (_PathTrimSpace(result.back()) || result.back() == L'\\')) {
+        result.remove_suffix(1);
+    }
+    while (!result.empty() && (_PathTrimSpace(result.back()) || result.back() == L'/')) {
+        result.remove_suffix(1);
+    }
+
+    size_t const drive = original.starts_with(L"\\\\?\\") ? 4 : 0;
+    if (original.size() >= drive + 3 &&
+        ((original[drive] >= L'A' && original[drive] <= L'Z') ||
+         (original[drive] >= L'a' && original[drive] <= L'z')) &&
+        original[drive + 1] == L':' && original[drive + 2] == L'\\' &&
+        result.size() == drive + 2) {
+        result = original.substr(0, drive + 3);
+    }
+    return result;
+}
+}
+
+extern "C++" std::wstring_view Path_DirectoryView(HPATHL path)
+{
+    LPCWSTR const text = Path_Get(path);
+    if (!text) { return {}; }
+    std::wstring_view original(text);
+    LPCWSTR const file = Path_FindFileNamePath(text);
+    if (file > text) {
+        original = original.substr(0, static_cast<size_t>(file - text));
+    }
+    return _PathTrimDirectory(original);
+}
+
 bool PTHAPI Path_RemoveFileSpec(HPATHL hpth_in_out)
 {
     HSTRINGW hstr_io = ToHStrgW(hpth_in_out);
@@ -1092,22 +1127,7 @@ bool PTHAPI Path_RemoveFileSpec(HPATHL hpth_in_out)
     StrgSanitize(hstr_io);
 
     std::wstring_view const original(StrgGet(hstr_io));
-    std::wstring_view result = original;
-    while (!result.empty() && (_PathTrimSpace(result.back()) || result.back() == L'\\')) {
-        result.remove_suffix(1);
-    }
-    while (!result.empty() && (_PathTrimSpace(result.back()) || result.back() == L'/')) {
-        result.remove_suffix(1);
-    }
-
-    size_t const drive = original.starts_with(L"\\\\?\\") ? 4 : 0;
-    if (original.size() >= drive + 3 &&
-        ((original[drive] >= L'A' && original[drive] <= L'Z') ||
-         (original[drive] >= L'a' && original[drive] <= L'z')) &&
-        original[drive + 1] == L':' && original[drive + 2] == L'\\' &&
-        result.size() == drive + 2) {
-        result = original.substr(0, drive + 3);
-    }
+    std::wstring_view const result = _PathTrimDirectory(original);
     StrgDelete(hstr_io, result.size(), original.size() - result.size());
 
     return true;

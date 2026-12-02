@@ -25,6 +25,7 @@
 #ifdef __cplusplus
 extern "C++" {
 #include <string>
+#include <string_view>
 // Return Win32 errors and leave input unchanged on failure; string allocation can throw.
 DWORD Path_ExpandCommandLine(std::wstring& command);
 DWORD Path_ExpandToolSetting(std::wstring& command);
@@ -43,6 +44,8 @@ bool Path_GetFileAttributesExPath(LPCWSTR path, GET_FILEEX_INFO_LEVELS level, LP
 DWORD Path_GetFileAttributesPath(LPCWSTR path);
 bool Path_IsValidUNCPath(LPCWSTR path);
 LPCWSTR Path_FindFileNamePath(LPCWSTR path);
+// The view is invalidated by mutation or release of the path handle.
+std::wstring_view Path_DirectoryView(HPATHL path);
 void Path_GetDisplayNamePath(LPWSTR display, DWORD capacity, LPCWSTR path, LPCWSTR replacement, bool stripPath);
 // Unvalidated links are left unchanged; allocation during string assignment can throw.
 bool Path_ResolveShortcutText(std::wstring& path);

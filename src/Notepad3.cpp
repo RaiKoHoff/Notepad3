@@ -10157,11 +10157,19 @@ bool HandleHotSpotURLClicked(const DocPos position, const HYPERLINK_OPS operatio
                 }
 
                 HPATHL hfile_pth = Path_Allocate(szUnEscW);
+                if (!hfile_pth || !Path_Get(hfile_pth) || wcscmp(Path_Get(hfile_pth), szUnEscW) != 0) {
+                    Path_Release(hfile_pth);
+                    InfoBoxLastError(L"Hyperlink", ERROR_OUTOFMEMORY);
+                    return true;
+                }
                 // Anchor relative file:// URLs to the directory of the current
                 // document, falling back to the working directory. Never to
                 // Paths.ModuleDirectory — that resolves against Notepad3's
                 // install dir, which is rarely what the author intended.
-                Path_CanonicalizeWithDocAnchor(hfile_pth);
+                if (!Path_CanonicalizeWithDocAnchor(hfile_pth)) {
+                    Path_Release(hfile_pth);
+                    return true;
+                }
 
                 bool success = false;
                 FileLoadFlags fLoadFlags = FLF_None;

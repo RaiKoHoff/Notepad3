@@ -20,9 +20,12 @@ int TestBackgroundWorker(void);
 #endif
 bool TestExtractSelection(WCHAR* output, size_t capacity);
 HPATHL TestResolveSelectionForOpen(int* line, bool* isDir);
+bool TestDirectoryView(HPATHL path, LPCWSTR expected);
+bool TestHyperlinkPathPreparation(LPCWSTR path, bool* prepared);
 
 #define UNEXPECTED() do { fprintf(stderr, "Unexpected application stub: %s\n", __func__); abort(); } while (0)
-void WINAPI TestOutputDebugStringW(LPCWSTR message) { (void)message; UNEXPECTED(); }
+static bool allowPathDiagnostics;
+void WINAPI TestOutputDebugStringW(LPCWSTR message) { (void)message; if (!allowPathDiagnostics) UNEXPECTED(); }
 int timsort(void* base, size_t count, size_t width, int (*compare)(const void*, const void*))
 { (void)base; (void)count; (void)width; (void)compare; UNEXPECTED(); }
 static int reportedErrors;
@@ -51,6 +54,8 @@ BOOL WINAPI TestHeapFree(HANDLE heap, DWORD flags, LPVOID memory)
 DWORD InfoBoxLastError(LPCWSTR message, DWORD error)
 {
     if (!message || (wcscmp(message, L"ResolveSelectionToPath") != 0 &&
+                     wcscmp(message, L"Path_CanonicalizeWithDocAnchor") != 0 &&
+                     wcscmp(message, L"Hyperlink") != 0 &&
                      wcscmp(message, L"ExtractSelectionOrTokenAtCaret") != 0)) UNEXPECTED();
     ++reportedErrors;
     reportedError = error;
@@ -280,16 +285,87 @@ int main(void)
     HPATHL documentAnchor = Path_Copy(CURRENT_FILE);
     CHECK(Path_RemoveFileSpec(documentAnchor) && Path_Append(documentAnchor, L"relative.txt"));
     CHECK(Path_Reset(resolved, L"relative.txt") > 0);
-    Path_CanonicalizeWithDocAnchor(resolved);
+    CHECK(Path_CanonicalizeWithDocAnchor(resolved));
     CHECK(Path_StrgComparePath(resolved, documentAnchor, NULL, false) == 0);
     HPATHL currentFile = CURRENT_FILE;
     CURRENT_FILE = NULL;
     CHECK(Path_Reset(resolved, L"relative.txt") > 0);
-    Path_CanonicalizeWithDocAnchor(resolved);
+    CHECK(Path_CanonicalizeWithDocAnchor(resolved));
     CHECK(wcscmp(Path_Get(resolved), L"C:\\different-working-directory\\relative.txt") == 0);
     CURRENT_FILE = currentFile;
     CHECK(TestSetWorkingDirectory(Path_Get(workingDirectory)));
     Path_Release(documentAnchor);
+    struct DirectoryViewCase { LPCWSTR input; LPCWSTR expected; } const directoryCases[] = {
+        { L"", L"" },
+        { L"filename.txt", L"filename.txt" },
+        { L"C:\\", L"C:\\" },
+        { L"C:\\file.txt", L"C:\\" },
+        { L"\\\\?\\C:\\file.txt", L"\\\\?\\C:\\" },
+        { L"C:\\folder\\file.txt", L"C:\\folder" },
+        { L"C:\\folder\\", L"C:\\folder" },
+        { L"folder\\/file.txt", L"folder\\" },
+        { L"folder \\file.txt", L"folder" },
+        { L"\\\\server\\share\\folder\\file.txt", L"\\\\server\\share\\folder" }
+    };
+    for (size_t i = 0; i < ARRAYSIZE(directoryCases); ++i) {
+        HPATHL directoryPath = Path_Allocate(directoryCases[i].input);
+        CHECK(directoryPath && TestDirectoryView(directoryPath, directoryCases[i].expected));
+        CHECK(Path_RemoveFileSpec(directoryPath));
+        CHECK(wcscmp(Path_Get(directoryPath), directoryCases[i].expected) == 0);
+        Path_Release(directoryPath);
+    }
+    HPATHL alias = Path_Allocate(L"C:\\a-long-document-directory\\file.txt");
+    CURRENT_FILE = alias;
+    CHECK(Path_CanonicalizeWithDocAnchor(alias));
+    CHECK(wcscmp(Path_Get(alias), L"C:\\a-long-document-directory\\file.txt") == 0);
+    CHECK(Path_Reset(alias, L"folder\\file.txt") > 0);
+    HPATHL legacyAlias = Path_Copy(alias);
+    HPATHL legacyAnchor = Path_Copy(alias);
+    CHECK(Path_RemoveFileSpec(legacyAnchor) && Path_CanonicalizeEx(legacyAlias, legacyAnchor));
+    CHECK(Path_CanonicalizeWithDocAnchor(alias));
+    CHECK(wcscmp(Path_Get(alias), Path_Get(legacyAlias)) == 0);
+    Path_Release(legacyAlias);
+    Path_Release(legacyAnchor);
+    CHECK(Path_Reset(alias, L"\\file.txt") > 0);
+    CHECK(TestSetWorkingDirectory(L"C:\\fallback"));
+    CHECK(Path_Reset(resolved, L"relative.txt") > 0);
+    CHECK(Path_CanonicalizeWithDocAnchor(resolved));
+    CHECK(wcscmp(Path_Get(resolved), L"C:\\fallback\\relative.txt") == 0);
+    CHECK(TestSetWorkingDirectory(Path_Get(workingDirectory)));
+    CHECK(Path_Reset(alias, L"C:\\a-long-document-directory\\file.txt") > 0);
+    CHECK(Path_Reset(resolved, L"relative.txt") > 0);
+    reportedErrors = 0;
+    TestFailNextNew();
+    CHECK(!Path_CanonicalizeWithDocAnchor(resolved));
+    CHECK(reportedErrors == 1 && reportedError == ERROR_OUTOFMEMORY);
+    CHECK(wcscmp(Path_Get(resolved), L"relative.txt") == 0);
+    reportedErrors = 0;
+    TestFailNextNew();
+    CHECK(!ResolveSelectionToPath(L"x", resolved, &isDir));
+    CHECK(!isDir && reportedErrors == 1 && reportedError == ERROR_OUTOFMEMORY);
+    CHECK(wcscmp(Path_Get(resolved), L"x") == 0);
+    bool prepared = false;
+    reportedErrors = 0;
+    CHECK(TestHyperlinkPathPreparation(L"file.txt", &prepared) && prepared && reportedErrors == 0);
+    TestFailNextNew();
+    CHECK(TestHyperlinkPathPreparation(L"file.txt", &prepared) && !prepared);
+    CHECK(reportedErrors == 1 && reportedError == ERROR_OUTOFMEMORY);
+    reportedErrors = 0;
+    failHeapSize = 1;
+    CHECK(TestHyperlinkPathPreparation(L"file.txt", &prepared) && !prepared);
+    CHECK(!failHeapSize && reportedErrors == 1 && reportedError == ERROR_OUTOFMEMORY);
+    CHECK(Path_Reset(alias, L"C:\\d\\file.txt") > 0);
+    CHECK(Path_Reset(resolved, L"relative.txt") > 0);
+    reportedErrors = 0;
+    allowPathDiagnostics = true;
+    failHeapSize = 1;
+    CHECK(!Path_CanonicalizeWithDocAnchor(resolved));
+    CHECK(!failHeapSize && reportedErrors == 1 && reportedError == ERROR_INVALID_DATA);
+    CHECK(wcscmp(Path_Get(resolved), L"relative.txt") == 0);
+    allowPathDiagnostics = false;
+    reportedErrors = 0;
+    CURRENT_FILE = currentFile;
+    Path_Release(alias);
     CURRENT_FILE = NULL;
     CHECK(ResolveSelectionToPath(Path_FindFileName(currentFile), resolved, NULL));
     CHECK(Path_StrgComparePath(resolved, currentFile, workingDirectory, true) == 0);

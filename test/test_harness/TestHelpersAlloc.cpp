@@ -26,6 +26,15 @@ bool TestSetWorkingDirectory(LPCWSTR text)
 
 #include "ResolveSelectionForOpen.inc"
 
+extern "C" bool TestHyperlinkPathPreparation(LPCWSTR szUnEscW, bool* prepared)
+{
+    *prepared = false;
+#include "HyperlinkPathPreparation.inc"
+    *prepared = true;
+    Path_Release(hfile_pth);
+    return true;
+}
+
 extern "C" HPATHL TestResolveSelectionForOpen(int* line, bool* isDir)
 {
     return _ResolveSelectionForOpen(line, isDir);
@@ -36,6 +45,11 @@ extern "C" bool TestExtractSelection(WCHAR* output, size_t capacity)
     std::wstring token;
     bool const ok = ExtractSelectionOrTokenAtCaret(token);
     return SUCCEEDED(StringCchCopyW(output, capacity, token.c_str())) && ok;
+}
+
+extern "C" bool TestDirectoryView(HPATHL path, LPCWSTR expected)
+{
+    return Path_DirectoryView(path) == std::wstring_view(expected);
 }
 
 static bool failNextNew;
