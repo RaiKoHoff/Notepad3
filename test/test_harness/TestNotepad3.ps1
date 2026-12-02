@@ -193,6 +193,52 @@ try {
     & (Join-Path $temp 'TestStartupPaths.exe')
     if ($LASTEXITCODE -ne 0) { throw "Startup paths tests failed: $LASTEXITCODE" }
 
+    $splitFunctions = foreach ($signature in @('static inline bool _IsAllDigitsW(', 'bool SplitFilePathLineNum(')) {
+        $start = $helperSource.IndexOf($signature, [StringComparison]::Ordinal)
+        if ($start -lt 0) { throw "Missing $signature" }
+        $body = $helperSource.IndexOf('{', $start)
+        $end = [regex]::Match($helperSource.Substring($body), '(?m)^}')
+        if (!$end.Success) { throw "Missing end of $signature" }
+        $helperSource.Substring($start, $body + $end.Index + 1 - $start)
+    }
+    $standardFileUrl = $source.Contains('static DWORD _PrepareFileUrlTooltip(')
+    if ($standardFileUrl) {
+        $fileUrlFunctions = foreach ($signature in @('static bool _IsFileUrlForTooltip(', 'static DWORD _PrepareFileUrlTooltip(')) {
+            $start = $source.IndexOf($signature, [StringComparison]::Ordinal)
+            $body = $source.IndexOf('{', $start)
+            $end = [regex]::Match($source.Substring($body), '(?m)^}')
+            if ($start -lt 0 -or !$end.Success) { throw "Missing $signature" }
+            $source.Substring($start, $body + $end.Index + 1 - $start)
+        }
+        $fileUrlStart = $source.IndexOf('                if (_IsFileUrlForTooltip(pUrlBegin, length)) {', [StringComparison]::Ordinal)
+        $fileUrlEnd = $source.IndexOf('                } else { // Web URL', $fileUrlStart, [StringComparison]::Ordinal)
+        if ($fileUrlStart -lt 0 -or $fileUrlEnd -lt 0) { throw 'Missing file URL tooltip caller' }
+        Set-Content -LiteralPath (Join-Path $temp 'FileUrlTooltip.inc') -Encoding utf8 -Value @(
+            '#define STANDARD_FILE_URL_TOOLTIP 1',
+            ($splitFunctions -join "`n"),
+            ($fileUrlFunctions -join "`n"),
+            'static void TestFileUrl(const char* pUrlBegin) { size_t length = strlen(pUrlBegin); char chCallTip[512] = {}; size_t cch = 0;',
+            $source.Substring($fileUrlStart, $fileUrlEnd - $fileUrlStart), '}',
+            'StringCchCopyA(lastTip, COUNTOF(lastTip), chCallTip); lastHighlight = cch; }'
+        )
+    } else {
+        $fileUrlStart = $source.IndexOf('                    WCHAR wchUrl[INTERNET_MAX_URL_LENGTH]', [StringComparison]::Ordinal)
+        $fileUrlEnd = $source.IndexOf('                    Path_Release(hurl_pth);', $fileUrlStart, [StringComparison]::Ordinal)
+        if ($fileUrlStart -lt 0 -or $fileUrlEnd -lt 0) { throw 'Missing file URL tooltip block' }
+        $fileUrlEnd += '                    Path_Release(hurl_pth);'.Length
+        Set-Content -LiteralPath (Join-Path $temp 'FileUrlTooltip.inc') -Encoding utf8 -Value @(
+            '#define STANDARD_FILE_URL_TOOLTIP 0',
+            ($splitFunctions -join "`n"),
+            'static void TestFileUrl(const char* pUrlBegin) { size_t length = strlen(pUrlBegin); char chCallTip[512] = {}; size_t cch = 0;',
+            $source.Substring($fileUrlStart, $fileUrlEnd - $fileUrlStart),
+            'StringCchCopyA(lastTip, COUNTOF(lastTip), chCallTip); lastHighlight = cch; }'
+        )
+    }
+    & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl $nativeFlags /std:c++20 /EHsc `"$PSScriptRoot\TestFileUrlTooltip.cpp`" PathLib.obj DynStrg.obj /Fe:TestFileUrlTooltip.exe /link /OPT:REF shell32.lib shlwapi.lib ole32.lib uuid.lib user32.lib advapi32.lib gdi32.lib"
+    if ($LASTEXITCODE -ne 0) { throw 'File URL tooltip test build failed' }
+    & (Join-Path $temp 'TestFileUrlTooltip.exe')
+    if ($LASTEXITCODE -ne 0) { throw "File URL tooltip tests failed: $LASTEXITCODE" }
+
     $standardInstance = $source.Contains('enum class InstanceLookupResult')
     $instanceState = if ($standardInstance) {
         $state = [regex]::Match($source, '(?ms)^enum class InstanceLookupResult \{.*?^struct InstanceLookup \{.*?^};')

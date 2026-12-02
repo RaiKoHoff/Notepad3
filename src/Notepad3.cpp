@@ -9789,6 +9789,56 @@ LRESULT MsgUahMenuBar(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam)
 //
 static DocPos prevCaretPosition = -1;
 
+static bool _IsFileUrlForTooltip(const char* url, DocPos length)
+{
+    return url && length >= 5 && StrCmpNIA(url, "file:", 5) == 0;
+}
+
+static DWORD _PrepareFileUrlTooltip(const char* url, DocPos length, HPATHL* output)
+{
+    *output = NULL;
+    if (!url || length <= 0 || length > INT_MAX) { return ERROR_INVALID_DATA; }
+
+    HPATHL path = NULL;
+    try {
+        int const required = MultiByteToWideChar(Encoding_SciCP, 0, url, (int)length, NULL, 0);
+        if (required <= 0) { return ERROR_INVALID_DATA; }
+        std::wstring text((size_t)required, L'\0');
+        if (MultiByteToWideChar(Encoding_SciCP, 0, url, (int)length, text.data(), required) != required) {
+            return ERROR_INVALID_DATA;
+        }
+        StrTrim(text.data(), L" \r\n\t");
+        SplitFilePathLineNum(text.data(), NULL);
+        text.resize(wcslen(text.c_str()));
+
+        size_t const capacity = max_sz(INTERNET_MAX_URL_LENGTH, text.size() + 1);
+        if (capacity > MAXDWORD) { return ERROR_INSUFFICIENT_BUFFER; }
+        std::wstring converted(capacity, L'\0');
+        DWORD convertedLength = (DWORD)capacity;
+        LPCWSTR candidate = text.c_str();
+        if (SUCCEEDED(PathCreateFromUrlW(text.c_str(), converted.data(), &convertedLength, 0))) {
+            if (!wmemchr(converted.data(), L'\0', converted.size())) { return ERROR_INVALID_DATA; }
+            candidate = converted.c_str();
+        }
+        path = Path_Allocate(candidate);
+        if (!path || !Path_Get(path) || wcscmp(Path_Get(path), candidate) != 0) {
+            Path_Release(path);
+            return ERROR_OUTOFMEMORY;
+        }
+        Path_NormalizeExText(path, Paths.WorkingDirectory.c_str(), true, false);
+        *output = path;
+        return ERROR_SUCCESS;
+    }
+    catch (const std::bad_alloc&) {
+        Path_Release(path);
+        return ERROR_OUTOFMEMORY;
+    }
+    catch (const std::length_error&) {
+        Path_Release(path);
+        return ERROR_INSUFFICIENT_BUFFER;
+    }
+}
+
 void HandleDWellStartEnd(const DocPos position, const UINT uid)
 {
     static DocPos prevStartPosition = -1;
@@ -9877,42 +9927,18 @@ void HandleDWellStartEnd(const DocPos position, const UINT uid)
             if (!s_bCallTipEscDisabled) {
 
                 const char * const pUrlBegin = SciCall_GetRangePointer(firstPos, length);
-
-                char chScheme[32] = { '\0' };
-                for (unsigned i = 0; i < COUNTOF(chScheme); ++i) {
-                    chScheme[i] = pUrlBegin[i];
-                    if (!pUrlBegin[i] || pUrlBegin[i] == ':') {
-                        break;
-                    }
-                }
+                if (!pUrlBegin || length <= 0) { return; }
 
                 CHAR chCallTip[MIDSZ_BUFFER] = { L'\0' };
 
                 size_t cch = 0;
-                if (StrStrIA_UTF8(chScheme, "file:") == chScheme) {
-
-                    WCHAR wchUrl[INTERNET_MAX_URL_LENGTH] = { L'\0' };
-
-                    int const cchUrl = MultiByteToWideChar(Encoding_SciCP, 0, pUrlBegin, (int)length, wchUrl, COUNTOF(wchUrl));
-                    wchUrl[cchUrl] = L'\0';
-                    StrTrim(wchUrl, L" \r\n\t");
-
-                    SplitFilePathLineNum(wchUrl, NULL); // cut off possible linenum spec
-
-                    HPATHL       hurl_pth = Path_Allocate(NULL);
-                    DWORD        cchPath = INTERNET_MAX_URL_LENGTH;
-                    LPWSTR const url_buf = Path_WriteAccessBuf(hurl_pth, cchPath);
-
-                    if (FAILED(PathCreateFromUrlW(wchUrl, url_buf, &cchPath, 0))) {
-                        Path_Sanitize(hurl_pth);
-                        const char *p = &pUrlBegin[CONSTSTRGLEN("file://")];
-                        while (p && (*p == '/')) { ++p; }
-                        StringCchCopyN(url_buf, Path_GetBufCount(hurl_pth), wchUrl, cchUrl); // no op
-                        Path_Sanitize(hurl_pth);
-                        cchPath = (DWORD)Path_GetLength(hurl_pth);
+                if (_IsFileUrlForTooltip(pUrlBegin, length)) {
+                    HPATHL hurl_pth = NULL;
+                    DWORD const error = _PrepareFileUrlTooltip(pUrlBegin, length, &hurl_pth);
+                    if (error != ERROR_SUCCESS) {
+                        DiagLog(L"File URL tooltip preparation failed: %lu\n", error);
+                        return;
                     }
-                    Path_Sanitize(hurl_pth);
-                    Path_NormalizeExText(hurl_pth, Paths.WorkingDirectory.c_str(), true, false);
  
                     bool found = true;
                     if (Path_IsExistingFile(hurl_pth)) {
