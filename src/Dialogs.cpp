@@ -2542,28 +2542,35 @@ static void FileMRUFreeIconInput(void* input) { delete static_cast<std::wstring*
 //  SHParseDisplayName() / ShellExecute() don't reliably accept the \\?\ long-path prefix.
 //  Strip it for shell-API use: \\?\C:\… -> C:\…, \\?\UNC\server\share -> \\server\share.
 //
-static LPCWSTR _PathForShell(const HPATHL hpth, LPWSTR pszBuf, const size_t cchBuf)
+static DWORD _PathForShell(const HPATHL hpth, std::wstring& result)
 {
-    LPCWSTR pszPath = Path_Get(hpth);
-    if (pszPath && (StrCmpNW(pszPath, L"\\\\?\\", 4) == 0)) {
-        if (StrCmpNIW(pszPath + 4, L"UNC\\", 4) == 0) {
-            StringCchPrintf(pszBuf, cchBuf, L"\\\\%s", pszPath + 8);
-        } else {
-            StringCchCopy(pszBuf, cchBuf, pszPath + 4);
+    LPCWSTR const path = Path_Get(hpth);
+    if (!path) { return ERROR_INVALID_PARAMETER; }
+    try {
+        std::wstring prepared(path);
+        if (StrCmpNW(prepared.c_str(), L"\\\\?\\", 4) == 0) {
+            if (StrCmpNIW(prepared.c_str() + 4, L"UNC\\", 4) == 0) {
+                prepared.replace(0, 8, L"\\\\");
+            } else {
+                prepared.erase(0, 4);
+            }
         }
-        pszPath = pszBuf;
+        result.swap(prepared);
+        return ERROR_SUCCESS;
     }
-    return pszPath;
+    catch (const std::bad_alloc&) { return ERROR_OUTOFMEMORY; }
+    catch (const std::length_error&) { return ERROR_INSUFFICIENT_BUFFER; }
 }
 
 // Opens Explorer with the given file or folder selected (in its parent folder).
-bool ShellRevealInExplorer(const HPATHL hpth)
+static bool _ShellRevealInExplorer(const HPATHL hpth, DWORD* preparationError)
 {
-    WCHAR shellPath[PATHLONG_MAX_CCH];
-    LPCWSTR const pszPath = _PathForShell(hpth, shellPath, COUNTOF(shellPath));
+    std::wstring shellPath;
+    *preparationError = _PathForShell(hpth, shellPath);
+    if (*preparationError != ERROR_SUCCESS) { return false; }
 
     PIDLIST_ABSOLUTE pidl = NULL;
-    SHParseDisplayName(pszPath, NULL, &pidl, SFGAO_BROWSABLE | SFGAO_FILESYSTEM, NULL);
+    SHParseDisplayName(shellPath.c_str(), NULL, &pidl, SFGAO_BROWSABLE | SFGAO_FILESYSTEM, NULL);
     if (pidl) {
         SHOpenFolderAndSelectItems(pidl, 0, NULL, 0);
         ILFree(pidl);
@@ -2572,12 +2579,21 @@ bool ShellRevealInExplorer(const HPATHL hpth)
     return false;
 }
 
-// Opens the given (existing) folder in Explorer.
-static bool _ShellOpenFolderInExplorer(HWND hwnd, const HPATHL hdir)
+bool ShellRevealInExplorer(const HPATHL hpth)
 {
-    WCHAR shellPath[PATHLONG_MAX_CCH];
-    LPCWSTR const pszPath = _PathForShell(hdir, shellPath, COUNTOF(shellPath));
-    return ((INT_PTR)ShellExecuteW(hwnd, L"explore", pszPath, NULL, NULL, SW_SHOWNORMAL) > 32);
+    DWORD error = ERROR_SUCCESS;
+    bool const result = _ShellRevealInExplorer(hpth, &error);
+    if (error != ERROR_SUCCESS) { InfoBoxLastError(L"ShellRevealInExplorer", error); }
+    return result;
+}
+
+// Opens the given (existing) folder in Explorer.
+static bool _ShellOpenFolderInExplorer(HWND hwnd, const HPATHL hdir, DWORD* preparationError)
+{
+    std::wstring shellPath;
+    *preparationError = _PathForShell(hdir, shellPath);
+    if (*preparationError != ERROR_SUCCESS) { return false; }
+    return ((INT_PTR)ShellExecuteW(hwnd, L"explore", shellPath.c_str(), NULL, NULL, SW_SHOWNORMAL) > 32);
 }
 
 
@@ -2758,14 +2774,23 @@ static bool _FileMRU_HandleContextCmd(HWND hwnd, HWND hwndLV, UINT idCmd)
     if (selected == ERROR_SUCCESS) {
 
         switch (idCmd) {
-        case IDC_MRU_OPEN_FOLDER:
-            if (Path_IsExistingFile(hpth) && ShellRevealInExplorer(hpth)) {
+        case IDC_MRU_OPEN_FOLDER: {
+            DWORD error = ERROR_SUCCESS;
+            if (Path_IsExistingFile(hpth) && _ShellRevealInExplorer(hpth, &error)) {
                 break;
             }
-            if (!_FindExistingParentDir(hpth) || !_ShellOpenFolderInExplorer(hwnd, hpth)) {
+            if (error != ERROR_SUCCESS) {
+                InfoBoxLastError(L"FileMRUDlg", error);
+                break;
+            }
+            if (!_FindExistingParentDir(hpth) || !_ShellOpenFolderInExplorer(hwnd, hpth, &error)) {
+                if (error != ERROR_SUCCESS) {
+                    InfoBoxLastError(L"FileMRUDlg", error);
+                    break;
+                }
                 MessageBeep(MB_ICONHAND);
             }
-            break;
+        } break;
 
         case IDC_MRU_BROWSE_RENAMED: {
             HPATHL const hdir = Path_Copy(hpth);
@@ -2812,9 +2837,13 @@ static bool _FileMRU_HandleContextCmd(HWND hwnd, HWND hwndLV, UINT idCmd)
             if (idCmd == IDC_MRU_COPY_DIRPATH) {
                 _GetParentDir(hpth);
             }
-            WCHAR szBuf[PATHLONG_MAX_CCH];
-            LPCWSTR const pszPath = _PathForShell(hpth, szBuf, COUNTOF(szBuf));
-            SetClipboardText(hwnd, pszPath, StringCchLen(pszPath, 0));
+            std::wstring shellPath;
+            DWORD const error = _PathForShell(hpth, shellPath);
+            if (error != ERROR_SUCCESS) {
+                InfoBoxLastError(L"FileMRUDlg", error);
+                break;
+            }
+            SetClipboardText(hwnd, shellPath.c_str(), shellPath.size());
         } break;
 
         case IDC_MRU_COPY_FILENAME: {

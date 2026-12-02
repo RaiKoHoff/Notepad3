@@ -185,12 +185,65 @@ static void DialogEnableControl(HWND, int id, bool enabled) {
     if (id == IDOK) { enabledOK = enabled; }
     if (id == IDC_REMOVE) { enabledRemove = enabled; }
 }
-static bool _FindExistingParentDir(HPATHL) { return true; }
+static int parentChecks;
+static bool _FindExistingParentDir(HPATHL) { ++parentChecks; return true; }
 static void _GetParentDir(HPATHL) {}
+#include "ShellPathMode.inc"
+#if STANDARD_SHELL_PATH
+static int reveals, folderOpens, clipboardWrites;
+static DWORD revealError, folderError;
+static bool revealSuccess, failShellPreparation;
+static bool _ShellRevealInExplorer(HPATHL, DWORD* error) {
+    ++reveals; *error = revealError; return revealSuccess;
+}
+static bool _ShellOpenFolderInExplorer(HWND, HPATHL, DWORD* error) {
+    ++folderOpens; *error = folderError; return folderError == ERROR_SUCCESS;
+}
+#else
 static bool ShellRevealInExplorer(HPATHL) { return true; }
 static bool _ShellOpenFolderInExplorer(HWND, HPATHL) { return true; }
-static LPCWSTR _PathForShell(HPATHL path, LPWSTR, size_t) { return Path_Get(path); }
+#endif
+#include "ShellPath.inc"
+#if STANDARD_SHELL_PATH
+static int parseCalls, selectCalls, freeCalls, shellCalls;
+static bool parseSuccess = true;
+static std::wstring shellArgument;
+static HPATHL mutateOnParse;
+static HRESULT TestParse(LPCWSTR path, IBindCtx*, PIDLIST_ABSOLUTE* pidl, SFGAOF, SFGAOF*) {
+    ++parseCalls;
+    if (mutateOnParse) { Path_Reset(mutateOnParse, L"changed"); }
+    shellArgument = path;
+    *pidl = parseSuccess ? reinterpret_cast<PIDLIST_ABSOLUTE>(1) : nullptr;
+    return parseSuccess ? S_OK : E_FAIL;
+}
+static HRESULT TestSelect(PCIDLIST_ABSOLUTE, UINT, PCUITEMID_CHILD_ARRAY, DWORD) { ++selectCalls; return S_OK; }
+static void TestFree(PIDLIST_ABSOLUTE) { ++freeCalls; }
+static HINSTANCE TestShellExecute(HWND, LPCWSTR, LPCWSTR path, LPCWSTR, LPCWSTR, INT) {
+    ++shellCalls; shellArgument = path; return reinterpret_cast<HINSTANCE>(33);
+}
+#define _ShellRevealInExplorer RealShellReveal
+#define ShellRevealInExplorer RealShellRevealPublic
+#define _ShellOpenFolderInExplorer RealShellOpenFolder
+#define SHParseDisplayName TestParse
+#define SHOpenFolderAndSelectItems TestSelect
+#define ILFree TestFree
+#define ShellExecuteW TestShellExecute
+#include "ShellActions.inc"
+#undef _ShellRevealInExplorer
+#undef ShellRevealInExplorer
+#undef _ShellOpenFolderInExplorer
+#undef SHParseDisplayName
+#undef SHOpenFolderAndSelectItems
+#undef ILFree
+#undef ShellExecuteW
+static DWORD TestPathForShell(HPATHL path, std::wstring& result) {
+    return failShellPreparation ? ERROR_OUTOFMEMORY : _PathForShell(path, result);
+}
+#define _PathForShell TestPathForShell
+static bool TestClipboard(HWND, LPCWSTR, size_t) { ++clipboardWrites; return true; }
+#else
 static bool TestClipboard(HWND, LPCWSTR, size_t) { return true; }
+#endif
 #define SetClipboardText TestClipboard
 static bool OpenFileDlg(HWND, HPATHL path, HPATHL) {
     if (reenterBrowse) {
@@ -231,6 +284,58 @@ int main()
     CHECK(resultPath != nullptr);
     FileMRUDialogData data = { resultPath, nullptr, 0, false, false };
     dialogData = &data;
+
+    HPATHL shellInput = Path_Allocate(L"\\\\?\\UNC\\server\\share\\file.txt");
+#if STANDARD_SHELL_PATH
+    std::wstring shellResult = L"previous";
+    CHECK(_PathForShell(shellInput, shellResult) == ERROR_SUCCESS && shellResult == L"\\\\server\\share\\file.txt");
+    Path_Release(shellInput);
+    shellInput = Path_Allocate(L"\\\\?\\C:\\long-directory\\file.txt");
+    CHECK(_PathForShell(shellInput, shellResult) == ERROR_SUCCESS && shellResult == L"C:\\long-directory\\file.txt");
+    Path_Release(shellInput);
+    shellInput = Path_Allocate(L"C:\\long-directory\\file.txt");
+    shellResult = L"previous";
+    failNew = 1;
+    CHECK(_PathForShell(shellInput, shellResult) == ERROR_OUTOFMEMORY && !failNew);
+    CHECK(shellResult == L"previous");
+    CHECK(_PathForShell(nullptr, shellResult) == ERROR_INVALID_PARAMETER);
+    DWORD shellError = ERROR_SUCCESS;
+    mutateOnParse = shellInput;
+    CHECK(RealShellReveal(shellInput, &shellError) && shellError == ERROR_SUCCESS);
+    CHECK(shellArgument == L"C:\\long-directory\\file.txt" && selectCalls == 1 && freeCalls == 1);
+    mutateOnParse = nullptr;
+    parseSuccess = false;
+    CHECK(!RealShellReveal(shellInput, &shellError) && shellError == ERROR_SUCCESS);
+    parseSuccess = true;
+    CHECK(RealShellOpenFolder(nullptr, shellInput, &shellError) && shellError == ERROR_SUCCESS);
+    CHECK(shellCalls == 1 && shellArgument == L"changed");
+    Path_Reset(shellInput, L"C:\\long-directory\\file.txt");
+    failNew = 1;
+    CHECK(!RealShellOpenFolder(nullptr, shellInput, &shellError) && shellError == ERROR_OUTOFMEMORY && !failNew);
+    CHECK(shellCalls == 1);
+    failNew = 1;
+    CHECK(!RealShellReveal(shellInput, &shellError) && shellError == ERROR_OUTOFMEMORY && !failNew);
+    CHECK(parseCalls == 2);
+    int const beforePublicError = errors;
+    failNew = 1;
+    CHECK(!RealShellRevealPublic(shellInput) && errors == beforePublicError + 1 && lastError == ERROR_OUTOFMEMORY);
+#else
+    WCHAR shellBuffer[PATHLONG_MAX_CCH]{};
+    CHECK(wcscmp(_PathForShell(shellInput, shellBuffer, ARRAYSIZE(shellBuffer)),
+                 L"\\\\server\\share\\file.txt") == 0);
+#endif
+    Path_Release(shellInput);
+    std::wstring longShellPath = L"\\\\?\\C:\\";
+    longShellPath.resize(PATHLONG_MAX_CCH + 10, L'x');
+    shellInput = Path_Allocate(longShellPath.c_str());
+#if STANDARD_SHELL_PATH
+    CHECK(_PathForShell(shellInput, shellResult) == ERROR_SUCCESS);
+    CHECK(shellResult == longShellPath.substr(4));
+#else
+    LPCWSTR const prepared = _PathForShell(shellInput, shellBuffer, ARRAYSIZE(shellBuffer));
+    CHECK(prepared && wcslen(prepared) == PATHLONG_MAX_CCH - 1);
+#endif
+    Path_Release(shellInput);
 
     std::wstring text;
     CHECK(_FileMRU_ReadEntry(0, text) == ERROR_SUCCESS && text == first);
@@ -280,6 +385,27 @@ int main()
     _FileMRU_UpdateView(nullptr, nullptr);
 
     selectedRow = 0;
+#if STANDARD_SHELL_PATH
+    int const beforeShellError = errors;
+    failShellPreparation = true;
+    CHECK(!_FileMRU_HandleContextCmd(nullptr, nullptr, IDC_MRU_COPY_FULLPATH));
+    CHECK(clipboardWrites == 0 && errors == beforeShellError + 1 && lastError == ERROR_OUTOFMEMORY);
+    failShellPreparation = false;
+    CHECK(!_FileMRU_HandleContextCmd(nullptr, nullptr, IDC_MRU_COPY_FULLPATH));
+    CHECK(clipboardWrites == 1);
+    revealError = ERROR_OUTOFMEMORY;
+    int const beforeParents = parentChecks;
+    CHECK(!_FileMRU_HandleContextCmd(nullptr, nullptr, IDC_MRU_OPEN_FOLDER));
+    CHECK(reveals == 1 && parentChecks == beforeParents && folderOpens == 0);
+    CHECK(errors == beforeShellError + 2 && lastError == ERROR_OUTOFMEMORY);
+    revealError = ERROR_SUCCESS;
+    CHECK(!_FileMRU_HandleContextCmd(nullptr, nullptr, IDC_MRU_OPEN_FOLDER));
+    CHECK(reveals == 2 && parentChecks == beforeParents + 1 && folderOpens == 1);
+    folderError = ERROR_OUTOFMEMORY;
+    CHECK(!_FileMRU_HandleContextCmd(nullptr, nullptr, IDC_MRU_OPEN_FOLDER));
+    CHECK(errors == beforeShellError + 3 && lastError == ERROR_OUTOFMEMORY);
+    folderError = ERROR_SUCCESS;
+#endif
     HPATHL path = nullptr;
     int item = -1;
     CHECK(_FileMRU_GetSelectedPath(nullptr, &path, &item) == ERROR_SUCCESS && item == 0);

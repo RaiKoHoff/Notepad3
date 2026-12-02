@@ -84,6 +84,21 @@ try {
         $mruData = [regex]::Match($source, '(?ms)^struct FileMRUDialogData \{.*?^};')
         if (!$mruData.Success -and !$alternateSource) { throw 'Missing FileMRUDialogData' }
         if ($mruData.Success) {
+            $shellPath = [regex]::Match($source, '(?ms)^static (?:LPCWSTR|DWORD) _PathForShell\(.*?^\}')
+            if (!$shellPath.Success) { throw 'Missing _PathForShell' }
+            Set-Content -LiteralPath (Join-Path $temp 'ShellPath.inc') -Encoding utf8 -Value $shellPath.Value
+            Set-Content -LiteralPath (Join-Path $temp 'ShellPathMode.inc') -Encoding utf8 -Value "#define STANDARD_SHELL_PATH $([int]$shellPath.Value.Contains('std::wstring'))"
+            if ($shellPath.Value.Contains('std::wstring')) {
+                $shellActions = foreach ($signature in @('static bool _ShellRevealInExplorer(', 'bool ShellRevealInExplorer(', 'static bool _ShellOpenFolderInExplorer(')) {
+                    $start = $source.IndexOf($signature, [StringComparison]::Ordinal)
+                    if ($start -lt 0) { throw "Missing $signature" }
+                    $body = $source.IndexOf('{', $start)
+                    $end = [regex]::Match($source.Substring($body), '(?m)^}')
+                    if (!$end.Success) { throw "Missing end of $signature" }
+                    $source.Substring($start, $body + $end.Index + 1 - $start)
+                }
+                Set-Content -LiteralPath (Join-Path $temp 'ShellActions.inc') -Encoding utf8 -Value ($shellActions -join "`n")
+            }
             $mruDialogFunctions = foreach ($signature in @(
                 'static FileMRUDialogData* _FileMRU_Data(', 'static DWORD _FileMRU_ReadEntry(', 'static DWORD _FileMRU_GetSelectedPath(',
                 'static bool _FileMRU_PublishResult(', 'static bool _FileMRU_HandleContextCmd(',
