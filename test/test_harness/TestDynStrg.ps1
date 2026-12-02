@@ -19,7 +19,7 @@ try {
     if (!$vs) { throw 'Visual C++ build tools not found' }
     $vcvars = Join-Path $vs "VC\Auxiliary\Build\vcvars$($Architecture.Replace('x86', '32').Replace('x64', '64')).bat"
     $includes = "/I`"$root\src`" /I`"$root\scintilla\include`""
-    & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl /nologo /c /utf-8 /O2 /MT /W4 /WX $options /DNDEBUG /DUNICODE /D_UNICODE $includes /FI`"$PSScriptRoot\TestDynStrgFaults.h`" `"$StringSource`" /Fo:DynStrg.obj && cl /nologo /std:c17 /utf-8 /O2 /MT /W4 /WX /DNDEBUG /DUNICODE /D_UNICODE $includes `"$PSScriptRoot\TestDynStrg.c`" DynStrg.obj /Fe:TestDynStrg.exe /link shell32.lib"
+    & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl /nologo /c /utf-8 /O2 /MT /W4 /WX $options /DNDEBUG /DUNICODE /D_UNICODE $includes /FI`"$PSScriptRoot\TestDynStrgFaults.h`" `"$StringSource`" /Fo:DynStrg.obj && cl /nologo /std:c17 /utf-8 /O2 /MT /W4 /WX /DNDEBUG /DUNICODE /D_UNICODE $includes `"$PSScriptRoot\TestDynStrg.c`" DynStrg.obj /Fe:TestDynStrg.exe"
     if ($LASTEXITCODE -ne 0) { throw 'DynStrg test build failed' }
     & (Join-Path $temp 'TestDynStrg.exe')
     if ($LASTEXITCODE -ne 0) { throw 'DynStrg tests failed' }

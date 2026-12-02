@@ -3,7 +3,6 @@
 #include <string.h>
 #include <wchar.h>
 #include "DynStrg.h"
-#include <shellapi.h>
 
 static bool failAlloc;
 static bool failReAlloc;
@@ -115,23 +114,6 @@ static void CheckFreeKeepsHandle(void)
     trackedHandle = trackedData = NULL;
 }
 
-static void CheckEscaping(LPCWSTR input)
-{
-    HSTRINGW escaped = EscapeStringForCmdLine(input);
-    WCHAR command[256];
-    int argc = 0;
-    CHECK(escaped != NULL && StrgGet(escaped) != NULL);
-    if (!escaped || !StrgGet(escaped)) return;
-    CHECK(SUCCEEDED(StringCchPrintfW(command, ARRAYSIZE(command), L"runner \"%s\"", StrgGet(escaped))));
-    LPWSTR* argv = CommandLineToArgvW(command, &argc);
-    CHECK(argv != NULL && argc == 2);
-    if (argv) {
-        if (argc == 2) CHECK(wcscmp(argv[1], input) == 0);
-        LocalFree(argv);
-    }
-    StrgDestroy(escaped);
-}
-
 int main(void)
 {
     CheckDestruction(NULL);
@@ -189,10 +171,6 @@ int main(void)
     CHECK(wcscmp(StrgGet(text), L"item 42") == 0);
     StrgFormat(text, L"%8.3s|%6d", L"alphabet", 42);
     CHECK(wcscmp(StrgGet(text), L"     alp|    42") == 0);
-    CheckEscaping(L"");
-    CheckEscaping(L"space and \"quotes\"");
-    CheckEscaping(L"C:\\folder\\");
-    CheckEscaping(L"before\\\"after");
     StrgDestroy(copy);
     StrgDestroy(text);
     if (failures) return 1;

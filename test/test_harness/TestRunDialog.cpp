@@ -431,11 +431,17 @@ int main() {
     CHECK(TestGrepArguments(true, true, L"a\"b\\") == L"/content /custom /searchfor:\"a\\\"b\\\\\" /searchpath:\"C:\\Search Folder\"");
     CHECK(TestGrepArguments(true, false, L"") == L"/content /custom /searchfor:\"\" /searchpath:\"C:\\Search Folder\"");
     CHECK(TestGrepArguments(true, false, nullptr) == TestGrepArguments(true, false, L""));
-    for (LPCWSTR pattern : { L"plain", L"\\", L"\\\\\"", L"\\a\\", L"\"\"\\\\", L"\u03a9\U0001f600" }) {
-        HSTRINGW escaped = EscapeStringForCmdLine(pattern);
-        std::wstring const expected = std::wstring(L"/content /custom /searchfor:\"") + StrgGet(escaped) + L"\" /searchpath:\"C:\\Search Folder\"";
-        CHECK(TestGrepArguments(true, false, pattern) == expected);
-        StrgDestroy(escaped);
+    for (LPCWSTR pattern : { L"", L"space and \"quotes\"", L"C:\\folder\\", L"before\\\"after",
+                             L"plain", L"\\", L"\\\\\"", L"\\a\\", L"\"\"\\\\", L"\u03a9\U0001f600" }) {
+        std::wstring const arguments = TestGrepArguments(true, false, pattern);
+        std::wstring const command = L"runner " + arguments;
+        int argc = 0;
+        LPWSTR* argv = CommandLineToArgvW(command.c_str(), &argc);
+        CHECK(argv && argc == 5);
+        if (argv) {
+            if (argc == 5) { CHECK(std::wstring(argv[3]) == std::wstring(L"/searchfor:") + pattern); }
+            LocalFree(argv);
+        }
     }
     std::wstring failedArgs = L"unchanged";
     failNewAt = 1;

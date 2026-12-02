@@ -39,7 +39,7 @@ The encoding-unit runner links the production unit to a C caller with a stub enc
 
 The language-unit runner links the production unit to a C caller and a test resource. It checks locale lookup, language-setting persistence decisions with INI stubs, fallback strings and formatting, not real language-pack loading or menus.
 
-The dynamic-string runner links the production unit to a C caller with test-only heap fault injection. It covers initialization, failed growth, mutation, UTF-8 conversion and command-line escaping, not every allocation-failure path or PathLib integration.
+The dynamic-string runner links the production unit to a C caller with test-only heap fault injection. It covers initialization, failed growth, mutation and UTF-8 conversion, not every allocation-failure path or PathLib integration.
 
 The PathLib runner links production PathLib and DynStrg to C and C++ callers. It covers path comparison, normalization, quoting, relative and UNC paths, a long path and known-folder lookup. It also checks transactional folder browsing and Open With/Favorites setting load/save with mocked Shell and INI; it does not exercise real INI round trips or shell-link or folder-dialog UI.
 
@@ -51,7 +51,7 @@ The Styles runner extracts the production lexer registry, selection functions an
 
 The FindReplace runner extracts search-target, wildcard and replacement-escape functions and links them with production Helpers and a C caller. It uses scripted Scintilla stubs; real search, PCRE2 and dialog behavior are not exercised.
 
-The Dialogs runner extracts default-button mapping and file-filter conversion and links them to a C caller with stubbed allocation. It also exercises extracted window-title logic with production PathLib and DynStrg and stubbed UI, covering cache failures and title transitions but not live window rendering. MRU icon tests use production PathLib with a stub Shell lookup and exercise extracted task lifetime and cancellation without a window; they do not establish live Shell or dialog behavior. The runner does not exercise real COM or dialog UI.
+The Dialogs runner extracts default-button mapping and file-filter conversion and links them to a C caller with stubbed allocation. It also exercises extracted window-title logic with production PathLib and DynStrg and stubbed UI, covering cache failures and title transitions but not live window rendering. MRU icon tests use production PathLib with a stub Shell lookup and exercise extracted task lifetime and cancellation without a window; they do not establish live Shell or dialog behavior. GrepWin argument tests check command-line round trips, not actual grepWin execution. The runner does not exercise real COM or dialog UI.
 
 The Edit runner extracts EOL detection, numeric helpers, selection/undo sequencing and logical-sort comparators. It uses scripted Scintilla stubs and real Windows logical string comparison; it does not exercise actual Scintilla, file I/O, TinyExpr or GUI behavior.
 
