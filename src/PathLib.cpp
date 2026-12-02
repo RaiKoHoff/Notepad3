@@ -289,6 +289,34 @@ static bool _PathTrimSpace(wchar_t ch)
     return (unsigned int)ch <= UCHAR_MAX && isspace((unsigned char)ch) != 0;
 }
 
+static bool _PathTrim(HSTRINGW string, wchar_t ch, bool trimLeft, bool trimRight)
+{
+    if (!string) { return false; }
+    LPCWSTR text = StrgGet(string);
+    if (!text) {
+        text = StrgWriteAccessBuf(string, 0);
+        if (!text) { return false; }
+    }
+
+    std::wstring_view const original(text);
+    std::wstring_view result = original;
+    if (trimRight) {
+        while (!result.empty() && (_PathTrimSpace(result.back()) || result.back() == ch)) {
+            result.remove_suffix(1);
+        }
+    }
+    if (trimLeft) {
+        while (!result.empty() && (_PathTrimSpace(result.front()) || result.front() == ch)) {
+            result.remove_prefix(1);
+        }
+    }
+    size_t const leading = static_cast<size_t>(result.data() - original.data());
+    size_t const length = result.size();
+    StrgDelete(string, 0, leading);
+    StrgDelete(string, length, original.size() - leading - length);
+    return true;
+}
+
 
 static bool HasOptInToRemoveMaxPathLimit()
 {
@@ -874,6 +902,9 @@ bool PTHAPI Path_FixBackslashes(HPATHL hpth_in_out)
         return false;
 
     LPWSTR const lpsz = StrgWriteAccessBuf(hstr_io, 0);
+    if (!lpsz) {
+        return false;
+    }
 
     WCHAR* c = lpsz;
     bool   bFixed = false;
@@ -910,7 +941,10 @@ bool PTHAPI Path_Canonicalize(HPATHL hpth_in_out)
     Path_FixBackslashes(hpth_in_out);
 
     // remove quotes
-    StrgTrim(hstr_io, L'"');
+    if (!StrgGet(hstr_io) || !_PathTrim(hstr_io, L'"', true, true)) {
+        _LogPathFailure(L"Path canonicalization: input preparation failed\n");
+        return false;
+    }
 
     bool const res = _PathCanonicalize(hstr_io);
     StrgSanitize(hstr_io);
@@ -2646,11 +2680,11 @@ static bool _Path_RelativePathTo(HPATHL hrecv, const HPATHL hfrom, DWORD attr_fr
     for (size_t j = 0; j < COUNTOF(paths); ++j) {
         if (attributes[j] & FILE_ATTRIBUTE_DIRECTORY) {
             HSTRINGW const str = ToHStrgW(paths[j]);
-            StrgTrimRight(str, L'\\');
-            StrgTrimRight(str, L'/');
+            _PathTrim(str, L'\\', false, true);
+            _PathTrim(str, L'/', false, true);
             size_t const length = StrgGetLength(str);
             StrgCat(str, L"\\");
-            if (StrgGetLength(str) != length + 1 || StrgGetAt(str, length) != L'\\') {
+            if (StrgGetLength(str) != length + 1 || StrgGet(str)[length] != L'\\') {
                 Path_Release(hto_cpy);
                 Path_Release(hfrom_cpy);
                 _LogPathFailure(L"Relative path: directory preparation failed\n");
@@ -2908,9 +2942,8 @@ static bool _ExpandEnvironmentStrgs(HSTRINGW hstr_in_out, bool bStripQ)
         return false;
     }
     if (bStripQ) {
-        StrgTrim(hstr_in_out, L'"');
-        StrgTrim(hstr_in_out, L'\'');
-        if (!StrgGet(hstr_in_out)) {
+        if (!_PathTrim(hstr_in_out, L'"', true, true) ||
+            !_PathTrim(hstr_in_out, L'\'', true, true)) {
             _LogPathFailure(L"Path environment expansion: input preparation failed\n");
             return false;
         }

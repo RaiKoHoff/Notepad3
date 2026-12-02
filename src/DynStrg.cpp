@@ -538,24 +538,6 @@ void STRAPI StrgEmpty(const HSTRINGW hstr, bool truncate)
 // ----------------------------------------------------------------------------
 
 
-wchar_t STRAPI StrgGetAt(const HSTRINGW hstr, const size_t index)
-{
-    STRINGW* pstr = ToWStrg(hstr);
-    if (!pstr)
-        return WCHR_NULL;
-    if (!pstr->data) {
-        ReAllocW(pstr, 0);
-    }
-    if (index >= pstr->data_length)
-    {
-        assert("buffer too small" && 0);
-        return WCHR_NULL;
-    }
-    return (pstr->data) ? pstr->data[index] : WCHR_NULL;
-}
-// ----------------------------------------------------------------------------
-
-
 HSTRINGW STRAPI StrgCopy(const HSTRINGW hstr)
 {
     STRINGW* pstr = ToWStrg(hstr);
@@ -740,71 +722,6 @@ int STRAPI StrgResetFromUTF8(HSTRINGW hstr, const char* str)
     int const res = MultiByteToWideChar(CP_UTF8, 0, str, -1, pstr->data, (int)pstr->alloc_length);
     pstr->data_length = StrlenW(pstr->data);
     return res;
-}
-// ----------------------------------------------------------------------------
-
-
-void STRAPI StrgTrimRight(HSTRINGW hstr, const wchar_t wch)
-{
-    STRINGW* pstr = ToWStrg(hstr);
-    if (!pstr)
-        return;
-    if (!pstr->data) {
-        ReAllocW(pstr, 0);
-    }
-
-    LPWSTR  start = pstr->data;
-    LPWSTR  end = NULL;
-
-    while (start && (*start != WCHR_NULL))
-    {
-        if (isspace(*start) || (wch ? (*start == wch) : 0))
-        {
-            if (end == NULL)
-                end = start;
-        }
-        else
-            end = NULL;
-        start++;
-    }
-
-    if (end != NULL)
-    {
-        *end = WCHR_NULL;
-        pstr->data_length = end - pstr->data;
-    }
-}
-// ----------------------------------------------------------------------------
-
-
-void STRAPI StrgTrimLeft(HSTRINGW hstr, const wchar_t wch)
-{
-    STRINGW* pstr = ToWStrg(hstr);
-    if (!pstr)
-        return;
-    if (!pstr->data) {
-        ReAllocW(pstr, 0);
-    }
-
-    LPWSTR  start = pstr->data;
-
-    while (start && (isspace(*start) || (wch ? (*start == wch) : 0)))
-        start++;
-
-    if (start != pstr->data)
-    {
-        size_t data_length = pstr->data_length - (start - pstr->data);
-        wmemmove_s(pstr->data, pstr->alloc_length, start, (data_length + 1));
-        pstr->data_length = data_length;
-    }
-}
-// ----------------------------------------------------------------------------
-
-
-void STRAPI StrgTrim(HSTRINGW hstr, const wchar_t wch)
-{
-    StrgTrimRight(hstr, wch);
-    StrgTrimLeft(hstr, wch);
 }
 // ----------------------------------------------------------------------------
 

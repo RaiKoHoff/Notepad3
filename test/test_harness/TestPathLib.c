@@ -568,6 +568,22 @@ int main(void)
     CHECK(Path_IsRelative(path));
     CHECK(Path_Canonicalize(path));
     CHECK(wcscmp(Path_Get(path), L"..\\name") == 0);
+    CHECK(Path_Reset(path, L" \t\"C:/folder/../name\" \r\n") > 0);
+    CHECK(Path_Canonicalize(path));
+    CHECK(wcscmp(Path_Get(path), L"C:\\name") == 0);
+    CHECK(Path_Reset(path, L" \"C:\\folder\\\u3000\U0001f600\" ") > 0);
+    CHECK(Path_Canonicalize(path));
+    CHECK(wcscmp(Path_Get(path), L"C:\\folder\\\u3000\U0001f600") == 0);
+    HPATHL const lazyCanonical = Path_Allocate(NULL);
+    CHECK(lazyCanonical != NULL);
+    if (lazyCanonical) {
+        int const before = TestDiagnosticCount();
+        TestFailHeap(1);
+        CHECK(!Path_Canonicalize(lazyCanonical) && TestHeapFailed());
+        CHECK(!Path_Get(lazyCanonical) && TestDiagnosticCount() == before + 1);
+        CHECK(Path_Canonicalize(lazyCanonical));
+        Path_Release(lazyCanonical);
+    }
     CHECK(Path_Reset(path, L"\\\\server\\share\\folder") > 0);
     CHECK(Path_IsUNC(path) && Path_IsValidUNC(path));
     CHECK(!Path_IsRelative(path));
@@ -895,6 +911,7 @@ int main(void)
         { L"C:\\base\\source.txt", FILE_ATTRIBUTE_NORMAL, L"C:\\base\\target.txt", FILE_ATTRIBUTE_NORMAL, true, L"target.txt" },
         { L"C:\\base\\one\\file.txt", FILE_ATTRIBUTE_NORMAL, L"C:\\base\\two\\file.txt", FILE_ATTRIBUTE_NORMAL, true, L"..\\two\\file.txt" },
         { L"C:\\base\\alpha", FILE_ATTRIBUTE_DIRECTORY, L"C:\\base\\beta", FILE_ATTRIBUTE_DIRECTORY, true, L"..\\beta\\" },
+        { L"C:\\base\\alpha\\\\", FILE_ATTRIBUTE_DIRECTORY, L"C:\\base\\beta\\", FILE_ATTRIBUTE_DIRECTORY, true, L"..\\beta\\" },
         { L"C:\\base\\dir", FILE_ATTRIBUTE_DIRECTORY, L"C:\\base\\dir", FILE_ATTRIBUTE_DIRECTORY, true, L"" },
         { L"C:\\base\\dir", FILE_ATTRIBUTE_DIRECTORY, L"D:\\other\\file.txt", FILE_ATTRIBUTE_NORMAL, false, L"D:\\other\\file.txt" },
         { L"\\\\server\\share\\one\\file", FILE_ATTRIBUTE_NORMAL, L"\\\\server\\share\\two\\file", FILE_ATTRIBUTE_NORMAL, true, L"..\\two\\file" },
@@ -976,6 +993,12 @@ int main(void)
     if (expansion) {
         ExpandEnvironmentStrgs(expansion, true);
         CHECK(wcscmp(StrgGet(expansion), L"C:\\fixture folder\\child") == 0);
+        CHECK(StrgReset(expansion, L" \"\u3000value\U0001f600\" ") > 0);
+        ExpandEnvironmentStrgs(expansion, true);
+        CHECK(wcscmp(StrgGet(expansion), L"\u3000value\U0001f600") == 0);
+        CHECK(StrgReset(expansion, L" \t\" '%NP3_PATHLIB_EXPAND_TEST%\\child' \" \r\n") > 0);
+        ExpandEnvironmentStrgs(expansion, true);
+        CHECK(wcscmp(StrgGet(expansion), L"C:\\fixture folder\\child") == 0);
         CHECK(StrgReset(expansion, L"\"%NP3_PATHLIB_EXPAND_TEST%\"") > 0);
         ExpandEnvironmentStrgs(expansion, false);
         CHECK(wcscmp(StrgGet(expansion), L"\"C:\\fixture folder\"") == 0);
@@ -1017,6 +1040,12 @@ int main(void)
     HSTRINGW const lazyExpansion = StrgCreate(NULL);
     CHECK(lazyExpansion != NULL);
     if (lazyExpansion) {
+        int const before = TestDiagnosticCount();
+        TestFailHeap(1);
+        ExpandEnvironmentStrgs(lazyExpansion, true);
+        CHECK(TestHeapFailed() && !StrgGet(lazyExpansion) && TestDiagnosticCount() == before + 1);
+        ExpandEnvironmentStrgs(lazyExpansion, true);
+        CHECK(StrgGet(lazyExpansion) && StrgIsEmpty(lazyExpansion));
         ExpandEnvironmentStrgs(lazyExpansion, false);
         CHECK(StrgGet(lazyExpansion) && StrgIsEmpty(lazyExpansion));
         StrgDestroy(lazyExpansion);
