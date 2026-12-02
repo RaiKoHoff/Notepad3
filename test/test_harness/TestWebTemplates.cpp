@@ -280,25 +280,28 @@ void EnableCmd(HMENU menu, int id, bool state) {
     enabled[id] = state;
     EnableMenuItem(menu, id, MF_BYCOMMAND | (state ? MF_ENABLED : MF_GRAYED));
 }
-void IniSectionGetStringNoQuotes(int, LPCWSTR key, LPCWSTR fallback, LPWSTR output, size_t count) {
+size_t IniSectionGetStringNoQuotes(LPCWSTR, LPCWSTR key, LPCWSTR fallback, LPWSTR output, size_t count) {
     const auto value = iniValues.find(key);
-    wcscpy_s(output, count, value == iniValues.end() ? fallback : value->second.c_str());
+    StringCchCopyW(output, count, value == iniValues.end() ? fallback : value->second.c_str());
+    StrTrimW(output, L"\"'");
     if (failSettingKey && wcscmp(failSettingKey, key) == 0) {
         failSettingKey = nullptr;
         failNextNew = true;
     }
+    return wcslen(output);
 }
 int settingsDiagnostics = 0;
 void DiagLog(LPCWSTR, ...) { ++settingsDiagnostics; }
 #include "AdvancedSettingAssignment.inc"
+#include "WebTemplateMenuName.inc"
 
 void LoadWebTemplateSettings() {
-    const int IniSecSettings2 = 0;
+    LPCWSTR const IniSecSettings2 = L"Settings2";
     WCHAR pPathBuffer[PATHLONG_MAX_CCH]{};
 #include "WebTemplateSettings.inc"
 }
 void LoadFileFilterSettings() {
-    const int IniSecSettings2 = 0;
+    LPCWSTR const IniSecSettings2 = L"Settings2";
     WCHAR pPathBuffer[PATHLONG_MAX_CCH]{};
 #include "FileFilterSettings.inc"
 }
@@ -1246,6 +1249,32 @@ int wmain() {
     check("popup enables default-browser file preview without selection or association queries",
         GetMenuState(context, CMD_WEBACTION2, MF_BYCOMMAND) == MF_ENABLED && associationQueries == 0);
     DestroyMenu(context);
+
+    reset();
+    iniValues[L"WebTmpl1MenuName"] = std::wstring(39, L'a');
+    iniValues[L"WebTmpl2MenuName"] = L"\"" + std::wstring(40, L'b') + L"\"";
+    iniValues[L"WebTmpl3MenuName"] = std::wstring(60, L'c');
+    LoadWebTemplateSettings();
+    context = CreateActionMenu(false);
+    UpdateMenu(true, false, false, false);
+    UpdateMenuOn(context, true, false, false, false);
+    check("custom menu names are bounded at 40 UTF-16 units with shortcut hints",
+        MenuText(Globals.hMainMenu, CMD_WEBACTION1) == std::wstring(39, L'a') + L"\tCtrl+Shift+1"
+        && MenuText(context, CMD_WEBACTION1) == std::wstring(39, L'a') + L"\tCtrl+Shift+1"
+        && MenuText(Globals.hMainMenu, CMD_WEBACTION2) == std::wstring(40, L'b') + L"\tCtrl+Shift+2"
+        && MenuText(context, CMD_WEBACTION2) == std::wstring(40, L'b') + L"\tCtrl+Shift+2"
+        && MenuText(Globals.hMainMenu, CMD_WEBACTION3) == std::wstring(40, L'c') + L"\tCtrl+Shift+3"
+        && MenuText(context, CMD_WEBACTION3) == std::wstring(40, L'c') + L"\tCtrl+Shift+3");
+    DestroyMenu(context);
+
+    iniValues[L"WebTmpl1MenuName"] = std::wstring(38, L'd') + L"\U0001F600";
+    iniValues[L"WebTmpl2MenuName"] = std::wstring(39, L'e') + L"\U0001F600";
+    iniValues[L"WebTmpl3MenuName"] = L"\"" + std::wstring(39, L'f') + L"\U0001F600\"";
+    LoadWebTemplateSettings();
+    check("menu name truncation preserves complete UTF-16 surrogate pairs",
+        std::wstring(Settings2.WebTmpl1MenuName) == std::wstring(38, L'd') + L"\U0001F600"
+        && std::wstring(Settings2.WebTmpl2MenuName) == std::wstring(39, L'e')
+        && std::wstring(Settings2.WebTmpl3MenuName) == std::wstring(39, L'f'));
 
     preview();
     HMENU originalMain = Globals.hMainMenu;

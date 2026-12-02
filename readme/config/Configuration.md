@@ -422,7 +422,7 @@ Behavior is covered by the [focused WebTemplate checks](../../test/test_harness/
 
 #### `WebTmpl1MenuName=Open Web Action 1`
 
-Customizes the action's label in both **File → Launch** and the text context menu. Both menus retain the keyboard shortcut hint.
+Customizes the action's label in both **File → Launch** and the text context menu. Names are limited to 40 UTF-16 code units; longer names are truncated without splitting a surrogate pair. Both menus retain the keyboard shortcut hint, which is not included in the limit.
 
 #### `WebTemplate2=https://en.wikipedia.org/w/index.php?search=%s`
 

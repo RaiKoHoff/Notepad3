@@ -61,6 +61,12 @@ try {
     $assignmentEnd = [regex]::Match($config.Substring($body), '(?m)^}')
     if (!$assignmentEnd.Success) { throw 'Missing advanced setting assignment end' }
     Set-Content (Join-Path $temp 'AdvancedSettingAssignment.inc') $config.Substring($assignment, $body + $assignmentEnd.Index + 1 - $assignment) -Encoding utf8
+    $menuName = $config.IndexOf('static void _LoadWebTemplateMenuName(', [StringComparison]::Ordinal)
+    if ($menuName -lt 0) { throw 'Missing WebTemplate menu-name loader' }
+    $body = $config.IndexOf('{', $menuName)
+    $menuNameEnd = [regex]::Match($config.Substring($body), '(?m)^}')
+    if (!$menuNameEnd.Success) { throw 'Missing WebTemplate menu-name loader end' }
+    Set-Content (Join-Path $temp 'WebTemplateMenuName.inc') $config.Substring($menuName, $body + $menuNameEnd.Index + 1 - $menuName) -Encoding utf8
     $filters = $config.IndexOf('    IniSectionGetStringNoQuotes(IniSecSettings2, L"FileDlgFilters"', [StringComparison]::Ordinal)
     if ($filters -lt 0) { throw 'Missing file filter settings block' }
     $filtersEnd = $config.IndexOf('    // handle deprecated', $filters, [StringComparison]::Ordinal)
