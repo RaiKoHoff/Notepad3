@@ -227,16 +227,15 @@ static DWORD InfoBoxLastError(LPCWSTR, DWORD);
 #define InfoBoxLng TestGrepInfoBox
 #define IDS_MUI_ERR_GREPWIN_PORTAPPS 4
 #define IDS_MUI_ERR_GREPWIN 5
-static void TestGrepLaunch(bool optionsReady) {
+static void TestGrepLaunch(bool optionsReady, bool failSearchAllocation = false) {
     HWND hwnd = nullptr;
     bool bIsPortableApps = false;
     LPCWSTR searchPattern = L"pattern";
     std::wstring options = L"/custom";
     HPATHL hGrepWinIniPath = Path_Allocate(L"C:\\grepWin\\grepwin.ini");
-    HPATHL pthSearchDir = Path_Allocate(L"C:\\Search Folder");
-    bool const searchDirReady = true;
     HPATHL hExeFilePath = Path_Allocate(L"C:\\grepWin\\grepWin.exe");
     HPATHL hGrepWinDir = Path_Allocate(L"C:\\grepWin");
+    if (failSearchAllocation) { failAllocationAt = 1; }
 #include "GrepWinLaunch.inc"
     Path_Release(hGrepWinIniPath);
     Path_Release(hExeFilePath);
@@ -457,6 +456,7 @@ int main() {
     grepOptions.shrink_to_fit();
     failNewAt = 1;
     CHECK(!TestGrepOptions(grepOptions) && !failNewAt && grepOptions.empty());
+    Paths.WorkingDirectory = L"C:\\Search Folder";
     launches = diagnostics = 0;
     TestGrepLaunch(false);
     CHECK(launches == 0 && toolErrors == 1);
@@ -465,7 +465,43 @@ int main() {
     shellSuccess = true;
     TestGrepLaunch(true);
     CHECK(launches == 1 && toolErrors == 0);
+    CHECK(launchedArguments.find(L"/searchpath:\"C:\\Search Folder\"") != std::wstring::npos);
+    Paths.CurrentFile = Path_Allocate(L"D:\\current folder\\file.txt");
+    launches = toolErrors = 0;
+    TestGrepLaunch(true);
+    CHECK(launches == 1 && toolErrors == 0);
+    CHECK(launchedArguments.find(L"/searchpath:\"D:\\current folder\"") != std::wstring::npos);
+    CHECK(Path_Reset(Paths.CurrentFile, L"D:\\file.txt") > 0);
+    TestGrepLaunch(true);
+    CHECK(launchedArguments.find(L"/searchpath:\"D:\\\"") != std::wstring::npos);
+    {
+        std::wstring const command = L"runner " + launchedArguments;
+        int argc = 0;
+        LPWSTR* argv = CommandLineToArgvW(command.c_str(), &argc);
+        CHECK(argv && argc == 6);
+        if (argv) {
+            if (argc == 6) { CHECK(std::wstring(argv[5]) == L"/searchpath:D:\""); }
+            LocalFree(argv);
+        }
+    }
+    CHECK(Path_Reset(Paths.CurrentFile, L"file.txt") > 0);
+    TestGrepLaunch(true);
+    CHECK(launchedArguments.find(L"/searchpath:\"file.txt\"") != std::wstring::npos);
+    Path_Release(Paths.CurrentFile);
+    Paths.CurrentFile = nullptr;
+    Paths.WorkingDirectory.clear();
+    TestGrepLaunch(true);
+    CHECK(launchedArguments.find(L"/searchpath:\"\"") != std::wstring::npos);
+    Paths.WorkingDirectory.assign(L"C:\\dir\0ignored", 14);
+    TestGrepLaunch(true);
+    CHECK(launchedArguments.find(L"/searchpath:\"C:\\dir\"") != std::wstring::npos);
+    Paths.WorkingDirectory = L"C:\\Search Folder";
+    launches = toolErrors = 0;
+    TestGrepLaunch(true, true);
+    CHECK(failAllocationAt && launches == 1 && toolErrors == 0);
+    failAllocationAt = 0;
     launches = diagnostics = 0;
+    toolErrors = 0;
     failNewAt = 1;
     TestGrepLaunch(true);
     CHECK(!failNewAt && launches == 0 && toolErrors == 1);

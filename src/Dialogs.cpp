@@ -5707,7 +5707,7 @@ static grepWin_t grepWinIniSettings[] = {
 };
 
 static bool _PrepareGrepWinArguments(bool portableApps, bool iniExists, LPCWSTR options,
-    LPCWSTR searchPattern, LPCWSTR iniPath, LPCWSTR searchDir, std::wstring& result)
+    LPCWSTR searchPattern, LPCWSTR iniPath, std::wstring_view searchDir, std::wstring& result)
 {
     try {
         std::wstring args = portableApps ? L"/content " : L"/portable /content ";
@@ -6078,18 +6078,15 @@ void DialogGrepWin(HWND hwnd, LPCWSTR searchPattern)
         }
 
         // search directory
-        bool const currentFile = Path_IsNotEmpty(Paths.CurrentFile);
-        LPCWSTR const sourceDir = currentFile ? Path_Get(Paths.CurrentFile) : Paths.WorkingDirectory.c_str();
-        HPATHL pthSearchDir = sourceDir ? Path_Allocate(sourceDir) : NULL;
-        bool const searchDirReady = sourceDir && pthSearchDir &&
-            Path_Get(pthSearchDir) && wcscmp(Path_Get(pthSearchDir), sourceDir) == 0 &&
-            (!currentFile || Path_RemoveFileSpec(pthSearchDir));
-
         std::wstring params;
-        bool const prepared = optionsReady && searchDirReady && Path_Get(hGrepWinIniPath) &&
-            _PrepareGrepWinArguments(bIsPortableApps, Path_IsExistingFile(hGrepWinIniPath),
-                options.c_str(), searchPattern, Path_Get(hGrepWinIniPath), Path_Get(pthSearchDir), params);
-        Path_Release(pthSearchDir);
+        bool prepared = false;
+        if (optionsReady && Path_Get(hGrepWinIniPath)) {
+            bool const iniExists = Path_IsExistingFile(hGrepWinIniPath);
+            std::wstring_view const searchDir = Path_IsNotEmpty(Paths.CurrentFile)
+                ? Path_DirectoryView(Paths.CurrentFile) : std::wstring_view(Paths.WorkingDirectory.c_str());
+            prepared = _PrepareGrepWinArguments(bIsPortableApps, iniExists, options.c_str(),
+                searchPattern, Path_Get(hGrepWinIniPath), searchDir, params);
+        }
 
         if (prepared) {
             SHELLEXECUTEINFO sei = { sizeof(SHELLEXECUTEINFO) };
