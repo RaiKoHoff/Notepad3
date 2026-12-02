@@ -397,6 +397,8 @@ try {
     $end = $source.IndexOf('    // use copy for alphablend', $start, [StringComparison]::Ordinal)
     if ($start -lt 0 -or $end -lt 0) { throw 'Missing toolbar default rendering block' }
     $render = $source.Substring($start, $end - $start)
+    $toolbarTextDialog = [int]$toolbarFunctions[2].Contains('FileOpenDlg(hwnd, filePath,')
+    Set-Content -LiteralPath (Join-Path $temp 'ToolbarPathsMode.inc') -Encoding utf8 -Value "#define TOOLBAR_TEXT_DIALOG $toolbarTextDialog"
     Set-Content -LiteralPath (Join-Path $temp 'ToolbarPaths.inc') -Encoding utf8 -Value @(
         $assignment, ($toolbarFunctions -join "`n"),
         'static void LoadToolbarSettings() { WCHAR buffer[32768] = {}; WCHAR* pPathBuffer = buffer; LPCWSTR ToolbarImg_Section = L"Toolbar Images";',

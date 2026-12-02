@@ -7,6 +7,8 @@
 #include <stdexcept>
 #include <string>
 
+#include "ToolbarPathsMode.inc"
+
 static bool failNew;
 void* operator new(size_t size)
 {
@@ -17,12 +19,16 @@ void* operator new(size_t size)
 void operator delete(void* p) noexcept { free(p); }
 void operator delete(void* p, size_t) noexcept { free(p); }
 
-struct FakePath { std::wstring text; };
+struct FakePath { std::wstring text; bool missingBuffer = false; };
 using HPATHL = FakePath*;
 static int livePaths;
 static bool failAllocate, failCopy, failAppend, failRelative, failAbsolute, failAssign, failRename, exists = true, loadBitmap = true;
 static int writes, deletes, logs;
 static bool selectFile = true;
+#if TOOLBAR_TEXT_DIALOG
+static int failPathText;
+static int dialogCalls;
+#endif
 static bool renderDirty;
 static HBITMAP renderBitmap;
 static std::wstring selected = L"C:\\toolbar\\a_very_long_toolbar_bitmap_name.bmp";
@@ -45,13 +51,22 @@ static HPATHL Path_Allocate(LPCWSTR value)
 {
     if (failAllocate) { failAllocate = false; return nullptr; }
     ++livePaths;
+#if TOOLBAR_TEXT_DIALOG
+    if (failPathText) {
+        int const failure = failPathText;
+        failPathText = 0;
+        return new FakePath{ L"", failure == 1 };
+    }
+#endif
     return new FakePath{ value ? value : L"" };
 }
 static void Path_Release(HPATHL p) { if (p) { --livePaths; delete p; } }
-static LPCWSTR Path_Get(HPATHL p) { return p ? p->text.c_str() : nullptr; }
+static LPCWSTR Path_Get(HPATHL p) { return p && !p->missingBuffer ? p->text.c_str() : nullptr; }
 static HPATHL Path_Copy(HPATHL p) { if (failCopy) { failCopy = false; return nullptr; } return p ? Path_Allocate(Path_Get(p)) : nullptr; }
+#if !TOOLBAR_TEXT_DIALOG
 static LPWSTR Path_WriteAccessBuf(HPATHL p, size_t) { return p ? const_cast<LPWSTR>(p->text.c_str()) : nullptr; }
 static size_t Path_GetBufCount(HPATHL) { return CMDLN_LENGTH_LIMIT + 1; }
+#endif
 static bool Path_RelativeToAppChecked(HPATHL, bool, bool, bool)
 {
     if (failRelative) { failRelative = false; return false; }
@@ -66,7 +81,9 @@ static bool Path_Append(HPATHL p, LPCWSTR name)
 }
 static bool Path_IsExistingFile(HPATHL) { return exists; }
 static bool Path_IsNotEmpty(HPATHL p) { return p && !p->text.empty(); }
+#if !TOOLBAR_TEXT_DIALOG
 static void Path_Sanitize(HPATHL) {}
+#endif
 static bool Path_CanonicalizeExText(HPATHL, LPCWSTR) { return true; }
 static bool Path_RenameExtension(HPATHL p, LPCWSTR)
 {
@@ -79,10 +96,23 @@ static LPCWSTR Path_FindFileName(HPATHL p) { return p->text.c_str() + p->text.fi
 static bool Path_RemoveFileSpec(HPATHL p) { p->text.erase(p->text.find_last_of(L'\\')); return true; }
 static void GetLngString(int, LPWSTR text, size_t count) { StringCchCopyW(text, count, L"Bitmap"); }
 static void PrepareFilterStr(LPWSTR) {}
-static bool FileOpenDlg(HWND, HPATHL path, LPCWSTR, LPCWSTR, LPCWSTR, DWORD)
+static bool FileOpenDlg(HWND,
+#if TOOLBAR_TEXT_DIALOG
+    std::wstring& path,
+#else
+    HPATHL path,
+#endif
+    LPCWSTR, LPCWSTR, LPCWSTR, DWORD)
 {
+#if TOOLBAR_TEXT_DIALOG
+    ++dialogCalls;
+#endif
     if (!selectFile) { return false; }
+#if TOOLBAR_TEXT_DIALOG
+    path = selected;
+#else
     path->text = selected;
+#endif
     return true;
 }
 static void IniFileSetString(HPATHL, LPCWSTR, LPCWSTR, LPCWSTR) { ++writes; }
@@ -139,8 +169,28 @@ int main()
         g_tchToolbarBitmapDisabled == previousDisabled && livePaths == 0);
     selectFile = false;
     deletes = 0;
+#if TOOLBAR_TEXT_DIALOG
+    failAllocate = true;
+#endif
     CHECK(!SelectExternalToolBar(nullptr) && deletes == 2 && livePaths == 0);
+#if TOOLBAR_TEXT_DIALOG
+    CHECK(failAllocate);
+    failAllocate = false;
+#endif
     selectFile = true;
+
+#if TOOLBAR_TEXT_DIALOG
+    for (int failure = 0; failure <= 2; ++failure) {
+        writes = deletes = logs = 0;
+        int const previousCalls = dialogCalls;
+        int const previousTheme = Settings.ToolBarTheme;
+        if (failure) { failPathText = failure; } else { failAllocate = true; }
+        CHECK(!SelectExternalToolBar(nullptr));
+        CHECK(dialogCalls == previousCalls + 1 && writes == 0 && deletes == 0 && logs == 1 && livePaths == 0);
+        CHECK(Settings.ToolBarTheme == previousTheme && g_tchToolbarBitmap == previous &&
+            g_tchToolbarBitmapHot == previousHot && g_tchToolbarBitmapDisabled == previousDisabled);
+    }
+#endif
 
     HPATHL path = Path_Allocate(L"C:\\a_long_directory\\toolbar.bmp");
     previous = g_tchToolbarBitmap;

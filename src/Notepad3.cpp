@@ -3543,34 +3543,36 @@ static void _UpdateToolbarBitmapVariant(HPATHL directory, LPCWSTR filename, std:
 //
 bool SelectExternalToolBar(HWND hwnd)
 {
-    HPATHL hfile_pth = Path_Allocate(NULL);
-    if (!Path_WriteAccessBuf(hfile_pth, CMDLN_LENGTH_LIMIT) ||
-        Path_GetBufCount(hfile_pth) <= CMDLN_LENGTH_LIMIT) {
-        Path_Release(hfile_pth);
-        DiagLog(L"Toolbar bitmap path preparation failed\n");
-        return false;
-    }
-
     WCHAR wchFilter[MIDSZ_BUFFER] = { L'\0' };
     GetLngString(IDS_MUI_FILTER_BITMAP, wchFilter, COUNTOF(wchFilter));
     PrepareFilterStr(wchFilter);
 
-    if (FileOpenDlg(hwnd, hfile_pth, NULL, wchFilter, L"bmp",
+    std::wstring filePath;
+    if (!FileOpenDlg(hwnd, filePath, NULL, wchFilter, L"bmp",
             FOS_FILEMUSTEXIST | FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR |
             FOS_DONTADDTORECENT | FOS_SHAREAWARE | FOS_NODEREFERENCELINKS)) {
-        Path_Sanitize(hfile_pth);
-        if (!Path_CanonicalizeExText(hfile_pth, Paths.ModuleDirectory.c_str())) {
-            Path_Release(hfile_pth);
-            DiagLog(L"Toolbar bitmap path preparation failed\n");
-            return false;
-        }
-        if (!_SetToolbarBitmapPath(g_tchToolbarBitmap, hfile_pth)) {
-            Path_Release(hfile_pth);
-            return false;
-        }
-        if (Globals.bCanSaveIniFile) {
-            IniFileSetString(Paths.IniFile, L"Toolbar Images", L"BitmapDefault", g_tchToolbarBitmap.c_str());
-        }
+        IniFileDelete(Paths.IniFile, L"Toolbar Images", L"BitmapHot", false);
+        IniFileDelete(Paths.IniFile, L"Toolbar Images", L"BitmapDisabled", false);
+        return false;
+    }
+
+    HPATHL const hfile_pth = Path_Allocate(filePath.c_str());
+    if (!hfile_pth || !Path_Get(hfile_pth) || wcscmp(Path_Get(hfile_pth), filePath.c_str()) != 0) {
+        Path_Release(hfile_pth);
+        DiagLog(L"Toolbar bitmap path preparation failed\n");
+        return false;
+    }
+    if (!Path_CanonicalizeExText(hfile_pth, Paths.ModuleDirectory.c_str())) {
+        Path_Release(hfile_pth);
+        DiagLog(L"Toolbar bitmap path preparation failed\n");
+        return false;
+    }
+    if (!_SetToolbarBitmapPath(g_tchToolbarBitmap, hfile_pth)) {
+        Path_Release(hfile_pth);
+        return false;
+    }
+    if (Globals.bCanSaveIniFile) {
+        IniFileSetString(Paths.IniFile, L"Toolbar Images", L"BitmapDefault", g_tchToolbarBitmap.c_str());
     }
 
     bool res = false;
