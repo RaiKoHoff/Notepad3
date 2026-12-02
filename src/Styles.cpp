@@ -431,8 +431,7 @@ static bool _BuildThemesDirectoryPath(HPATHL hThemesDir_out)
     if (!hThemesDir_out) {
         return false;
     }
-    HPATHL const source = Path_IsNotEmpty(Paths.IniFile) ? Paths.IniFile : Paths.IniFileDefault;
-    LPCWSTR const text = Path_Get(source);
+    LPCWSTR const text = Path_IsNotEmpty(Paths.IniFile) ? Path_Get(Paths.IniFile) : Paths.IniFileDefault.c_str();
     if (!text || !*text) {
         return false;
     }
@@ -493,7 +492,7 @@ static void _FillThemesMenuTable()
 
     HPATHL hThemesDir = Path_Allocate(NULL);
     if (!hThemesDir || !_BuildThemesDirectoryPath(hThemesDir)) {
-        if (!hThemesDir || Path_IsNotEmpty(Paths.IniFile) || Path_IsNotEmpty(Paths.IniFileDefault)) {
+        if (!hThemesDir || Path_IsNotEmpty(Paths.IniFile) || !Paths.IniFileDefault.empty()) {
             DiagLog(L"Themes: unable to prepare themes directory\n");
         }
         Path_Release(hThemesDir);

@@ -1113,7 +1113,7 @@ static void _InitGlobals()
 
     Paths.CurrentFile = Path_Allocate(NULL);
     Paths.IniFile = Path_Allocate(NULL);
-    Paths.IniFileDefault = Path_Allocate(NULL);
+    Paths.IniFileDefault.clear();
 
     // --- dynamicly created globals ---
 
@@ -1254,7 +1254,7 @@ static void _CleanUpResources(const HWND hwnd, bool bIsInitialized)
     ReleaseEFR(&(Settings.EFR_Data));
 
     Path_Release(Paths.CurrentFile);
-    Path_Release(Paths.IniFileDefault);
+    std::wstring().swap(Paths.IniFileDefault);
     Path_Release(Paths.IniFile);
 
     FindReplaceRelease();
@@ -12909,7 +12909,7 @@ void UpdateSaveSettingsCmds()
 {
     bool const bSoftLocked = Flags.bSettingsFileSoftLocked;
     bool const bHaveIniFile = Path_IsNotEmpty(Paths.IniFile);
-    bool const bHaveFallbackIniFile = Path_IsNotEmpty(Paths.IniFileDefault);
+    bool const bHaveFallbackIniFile = !Paths.IniFileDefault.empty();
     bool const bCurrFileLocked = (FileWatching.FileWatchingMode == FWM_EXCLUSIVELOCK);
 
     bool const bCanSav = Globals.bCanSaveIniFile = !(bSoftLocked && bCurrFileLocked) && CanAccessPath(Paths.IniFile, GENERIC_WRITE);

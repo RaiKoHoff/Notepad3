@@ -62,6 +62,27 @@ try {
     & (Join-Path $temp 'TestPathPersistence.exe')
     if ($LASTEXITCODE -ne 0) { throw 'Persistence tests failed' }
 
+    $typeDefs = Get-Content -LiteralPath (Join-Path $root 'src\TypeDefs.h') -Raw
+    $standardFallback = [int]($typeDefs -match 'std::wstring\s+IniFileDefault;')
+    $fallbackSignatures = @('static bool _HandleIniFileRedirect(', 'extern "C" bool TestIniFile(', 'void CmdSaveSettingsNow(')
+    if ($standardFallback) { $fallbackSignatures = @('static void _SetIniFileFallback(') + $fallbackSignatures }
+    $fallbackFunctions = foreach ($signature in $fallbackSignatures) {
+        $start = $config.IndexOf($signature, [StringComparison]::Ordinal)
+        if ($start -lt 0) { throw "Missing $signature" }
+        $body = $config.IndexOf('{', $start)
+        $end = [regex]::Match($config.Substring($body), '(?m)^}')
+        if (!$end.Success) { throw "Missing end of $signature" }
+        $config.Substring($start, $body + $end.Index + 1 - $start)
+    }
+    Set-Content -LiteralPath (Join-Path $temp 'IniFallback.inc') -Encoding utf8 -Value @(
+        "#define STANDARD_INI_FALLBACK $standardFallback",
+        ($fallbackFunctions -join "`n")
+    )
+    & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl $flags /std:c++20 /EHsc /I`"$temp`" `"$PSScriptRoot\TestIniFallback.cpp`" PathLib.obj DynStrg.obj TestPathLibCpp.obj /Fe:TestIniFallback.exe /link /OPT:REF shell32.lib shlwapi.lib ole32.lib uuid.lib user32.lib"
+    if ($LASTEXITCODE -ne 0) { throw 'INI fallback test build failed' }
+    & (Join-Path $temp 'TestIniFallback.exe')
+    if ($LASTEXITCODE -ne 0) { throw 'INI fallback tests failed' }
+
     $start = $source.IndexOf('bool PTHAPI Path_CreateDeskLnk(', [StringComparison]::Ordinal)
     if ($start -lt 0) { throw 'Missing Path_CreateDeskLnk' }
     $body = $source.IndexOf('{', $start)

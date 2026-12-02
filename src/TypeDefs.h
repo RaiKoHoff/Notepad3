@@ -627,7 +627,7 @@ typedef struct PATHS_T {
     
     HPATHL CurrentFile;
     HPATHL IniFile;
-    HPATHL IniFileDefault;
+    std::wstring IniFileDefault;
     std::wstring ModuleDirectory;
     std::wstring WorkingDirectory;
 

@@ -143,7 +143,7 @@ static int failures;
 int main() {
     Globals.hndlProcessHeap = GetProcessHeap();
     Paths.IniFile = Path_Allocate(L"C:\\App\\Notepad3.ini");
-    Paths.IniFileDefault = Path_Allocate(L"C:\\Fallback\\Notepad3.ini");
+    Paths.IniFileDefault = L"C:\\Fallback\\Notepad3.ini";
     StringCchCopyW(Settings.CurrentThemeName, COUNTOF(Settings.CurrentThemeName), L"Second");
     _FillThemesMenuTable();
     CHECK(Theme_Files[0].styleFilePath == L"C:\\App\\Notepad3.ini");
@@ -159,6 +159,15 @@ int main() {
     _FillThemesMenuTable();
     CHECK(Theme_Files[0].styleFilePath.empty());
     CHECK(Theme_Files[1].styleFilePath == L"C:\\Fallback\\themes\\First.ini");
+    failHeapAt = 2;
+    int const beforeFallbackFailure = diagnostics;
+    _FillThemesMenuTable();
+    CHECK(!failHeapAt && diagnostics == beforeFallbackFailure + 1 && ThemesItems_MaxIndex() == 0);
+    Paths.IniFileDefault.clear();
+    int const beforeEmptyFallback = diagnostics;
+    _FillThemesMenuTable();
+    CHECK(diagnostics == beforeEmptyFallback && ThemesItems_MaxIndex() == 0);
+    Paths.IniFileDefault = L"C:\\Fallback\\Notepad3.ini";
 
     Path_Reset(Paths.IniFile, L"C:\\App\\Notepad3.ini");
     themeCount = 2;
@@ -226,7 +235,6 @@ int main() {
 
     ThemesItems_Release();
     Path_Release(Paths.IniFile);
-    Path_Release(Paths.IniFileDefault);
     std::printf("Theme path checks: %d failures\n", failures);
     return failures ? 1 : 0;
 }

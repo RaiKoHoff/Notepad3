@@ -1083,6 +1083,22 @@ static void _LoadRedirectDefaultDirectory(const HPATHL ini)
     }
 }
 
+static void _SetIniFileFallback(HPATHL path)
+{
+    try {
+        LPCWSTR const text = Path_Get(path);
+        if (text && *text) {
+            std::wstring value(text);
+            Paths.IniFileDefault.swap(value);
+            return;
+        }
+    }
+    catch (const std::bad_alloc&) {}
+    catch (const std::length_error&) {}
+    Paths.IniFileDefault.clear();
+    DiagLog(L"Settings: unable to retain fallback INI path\n");
+}
+
 static bool _HandleIniFileRedirect(LPCWSTR lpszSecName, LPCWSTR lpszKeyName, HPATHL hpth_in_out, int maxDepth)
 {
     bool result = false;
@@ -1113,8 +1129,8 @@ static bool _HandleIniFileRedirect(LPCWSTR lpszSecName, LPCWSTR lpszKeyName, HPA
                 if (CreateIniFile(hredirect, NULL)) {
                     Path_Swap(hpth_in_out, hredirect);
                 } else {
-                    // Creation failed — remember target for "Save Settings Now"
-                    Path_Reset(Paths.IniFileDefault, Path_Get(hredirect));
+                    // Creation failed — retain the target as a fallback.
+                    _SetIniFileFallback(hredirect);
                     Path_CanonicalizeExText(hpth_in_out, Paths.ModuleDirectory.c_str());
                 }
             }
@@ -1181,7 +1197,7 @@ extern "C" bool FindIniFile()
 extern "C" bool TestIniFile()
 {
     if (wcscmp(Path_Get(Paths.IniFile), L"*?") == 0) {
-        Path_Empty(Paths.IniFileDefault, false);
+        Paths.IniFileDefault.clear();
         Path_Empty(Paths.IniFile, false);
         return false;
     }
@@ -1189,7 +1205,7 @@ extern "C" bool TestIniFile()
     Path_NormalizeExText(Paths.IniFile, Paths.ModuleDirectory.c_str(), true, false);
 
     if (!Path_IsExistingFile(Paths.IniFile)) {
-        Path_Reset(Paths.IniFileDefault, Path_Get(Paths.IniFile));
+        _SetIniFileFallback(Paths.IniFile);
         Path_Empty(Paths.IniFile, false);
         return false;
     }
@@ -2713,13 +2729,25 @@ void CmdSaveSettingsNow()
 {
     bool bCreateFailure = false;
     if (Path_IsEmpty(Paths.IniFile)) {
-        if (Path_IsNotEmpty(Paths.IniFileDefault)) {
-            Path_Reset(Paths.IniFile, Path_Get(Paths.IniFileDefault));
+        if (!Paths.IniFileDefault.empty()) {
+            if (!Paths.IniFile) {
+                InfoBoxLastError(L"Save settings", ERROR_INVALID_HANDLE);
+                return;
+            }
+            HPATHL const fallback = Path_Allocate(Paths.IniFileDefault.c_str());
+            if (!fallback || !Path_Get(fallback) ||
+                wcscmp(Path_Get(fallback), Paths.IniFileDefault.c_str()) != 0) {
+                Path_Release(fallback);
+                InfoBoxLastError(L"Save settings", ERROR_OUTOFMEMORY);
+                return;
+            }
+            Path_Swap(Paths.IniFile, fallback);
+            Path_Release(fallback);
             DWORD dwFileSize        = 0UL;
             Globals.bCanSaveIniFile = CreateIniFile(Paths.IniFile, &dwFileSize);
             if (Globals.bCanSaveIniFile) {
                 Globals.bIniFileFromScratch = (dwFileSize == 0UL);
-                Path_Empty(Paths.IniFileDefault, false);
+                Paths.IniFileDefault.clear();
             } else {
                 Path_Empty(Paths.IniFile, false);
                 Globals.bCanSaveIniFile = false;
