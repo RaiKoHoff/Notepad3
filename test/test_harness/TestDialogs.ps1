@@ -44,6 +44,15 @@ try {
     & (Join-Path $temp 'TestDialogs.exe')
     if ($LASTEXITCODE -ne 0) { throw 'Dialogs tests failed' }
 
+    $config = Get-Content -LiteralPath (Join-Path $root 'src\Config\Config.cpp') -Raw
+    $mruEnum = [regex]::Match($config, '(?ms)^int MRU_Enum\(.*?^\}')
+    if (!$mruEnum.Success) { throw 'Missing MRU_Enum' }
+    Set-Content -LiteralPath (Join-Path $temp 'MRUEnum.inc') -Encoding utf8 -Value $mruEnum.Value
+    & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl $flags /std:c++20 /EHsc /I`"$temp`" `"$PSScriptRoot\TestMRUEnum.cpp`" /Fe:TestMRUEnum.exe"
+    if ($LASTEXITCODE -ne 0) { throw 'MRU enumeration test build failed' }
+    & (Join-Path $temp 'TestMRUEnum.exe')
+    if ($LASTEXITCODE -ne 0) { throw 'MRU enumeration tests failed' }
+
     $standardMRU = $source.Contains('static void* FileMRUCreateIconInput(')
     $mruFunctions = foreach ($signature in @('static void* FileMRUCreateIconInput(', 'static void FileMRULookupIcon(')) {
         $start = $source.IndexOf($signature, [StringComparison]::Ordinal)
@@ -72,6 +81,29 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'MRU icon tests failed' }
 
     if ($standardMRU) {
+        $mruData = [regex]::Match($source, '(?ms)^struct FileMRUDialogData \{.*?^};')
+        if (!$mruData.Success -and !$alternateSource) { throw 'Missing FileMRUDialogData' }
+        if ($mruData.Success) {
+            $mruDialogFunctions = foreach ($signature in @(
+                'static FileMRUDialogData* _FileMRU_Data(', 'static DWORD _FileMRU_ReadEntry(', 'static DWORD _FileMRU_GetSelectedPath(',
+                'static bool _FileMRU_PublishResult(', 'static bool _FileMRU_HandleContextCmd(',
+                'static void _FileMRU_UpdateView(', 'static void _FileMRU_HandleSelection(')) {
+                $start = $source.IndexOf($signature, [StringComparison]::Ordinal)
+                if ($start -lt 0) { throw "Missing $signature" }
+                $body = $source.IndexOf('{', $start)
+                $end = [regex]::Match($source.Substring($body), '(?m)^}')
+                if (!$end.Success) { throw "Missing end of $signature" }
+                $source.Substring($start, $body + $end.Index + 1 - $start)
+            }
+            Set-Content -LiteralPath (Join-Path $temp 'MRUDialog.inc') -Encoding utf8 -Value @($mruData.Value, ($mruDialogFunctions -join "`n"))
+            & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl $workerFlags /std:c++20 /EHsc /I`"$temp`" `"$PSScriptRoot\TestFileMRUDialog.cpp`" MRUIconWorker.obj PathLib.obj DynStrg.obj TestSettings.obj /Fe:TestFileMRUDialog.exe /link /OPT:REF shell32.lib shlwapi.lib ole32.lib uuid.lib user32.lib comctl32.lib"
+            if ($LASTEXITCODE -ne 0) { throw 'File MRU dialog test build failed' }
+            & (Join-Path $temp 'TestFileMRUDialog.exe')
+            if ($LASTEXITCODE -ne 0) { throw 'File MRU dialog tests failed' }
+        } else {
+            Write-Output 'File MRU dialog migration checks skipped for alternate source'
+        }
+
         $dlapiSource = Get-Content -LiteralPath (Join-Path $root 'src\Dlapi.cpp') -Raw
         $iconState = [regex]::Match($dlapiSource, '(?ms)^struct ListIconEntry \{.*?^};\r?\n\r?\nstruct ListIconTask \{.*?^};')
         if (!$iconState.Success) { throw 'Missing icon task state' }

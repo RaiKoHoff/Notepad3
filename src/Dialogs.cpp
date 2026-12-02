@@ -30,6 +30,7 @@ extern "C" {
 #include <new>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 #include "tinyexprcpp/np3tinyexpr.h"
 #include "Resample.h"
@@ -2584,6 +2585,19 @@ static bool _ShellOpenFolderInExplorer(HWND hwnd, const HPATHL hdir)
 //
 //  FileMRU helpers
 //
+struct FileMRUDialogData {
+    HPATHL output;
+    HWND list;
+    unsigned long generation;
+    bool closed;
+    bool ready;
+};
+
+static FileMRUDialogData* _FileMRU_Data(HWND hwnd)
+{
+    return reinterpret_cast<FileMRUDialogData*>(GetWindowLongPtr(hwnd, DWLP_USER));
+}
+
 // Replaces hpth (in/out) by its nearest existing parent directory.
 static bool _FindExistingParentDir(HPATHL hpth)
 {
@@ -2599,28 +2613,74 @@ static bool _FindExistingParentDir(HPATHL hpth)
     }
 }
 
-// Gets the absolute path of the selected MRU list entry.
-static bool _FileMRU_GetSelectedPath(HWND hwndLV, HPATHL hpth_out, int* pItem)
+static DWORD _FileMRU_ReadEntry(int index, std::wstring& text)
 {
+    std::wstring buffer(MAX_PATH_EXPLICIT, L'\0');
+    for (;;) {
+        int const length = MRU_Enum(Globals.pFileMRU, index, buffer.data(), static_cast<int>(buffer.size()));
+        if (length < 0) { return ERROR_GEN_FAILURE; }
+        if (static_cast<size_t>(length) < buffer.size() - 1) {
+            buffer.resize(static_cast<size_t>(length));
+            text.swap(buffer);
+            return ERROR_SUCCESS;
+        }
+        size_t const limit = PATHLONG_MAX_CCH + 2;
+        if (buffer.size() >= limit) { return ERROR_INSUFFICIENT_BUFFER; }
+        size_t const next = buffer.size() * 2;
+        buffer.resize(next < limit ? next : limit, L'\0');
+    }
+}
+
+// Gets an owned, absolute path for the selected MRU list entry.
+static DWORD _FileMRU_GetSelectedPath(HWND hwndLV, HPATHL* output, int* selected)
+{
+    *output = NULL;
     int const item = ListView_GetNextItem(hwndLV, -1, LVNI_ALL | LVNI_SELECTED);
-    if (item < 0) {
+    if (item < 0) { return ERROR_NOT_FOUND; }
+    HPATHL path = NULL;
+    try {
+        std::wstring buffer(PATHLONG_MAX_CCH + 2, L'\0');
+        LV_ITEM lvi = { 0 };
+        lvi.mask = LVIF_TEXT;
+        lvi.pszText = buffer.data();
+        lvi.cchTextMax = static_cast<int>(buffer.size());
+        lvi.iItem = item;
+        if (!ListView_GetItem(hwndLV, &lvi) || !lvi.pszText) { return ERROR_GEN_FAILURE; }
+        size_t const length = wcsnlen_s(lvi.pszText, buffer.size());
+        if (length >= buffer.size() - 1) { return ERROR_INSUFFICIENT_BUFFER; }
+        path = Path_Allocate(lvi.pszText);
+        if (!path || !Path_Get(path) || wcscmp(Path_Get(path), lvi.pszText) != 0) {
+            Path_Release(path);
+            return ERROR_OUTOFMEMORY;
+        }
+        Path_UnQuoteSpaces(path);
+        if (Path_IsEmpty(path) || !Path_AbsoluteFromAppChecked(path, true)) {
+            Path_Release(path);
+            return ERROR_GEN_FAILURE;
+        }
+        *output = path;
+        if (selected) { *selected = item; }
+        return ERROR_SUCCESS;
+    }
+    catch (const std::bad_alloc&) {
+        Path_Release(path);
+        return ERROR_OUTOFMEMORY;
+    }
+    catch (const std::length_error&) {
+        Path_Release(path);
+        return ERROR_OUTOFMEMORY;
+    }
+}
+
+static bool _FileMRU_PublishResult(HPATHL output, HPATHL path)
+{
+    if (!output || !path || !Path_Get(path)) { return false; }
+    size_t const length = Path_GetLength(path);
+    if (!Path_WriteAccessBuf(output, length) || Path_GetBufCount(output) <= length) {
         return false;
     }
-    LV_ITEM lvi = { 0 };
-    lvi.mask       = LVIF_TEXT;
-    lvi.pszText    = Path_WriteAccessBuf(hpth_out, PATHLONG_MAX_CCH);
-    lvi.cchTextMax = (int)Path_GetBufCount(hpth_out);
-    lvi.iItem      = item;
-    if (!ListView_GetItem(hwndLV, &lvi)) {
-        return false;
-    }
-    Path_Sanitize(hpth_out);
-    Path_UnQuoteSpaces(hpth_out);
-    Path_AbsoluteFromApp(hpth_out, true);
-    if (pItem) {
-        *pItem = item;
-    }
-    return Path_IsNotEmpty(hpth_out);
+    return Path_Reset(output, Path_Get(path)) > 0 && Path_Get(output) &&
+           wcscmp(Path_Get(output), Path_Get(path)) == 0;
 }
 
 static void _FileMRU_ContextMenu(HWND hwnd, HWND hwndLV, LPARAM lParam)
@@ -2678,11 +2738,24 @@ static void _FileMRU_ContextMenu(HWND hwnd, HWND hwndLV, LPARAM lParam)
 // Handles the context menu commands; returns true if the dialog has to be closed with IDOK.
 static bool _FileMRU_HandleContextCmd(HWND hwnd, HWND hwndLV, UINT idCmd)
 {
+    FileMRUDialogData* const data = _FileMRU_Data(hwnd);
+    if (!data || data->closed) { return false; }
+    if (!data->ready) {
+        InfoBoxLastError(L"FileMRUDlg", ERROR_RETRY);
+        return false;
+    }
+    unsigned long const generation = data->generation;
     bool bLoadNew = false;
     int  item     = -1;
 
-    HPATHL const hpth = Path_Allocate(NULL);
-    if (hpth && _FileMRU_GetSelectedPath(hwndLV, hpth, &item)) {
+    HPATHL hpth = NULL;
+    DWORD const selected = _FileMRU_GetSelectedPath(hwndLV, &hpth, &item);
+    if (data->closed || data->generation != generation) {
+        Path_Release(hpth);
+        if (!data->closed) { InfoBoxLastError(L"FileMRUDlg", ERROR_RETRY); }
+        return false;
+    }
+    if (selected == ERROR_SUCCESS) {
 
         switch (idCmd) {
         case IDC_MRU_OPEN_FOLDER:
@@ -2696,11 +2769,30 @@ static bool _FileMRU_HandleContextCmd(HWND hwnd, HWND hwndLV, UINT idCmd)
 
         case IDC_MRU_BROWSE_RENAMED: {
             HPATHL const hdir = Path_Copy(hpth);
+            if (!hdir || !Path_Get(hdir) || wcscmp(Path_Get(hdir), Path_Get(hpth)) != 0) {
+                Path_Release(hdir);
+                InfoBoxLastError(L"FileMRUDlg", ERROR_OUTOFMEMORY);
+                break;
+            }
             if (!_FindExistingParentDir(hdir)) {
                 Path_Empty(hdir, false); // let OpenFileDlg choose a reasonable directory
             }
             HPATHL const hnew = Path_Allocate(NULL);
-            if (OpenFileDlg(hwnd, hnew, hdir) && Path_IsNotEmpty(hnew)) {
+            if (!hnew) {
+                InfoBoxLastError(L"FileMRUDlg", ERROR_OUTOFMEMORY);
+            } else if (OpenFileDlg(hwnd, hnew, hdir) && Path_IsNotEmpty(hnew)) {
+                if (data->closed || data->generation != generation) {
+                    Path_Release(hnew);
+                    Path_Release(hdir);
+                    if (!data->closed) { InfoBoxLastError(L"FileMRUDlg", ERROR_RETRY); }
+                    break;
+                }
+                if (!_FileMRU_PublishResult(data->output, hnew)) {
+                    InfoBoxLastError(L"FileMRUDlg", ERROR_OUTOFMEMORY);
+                    Path_Release(hnew);
+                    Path_Release(hdir);
+                    break;
+                }
                 // don't remove myself
                 int iCur = 0;
                 if (!MRU_FindPath(Globals.pFileMRU, Paths.CurrentFile, &iCur)) {
@@ -2709,8 +2801,6 @@ static bool _FileMRU_HandleContextCmd(HWND hwnd, HWND hwndLV, UINT idCmd)
                 if (iCur != item) {
                     MRU_Delete(Globals.pFileMRU, item);
                 }
-                HPATHL const hFilePathOut = (HPATHL)GetWindowLongPtr(hwnd, DWLP_USER);
-                Path_Reset(hFilePathOut, Path_Get(hnew));
                 bLoadNew = true;
             }
             Path_Release(hnew);
@@ -2735,16 +2825,161 @@ static bool _FileMRU_HandleContextCmd(HWND hwnd, HWND hwndLV, UINT idCmd)
         default:
             break;
         }
+    } else if (selected != ERROR_NOT_FOUND) {
+        InfoBoxLastError(L"FileMRUDlg", selected);
     }
     Path_Release(hpth);
     return bLoadNew;
 }
 
+static void _FileMRU_UpdateView(HWND hwnd, HWND hwndLV)
+{
+    FileMRUDialogData* const data = _FileMRU_Data(hwnd);
+    if (!data || data->closed) { return; }
+    unsigned long const generation = ++data->generation;
+    data->ready = false;
+    ListIconTask_Cancel(hwndLV);
+    BOOL const cleared = ListView_DeleteAllItems(hwndLV);
+    if (data->closed || data->generation != generation) { return; }
+    if (!cleared) {
+        DialogEnableControl(hwnd, IDOK, false);
+        if (data->closed || data->generation != generation) { return; }
+        DialogEnableControl(hwnd, IDC_REMOVE, false);
+        DiagLog(L"File MRU refresh failed: list could not be cleared\n");
+        return;
+    }
+    DWORD error = ERROR_SUCCESS;
+    try {
+        std::vector<std::wstring> entries;
+        int const mruCount = MRU_Count(Globals.pFileMRU);
+        for (int i = 0; i < mruCount; ++i) {
+            std::wstring text;
+            error = _FileMRU_ReadEntry(i, text);
+            if (error != ERROR_SUCCESS) { break; }
+            entries.push_back(std::move(text));
+        }
+
+        if (error == ERROR_SUCCESS) {
+            SHFILEINFO shfi = { 0 };
+            SHGetFileInfo(L"Icon", FILE_ATTRIBUTE_NORMAL, &shfi, sizeof(SHFILEINFO),
+                          SHGFI_SMALLICON | SHGFI_SYSICONINDEX | SHGFI_USEFILEATTRIBUTES);
+            if (data->closed || data->generation != generation) { return; }
+            for (int i = 0; i < static_cast<int>(entries.size()); ++i) {
+                LV_ITEM lvi = { 0 };
+                lvi.mask = LVIF_TEXT | LVIF_IMAGE;
+                lvi.iItem = i;
+                lvi.iImage = shfi.iIcon;
+                lvi.pszText = entries[i].data();
+                int const inserted = ListView_InsertItem(hwndLV, &lvi);
+                if (data->closed || data->generation != generation) { return; }
+                if (inserted != i) {
+                    error = ERROR_GEN_FAILURE;
+                    break;
+                }
+            }
+        }
+        if (error == ERROR_SUCCESS) {
+            UINT const count = ListView_GetItemCount(hwndLV);
+            if (data->closed || data->generation != generation) { return; }
+            if (count != entries.size()) {
+                error = ERROR_GEN_FAILURE;
+            } else {
+                if (count > 0) {
+                    UINT const idx = ListView_GetTopIndex(hwndLV);
+                    if (data->closed || data->generation != generation) { return; }
+                    ListView_SetColumnWidth(hwndLV, idx, LVSCW_AUTOSIZE_USEHEADER);
+                    if (data->closed || data->generation != generation) { return; }
+                    ListView_SetItemState(hwndLV, ((count > 1) ? idx + 1 : idx),
+                                          LVIS_FOCUSED | LVIS_SELECTED, LVIS_FOCUSED | LVIS_SELECTED);
+                    if (data->closed || data->generation != generation) { return; }
+                }
+                DialogEnableControl(hwnd, IDOK, (count > 0));
+                if (data->closed || data->generation != generation) { return; }
+                DialogEnableControl(hwnd, IDC_REMOVE, (count > 0));
+                if (data->closed || data->generation != generation) { return; }
+
+                ListIconTask* const task = ListIconTask_Create(hwndLV, Flags.NoFadeHidden, FileMRULookupIcon, FileMRUFreeIconInput);
+                if (task) {
+                    for (int i = 0; i < static_cast<int>(count); ++i) {
+                        ListIconTask_SetInput(task, i, FileMRUCreateIconInput(entries[i].c_str()));
+                    }
+                    ListIconTask_Start(task);
+                } else if (count > 0) {
+                    DiagLog(L"File MRU icon task unavailable\n");
+                }
+                data->ready = true;
+            }
+        }
+    }
+    catch (const std::bad_alloc&) {
+        error = ERROR_OUTOFMEMORY;
+    }
+    catch (const std::length_error&) {
+        error = ERROR_OUTOFMEMORY;
+    }
+    if (error != ERROR_SUCCESS) {
+        ListView_DeleteAllItems(hwndLV);
+        if (data->closed || data->generation != generation) { return; }
+        DialogEnableControl(hwnd, IDOK, false);
+        if (data->closed || data->generation != generation) { return; }
+        DialogEnableControl(hwnd, IDC_REMOVE, false);
+        DiagLog(L"File MRU refresh failed: %lu\n", error);
+    }
+}
+
+static void _FileMRU_HandleSelection(HWND hwnd, HWND hwndLV, UINT command)
+{
+    FileMRUDialogData* const data = _FileMRU_Data(hwnd);
+    if (!data || data->closed) { return; }
+    if (!data->ready) {
+        InfoBoxLastError(L"FileMRUDlg", ERROR_RETRY);
+        return;
+    }
+    unsigned long const generation = data->generation;
+    if (!ListView_GetSelectedCount(hwndLV)) { return; }
+    HPATHL path = NULL;
+    int item = -1;
+    DWORD const error = _FileMRU_GetSelectedPath(hwndLV, &path, &item);
+    if (data->closed || data->generation != generation) {
+        Path_Release(path);
+        if (!data->closed) { InfoBoxLastError(L"FileMRUDlg", ERROR_RETRY); }
+        return;
+    }
+    if (error != ERROR_SUCCESS) {
+        if (error != ERROR_NOT_FOUND) { InfoBoxLastError(L"FileMRUDlg", error); }
+        return;
+    }
+    if (!Path_IsExistingFile(path) || command == IDC_REMOVE) {
+        int current = 0;
+        if (!MRU_FindPath(Globals.pFileMRU, Paths.CurrentFile, &current)) { current = -1; }
+        LONG const answer = IsYesOkay(command) ? InfoBoxLng(MB_YESNO | MB_ICONWARNING, NULL, IDS_MUI_ERR_MRUDLG)
+                            : ((current == item) ? IDNO : IDYES);
+        if (data->closed || data->generation != generation) {
+            Path_Release(path);
+            if (!data->closed) { InfoBoxLastError(L"FileMRUDlg", ERROR_RETRY); }
+            return;
+        }
+        if (IsYesOkay(answer)) { MRU_Delete(Globals.pFileMRU, item); }
+    } else {
+        if (!_FileMRU_PublishResult(data->output, path)) {
+            Path_Release(path);
+            InfoBoxLastError(L"FileMRUDlg", ERROR_OUTOFMEMORY);
+            return;
+        }
+        EndDialog(hwnd, IDOK);
+    }
+    Path_Release(path);
+    if (!data->closed && data->generation == generation) {
+        SendWMCommand(hwnd, IDC_FILEMRU_UPDATE_VIEW);
+    }
+}
+
 
 static INT_PTR CALLBACK FileMRUDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam)
 {
-    static HWND hwndLV = NULL;
-    static HPATHL hFilePath = NULL;
+    FileMRUDialogData* const data = (umsg == WM_INITDIALOG)
+        ? reinterpret_cast<FileMRUDialogData*>(lParam) : _FileMRU_Data(hwnd);
+    HWND hwndLV = data ? data->list : NULL;
     
     switch (umsg) {
     case WM_INITDIALOG: {
@@ -2752,9 +2987,6 @@ static INT_PTR CALLBACK FileMRUDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, LPAR
         SetDialogIconNP3(hwnd);
 
         InitWindowCommon(hwnd, true);
-
-        hFilePath = Path_Allocate(NULL);
-        Path_WriteAccessBuf(hFilePath, PATHLONG_MAX_CCH); // reserve buffer
 
 #ifdef D_NP3_WIN10_DARK_MODE
         if (UseDarkMode()) {
@@ -2777,6 +3009,7 @@ static INT_PTR CALLBACK FileMRUDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, LPAR
         }
 
         hwndLV = GetDlgItem(hwnd, IDC_FILEMRU);
+        data->list = hwndLV;
         InitWindowCommon(hwndLV, true);
         InitListView(hwndLV); // DarkMode
 
@@ -2818,6 +3051,11 @@ static INT_PTR CALLBACK FileMRUDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, LPAR
         break;
 
     case WM_DESTROY: {
+        if (data) {
+            data->closed = true;
+            data->ready = false;
+            ++data->generation;
+        }
         ListIconTask_Cancel(hwndLV);
 
         if (Settings.SaveRecentFiles) {
@@ -2831,7 +3069,6 @@ static INT_PTR CALLBACK FileMRUDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, LPAR
 
         ResizeDlg_Destroy(hwnd, &Settings.FileMRUDlgSizeX, &Settings.FileMRUDlgSizeY);
 
-        Path_Release(hFilePath);
     }
     return FALSE;
 
@@ -2972,61 +3209,7 @@ CASE_WM_CTLCOLOR_SET:
 
         switch (LOWORD(wParam)) {
         case IDC_FILEMRU_UPDATE_VIEW: {
-
-            ListIconTask_Cancel(hwndLV);
-
-            ListView_DeleteAllItems(hwndLV);
-
-            LV_ITEM lvi = { 0 };
-            lvi.mask = LVIF_TEXT | LVIF_IMAGE;
-
-            SHFILEINFO shfi = { 0 };
-            SHGetFileInfo(L"Icon", FILE_ATTRIBUTE_NORMAL, &shfi, sizeof(SHFILEINFO),
-                          SHGFI_SMALLICON | SHGFI_SYSICONINDEX | SHGFI_USEFILEATTRIBUTES);
-            lvi.iImage = shfi.iIcon;
-
-            LPWSTR const szFileBuf = Path_WriteAccessBuf(hFilePath, 0);
-            int const    cchFileBuf = (int)Path_GetBufCount(hFilePath);
-
-            for (int i = 0; szFileBuf && cchFileBuf > 0 && i < MRU_Count(Globals.pFileMRU); i++) {
-                MRU_Enum(Globals.pFileMRU, i, szFileBuf, cchFileBuf);
-                Path_Sanitize(hFilePath);
-                //  SendDlgItemMessage(hwnd,IDC_FILEMRU,LB_ADDSTRING,0,(LPARAM)tch); }
-                //  SendDlgItemMessage(hwnd,IDC_FILEMRU,LB_SETCARETINDEX,0,false);
-                lvi.iItem   = i;
-                lvi.pszText = Path_WriteAccessBuf(hFilePath, 0);
-                lvi.cchTextMax = (int)Path_GetBufCount(hFilePath);
-                ListView_InsertItem(hwndLV, &lvi);
-            }
-
-            UINT const cnt = ListView_GetItemCount(hwndLV);
-            if (cnt > 0) {
-                UINT idx = ListView_GetTopIndex(hwndLV);
-                ListView_SetColumnWidth(hwndLV, idx, LVSCW_AUTOSIZE_USEHEADER);
-                ListView_SetItemState(hwndLV, ((cnt > 1) ? idx + 1 : idx), LVIS_FOCUSED | LVIS_SELECTED, LVIS_FOCUSED | LVIS_SELECTED);
-                //int cur = 0;
-                //if (!MRU_FindPath(Globals.pFileMRU, Paths.CurrentFile, &cur)) { cur = -1; }
-                //int const item = ListView_GetNextItem(hwndLV, -1, LVNI_ALL | LVNI_SELECTED);
-                //if ((cur == item) && (cnt > 1)) {
-                //  ListView_SetItemState(hwndLV, idx + 1, LVIS_SELECTED, LVIS_SELECTED);
-                //}
-            }
-            DialogEnableControl(hwnd, IDOK, (cnt > 0));
-            DialogEnableControl(hwnd, IDC_REMOVE, (cnt > 0));
-
-            ListIconTask* const task = ListIconTask_Create(hwndLV, Flags.NoFadeHidden, FileMRULookupIcon, FileMRUFreeIconInput);
-            if (task) {
-                for (int i = 0; i < static_cast<int>(cnt); ++i) {
-                    LVITEMW item = { LVIF_TEXT, i };
-                    item.pszText = szFileBuf;
-                    item.cchTextMax = cchFileBuf;
-                    if (ListView_GetItem(hwndLV, &item)) {
-                        Path_Sanitize(hFilePath);
-                        ListIconTask_SetInput(task, i, FileMRUCreateIconInput(Path_Get(hFilePath)));
-                    }
-                }
-                ListIconTask_Start(task);
-            }
+            _FileMRU_UpdateView(hwnd, hwndLV);
         }
         break;
 
@@ -3051,48 +3234,7 @@ CASE_WM_CTLCOLOR_SET:
 
         case IDOK:
         case IDC_REMOVE: {
-
-            if (ListView_GetSelectedCount(hwndLV)) {
-
-                LV_ITEM lvi = { 0 };
-                lvi.mask = LVIF_TEXT;
-                lvi.pszText = Path_WriteAccessBuf(hFilePath, 0);
-                lvi.cchTextMax = (int)Path_GetBufCount(hFilePath);
-                lvi.iItem = ListView_GetNextItem(hwndLV, -1, LVNI_ALL | LVNI_SELECTED);
-
-                ListView_GetItem(hwndLV, &lvi);
-
-                Path_Sanitize(hFilePath);
-                Path_UnQuoteSpaces(hFilePath);
-                Path_AbsoluteFromApp(hFilePath, true);
-
-                if (!Path_IsExistingFile(hFilePath) || (LOWORD(wParam) == IDC_REMOVE)) {
-                    // don't remove myself
-                    int iCur = 0;
-                    if (!MRU_FindPath(Globals.pFileMRU, Paths.CurrentFile, &iCur)) {
-                        iCur = -1;
-                    }
-
-                    // Ask...
-                    LONG const answer = IsYesOkay(wParam) ? InfoBoxLng(MB_YESNO | MB_ICONWARNING, NULL, IDS_MUI_ERR_MRUDLG)
-                                        : ((iCur == lvi.iItem) ? IDNO : IDYES);
-
-                    if (IsYesOkay(answer)) {
-                        MRU_Delete(Globals.pFileMRU, lvi.iItem);
-                        //SendDlgItemMessage(hwnd,IDC_FILEMRU,LB_DELETESTRING,(WPARAM)iItem,0);
-                        //ListView_DeleteItem(GetDlgItem(hwnd,IDC_FILEMRU),lvi.iItem);
-                        //DialogEnableWindow(hwnd,IDOK,
-                        //  (LB_ERR != SendDlgItemMessage(hwnd,IDC_GOTO,LB_GETCURSEL,0,0)));
-                    }
-                } else { // file to load
-                    HPATHL hFilePathOut = (HPATHL)GetWindowLongPtr(hwnd, DWLP_USER);
-                    Path_Reset(hFilePathOut, Path_Get(hFilePath)); // (!) no Path_Swap() here
-                    EndDialog(hwnd, IDOK);
-                }
-
-                // must use IDM_VIEW_REFRESH, index might change...
-                SendWMCommand(hwnd, IDC_FILEMRU_UPDATE_VIEW);
-            }
+            _FileMRU_HandleSelection(hwnd, hwndLV, LOWORD(wParam));
         }
         break;
 
@@ -3119,8 +3261,9 @@ CASE_WM_CTLCOLOR_SET:
 //
 bool FileMRUDlg(HWND hwnd, HPATHL hFilePath_out)
 {
+    FileMRUDialogData data = { hFilePath_out, NULL, 0, false, false };
     return (IsYesOkay(ThemedDialogBoxParam(Globals.hLngResContainer, MAKEINTRESOURCE(IDD_MUI_FILEMRU),
-                      hwnd, FileMRUDlgProc, (LPARAM)hFilePath_out)));
+                      hwnd, FileMRUDlgProc, (LPARAM)&data)));
 }
 
 

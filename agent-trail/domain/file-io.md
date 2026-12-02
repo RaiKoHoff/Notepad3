@@ -33,6 +33,6 @@ Route persistent main-editor read-only changes through `UpdateDocumentReadOnlySt
 ## Recent files dialog (`FileMRUDlgProc`, `Dialogs.cpp`)
 
 - OK on a missing entry only offers removal (`IDS_MUI_ERR_MRUDLG`). Recovery actions live in the list's context menu (right-click / Shift+F10, `_FileMRU_ContextMenu()`): open containing folder, browse for renamed/moved file, copy full path / directory / file name (`IDC_MRU_*`, `IDS_MUI_MRU_*`).
-- Folder actions walk up to the nearest existing parent with `_FindExistingParentDir()` in `src\Dialogs.cpp`. "Browse" opens `OpenFileDlg()` there, deletes the old MRU entry (unless it is the current file) and returns the chosen path through the dialog's `DWLP_USER` `HPATHL` (`EndDialog(IDOK)`), so `IDM_FILE_RECENT` in `Notepad3.cpp` loads it.
-- Keep the MRU dialog's scratch `hFilePath` on the UI thread. `FileMRUDlgProc` gives each icon job owned path copies before starting it; `FileMRULookupIcon()` does not borrow dialog storage.
+- Folder actions walk up to the nearest existing parent with `_FindExistingParentDir()` in `src\Dialogs.cpp`. "Browse" opens `OpenFileDlg()` there, publishes the selected path to the output `HPATHL`, then deletes the old MRU entry unless it is the current file. The per-dialog `DWLP_USER` state carries the output and refresh generation; `IDM_FILE_RECENT` loads the result after `EndDialog(IDOK)`.
+- MRU refreshes use UI-thread string snapshots. Icon jobs receive independent owned path copies; `FileMRULookupIcon()` does not borrow the snapshots.
 - Shell APIs need the `\\?\` prefix stripped: use `ShellRevealInExplorer()` / `_PathForShell()` in `Dialogs.cpp`.

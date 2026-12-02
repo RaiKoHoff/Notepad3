@@ -1,0 +1,359 @@
+#include "TestMRUIconSupport.h"
+#include <cstdio>
+#include <cstdlib>
+#include <vector>
+
+extern "C" {
+GLOBALS_T Globals{};
+PATHS_T Paths{};
+FLAGS_T Flags{};
+}
+
+static int failNew;
+void* operator new(size_t size) {
+    if (failNew && --failNew == 0) { throw std::bad_alloc(); }
+    if (void* p = std::malloc(size ? size : 1)) { return p; }
+    throw std::bad_alloc();
+}
+void operator delete(void* p) noexcept { std::free(p); }
+void operator delete(void* p, size_t) noexcept { std::free(p); }
+
+static int diagnostics;
+extern "C" void DiagLog(const wchar_t*, ...) { ++diagnostics; }
+extern "C" DWORD_PTR WINAPI TestMRUGetFileInfo(LPCWSTR, DWORD, SHFILEINFOW* info, UINT, UINT) {
+    info->iIcon = 1;
+    return 1;
+}
+
+#include "MRUEnum.inc"
+#define MRU_Count(pmru) MRU_Enum((pmru), 0, NULL, 0)
+#define IDC_REMOVE 1001
+#define IDC_MRU_OPEN_FOLDER 1002
+#define IDC_MRU_BROWSE_RENAMED 1003
+#define IDC_MRU_COPY_FULLPATH 1004
+#define IDC_MRU_COPY_DIRPATH 1005
+#define IDC_MRU_COPY_FILENAME 1006
+#define IDC_FILEMRU_UPDATE_VIEW 1007
+#define IDS_MUI_ERR_MRUDLG 1008
+#define COUNTOF(a) ARRAYSIZE(a)
+
+static std::vector<std::wstring> rows;
+static int selectedRow = -1;
+static int failInsert = -1;
+static bool failGet;
+static bool failClear;
+static bool redirectGet;
+static bool failPathAllocation;
+static bool failPathCopy;
+static bool failAbsolute;
+static bool failTask;
+static bool throwAbsolute;
+static int pathReleases;
+static bool failResultGrowth;
+static int errors;
+static DWORD lastError;
+static int deleted = -1;
+static int currentRow = -1;
+static int ended;
+static int updates;
+static bool enabledOK;
+static bool enabledRemove;
+static bool browseOK;
+static std::wstring browseResult;
+static HPATHL resultPath;
+static void* dialogData;
+static bool reenterInsert;
+static bool reenterSelection;
+static bool reenterColumn;
+static bool reenterBrowse;
+static bool reenterConfirmation;
+static void _FileMRU_UpdateView(HWND, HWND);
+
+struct ListIconTask {
+    std::vector<void*> inputs;
+};
+static ListIconTask* activeTask;
+static void ListIconTask_Cancel(HWND) {
+    if (activeTask) {
+        for (void* input : activeTask->inputs) { FileMRUFreeIconInput(input); }
+        delete activeTask;
+        activeTask = nullptr;
+    }
+}
+static ListIconTask* ListIconTask_Create(HWND, bool, void (*)(void*, bool, LVITEMW*), void (*)(void*)) {
+    if (rows.empty() || failTask) { return nullptr; }
+    try { return new ListIconTask{std::vector<void*>(rows.size())}; }
+    catch (const std::bad_alloc&) { return nullptr; }
+}
+static void ListIconTask_SetInput(ListIconTask* task, int index, void* input) { task->inputs[index] = input; }
+static void ListIconTask_Start(ListIconTask* task) { activeTask = task; }
+
+static int TestGetNextItem(HWND, int, UINT) { return selectedRow; }
+static BOOL TestGetItem(HWND, LVITEMW* item) {
+    if (failGet || item->iItem < 0 || static_cast<size_t>(item->iItem) >= rows.size()) { return FALSE; }
+    if (redirectGet) { item->pszText = rows[item->iItem].data(); }
+    else { StringCchCopyW(item->pszText, item->cchTextMax, rows[item->iItem].c_str()); }
+    return TRUE;
+}
+static int TestInsert(HWND, LVITEMW* item) {
+    if (item->iItem == failInsert) { return -1; }
+    rows.emplace_back(item->pszText);
+    if (reenterInsert) {
+        reenterInsert = false;
+        _FileMRU_UpdateView(nullptr, nullptr);
+    }
+    return item->iItem;
+}
+static BOOL TestDeleteAll(HWND) {
+    if (failClear) { return FALSE; }
+    rows.clear();
+    return TRUE;
+}
+static UINT TestCount(HWND) { return static_cast<UINT>(rows.size()); }
+static UINT TestSelectedCount(HWND) { return selectedRow >= 0 ? 1U : 0U; }
+static UINT TestTopIndex(HWND) { return 0; }
+static BOOL TestSetColumnWidth(HWND, int, int) {
+    if (reenterColumn) {
+        reenterColumn = false;
+        _FileMRU_UpdateView(nullptr, nullptr);
+    }
+    return TRUE;
+}
+static BOOL TestSetItemState(HWND, int, UINT, UINT) {
+    if (reenterSelection) {
+        reenterSelection = false;
+        _FileMRU_UpdateView(nullptr, nullptr);
+    }
+    return TRUE;
+}
+#undef ListView_GetNextItem
+#undef ListView_GetItem
+#undef ListView_InsertItem
+#undef ListView_DeleteAllItems
+#undef ListView_GetItemCount
+#undef ListView_GetSelectedCount
+#undef ListView_GetTopIndex
+#undef ListView_SetColumnWidth
+#undef ListView_SetItemState
+#define ListView_GetNextItem TestGetNextItem
+#define ListView_GetItem TestGetItem
+#define ListView_InsertItem TestInsert
+#define ListView_DeleteAllItems TestDeleteAll
+#define ListView_GetItemCount TestCount
+#define ListView_GetSelectedCount TestSelectedCount
+#define ListView_GetTopIndex TestTopIndex
+#define ListView_SetColumnWidth TestSetColumnWidth
+#define ListView_SetItemState TestSetItemState
+
+static HPATHL TestPathAllocate(LPCWSTR text) {
+    if (failPathAllocation) { return nullptr; }
+    return Path_Allocate(text);
+}
+static HPATHL TestPathCopy(HPATHL path) {
+    if (failPathCopy) { return nullptr; }
+    return Path_Copy(path);
+}
+static LPWSTR TestPathWriteAccessBuf(HPATHL path, size_t length) {
+    return Path_WriteAccessBuf(path, failResultGrowth ? 0 : length);
+}
+static bool TestPathAbsolute(HPATHL path, bool expand) {
+    if (throwAbsolute) { throw std::bad_alloc(); }
+    return !failAbsolute && Path_AbsoluteFromAppChecked(path, expand);
+}
+static void TestPathRelease(HPATHL path) {
+    if (path) { ++pathReleases; }
+    Path_Release(path);
+}
+#define Path_Allocate TestPathAllocate
+#define Path_Copy TestPathCopy
+#define Path_WriteAccessBuf TestPathWriteAccessBuf
+#define Path_AbsoluteFromAppChecked TestPathAbsolute
+#define Path_Release TestPathRelease
+
+static bool MRU_FindPath(LPMRULIST, HPATHL, int* item) { *item = currentRow; return currentRow >= 0; }
+static bool MRU_Delete(LPMRULIST, int item) { deleted = item; return true; }
+static bool IsYesOkay(INT_PTR answer) { return LOWORD(answer) == IDOK || LOWORD(answer) == IDYES; }
+static LONG InfoBoxLng(UINT, LPCWSTR, UINT) {
+    if (reenterConfirmation) {
+        reenterConfirmation = false;
+        _FileMRU_UpdateView(nullptr, nullptr);
+    }
+    return IDYES;
+}
+static DWORD InfoBoxLastError(LPCWSTR, DWORD error) { ++errors; lastError = error; return error; }
+static void DialogEnableControl(HWND, int id, bool enabled) {
+    if (id == IDOK) { enabledOK = enabled; }
+    if (id == IDC_REMOVE) { enabledRemove = enabled; }
+}
+static bool _FindExistingParentDir(HPATHL) { return true; }
+static void _GetParentDir(HPATHL) {}
+static bool ShellRevealInExplorer(HPATHL) { return true; }
+static bool _ShellOpenFolderInExplorer(HWND, HPATHL) { return true; }
+static LPCWSTR _PathForShell(HPATHL path, LPWSTR, size_t) { return Path_Get(path); }
+static bool TestClipboard(HWND, LPCWSTR, size_t) { return true; }
+#define SetClipboardText TestClipboard
+static bool OpenFileDlg(HWND, HPATHL path, HPATHL) {
+    if (reenterBrowse) {
+        reenterBrowse = false;
+        _FileMRU_UpdateView(nullptr, nullptr);
+    }
+    return browseOK && Path_Reset(path, browseResult.c_str()) > 0;
+}
+static LONG_PTR TestWindowLongPtr(HWND, int) { return reinterpret_cast<LONG_PTR>(dialogData); }
+#undef GetWindowLongPtr
+#define GetWindowLongPtr TestWindowLongPtr
+static BOOL TestEndDialog(HWND, INT_PTR) { ++ended; return TRUE; }
+#define EndDialog TestEndDialog
+static void TestSendCommand(HWND, int) { ++updates; }
+#undef SendWMCommand
+#define SendWMCommand TestSendCommand
+
+#include "MRUDialog.inc"
+
+static int failures;
+#define CHECK(expr) do { if (!(expr)) { std::fprintf(stderr, "line %d: %s\n", __LINE__, #expr); ++failures; } } while (0)
+
+int main()
+{
+    Globals.hndlProcessHeap = GetProcessHeap();
+    WCHAR executable[MAX_PATH]{};
+    CHECK(GetModuleFileNameW(nullptr, executable, ARRAYSIZE(executable)) > 0);
+    Paths.ModuleDirectory = executable;
+    Paths.ModuleDirectory.resize(Paths.ModuleDirectory.find_last_of(L"\\/"));
+    MRULIST mru{};
+    std::wstring first = executable;
+    std::wstring second = L"C:\\missing\\file.txt";
+    mru.iSize = 3;
+    mru.pszItems[0] = first.data();
+    mru.pszItems[1] = second.data();
+    Globals.pFileMRU = &mru;
+    resultPath = Path_Allocate(L"old");
+    CHECK(resultPath != nullptr);
+    FileMRUDialogData data = { resultPath, nullptr, 0, false, false };
+    dialogData = &data;
+
+    std::wstring text;
+    CHECK(_FileMRU_ReadEntry(0, text) == ERROR_SUCCESS && text == first);
+    std::wstring exact(PATHLONG_MAX_CCH, L'x');
+    mru.pszItems[0] = exact.data();
+    CHECK(_FileMRU_ReadEntry(0, text) == ERROR_SUCCESS && text == exact);
+    exact.push_back(L'x');
+    mru.pszItems[0] = exact.data();
+    CHECK(_FileMRU_ReadEntry(0, text) == ERROR_INSUFFICIENT_BUFFER);
+    mru.pszItems[0] = first.data();
+
+    _FileMRU_UpdateView(nullptr, nullptr);
+    CHECK(rows.size() == 2 && rows[0] == first && rows[1] == second);
+    CHECK(activeTask && activeTask->inputs.size() == 2);
+    CHECK(activeTask && *static_cast<std::wstring*>(activeTask->inputs[0]) == first);
+    CHECK(enabledOK && enabledRemove);
+    failTask = true;
+    int const beforeTaskLog = diagnostics;
+    _FileMRU_UpdateView(nullptr, nullptr);
+    CHECK(data.ready && rows.size() == 2 && !activeTask && diagnostics == beforeTaskLog + 1);
+    failTask = false;
+    reenterInsert = true;
+    _FileMRU_UpdateView(nullptr, nullptr);
+    CHECK(!reenterInsert && rows.size() == 2 && activeTask && activeTask->inputs.size() == 2);
+    reenterSelection = true;
+    _FileMRU_UpdateView(nullptr, nullptr);
+    CHECK(!reenterSelection && rows.size() == 2 && activeTask && activeTask->inputs.size() == 2);
+    reenterColumn = true;
+    _FileMRU_UpdateView(nullptr, nullptr);
+    CHECK(!reenterColumn && rows.size() == 2 && activeTask && activeTask->inputs.size() == 2);
+    failClear = true;
+    _FileMRU_UpdateView(nullptr, nullptr);
+    CHECK(!data.ready && !enabledOK && !enabledRemove);
+    selectedRow = 0;
+    _FileMRU_HandleSelection(nullptr, nullptr, IDOK);
+    CHECK(ended == 0 && deleted == -1);
+    failClear = false;
+    _FileMRU_UpdateView(nullptr, nullptr);
+    failInsert = 1;
+    int const beforeLog = diagnostics;
+    _FileMRU_UpdateView(nullptr, nullptr);
+    CHECK(rows.empty() && !enabledOK && !enabledRemove && diagnostics == beforeLog + 1);
+    failInsert = -1;
+    failNew = 1;
+    _FileMRU_UpdateView(nullptr, nullptr);
+    CHECK(failNew == 0 && rows.empty() && !enabledOK);
+    _FileMRU_UpdateView(nullptr, nullptr);
+
+    selectedRow = 0;
+    HPATHL path = nullptr;
+    int item = -1;
+    CHECK(_FileMRU_GetSelectedPath(nullptr, &path, &item) == ERROR_SUCCESS && item == 0);
+    CHECK(path && wcscmp(Path_Get(path), executable) == 0);
+    Path_Release(path);
+    redirectGet = true;
+    CHECK(_FileMRU_GetSelectedPath(nullptr, &path, &item) == ERROR_SUCCESS);
+    Path_Release(path);
+    redirectGet = false;
+    failGet = true;
+    CHECK(_FileMRU_GetSelectedPath(nullptr, &path, &item) == ERROR_GEN_FAILURE && !path);
+    failGet = false;
+    failPathAllocation = true;
+    CHECK(_FileMRU_GetSelectedPath(nullptr, &path, &item) == ERROR_OUTOFMEMORY && !path);
+    failPathAllocation = false;
+    failAbsolute = true;
+    CHECK(_FileMRU_GetSelectedPath(nullptr, &path, &item) == ERROR_GEN_FAILURE && !path);
+    failAbsolute = false;
+    throwAbsolute = true;
+    int const releasesBeforeThrow = pathReleases;
+    CHECK(_FileMRU_GetSelectedPath(nullptr, &path, &item) == ERROR_OUTOFMEMORY && !path);
+    CHECK(pathReleases == releasesBeforeThrow + 1);
+    throwAbsolute = false;
+    rows[0].assign(PATHLONG_MAX_CCH + 1, L'x');
+    CHECK(_FileMRU_GetSelectedPath(nullptr, &path, &item) == ERROR_INSUFFICIENT_BUFFER && !path);
+    _FileMRU_UpdateView(nullptr, nullptr);
+
+    failResultGrowth = true;
+    int const errorsBeforePublish = errors;
+    _FileMRU_HandleSelection(nullptr, nullptr, IDOK);
+    CHECK(ended == 0 && deleted == -1 && errors == errorsBeforePublish + 1 && lastError == ERROR_OUTOFMEMORY);
+    CHECK(wcscmp(Path_Get(resultPath), L"old") == 0);
+    failResultGrowth = false;
+    _FileMRU_HandleSelection(nullptr, nullptr, IDOK);
+    CHECK(ended == 1 && wcscmp(Path_Get(resultPath), executable) == 0);
+
+    selectedRow = 1;
+    reenterConfirmation = true;
+    _FileMRU_HandleSelection(nullptr, nullptr, IDOK);
+    CHECK(!reenterConfirmation && deleted == -1);
+    currentRow = 1;
+    _FileMRU_HandleSelection(nullptr, nullptr, IDC_REMOVE);
+    CHECK(deleted == -1);
+    currentRow = -1;
+    _FileMRU_HandleSelection(nullptr, nullptr, IDC_REMOVE);
+    CHECK(deleted == 1);
+    deleted = -1;
+    browseOK = true;
+    browseResult = first;
+    HPATHL const originalResult = resultPath;
+    resultPath = Path_Allocate(L"old");
+    data.output = resultPath;
+    failResultGrowth = true;
+    CHECK(!_FileMRU_HandleContextCmd(nullptr, nullptr, IDC_MRU_BROWSE_RENAMED) && deleted == -1);
+    CHECK(wcscmp(Path_Get(resultPath), L"old") == 0);
+    failResultGrowth = false;
+    Path_Release(resultPath);
+    resultPath = originalResult;
+    data.output = resultPath;
+    reenterBrowse = true;
+    CHECK(!_FileMRU_HandleContextCmd(nullptr, nullptr, IDC_MRU_BROWSE_RENAMED) && deleted == -1);
+    failPathCopy = true;
+    CHECK(!_FileMRU_HandleContextCmd(nullptr, nullptr, IDC_MRU_BROWSE_RENAMED) && deleted == -1);
+    failPathCopy = false;
+    CHECK(_FileMRU_HandleContextCmd(nullptr, nullptr, IDC_MRU_BROWSE_RENAMED) && deleted == 1);
+    CHECK(wcscmp(Path_Get(resultPath), executable) == 0);
+
+    data.closed = true;
+    int const oldUpdates = updates;
+    _FileMRU_HandleSelection(nullptr, nullptr, IDOK);
+    CHECK(updates == oldUpdates);
+    ListIconTask_Cancel(nullptr);
+    Path_Release(resultPath);
+    if (failures) { return 1; }
+    std::puts("File MRU dialog checks passed");
+    return 0;
+}
