@@ -186,18 +186,6 @@ static void ReAllocW(STRINGW* pstr, size_t len)
 }
 // ----------------------------------------------------------------------------
 
-static void AllocCopyW(STRINGW* pstr, STRINGW* pDest, size_t copy_len, size_t copy_index, size_t extra_len)
-{
-    size_t new_len = copy_len + extra_len;
-    if (0 < new_len)
-    {
-        ReAllocW(pDest, new_len);
-        StringCchCopyNW(pDest->data, pDest->alloc_length, (pstr->data + copy_index), copy_len);
-        pDest->data_length = StrlenW(pDest->data);
-    }
-}
-// ----------------------------------------------------------------------------
-
 static void SetCopyW(STRINGW* pstr, size_t len, LPCWSTR p)
 {
     ReAllocW(pstr, len);
@@ -550,25 +538,6 @@ void STRAPI StrgEmpty(const HSTRINGW hstr, bool truncate)
 // ----------------------------------------------------------------------------
 
 
-void STRAPI StrgSetAt(HSTRINGW hstr, const size_t index, const wchar_t ch)
-{
-    STRINGW* pstr = ToWStrg(hstr);
-    if (!pstr)
-        return;
-    if (!(pstr->data)) {
-        ReAllocW(pstr, 0);
-    }
-    if (index >= pstr->data_length)
-    {
-        assert("buffer too small" && 0);
-        return;
-    }
-    if (pstr->data)
-        (pstr->data)[index] = ch;
-}
-// ----------------------------------------------------------------------------
-
-
 wchar_t STRAPI StrgGetAt(const HSTRINGW hstr, const size_t index)
 {
     STRINGW* pstr = ToWStrg(hstr);
@@ -662,31 +631,6 @@ size_t STRAPI StrgInsert(HSTRINGW hstr, size_t index, LPCWSTR str)
 // ----------------------------------------------------------------------------
 
 
-size_t STRAPI StrgInsertCh(HSTRINGW hstr, size_t index, const wchar_t c)
-{
-    STRINGW *pstr = ToWStrg(hstr);
-    if (!pstr)
-        return 0;
-    if (!pstr->data) {
-        ReAllocW(pstr, 0);
-    }
-    size_t const new_len = pstr->data_length + 1;
-    if (index >= new_len)
-        index = new_len - 1;
-
-    if (pstr->alloc_length <= new_len) {
-        ReAllocW(pstr, new_len);
-    }
-    wmemmove_s((pstr->data + index + 1), (pstr->alloc_length - index - 1),
-               (pstr->data + index), (new_len - index));
-    if (pstr->data)
-        pstr->data[index] = c;
-    pstr->data_length = StrlenW(pstr->data);
-    return new_len;
-}
-// ----------------------------------------------------------------------------
-
-
 size_t STRAPI StrgReplace(HSTRINGW hstr, LPCWSTR pOld, LPCWSTR pNew)
 {
     STRINGW* pstr = ToWStrg(hstr);
@@ -756,75 +700,6 @@ size_t STRAPI StrgReplace(HSTRINGW hstr, LPCWSTR pOld, LPCWSTR pNew)
 // ----------------------------------------------------------------------------
 
 
-size_t STRAPI StrgRemove(HSTRINGW hstr, LPCWSTR str)
-{
-    return StrgReplace(hstr, str, L"");
-}
-// ----------------------------------------------------------------------------
-
-
-size_t STRAPI StrgReplaceCh(HSTRINGW hstr, const wchar_t chOld, const wchar_t chNew)
-{
-    STRINGW* pstr = ToWStrg(hstr);
-    if (!pstr)
-        return 0;
-    if (!pstr->data) {
-        ReAllocW(pstr, 0);
-    }
-
-    size_t count = 0;
-    if (chOld != chNew)
-    {
-        LPWSTR p = pstr->data;
-        LPWSTR end = p + pstr->data_length;
-        while (p < end)
-        {
-            if (*p == chOld)
-            {
-                *p = chNew;
-                count++;
-            }
-            p++;
-        }
-    }
-    return count;
-}
-// ----------------------------------------------------------------------------
-
-
-size_t STRAPI StrgRemoveCh(HSTRINGW hstr, const wchar_t chRemove)
-{
-    STRINGW* pstr = ToWStrg(hstr);
-    if (!pstr)
-        return 0;
-    if (!pstr->data) {
-        ReAllocW(pstr, 0);
-    }
-
-    LPWSTR  source = pstr->data;
-    LPWSTR  dest = pstr->data;
-    LPWSTR  end = pstr->data + pstr->data_length;
-
-    size_t count = 0;
-    while (source < end)
-    {
-        if (*source != chRemove)
-        {
-            *dest = *source;
-            dest++;
-        }
-        source++;
-    }
-    if (dest)
-        *dest = WCHR_NULL;
-    count = (size_t)(source - dest);
-    pstr->data_length -= count;
-
-    return count;
-}
-// ----------------------------------------------------------------------------
-
-
 size_t STRAPI StrgDelete(HSTRINGW hstr, const size_t index, size_t count)
 {
     STRINGW* pstr = ToWStrg(hstr);
@@ -865,47 +740,6 @@ int STRAPI StrgResetFromUTF8(HSTRINGW hstr, const char* str)
     int const res = MultiByteToWideChar(CP_UTF8, 0, str, -1, pstr->data, (int)pstr->alloc_length);
     pstr->data_length = StrlenW(pstr->data);
     return res;
-}
-// ----------------------------------------------------------------------------
-
-
-void STRAPI StrgToUpper(HSTRINGW hstr)
-{
-    STRINGW* pstr = ToWStrg(hstr);
-    if (!pstr)
-        return;
-    if (!pstr->data) {
-        ReAllocW(pstr, 0);
-    }
-    if (pstr->data)
-        _wcsupr_s(pstr->data, pstr->data_length + 1);
-}
-// ----------------------------------------------------------------------------
-
-
-void STRAPI StrgToLower(HSTRINGW hstr)
-{
-    STRINGW* pstr = ToWStrg(hstr);
-    if (!pstr)
-        return;
-    if (!pstr->data) {
-        ReAllocW(pstr, 0);
-    }
-    if (pstr->data)
-        _wcslwr_s(pstr->data, pstr->data_length + 1);
-}
-// ----------------------------------------------------------------------------
-
-
-void STRAPI StrgReverse(HSTRINGW hstr)
-{
-    STRINGW* pstr = ToWStrg(hstr);
-    if (!pstr)
-        return;
-    if (!pstr->data) {
-        ReAllocW(pstr, 0);
-    }
-    _wcsrev(pstr->data);
 }
 // ----------------------------------------------------------------------------
 
@@ -987,121 +821,6 @@ size_t STRAPI StrgFind(const HSTRINGW hstr, LPCWSTR sub, const size_t start)
     LPWSTR  str = wcsstr(pstr->data + start, sub);
 
     return (str == NULL) ? STRINGW_INVALID_IDX : (size_t)(str - pstr->data);
-}
-// ----------------------------------------------------------------------------
-
-
-size_t STRAPI StrgFindCh(const HSTRINGW hstr, const wchar_t ch, const size_t start)
-{
-    STRINGW* pstr = ToWStrg(hstr);
-    if (!pstr || !pstr->data)
-        return STRINGW_INVALID_IDX;
-
-    if (start >= pstr->data_length)
-        return STRINGW_INVALID_IDX;
-
-    LPWSTR  p = wcschr(pstr->data + start, ch);
-
-    return (p == NULL) ? STRINGW_INVALID_IDX : (size_t)(p - pstr->data);
-}
-// ----------------------------------------------------------------------------
-
-
-size_t STRAPI StrgReverseFind(const HSTRINGW hstr, wchar_t ch)
-{
-    STRINGW* pstr = ToWStrg(hstr);
-    if (!pstr || !pstr->data)
-        return STRINGW_INVALID_IDX;
-
-    LPWSTR  p = wcsrchr(pstr->data, ch);
-
-    return (p == NULL) ? STRINGW_INVALID_IDX : (size_t)(p - pstr->data);
-}
-// ----------------------------------------------------------------------------
-
-
-size_t STRAPI StrgFindOneOf(const HSTRINGW hstr, LPCWSTR char_set)
-{
-    STRINGW* pstr = ToWStrg(hstr);
-    if (!pstr || !pstr->data)
-        return STRINGW_INVALID_IDX;
-
-    LPWSTR  p = wcspbrk(pstr->data, char_set);
-    return (p == NULL) ? STRINGW_INVALID_IDX : (size_t)(p - pstr->data);
-}
-// ----------------------------------------------------------------------------
-
-
-HSTRINGW STRAPI StrgMid(HSTRINGW hstr, const size_t start, size_t count)
-{
-    STRINGW* pstr = ToWStrg(hstr);
-    if (!pstr)
-        return NULL;
-    if (!pstr->data) {
-        ReAllocW(pstr, 0);
-    }
-
-    if (start + count > pstr->data_length)
-        count = pstr->data_length - start;
-    if (start > pstr->data_length)
-        count = 0;
-
-    assert("snap too large" && (start + count <= pstr->data_length));
-
-    HSTRINGW hCopy = StrgCreate(NULL);
-    STRINGW* pCopy = ToWStrg(hCopy);
-
-    if (start == 0 && start + count == pstr->data_length) {
-        SetCopyW(pCopy, pstr->data_length, pstr->data);
-    } 
-    else {
-        AllocCopyW(pstr, pCopy, count, start, 0);
-    }
-    return hCopy;
-}
-// ----------------------------------------------------------------------------
-
-
-HSTRINGW STRAPI StrgLeft(HSTRINGW hstr, const size_t count)
-{
-    STRINGW* pstr = ToWStrg(hstr);
-    if (!pstr)
-        return NULL;
-    if (!pstr->data) {
-        ReAllocW(pstr, 0);
-    }
-
-    HSTRINGW hCopy = StrgCreate(NULL);
-    STRINGW* pCopy = ToWStrg(hCopy);
-
-    if (count >= pstr->data_length) {
-        SetCopyW(pCopy, pstr->data_length, pstr->data);
-    } else {
-        AllocCopyW(pstr, pCopy, count, 0, 0);
-    }
-    return hCopy;
-}
-// ----------------------------------------------------------------------------
-
-
-HSTRINGW STRAPI StrgRight(HSTRINGW hstr, const size_t count)
-{
-    STRINGW* pstr = ToWStrg(hstr);
-    if (!pstr)
-        return NULL;
-    if (!pstr->data) {
-        ReAllocW(pstr, 0);
-    }
-
-    HSTRINGW hCopy = StrgCreate(NULL);
-    STRINGW* pCopy = ToWStrg(hCopy);
-
-    if (count >= pstr->data_length) {
-        SetCopyW(pCopy, pstr->data_length, pstr->data);
-    } else {
-        AllocCopyW(pstr, pCopy, count, pstr->data_length - count, 0);
-    }
-    return hCopy;
 }
 // ----------------------------------------------------------------------------
 
