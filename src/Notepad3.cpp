@@ -13709,14 +13709,23 @@ static void _MRU_AddSession()
 //  FileSave()
 //
 //
-static void _PrepareSaveDialogDirectory(HPATHL directory, const std::wstring& lastCopyDirectory, bool saveCopy)
+static void _PrepareSaveDialogDirectory(std::wstring& directory, const std::wstring& lastCopyDirectory, bool saveCopy)
 {
     if (saveCopy && !lastCopyDirectory.empty()) {
-        Path_Reset(directory, lastCopyDirectory.c_str());
+        directory = lastCopyDirectory;
     } else {
-        Path_Reset(directory, Path_Get(Paths.CurrentFile));
-        Path_RemoveFileSpec(directory);
+        directory.assign(Path_DirectoryView(Paths.CurrentFile));
     }
+}
+
+static HPATHL _SaveDialogSelectedPath(const std::wstring& filePath)
+{
+    HPATHL const path = Path_Allocate(filePath.c_str());
+    if (!path || !Path_Get(path) || wcscmp(Path_Get(path), filePath.c_str()) != 0) {
+        Path_Release(path);
+        return NULL;
+    }
+    return path;
 }
 
 static void _RememberSaveCopyDirectory(std::wstring& lastCopyDirectory, HPATHL file)
@@ -13839,14 +13848,30 @@ bool FileSave(FileSaveFlags fSaveFlags)
 
         static std::wstring lastSaveCopyDir;
 
-        HPATHL hfile_pth = Path_Allocate(NULL);
-        HPATHL hdir_pth = Path_Allocate(NULL);
+        std::wstring filePath;
+        std::wstring directory;
+        try {
+            _PrepareSaveDialogDirectory(directory, lastSaveCopyDir, (fSaveFlags & FSF_SaveCopy) != 0);
+            LPCWSTR const fileName = Path_FindFileName(Paths.CurrentFile);
+            filePath.assign(fileName ? fileName : L"");
+        }
+        catch (const std::bad_alloc&) {
+            InfoBoxLastError(L"FileSave", ERROR_OUTOFMEMORY);
+            return false;
+        }
+        catch (const std::length_error&) {
+            InfoBoxLastError(L"FileSave", ERROR_OUTOFMEMORY);
+            return false;
+        }
 
-        _PrepareSaveDialogDirectory(hdir_pth, lastSaveCopyDir, (fSaveFlags & FSF_SaveCopy) != 0);
-        Path_Reset(hfile_pth, Path_FindFileName(Paths.CurrentFile));
-
-        bool const ok = SaveFileDlg(Globals.hwndMain, hfile_pth, Path_IsNotEmpty(hdir_pth) ? hdir_pth : NULL);
+        bool const ok = SaveFileDlg(Globals.hwndMain, filePath, directory);
+        HPATHL hfile_pth = NULL;
         if (ok) {
+            hfile_pth = _SaveDialogSelectedPath(filePath);
+            if (!hfile_pth) {
+                InfoBoxLastError(L"FileSave", ERROR_OUTOFMEMORY);
+                return false;
+            }
             if (!(fSaveFlags & FSF_SaveCopy)) {
                 if (fSaveFlags & FSF_SaveAs) {
                     SaveAllSettings(false); // session on old file ends, save side-by-side settings
@@ -13874,7 +13899,6 @@ bool FileSave(FileSaveFlags fSaveFlags)
                 }
             }
         }
-        Path_Release(hdir_pth);
         Path_Release(hfile_pth);
         if (!ok) {
             return false;

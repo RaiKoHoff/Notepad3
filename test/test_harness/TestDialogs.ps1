@@ -293,6 +293,31 @@ try {
     & (Join-Path $temp 'TestNewWindow.exe')
     if ($LASTEXITCODE -ne 0) { throw 'New window tests failed' }
 
+    $saveDialogStart = $source.IndexOf('static bool _ShowFileSaveDialog(', [StringComparison]::Ordinal)
+    $saveDialogEnd = $source.IndexOf('// ============================================================================', $saveDialogStart, [StringComparison]::Ordinal)
+    $saveWrapperStart = $source.IndexOf('bool FileSaveDlg(', $saveDialogEnd, [StringComparison]::Ordinal)
+    $saveWrapperBody = $source.IndexOf('{', $saveWrapperStart)
+    $saveWrapperEnd = [regex]::Match($source.Substring($saveWrapperBody), '(?m)^}')
+    $appSaveStart = $source.IndexOf('extern "C++" bool SaveFileDlg(', [StringComparison]::Ordinal)
+    if ($saveDialogStart -lt 0 -or $saveDialogEnd -lt 0 -or $saveWrapperStart -lt 0 -or !$saveWrapperEnd.Success) { throw 'Missing save dialog functions' }
+    $appSave = if ($appSaveStart -ge 0) {
+        $appSaveBody = $source.IndexOf('{', $appSaveStart)
+        $appSaveEnd = [regex]::Match($source.Substring($appSaveBody), '(?m)^}')
+        if (!$appSaveEnd.Success) { throw 'Missing SaveFileDlg end' }
+        $source.Substring($appSaveStart, $appSaveBody + $appSaveEnd.Index + 1 - $appSaveStart)
+    }
+    $saveDialog = $source.Substring($saveDialogStart, $saveDialogEnd - $saveDialogStart)
+    Set-Content -LiteralPath (Join-Path $temp 'SaveFileDialog.inc') -Encoding utf8 -Value @(
+        "#define STANDARD_SAVE_DIALOG_TEXT $([int]($appSaveStart -ge 0))",
+        $saveDialog,
+        $source.Substring($saveWrapperStart, $saveWrapperBody + $saveWrapperEnd.Index + 1 - $saveWrapperStart),
+        $appSave
+    )
+    & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl /c $workerFlags /std:c++20 /EHa /FI`"$PSScriptRoot\TestDynStrgFaults.h`" `"$root\src\DynStrg.cpp`" /Fo:DynStrgSave.obj && cl $workerFlags /std:c++20 /EHsc /I`"$temp`" `"$PSScriptRoot\TestSaveFileDialog.cpp`" PathLib.obj DynStrgSave.obj TestSettings.obj /Fe:TestSaveFileDialog.exe /link /OPT:REF shell32.lib shlwapi.lib ole32.lib uuid.lib user32.lib comctl32.lib"
+    if ($LASTEXITCODE -ne 0) { throw 'Save file dialog test build failed' }
+    & (Join-Path $temp 'TestSaveFileDialog.exe')
+    if ($LASTEXITCODE -ne 0) { throw 'Save file dialog tests failed' }
+
     & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl /c $workerFlags /std:c++20 /EHa /FI`"$PSScriptRoot\TestDynStrgFaults.h`" `"$root\src\DynStrg.cpp`" /Fo:DynStrgTitle.obj && cl $workerFlags /std:c++20 /EHsc /I`"$temp`" `"$PSScriptRoot\TestWindowTitle.cpp`" PathLib.obj DynStrgTitle.obj TestSettings.obj /Fe:TestWindowTitle.exe /link /OPT:REF shell32.lib shlwapi.lib ole32.lib uuid.lib user32.lib comctl32.lib"
     if ($LASTEXITCODE -ne 0) { throw 'Window title test build failed' }
     & (Join-Path $temp 'TestWindowTitle.exe')

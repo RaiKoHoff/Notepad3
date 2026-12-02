@@ -270,7 +270,9 @@ try {
 
     if ($source.Contains('static void _RememberSaveCopyDirectory(')) {
     $hasDefaultDirectoryHelper = $source.Contains('static DWORD _SetDefaultDirectoryFromFile(')
+    $standardSaveDialog = $source.Contains('static HPATHL _SaveDialogSelectedPath(')
     $saveCopySignatures = @('static void _PrepareSaveDialogDirectory(', 'static void _RememberSaveCopyDirectory(')
+    if ($standardSaveDialog) { $saveCopySignatures += 'static HPATHL _SaveDialogSelectedPath(' }
     if ($hasDefaultDirectoryHelper) { $saveCopySignatures += 'static DWORD _SetDefaultDirectoryFromFile(' }
     $saveCopyFunctions = foreach ($signature in $saveCopySignatures) {
         $start = $source.IndexOf($signature, [StringComparison]::Ordinal)
@@ -283,6 +285,7 @@ try {
     Set-Content -LiteralPath (Join-Path $temp 'SaveCopyDirectory.inc') -Encoding utf8 -Value @(
         "#define HAS_DEFAULT_DIRECTORY_HELPER $([int]$hasDefaultDirectoryHelper)",
         "#define STANDARD_DIRECTORY_CACHE $([int]$saveCopyFunctions[1].Contains('Path_DirectoryView'))",
+        "#define STANDARD_SAVE_DIALOG_TEXT $([int]$standardSaveDialog)",
         ($saveCopyFunctions -join "`n")
     )
     $launchStart = $source.IndexOf('    case IDM_FILE_LAUNCH: {', [StringComparison]::Ordinal)

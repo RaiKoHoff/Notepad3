@@ -327,7 +327,9 @@ void    CleanupDlgResources();
 
 //bool GetFolderDlg(HWND hwnd, HPATHL hdir_pth_io, const HPATHL hinidir_pth);
 bool OpenFileDlg(HWND hwnd, HPATHL hfile_pth_io, const HPATHL hinidir_pth);
-bool SaveFileDlg(HWND hwnd, HPATHL hfile_pth_io, const HPATHL hinidir_pth);
+#ifdef __cplusplus
+extern "C++" bool SaveFileDlg(HWND hwnd, std::wstring& filePath, const std::wstring& initialDir);
+#endif
 
 // General-purpose IFileDialog wrappers (FOS_ option flags)
 bool FileOpenDlg(HWND hwnd, HPATHL hfile_pth_io, LPCWSTR lpInitialDir,

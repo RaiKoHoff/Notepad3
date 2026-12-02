@@ -8055,13 +8055,14 @@ static bool _ShowFileOpenDialog(
 //
 static bool _ShowFileSaveDialog(
     HWND hwndOwner,
-    HPATHL hfile_pth_io,
+    std::wstring& filePath,
     LPCWSTR lpInitialDir,
     LPCWSTR lpFilter,
     LPCWSTR lpDefExt,
     DWORD dwFosOptions)
 {
     bool result = false;
+    DWORD error = ERROR_SUCCESS;
 
     IFileSaveDialog *pfd = NULL;
     HRESULT hr = CoCreateInstance(
@@ -8094,8 +8095,8 @@ static bool _ShowFileSaveDialog(
         }
     }
 
-    if (Path_IsNotEmpty(hfile_pth_io)) {
-        LPCWSTR fileName = Path_FindFileName(hfile_pth_io);
+    if (!filePath.empty()) {
+        LPCWSTR fileName = Path_FindFileNamePath(filePath.c_str());
         if (fileName && *fileName) {
             pfd->lpVtbl->SetFileName(pfd, fileName);
         }
@@ -8106,15 +8107,28 @@ static bool _ShowFileSaveDialog(
     if (SUCCEEDED(hr)) {
         IShellItem *psiResult = NULL;
         hr = pfd->lpVtbl->GetResult(pfd, &psiResult);
-        if (SUCCEEDED(hr)) {
+        if (SUCCEEDED(hr) && psiResult) {
             LPWSTR pszPath = NULL;
             hr = psiResult->lpVtbl->GetDisplayName(psiResult, SIGDN_FILESYSPATH, &pszPath);
             if (SUCCEEDED(hr) && pszPath) {
-                Path_Reset(hfile_pth_io, pszPath);
-                CoTaskMemFree(pszPath);
-                result = true;
+                try {
+                    std::wstring selectedPath(pszPath);
+                    filePath.swap(selectedPath);
+                    result = true;
+                }
+                catch (const std::bad_alloc&) {
+                    error = ERROR_OUTOFMEMORY;
+                }
+                catch (const std::length_error&) {
+                    error = ERROR_OUTOFMEMORY;
+                }
+            } else {
+                error = hr == E_OUTOFMEMORY ? ERROR_OUTOFMEMORY : ERROR_GEN_FAILURE;
             }
+            CoTaskMemFree(pszPath);
             psiResult->lpVtbl->Release(psiResult);
+        } else {
+            error = hr == E_OUTOFMEMORY ? ERROR_OUTOFMEMORY : ERROR_GEN_FAILURE;
         }
     }
 
@@ -8122,6 +8136,9 @@ static bool _ShowFileSaveDialog(
         FreeMem(filterSpec);
     }
     pfd->lpVtbl->Release(pfd);
+    if (error != ERROR_SUCCESS) {
+        InfoBoxLastError(L"SaveFileDlg", error);
+    }
     return result;
 }
 
@@ -8141,8 +8158,33 @@ bool FileOpenDlg(HWND hwnd, HPATHL hfile_pth_io, LPCWSTR lpInitialDir,
 bool FileSaveDlg(HWND hwnd, HPATHL hfile_pth_io, LPCWSTR lpInitialDir,
                  LPCWSTR lpFilter, LPCWSTR lpDefExt, DWORD dwFosOptions)
 {
-    return _ShowFileSaveDialog(hwnd, hfile_pth_io, lpInitialDir,
-                               lpFilter, lpDefExt, dwFosOptions);
+    if (!hfile_pth_io) {
+        InfoBoxLastError(L"FileSaveDlg", ERROR_OUTOFMEMORY);
+        return false;
+    }
+    try {
+        LPCWSTR const initialFile = Path_Get(hfile_pth_io);
+        std::wstring filePath(initialFile ? initialFile : L"");
+        if (!_ShowFileSaveDialog(hwnd, filePath, lpInitialDir, lpFilter, lpDefExt, dwFosOptions)) {
+            return false;
+        }
+        HPATHL const selected = Path_Allocate(filePath.c_str());
+        bool const copied = selected && Path_Get(selected) && wcscmp(Path_Get(selected), filePath.c_str()) == 0;
+        if (copied) {
+            Path_Swap(hfile_pth_io, selected);
+        } else {
+            InfoBoxLastError(L"FileSaveDlg", ERROR_OUTOFMEMORY);
+        }
+        Path_Release(selected);
+        return copied;
+    }
+    catch (const std::bad_alloc&) {
+        InfoBoxLastError(L"FileSaveDlg", ERROR_OUTOFMEMORY);
+    }
+    catch (const std::length_error&) {
+        InfoBoxLastError(L"FileSaveDlg", ERROR_OUTOFMEMORY);
+    }
+    return false;
 }
 
 
@@ -8185,12 +8227,14 @@ bool OpenFileDlg(HWND hwnd, HPATHL hfile_pth_io, const HPATHL hinidir_pth)
 // ============================================================================
 //
 //  SaveFileDlg()
-//  lpstrInitialDir == NULL      : leave initial dir to Save File Explorer
-//  lpstrInitialDir == ""[empty] : use a reasonable initial directory path
+//  An empty initial directory selects a reasonable default.
 //
-bool SaveFileDlg(HWND hwnd, HPATHL hfile_pth_io, const HPATHL hinidir_pth)
+extern "C++" bool SaveFileDlg(HWND hwnd, std::wstring& filePath, const std::wstring& initialDir)
 {
-    if (!hfile_pth_io) {
+    HPATHL hpth_dir = Path_Allocate(initialDir.c_str());
+    if (!hpth_dir || !Path_Get(hpth_dir) || wcscmp(Path_Get(hpth_dir), initialDir.c_str()) != 0) {
+        Path_Release(hpth_dir);
+        InfoBoxLastError(L"SaveFileDlg", ERROR_OUTOFMEMORY);
         return false;
     }
 
@@ -8198,21 +8242,16 @@ bool SaveFileDlg(HWND hwnd, HPATHL hfile_pth_io, const HPATHL hinidir_pth)
     WCHAR szFilter[EXTENSIONS_FILTER_BUFFER];
     Style_GetFileFilterStr(szFilter, COUNTOF(szFilter), szDefExt, COUNTOF(szDefExt), true);
 
-    HPATHL hpth_dir = Path_Copy(hinidir_pth);
     _CanonicalizeInitialDir(hpth_dir, true);
 
     LPCWSTR defExt = StrIsNotEmpty(szDefExt) ? szDefExt : Settings2.DefaultExtension;
     LPCWSTR initDir = Path_IsNotEmpty(hpth_dir) ? Path_Get(hpth_dir) : NULL;
 
-    bool const res = _ShowFileSaveDialog(hwnd, hfile_pth_io, initDir, szFilter, defExt,
+    bool const res = _ShowFileSaveDialog(hwnd, filePath, initDir, szFilter, defExt,
                                           FOS_OVERWRITEPROMPT | FOS_PATHMUSTEXIST |
                                           FOS_DONTADDTORECENT);
 
-    Path_Sanitize(hfile_pth_io);
-
     Path_Release(hpth_dir);
-    Path_FreeExtra(hfile_pth_io, MAX_PATH_EXPLICIT);
-
     return res;
 }
 

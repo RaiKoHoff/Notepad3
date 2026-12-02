@@ -22,6 +22,7 @@ static bool failNew;
 static int failNewAfter;
 static bool failLength;
 static bool failHeap;
+static int failHeapAfter;
 static int logs;
 void* operator new(size_t size)
 {
@@ -36,6 +37,7 @@ void operator delete(void* memory, size_t) noexcept { std::free(memory); }
 extern "C" void DiagLog(const wchar_t*, ...) { ++logs; }
 extern "C" LPVOID WINAPI TestHeapAlloc(HANDLE heap, DWORD flags, SIZE_T bytes) {
     if (failHeap) { failHeap = false; return nullptr; }
+    if (failHeapAfter && --failHeapAfter == 0) { return nullptr; }
     return HeapAlloc(heap, flags, bytes);
 }
 extern "C" LPVOID WINAPI TestHeapReAlloc(HANDLE heap, DWORD flags, LPVOID ptr, SIZE_T bytes) { return HeapReAlloc(heap, flags, ptr, bytes); }
@@ -396,6 +398,29 @@ int main()
 #endif
 
     std::wstring lastCopyDirectory;
+#if STANDARD_SAVE_DIALOG_TEXT
+    std::wstring dialogDirectory;
+    _PrepareSaveDialogDirectory(dialogDirectory, lastCopyDirectory, true);
+    CHECK(dialogDirectory == L"C:\\work");
+    _RememberSaveCopyDirectory(lastCopyDirectory, file);
+    CHECK(lastCopyDirectory == L"C:\\copies");
+    _PrepareSaveDialogDirectory(dialogDirectory, lastCopyDirectory, true);
+    CHECK(dialogDirectory == L"C:\\copies");
+    _PrepareSaveDialogDirectory(dialogDirectory, lastCopyDirectory, false);
+    CHECK(dialogDirectory == L"C:\\work");
+    const std::wstring selectedPath = L"D:\\selected long directory\\selected file.txt";
+    HPATHL selected = _SaveDialogSelectedPath(selectedPath);
+    CHECK(selected && wcscmp(Path_Get(selected), selectedPath.c_str()) == 0);
+    Path_Release(selected);
+    failHeapAfter = 1;
+    CHECK(!_SaveDialogSelectedPath(selectedPath) && failHeapAfter == 0);
+    failHeapAfter = 2;
+    CHECK(!_SaveDialogSelectedPath(selectedPath) && failHeapAfter == 0);
+    CHECK(Path_Reset(Paths.CurrentFile, L"C:\\") > 0);
+    _PrepareSaveDialogDirectory(dialogDirectory, lastCopyDirectory, false);
+    CHECK(dialogDirectory == L"C:\\");
+    CHECK(Path_Reset(Paths.CurrentFile, L"C:\\work\\document.txt") > 0);
+#else
     _PrepareSaveDialogDirectory(directory, lastCopyDirectory, true);
     CHECK(wcscmp(Path_Get(directory), L"C:\\work") == 0);
     _RememberSaveCopyDirectory(lastCopyDirectory, file);
@@ -404,6 +429,7 @@ int main()
     CHECK(wcscmp(Path_Get(directory), L"C:\\copies") == 0);
     _PrepareSaveDialogDirectory(directory, lastCopyDirectory, false);
     CHECK(wcscmp(Path_Get(directory), L"C:\\work") == 0);
+#endif
 
     Path_Reset(file, L"C:\\file.txt");
     _RememberSaveCopyDirectory(lastCopyDirectory, file);
