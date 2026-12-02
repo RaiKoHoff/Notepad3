@@ -14438,7 +14438,6 @@ bool RelaunchElevated(LPCWSTR lpNewCmdLnArgs)
 
     bool res = false;
     DWORD error = ERROR_SUCCESS;
-    HPATHL hfile = NULL;
     try {
         error = [&]() -> DWORD {
             std::wstring args;
@@ -14472,12 +14471,8 @@ bool RelaunchElevated(LPCWSTR lpNewCmdLnArgs)
             if (args.empty()) {
                 return ERROR_SUCCESS;
             }
-            hfile = Path_Allocate(NULL);
-            if (!hfile) {
-                return ERROR_OUTOFMEMORY;
-            }
-            Path_GetModuleFilePath(hfile);
-            if (Path_IsEmpty(hfile)) {
+            std::wstring executable;
+            if (!Path_GetModuleFilePathText(executable)) {
                 return ERROR_GEN_FAILURE;
             }
             STARTUPINFO si = { sizeof(STARTUPINFO) };
@@ -14488,7 +14483,7 @@ bool RelaunchElevated(LPCWSTR lpNewCmdLnArgs)
             sei.hwnd = GetForegroundWindow();
             sei.hMonitor = MonitorFromWindow(sei.hwnd, MONITOR_DEFAULTTONEAREST);
             sei.lpVerb = L"runas";
-            sei.lpFile = Path_Get(hfile);
+            sei.lpFile = executable.c_str();
             sei.lpParameters = args.c_str();
             sei.lpDirectory = Paths.WorkingDirectory.c_str();
             sei.nShow = si.wShowWindow ? si.wShowWindow : SW_SHOWNORMAL;
@@ -14502,7 +14497,6 @@ bool RelaunchElevated(LPCWSTR lpNewCmdLnArgs)
     catch (const std::length_error&) {
         error = ERROR_INSUFFICIENT_BUFFER;
     }
-    Path_Release(hfile);
     if (!res) {
         SetLastError(error);
     }

@@ -93,6 +93,7 @@ try {
     Set-Content -LiteralPath (Join-Path $temp 'DesktopLink.inc') -Encoding utf8 -Value $function
     Set-Content -LiteralPath (Join-Path $temp 'DesktopLinkMode.inc') -Encoding utf8 -Value "#define STANDARD_DESKTOP_LINK $([int]$function.Contains('std::wstring'))"
     Add-Content -LiteralPath (Join-Path $temp 'DesktopLinkMode.inc') -Encoding utf8 -Value "#define STANDARD_DESKTOP_FILENAME $([int]$function.Contains('std::wstring lnkfile'))"
+    Add-Content -LiteralPath (Join-Path $temp 'DesktopLinkMode.inc') -Encoding utf8 -Value "#define DESKTOP_MODULE_TEXT $([int]$function.Contains('Path_GetModuleFilePathText'))"
     & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl $flags /std:c++20 /EHsc /I`"$temp`" `"$PSScriptRoot\TestDesktopLink.cpp`" PathLib.obj DynStrg.obj TestPathLibCpp.obj /Fe:TestDesktopLink.exe /link /OPT:REF shell32.lib shlwapi.lib ole32.lib uuid.lib user32.lib"
     if ($LASTEXITCODE -ne 0) { throw 'Desktop shortcut test build failed' }
     & (Join-Path $temp 'TestDesktopLink.exe')

@@ -2386,22 +2386,18 @@ bool PTHAPI Path_CreateDeskLnk(const HPATHL hDocumentPath, LPCWSTR pszDescriptio
                     args += document;
                     if (quote) { args += L'"'; }
 
-                    HPATHL hmod_pth = Path_Allocate(NULL);
-                    if (hmod_pth) {
-                        Path_GetModuleFilePath(hmod_pth);
-                        IPersistFile* ppf = NULL;
-                        if (Path_IsNotEmpty(hmod_pth) &&
-                            SUCCEEDED(psl->lpVtbl->QueryInterface(psl, IID_IPersistFile, (void**)&ppf))) {
-                            if (SUCCEEDED(psl->lpVtbl->SetPath(psl, Path_Get(hmod_pth))) &&
-                                SUCCEEDED(psl->lpVtbl->SetArguments(psl, args.c_str())) &&
-                                SUCCEEDED(psl->lpVtbl->SetDescription(psl, pszDescription)) &&
-                                SUCCEEDED(ppf->lpVtbl->Save(ppf, lnkfile.c_str(), true))) {
-                                bSucceeded = true;
-                            }
-                            ppf->lpVtbl->Release(ppf);
+                    std::wstring executable;
+                    IPersistFile* ppf = NULL;
+                    if (Path_GetModuleFilePathText(executable) &&
+                        SUCCEEDED(psl->lpVtbl->QueryInterface(psl, IID_IPersistFile, (void**)&ppf))) {
+                        if (SUCCEEDED(psl->lpVtbl->SetPath(psl, executable.c_str())) &&
+                            SUCCEEDED(psl->lpVtbl->SetArguments(psl, args.c_str())) &&
+                            SUCCEEDED(psl->lpVtbl->SetDescription(psl, pszDescription)) &&
+                            SUCCEEDED(ppf->lpVtbl->Save(ppf, lnkfile.c_str(), true))) {
+                            bSucceeded = true;
                         }
+                        ppf->lpVtbl->Release(ppf);
                     }
-                    Path_Release(hmod_pth);
                 }
                 catch (const std::bad_alloc&) {
                 }

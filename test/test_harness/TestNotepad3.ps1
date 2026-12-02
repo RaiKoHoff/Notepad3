@@ -59,6 +59,7 @@ try {
     $relaunch = $source.Substring($start, $body + $end.Index + 1 - $start)
     Set-Content -LiteralPath (Join-Path $temp 'RelaunchElevated.inc') -Encoding utf8 -Value $relaunch
     Set-Content -LiteralPath (Join-Path $temp 'RelaunchMode.inc') -Encoding utf8 -Value "#define STANDARD_RELAUNCH $([int]$relaunch.Contains('std::wstring'))"
+    Add-Content -LiteralPath (Join-Path $temp 'RelaunchMode.inc') -Encoding utf8 -Value "#define RELAUNCH_MODULE_TEXT $([int]$relaunch.Contains('Path_GetModuleFilePathText'))"
     $start = $source.IndexOf('bool DoElevatedRelaunch(', [StringComparison]::Ordinal)
     if ($start -lt 0) { throw 'Missing DoElevatedRelaunch' }
     $body = $source.IndexOf('{', $start)

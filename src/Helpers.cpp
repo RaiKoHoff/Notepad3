@@ -264,32 +264,25 @@ HRESULT SetWindowAppUserModelID(HWND hwnd, PCWSTR AppID, PCWSTR DisplayName)
     HRESULT hr = SHGetPropertyStoreForWindow(hwnd, IID_IPropertyStore, (void**)&pps);
     if (SUCCEEDED(hr)) {
         // without relaunch info, the taskbar cannot start a new instance (Shift+Click) for an explicit AppID
-        HPATHL hexe_pth = Path_Allocate(NULL);
-        bool argumentFailure = !hexe_pth;
-        if (hexe_pth) {
-            Path_GetModuleFilePath(hexe_pth);
-            LPCWSTR const executable = Path_Get(hexe_pth);
-            if (!StrIsEmpty(executable)) {
-                try {
-                    std::wstring command = L"\"";
-                    command += executable;
-                    command += L"\"";
-                    HRESULT const commandResult = _SetPropertyString(pps, PKEY_AppUserModel_RelaunchCommand, command.c_str());
-                    argumentFailure = (commandResult == E_OUTOFMEMORY || commandResult == HRESULT_FROM_WIN32(ERROR_NOT_ENOUGH_MEMORY));
-                }
-                catch (const std::bad_alloc&) {
-                    argumentFailure = true;
-                }
-                catch (const std::length_error&) {
-                    argumentFailure = true;
-                }
+        bool argumentFailure = false;
+        try {
+            std::wstring executable;
+            if (Path_GetModuleFilePathText(executable)) {
+                std::wstring command = L"\"";
+                command += executable;
+                command += L'"';
+                HRESULT const commandResult = _SetPropertyString(pps, PKEY_AppUserModel_RelaunchCommand, command.c_str());
+                argumentFailure = (commandResult == E_OUTOFMEMORY || commandResult == HRESULT_FROM_WIN32(ERROR_NOT_ENOUGH_MEMORY));
             }
-            else {
-                argumentFailure = true;
-            }
+            else { argumentFailure = true; }
+        }
+        catch (const std::bad_alloc&) {
+            argumentFailure = true;
+        }
+        catch (const std::length_error&) {
+            argumentFailure = true;
         }
         _SetPropertyString(pps, PKEY_AppUserModel_RelaunchDisplayNameResource, DisplayName);
-        Path_Release(hexe_pth);
 
         hr = _SetPropertyString(pps, PKEY_AppUserModel_ID, AppID);
         pps->lpVtbl->Release(pps);

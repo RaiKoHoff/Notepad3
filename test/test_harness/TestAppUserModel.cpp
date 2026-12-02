@@ -9,6 +9,7 @@
 #include <stdexcept>
 #include <string>
 #include "..\..\src\TypeDefs.h"
+#include "AppUserModelMode.inc"
 
 static IPropertyStoreVtbl storeVtbl{};
 static IPropertyStore store{ &storeVtbl };
@@ -54,6 +55,15 @@ void Path_GetModuleFilePath(HPATHL path) {
     StringCchCopyW(reinterpret_cast<TestPath*>(path)->text, 128, L"C:\\Program Files\\Notepad3.exe");
     if (injectArgumentFailure) { failNextNew = true; }
 }
+#if APP_MODEL_MODULE_TEXT
+bool Path_GetModuleFilePathText(std::wstring& output) {
+    if (missingExecutable) { return false; }
+    if (failPathAllocation) { throw std::bad_alloc(); }
+    output = L"C:\\Program Files\\Notepad3.exe";
+    if (injectArgumentFailure) { failNextNew = true; }
+    return true;
+}
+#endif
 LPCWSTR Path_Get(HPATHL path) { return missingExecutable ? nullptr : reinterpret_cast<TestPath*>(path)->text; }
 void Path_Release(HPATHL path) { if (path) { ++pathReleases; delete reinterpret_cast<TestPath*>(path); } }
 ULONG WINAPI ReleaseStore(IPropertyStore*) { ++releases; return 0; }
@@ -91,13 +101,13 @@ int main()
     storeVtbl.Release = ReleaseStore;
     HWND const hwnd = reinterpret_cast<HWND>(1);
     CHECK(SetWindowAppUserModelID(hwnd, L"NP3.Test", L"Notepad3") == S_OK);
-    CHECK(propertyCalls == 3 && releases == 1 && allocations == 1 && pathReleases == 1);
+    CHECK(propertyCalls == 3 && releases == 1 && allocations == (APP_MODEL_MODULE_TEXT ? 0 : 1) && allocations == pathReleases);
     CHECK(wcscmp(recordedCommand, L"\"C:\\Program Files\\Notepad3.exe\"") == 0);
     CHECK(wcscmp(display, L"Notepad3") == 0 && wcscmp(appID, L"NP3.Test") == 0);
     CHECK(SetWindowAppUserModelID(nullptr, L"NP3.Test", L"Notepad3") == S_OK);
     CHECK(SetWindowAppUserModelID(hwnd, L"", L"Notepad3") == S_OK);
     CHECK(SetWindowAppUserModelID(hwnd, L"(DEFAULT)", L"Notepad3") == S_OK);
-    CHECK(propertyCalls == 3 && releases == 1 && allocations == 1);
+    CHECK(propertyCalls == 3 && releases == 1 && allocations == (APP_MODEL_MODULE_TEXT ? 0 : 1));
     idResult = E_ACCESSDENIED;
     CHECK(SetWindowAppUserModelID(hwnd, L"NP3.Test", L"Notepad3") == E_ACCESSDENIED);
     CHECK(propertyCalls == 6 && releases == 2 && allocations == pathReleases);
@@ -114,7 +124,7 @@ int main()
     CHECK(!failNextNew && reportedErrors == 1 && reportedError == ERROR_OUTOFMEMORY);
     CHECK(reportedContext && wcscmp(reportedContext, L"AppUserModelID") == 0 && reportedAfterRelease);
     CHECK(wcscmp(display, L"Notepad3") == 0 && wcscmp(appID, L"NP3.Test") == 0);
-    CHECK(releases == 1 && allocations == 1 && pathReleases == 1);
+    CHECK(releases == 1 && allocations == (APP_MODEL_MODULE_TEXT ? 0 : 1) && allocations == pathReleases);
     propertyCalls = releases = allocations = pathReleases = reportedErrors = 0;
     failPathAllocation = true;
     CHECK(SetWindowAppUserModelID(hwnd, L"NP3.Test", L"Notepad3") == S_OK);

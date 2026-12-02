@@ -30,6 +30,7 @@ static bool failNew;
 static bool failLength;
 static int failHeapAt;
 static bool clobberLastErrorOnFree;
+static bool releaseModuleDuringShell;
 
 void* operator new(size_t size) {
     if (failLength) { failLength = false; throw std::length_error("injected"); }
@@ -54,6 +55,7 @@ extern "C" BOOL WINAPI TestHeapFree(HANDLE heap, DWORD flags, LPVOID ptr) {
 static LPWSTR TestGetCommandLine() { return commandLine.data(); }
 static BOOL TestShellExecuteExW(SHELLEXECUTEINFOW* info) {
     ++launches;
+    if (releaseModuleDuringShell) { Path_GetModuleFilePath(nullptr); }
     launchedArguments = info->lpParameters ? info->lpParameters : L"";
     launchedFile = info->lpFile ? info->lpFile : L"";
     if (!shellSuccess) { SetLastError(ERROR_CANCELLED); }
@@ -167,6 +169,12 @@ int main() {
     CHECK(launchedArguments == L"/f \"C:\\other.ini\" /x ");
     CHECK(RelaunchElevated(L"/f \"C:\\folder /u name.ini\""));
     CHECK(launchedArguments == L"/f \"C:\\folder name.ini\" ");
+    std::wstring const expectedExecutable = launchedFile;
+    releaseModuleDuringShell = true;
+    CHECK(RelaunchElevated(L"/f x"));
+    releaseModuleDuringShell = false;
+    CHECK(launchedFile == expectedExecutable);
+    CHECK(RelaunchElevated(L"/f x"));
     shellSuccess = false;
     clobberLastErrorOnFree = true;
     CHECK(!RelaunchElevated(L"/x"));
@@ -184,6 +192,18 @@ int main() {
     failLength = true;
     CHECK(!RelaunchElevated(L"/a sufficiently long argument that must allocate"));
     CHECK(!failLength && GetLastError() == ERROR_INSUFFICIENT_BUFFER && launches == beforeFailures);
+#if RELAUNCH_MODULE_TEXT
+    failNew = true;
+    CHECK(!RelaunchElevated(L"/f x"));
+    CHECK(!failNew && GetLastError() == ERROR_OUTOFMEMORY && launches == beforeFailures);
+    failLength = true;
+    CHECK(!RelaunchElevated(L"/f x"));
+    CHECK(!failLength && GetLastError() == ERROR_INSUFFICIENT_BUFFER && launches == beforeFailures);
+    Path_GetModuleFilePath(nullptr);
+    failHeapAt = 1;
+    CHECK(!RelaunchElevated(L"/f x"));
+    CHECK(!failHeapAt && GetLastError() == ERROR_GEN_FAILURE && launches == beforeFailures);
+#else
     failHeapAt = 1;
     CHECK(!RelaunchElevated(L"/x"));
     CHECK(!failHeapAt && GetLastError() == ERROR_OUTOFMEMORY && launches == beforeFailures);
@@ -191,6 +211,7 @@ int main() {
     failHeapAt = 2;
     CHECK(!RelaunchElevated(L"/x"));
     CHECK(!failHeapAt && GetLastError() == ERROR_GEN_FAILURE && launches == beforeFailures);
+#endif
     Path_Release(Paths.IniFile);
     Paths.IniFile = nullptr;
     int const beforeEmpty = launches;

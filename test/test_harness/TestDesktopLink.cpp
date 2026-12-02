@@ -23,12 +23,17 @@ static IPersistFileVtbl persistVtbl{};
 static IShellLinkW link{ &linkVtbl };
 static IPersistFile persist{ &persistVtbl };
 static WCHAR arguments[1024];
+static WCHAR executablePath[1024];
 static WCHAR shortcutFilename[1024];
 static int saves;
 static int linkReleases;
 static int persistReleases;
 static int failSetter;
 static bool failModule;
+#if DESKTOP_MODULE_TEXT
+static bool mutateModuleDuringQuery;
+static std::wstring moduleText = L"C:\\Notepad3\\Notepad3.exe";
+#endif
 static bool failSave;
 static bool failNewLink;
 #if STANDARD_DESKTOP_FILENAME
@@ -37,12 +42,18 @@ static bool maxLengthLink;
 #endif
 
 static HRESULT STDMETHODCALLTYPE TestQueryInterface(IShellLinkW*, REFIID, void** result) {
+#if DESKTOP_MODULE_TEXT
+    if (mutateModuleDuringQuery) { moduleText = L"D:\\changed\\Notepad3.exe"; }
+#endif
     *result = &persist;
     return S_OK;
 }
 static ULONG STDMETHODCALLTYPE TestLinkRelease(IShellLinkW*) { ++linkReleases; return 0; }
 static ULONG STDMETHODCALLTYPE TestPersistRelease(IPersistFile*) { ++persistReleases; return 0; }
-static HRESULT STDMETHODCALLTYPE TestSetPath(IShellLinkW*, LPCWSTR) { return failSetter == 1 ? E_FAIL : S_OK; }
+static HRESULT STDMETHODCALLTYPE TestSetPath(IShellLinkW*, LPCWSTR text) {
+    if (text) { StringCchCopyW(executablePath, ARRAYSIZE(executablePath), text); }
+    return failSetter == 1 ? E_FAIL : S_OK;
+}
 static HRESULT STDMETHODCALLTYPE TestSetArguments(IShellLinkW*, LPCWSTR text) {
     if (text) { StringCchCopyW(arguments, ARRAYSIZE(arguments), text); }
     return failSetter == 2 ? E_FAIL : S_OK;
@@ -56,9 +67,18 @@ static HRESULT STDMETHODCALLTYPE TestSave(IPersistFile*, LPCOLESTR filename, BOO
 static bool TestDesktopFolder(REFKNOWNFOLDERID, HPATHL path) {
     return Path_Reset(path, L"C:\\Desktop") > 0;
 }
+#if !DESKTOP_MODULE_TEXT
 static void TestModuleFilePath(HPATHL path) {
     if (!failModule) { Path_Reset(path, L"C:\\Notepad3\\Notepad3.exe"); }
 }
+#endif
+#if DESKTOP_MODULE_TEXT
+static bool TestModuleFilePathText(std::wstring& output) {
+    if (failModule) { return false; }
+    output = moduleText;
+    return true;
+}
+#endif
 static BOOL WINAPI TestNewLinkInfo(LPCWSTR, LPCWSTR, LPWSTR output, BOOL*, UINT) {
     if (failNewLink) { return FALSE; }
 #if STANDARD_DESKTOP_FILENAME
@@ -80,6 +100,9 @@ static HRESULT WINAPI TestCoCreateInstance(REFCLSID, LPUNKNOWN, DWORD, REFIID, L
 }
 #define Path_GetKnownFolder TestDesktopFolder
 #define Path_GetModuleFilePath TestModuleFilePath
+#if DESKTOP_MODULE_TEXT
+#define Path_GetModuleFilePathText TestModuleFilePathText
+#endif
 #define SHGetNewLinkInfoW TestNewLinkInfo
 #define CoCreateInstance TestCoCreateInstance
 #define Path_CreateDeskLnk TestCreateDeskLnk
@@ -99,6 +122,7 @@ int main() {
     HPATHL path = Path_Allocate(L"C:\\Work Folder\\document.txt");
     CHECK(path && Path_CreateDeskLnk(path, L"description"));
     CHECK(wcscmp(arguments, L"-n \"C:\\Work Folder\\document.txt\"") == 0);
+    CHECK(wcscmp(executablePath, L"C:\\Notepad3\\Notepad3.exe") == 0);
     CHECK(wcscmp(shortcutFilename, L"C:\\Desktop\\test.lnk") == 0);
     CHECK(saves == 1 && linkReleases == 1 && persistReleases == 1);
     CHECK(Path_Reset(path, L"\"C:\\Work Folder\\document.txt\"") > 0);
@@ -152,14 +176,25 @@ int main() {
     CHECK(!Path_CreateDeskLnk(path, L"description"));
 #endif
     CHECK(TestNewFailed() && saves == before && linkReleases == beforeAllocLinks + 1 && persistReleases == beforeAllocPersist);
+#if DESKTOP_MODULE_TEXT
+    TestFailNew(3);
+    CHECK(!Path_CreateDeskLnk(path, L"description"));
+    CHECK(TestNewFailed() && saves == before && linkReleases == beforeAllocLinks + 2 && persistReleases == beforeAllocPersist);
+#endif
     TestFailLength();
     CHECK(!Path_CreateDeskLnk(path, L"description"));
     CHECK(TestLengthFailed() && saves == before);
-    for (int failure = 1; failure <= (STANDARD_DESKTOP_FILENAME ? 4 : 6); ++failure) {
+    for (int failure = 1; failure <= (DESKTOP_MODULE_TEXT ? 2 : (STANDARD_DESKTOP_FILENAME ? 4 : 6)); ++failure) {
         TestFailHeap(failure);
         CHECK(!Path_CreateDeskLnk(path, L"description"));
         CHECK(TestHeapFailed() && saves == before);
     }
+#if DESKTOP_MODULE_TEXT
+    mutateModuleDuringQuery = true;
+    CHECK(Path_CreateDeskLnk(path, L"description"));
+    mutateModuleDuringQuery = false;
+    CHECK(wcscmp(executablePath, L"C:\\Notepad3\\Notepad3.exe") == 0);
+#endif
 #endif
     Path_Release(path);
     HPATHL empty = Path_Allocate(L"");
