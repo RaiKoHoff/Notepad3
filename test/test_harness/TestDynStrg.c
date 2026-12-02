@@ -1,6 +1,5 @@
 #include <stdio.h>
 #include <stdlib.h>
-#include <string.h>
 #include <wchar.h>
 #include "DynStrg.h"
 
@@ -95,30 +94,10 @@ static void CheckDestruction(LPCWSTR initial)
     trackedHandle = trackedData = NULL;
 }
 
-static void CheckFreeKeepsHandle(void)
-{
-    HSTRINGW value = StrgCreate(L"initial");
-    CHECK(value != NULL);
-    if (!value) return;
-    trackedHandle = value;
-    trackedData = (LPVOID)StrgGet(value);
-    handleFrees = dataFrees = 0;
-    StrgFree(value);
-    CHECK(handleFrees == 0 && dataFrees == 1);
-    CHECK(StrgReset(value, L"reused") == 1);
-    CHECK(wcscmp(StrgGet(value), L"reused") == 0);
-    trackedData = (LPVOID)StrgGet(value);
-    dataFrees = 0;
-    StrgDestroy(value);
-    CHECK(handleFrees == 1 && dataFrees == 1);
-    trackedHandle = trackedData = NULL;
-}
-
 int main(void)
 {
     CheckDestruction(NULL);
     CheckDestruction(L"example");
-    CheckFreeKeepsHandle();
     StrgDestroy(NULL);
 
     failAlloc = true;
@@ -152,7 +131,7 @@ int main(void)
         CHECK(StrgGetLength(text) == 6 && wcscmp(StrgGet(text), L"edited") == 0);
     }
 
-    HSTRINGW copy = StrgCopy(text);
+    HSTRINGW copy = StrgCreate(StrgGet(text));
     CHECK(copy != NULL && wcscmp(StrgGet(copy), L"edited") == 0);
     StrgCat(text, L" text");
     CHECK(wcscmp(StrgGet(copy), L"edited") == 0);
@@ -163,14 +142,6 @@ int main(void)
     StrgSwap(text, copy);
     CHECK(wcscmp(StrgGet(text), L"edited") == 0);
     CHECK(wcscmp(StrgGet(copy), L"edited text") == 0);
-    CHECK(StrgResetFromUTF8(text, "\xc3\xa9") > 0);
-    char utf8[16] = "";
-    CHECK(StrgGetAsUTF8(text, utf8, (int)sizeof(utf8)) == 3);
-    CHECK(strcmp(utf8, "\xc3\xa9") == 0);
-    StrgFormat(text, L"%s %d", L"item", 42);
-    CHECK(wcscmp(StrgGet(text), L"item 42") == 0);
-    StrgFormat(text, L"%8.3s|%6d", L"alphabet", 42);
-    CHECK(wcscmp(StrgGet(text), L"     alp|    42") == 0);
     StrgDestroy(copy);
     StrgDestroy(text);
     if (failures) return 1;

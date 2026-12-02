@@ -22,12 +22,9 @@
 #include <windows.h>
 
 #include <stdlib.h>
-#include <tchar.h>
 #include <assert.h>
-#include <stdarg.h>
 #include <heapapi.h>
 #include <strsafe.h>
-#include <stringapiset.h>
 
 extern "C" {
 
@@ -251,168 +248,6 @@ static void ConcatW(STRINGW* pstr, size_t len, LPCWSTR p)
 }
 // ----------------------------------------------------------------------------
 
-#pragma warning(push)
-#pragma warning(disable : 6269)
-
-static void FormatW(STRINGW* pstr, LPCWSTR fmt, va_list args)
-{
-    va_list orig_list = args;
-
-    size_t max_len = 0;
-    LPCWSTR  p;
-
-    for (p = fmt; *p != WCHR_NULL; p = _wcsinc(p)) {
-        size_t item_len = 0, width = 0, prec = 0, modif = 0;
-        if (*p != L'%' || *(p = _wcsinc(p)) == L'%') {
-            ++max_len;
-            continue;
-        }
-        item_len = 0;
-        width = 0;
-        for (; *p != WCHR_NULL; p = _wcsinc(p)) {
-            if (*p == L'#')
-                max_len += 2; /* L'0x'*/
-            else if (*p == L'*')
-                width = va_arg(args, int);
-            else if (*p == L'-' || *p == L'+' || *p == L'0' ||
-                     *p == L' ')
-                ;
-            else
-                break;
-        }
-        if (width == 0) {
-            width = _wtoi(p);
-            for (; *p != WCHR_NULL && isdigit(*p); p = _wcsinc(p))
-                ;
-        }
-        assert("negative width" && (width >= 0));
-
-        prec = 0;
-        if (*p == L'.') {
-            p = _wcsinc(p);
-
-            if (*p == L'*') {
-                prec = va_arg(args, int);
-                p = _wcsinc(p);
-            } else {
-                prec = _ttoi(p);
-                for (; *p != WCHR_NULL && isdigit(*p); p = _wcsinc(p))
-                    ;
-            }
-            assert("negative prec" && (prec >= 0));
-        }
-
-        modif = 0;
-        if (wcsncmp(p, L"I64", 3) == 0) {
-            p += 3;
-            modif = 0x40000;
-        } else {
-            switch (*p) {
-            case L'h':
-                modif = 0x10000;
-                p = _wcsinc(p);
-                break;
-            case L'l':
-                modif = 0x20000;
-                p = _wcsinc(p);
-                break;
-
-            case L'F':
-            case L'N':
-            case L'L':
-                p = _wcsinc(p);
-                break;
-            }
-        }
-
-        switch (*p | modif) {
-        case L'c' | 0x20000:
-        case L'C' | 0x20000:
-            item_len = 2;
-            va_arg(args, wchar_t);
-            break;
-
-        case L's':
-        case L'S': {
-            LPWSTR const next_arg = va_arg(args, LPWSTR);
-            if (!next_arg)
-                item_len = 6;
-            else {
-                item_len = wcslen(next_arg);
-                item_len = max_s(1, item_len);
-            }
-        } break;
-
-        case L's' | 0x20000:
-        case L'S' | 0x20000: {
-            LPWSTR const next_arg = va_arg(args, LPWSTR);
-            if (!next_arg)
-                item_len = 6;
-            else {
-                item_len = wcslen(next_arg);
-                item_len = max_s(1, item_len);
-            }
-        } break;
-        }
-
-        if (item_len != 0) {
-            if (prec != 0)
-                item_len = min_s(item_len, prec);
-            item_len = max_s(item_len, width);
-        } else {
-            switch (*p) {
-            case L'd':
-            case L'i':
-            case L'u':
-            case L'x':
-            case L'X':
-            case L'o':
-                if (modif & 0x40000)
-                    va_arg(args, __int64);
-                else
-                    va_arg(args, int);
-                item_len = 32;
-                item_len = max_s(item_len, width + prec);
-                break;
-
-            case L'e':
-            case L'f':
-            case L'g':
-            case L'G':
-                va_arg(args, double);
-                item_len = 128;
-                item_len = max_s(item_len, width + prec);
-                break;
-
-            case L'p':
-                va_arg(args, void *);
-                item_len = 32;
-                item_len = max_s(item_len, width + prec);
-                break;
-
-            case L'n':
-                va_arg(args, int *);
-                break;
-
-            default:
-                assert("unknown format" && 0);
-                break;
-            }
-        }
-        max_len += item_len;
-    }
-
-    ReAllocW(pstr, max_len);
-
-    StringCchVPrintfW(pstr->data, pstr->alloc_length, fmt, orig_list);
-    pstr->data_length = StrlenW(pstr->data);
-
-    va_end(orig_list);
-}
-#pragma warning(pop)
-// ----------------------------------------------------------------------------
-
-
 /**************************************************/
 /*                                                */
 /*              PUBLIC API                        */
@@ -500,16 +335,6 @@ size_t STRAPI StrgGetAllocLength(const HSTRINGW hstr)
 // ----------------------------------------------------------------------------
 
 
-void STRAPI StrgFree(HSTRINGW hstr)
-{
-    STRINGW* pstr = ToWStrg(hstr);
-    if (!pstr)
-        return;
-    FreeBufferW(pstr);
-}
-// ----------------------------------------------------------------------------
-
-
 void STRAPI StrgFreeExtra(HSTRINGW hstr, size_t keep_length)
 {
     STRINGW* pstr = ToWStrg(hstr);
@@ -534,16 +359,6 @@ void STRAPI StrgEmpty(const HSTRINGW hstr, bool truncate)
     if (truncate) {
         FreeUnusedData(pstr, 0);
     }
-}
-// ----------------------------------------------------------------------------
-
-
-HSTRINGW STRAPI StrgCopy(const HSTRINGW hstr)
-{
-    STRINGW* pstr = ToWStrg(hstr);
-    if (!pstr)
-        return NULL;
-    return StrgCreate(StrgGet(hstr));
 }
 // ----------------------------------------------------------------------------
 
@@ -705,27 +520,6 @@ size_t STRAPI StrgDelete(HSTRINGW hstr, const size_t index, size_t count)
 // ----------------------------------------------------------------------------
 
 
-int STRAPI StrgGetAsUTF8(const HSTRINGW hstr, char* chStrg, int cch)
-{
-    return WideCharToMultiByte(CP_UTF8, 0, StrgGet(hstr), -1, chStrg, cch, NULL, NULL);
-}
-// ----------------------------------------------------------------------------
-
-
-int STRAPI StrgResetFromUTF8(HSTRINGW hstr, const char* str)
-{
-    STRINGW* pstr = ToWStrg(hstr);
-    if (!pstr || !str)
-        return -1;
-    int const len = MultiByteToWideChar(CP_UTF8, 0, str, -1, NULL, 0) + 1;
-    ReAllocW(pstr, len);
-    int const res = MultiByteToWideChar(CP_UTF8, 0, str, -1, pstr->data, (int)pstr->alloc_length);
-    pstr->data_length = StrlenW(pstr->data);
-    return res;
-}
-// ----------------------------------------------------------------------------
-
-
 size_t STRAPI StrgFind(const HSTRINGW hstr, LPCWSTR sub, const size_t start)
 {
     STRINGW* pstr = ToWStrg(hstr);
@@ -741,18 +535,6 @@ size_t STRAPI StrgFind(const HSTRINGW hstr, LPCWSTR sub, const size_t start)
 }
 // ----------------------------------------------------------------------------
 
-
-void STRAPI StrgFormat(HSTRINGW hstr, LPCWSTR fmt, ...)
-{
-    STRINGW* const pstr = ToWStrg(hstr);
-    if (!pstr)
-        return;
-    va_list args;
-    va_start(args, fmt);
-    FormatW(pstr, fmt, args);
-    va_end(args);
-}
-// ----------------------------------------------------------------------------
 
 LPWSTR STRAPI StrgWriteAccessBuf(HSTRINGW hstr, size_t min_len)
 {

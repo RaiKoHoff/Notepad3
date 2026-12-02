@@ -43,24 +43,17 @@ inline int STRAPI        StrgIsNotEmpty(const HSTRINGW hstr) { return !StrgIsEmp
 size_t STRAPI            StrgGetLength(const HSTRINGW hstr);
 size_t STRAPI            StrgGetAllocLength(const HSTRINGW hstr);
 
-void STRAPI              StrgFree(HSTRINGW hstr);        // NULL PTR 
 void STRAPI              StrgFreeExtra(HSTRINGW hstr, size_t keep_length); // shrink not below keep_len
 void STRAPI              StrgEmpty(const HSTRINGW hstr, bool truncate); // -> L""  
 
 int STRAPI               StrgReset(HSTRINGW hstr, LPCWSTR str);
-HSTRINGW STRAPI          StrgCopy(const HSTRINGW hstr);
 void STRAPI              StrgSwap(HSTRINGW hstr1, HSTRINGW hstr2); // ensure not NULL
 void STRAPI              StrgCat(HSTRINGW hstr, LPCWSTR str); /* concatenate */
 size_t STRAPI            StrgInsert(HSTRINGW hstr, const size_t index, LPCWSTR str);
 size_t STRAPI            StrgReplace(HSTRINGW hstr, const wchar_t *pOld, const wchar_t *pNew);
 size_t STRAPI            StrgDelete(HSTRINGW hstr, const size_t index, size_t count);
 
-int STRAPI               StrgGetAsUTF8(const HSTRINGW hstr, char* chStrg, int cch);
-int STRAPI               StrgResetFromUTF8(HSTRINGW hstr, const char* str);
-inline int STRAPI        StrgLengthAsUTF8(const HSTRINGW hstr) { return StrgGetAsUTF8(hstr, NULL, 0) - 1; };
-
 size_t STRAPI            StrgFind(const HSTRINGW hstr, LPCWSTR sub, const size_t start);
-void STRAPI              StrgFormat(HSTRINGW hstr, LPCWSTR fmt, ...);
 
 // use together (after external access) - may get consistency issues if not (!)
 LPWSTR STRAPI            StrgWriteAccessBuf(HSTRINGW hstr, size_t min_len); // min_len = 0   for not resizing buffer
