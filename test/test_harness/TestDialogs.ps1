@@ -384,6 +384,7 @@ try {
     Set-Content -LiteralPath (Join-Path $temp 'SaveFileDialog.inc') -Encoding utf8 -Value @(
         "#define STANDARD_SAVE_DIALOG_TEXT $([int]($appSaveStart -ge 0))",
         "#define STANDARD_OPEN_DIALOG_TEXT $([int]$openFunctions[0].Contains('std::wstring'))",
+        "#define STANDARD_OPEN_DIRECTORY_ERROR $([int]$openFunctions[2].Contains('DWORD const directoryError = _ResolveOpenInitialDir'))",
         "#define HAS_TEXT_FILE_DIALOGS $([int]($textDialogFunctions.Count -eq 2))",
         "#define HAS_HANDLE_SAVE_DIALOG $([int]($saveWrapperStart -ge 0))",
         ($openFunctions -join "`n"),

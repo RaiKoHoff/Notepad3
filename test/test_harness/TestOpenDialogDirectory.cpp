@@ -1,16 +1,20 @@
 #include <windows.h>
+#include <strsafe.h>
+#include <cstdlib>
 #include <filesystem>
 #include <iostream>
+#include <new>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
 // Exercise the production directory-selection function with an in-memory path layer.
 struct TestPath {
     std::wstring value;
-    std::vector<WCHAR> buffer;
 };
 using HPATHL = TestPath*;
 constexpr size_t PATHLONG_MAX_CCH = 32768;
+constexpr size_t MAX_PATH_EXPLICIT = MAX_PATH;
 struct {
     HPATHL CurrentFile;
     std::wstring WorkingDirectory;
@@ -24,12 +28,31 @@ struct { std::wstring DefaultDirectory; } Settings2;
 struct { std::vector<std::wstring>* pFileMRU; } Globals;
 static int FOLDERID_Documents;
 static std::vector<std::wstring> directories;
+static bool failNew;
+static int failNewAt;
+static bool failLength;
+static int failReset;
+static bool failMru;
+void* operator new(size_t size) {
+    if (failNew) { failNew = false; throw std::bad_alloc(); }
+    if (failNewAt && --failNewAt == 0) { throw std::bad_alloc(); }
+    if (failLength) { failLength = false; throw std::length_error("injected"); }
+    if (void* memory = std::malloc(size ? size : 1)) { return memory; }
+    throw std::bad_alloc();
+}
+void operator delete(void* memory) noexcept { std::free(memory); }
+void operator delete(void* memory, size_t) noexcept { std::free(memory); }
 
 static bool Path_IsEmpty(HPATHL p) { return p->value.empty(); }
 static bool Path_IsNotEmpty(HPATHL p) { return !Path_IsEmpty(p); }
 static LPCWSTR Path_Get(HPATHL p) { return p->value.c_str(); }
 static size_t Path_GetLength(HPATHL p) { return p->value.size(); }
-static void Path_Reset(HPATHL p, LPCWSTR value) { p->value = value; }
+static int Path_Reset(HPATHL p, LPCWSTR value) {
+    if (failReset == 1) { failReset = 0; return 0; }
+    if (failReset == 2) { failReset = 0; p->value = L"partial"; return 1; }
+    p->value = value;
+    return 1;
+}
 static void Path_Empty(HPATHL p, bool) { p->value.clear(); }
 static void Path_RemoveFileSpec(HPATHL p) {
     p->value = std::filesystem::path(p->value).parent_path().wstring();
@@ -46,12 +69,6 @@ static void Path_CanonicalizeExText(HPATHL p, LPCWSTR base) {
     }
     p->value = std::filesystem::path(p->value).lexically_normal().wstring();
 }
-static LPWSTR Path_WriteAccessBuf(HPATHL p, size_t count) {
-    p->buffer.assign(count, L'\0');
-    return p->buffer.data();
-}
-static size_t Path_GetBufCount(HPATHL p) { return p->buffer.size(); }
-static void Path_Sanitize(HPATHL p) { p->value = p->buffer.data(); }
 static void Path_UnQuoteSpaces(HPATHL p) {
     if (p->value.size() >= 2 && p->value.front() == L'"' && p->value.back() == L'"') {
         p->value = p->value.substr(1, p->value.size() - 2);
@@ -71,9 +88,10 @@ static bool Path_IsDirectoryWritable(HPATHL p) { return Path_IsExistingDirectory
 static void Path_GetKnownFolder(const int&, HPATHL p) { p->value = L"C:\\Documents"; }
 static int MRU_Count(std::vector<std::wstring>* mru) { return static_cast<int>(mru->size()); }
 static int MRU_Enum(std::vector<std::wstring>* mru, int index, LPWSTR buf, int count) {
+    if (failMru) { return -1; }
     const auto& value = mru->at(index);
-    wcscpy_s(buf, static_cast<size_t>(count), value.c_str());
-    return static_cast<int>(value.size());
+    StringCchCopyNW(buf, static_cast<size_t>(count), value.c_str(), static_cast<size_t>(count));
+    return static_cast<int>(wcslen(buf));
 }
 
 #include "OpenDialogDirectory.inc"
@@ -91,7 +109,10 @@ int wmain() {
     int failures = 0;
     const auto check = [&](const char* name, LPCWSTR expected, bool open = true) {
         if (open) {
-            _ResolveOpenInitialDir(&output);
+            if (_ResolveOpenInitialDir(&output) != ERROR_SUCCESS) {
+                std::cerr << "FAIL: " << name << " returned an error\n";
+                ++failures;
+            }
         }
         else {
             _CanonicalizeInitialDir(&output, true);
@@ -132,10 +153,47 @@ int wmain() {
     current.value.clear();
     Settings.DefaultDirectoryOverride.clear();
     Settings2.DefaultDirectory.clear();
+    mru = { L"C:\\Recent\\" + std::wstring(PATHLONG_MAX_CCH - 10, L'x') };
+    check("maximum-length history entry", L"C:\\Recent");
+    failNewAt = 2;
+    if (_ResolveOpenInitialDir(&output) != ERROR_OUTOFMEMORY || failNewAt || !output.value.empty()) {
+        std::cerr << "FAIL: history growth failure\n";
+        ++failures;
+    }
+    mru[0].push_back(L'x');
+    if (_ResolveOpenInitialDir(&output) != ERROR_INSUFFICIENT_BUFFER || !output.value.empty()) {
+        std::cerr << "FAIL: oversized history entry\n";
+        ++failures;
+    }
+    mru = { L"C:\\Recent\\file.txt" };
+    failMru = true;
+    if (_ResolveOpenInitialDir(&output) != ERROR_GEN_FAILURE || !output.value.empty()) {
+        std::cerr << "FAIL: history read failure\n";
+        ++failures;
+    }
+    failMru = false;
+    failNew = true;
+    if (_ResolveOpenInitialDir(&output) != ERROR_OUTOFMEMORY || failNew || !output.value.empty()) {
+        std::cerr << "FAIL: history allocation failure\n";
+        ++failures;
+    }
+    failLength = true;
+    if (_ResolveOpenInitialDir(&output) != ERROR_INSUFFICIENT_BUFFER || failLength || !output.value.empty()) {
+        std::cerr << "FAIL: history length failure\n";
+        ++failures;
+    }
+    for (int failure = 1; failure <= 2; ++failure) {
+        failReset = failure;
+        if (_ResolveOpenInitialDir(&output) != ERROR_OUTOFMEMORY || failReset) {
+            std::cerr << "FAIL: history path copy failure\n";
+            ++failures;
+        }
+        output.value.clear();
+    }
     mru.clear();
     Paths.WorkingDirectory = L"C:\\Missing";
     check("invalid working directory falls back to Documents", L"C:\\Documents");
     if (failures) { return 1; }
-    std::cout << "All 14 open-directory cases passed.\n";
+    std::cout << "Open-directory cases passed.\n";
     return 0;
 }

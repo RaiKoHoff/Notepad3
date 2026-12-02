@@ -7880,24 +7880,37 @@ static void _CanonicalizeInitialDir(HPATHL hpth_in_out, bool bMustBeWritable)
     }
 }
 
-static void _ResolveOpenInitialDir(HPATHL hpth_in_out)
+static DWORD _ResolveOpenInitialDir(HPATHL hpth_in_out)
 {
     if (Path_IsEmpty(hpth_in_out) && Path_IsEmpty(Paths.CurrentFile) &&
         Settings.DefaultDirectoryOverride.empty() && Settings2.DefaultDirectory.empty() &&
         Settings.SaveRecentFiles && MRU_Count(Globals.pFileMRU) > 0) {
-        LPWSTR const fileBuf = Path_WriteAccessBuf(hpth_in_out, PATHLONG_MAX_CCH);
-        int const fileLength = MRU_Enum(Globals.pFileMRU, 0, fileBuf, (int)Path_GetBufCount(hpth_in_out));
-        Path_Sanitize(hpth_in_out);
-        if (fileLength > 0) {
-            Path_UnQuoteSpaces(hpth_in_out);
-            Path_AbsoluteFromApp(hpth_in_out, true);
-            _GetParentDir(hpth_in_out);
+        try {
+            std::wstring file;
+            DWORD const error = _FileMRU_ReadEntry(0, file);
+            if (error != ERROR_SUCCESS) { return error; }
+            if (!file.empty()) {
+                if (Path_Reset(hpth_in_out, file.c_str()) <= 0 || !Path_Get(hpth_in_out) ||
+                    wcscmp(Path_Get(hpth_in_out), file.c_str()) != 0) {
+                    return ERROR_OUTOFMEMORY;
+                }
+                Path_UnQuoteSpaces(hpth_in_out);
+                Path_AbsoluteFromApp(hpth_in_out, true);
+                _GetParentDir(hpth_in_out);
+            }
+        }
+        catch (const std::bad_alloc&) {
+            return ERROR_OUTOFMEMORY;
+        }
+        catch (const std::length_error&) {
+            return ERROR_INSUFFICIENT_BUFFER;
         }
         if (!Path_IsExistingDirectory(hpth_in_out)) {
             Path_Empty(hpth_in_out, false);
         }
     }
     _CanonicalizeInitialDir(hpth_in_out, false);
+    return ERROR_SUCCESS;
 }
 
 
@@ -8212,7 +8225,12 @@ bool OpenFileDlg(HWND hwnd, HPATHL hfile_pth_io, const HPATHL hinidir_pth)
     WCHAR szFilter[EXTENSIONS_FILTER_BUFFER];
     Style_GetFileFilterStr(szFilter, COUNTOF(szFilter), szDefExt, COUNTOF(szDefExt), false);
 
-    _ResolveOpenInitialDir(hpth_dir);
+    DWORD const directoryError = _ResolveOpenInitialDir(hpth_dir);
+    if (directoryError != ERROR_SUCCESS) {
+        Path_Release(hpth_dir);
+        InfoBoxLastError(L"OpenFileDlg", directoryError);
+        return false;
+    }
 
     LPCWSTR defExt = StrIsNotEmpty(szDefExt) ? szDefExt : Settings2.DefaultExtension;
     LPCWSTR initDir = Path_IsNotEmpty(hpth_dir) ? Path_Get(hpth_dir) : NULL;

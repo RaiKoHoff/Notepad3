@@ -25,6 +25,8 @@ static DWORD reportedError;
 static int dialogReleases;
 static int itemReleases;
 static int showMode;
+static int openShows;
+static DWORD resolveError;
 static WCHAR capturedFile[512];
 static WCHAR initialDirectory[512];
 static WCHAR resolvedDirectory[512];
@@ -61,9 +63,11 @@ bool Style_GetFileFilterStr(LPWSTR filter, int, LPWSTR extension, int, bool save
     filter[0] = extension[0] = L'\0';
     return true;
 }
-void _ResolveOpenInitialDir(HPATHL directory) {
+DWORD _ResolveOpenInitialDir(HPATHL directory) {
     StringCchCopyW(resolvedDirectory, ARRAYSIZE(resolvedDirectory), Path_Get(directory));
+    if (resolveError) { return resolveError; }
     if (Path_IsEmpty(directory)) { Path_Reset(directory, L"C:\\fallback"); }
+    return ERROR_SUCCESS;
 }
 
 static IFileSaveDialogVtbl dialogVtbl{};
@@ -100,6 +104,7 @@ static HRESULT STDMETHODCALLTYPE OpenSetFileName(IFileOpenDialog*, LPCWSTR name)
     return S_OK;
 }
 static HRESULT STDMETHODCALLTYPE OpenShow(IFileOpenDialog*, HWND) {
+    ++openShows;
     return showMode == 1 ? HRESULT_FROM_WIN32(ERROR_CANCELLED) : S_OK;
 }
 static HRESULT STDMETHODCALLTYPE OpenGetResult(IFileOpenDialog*, IShellItem** output) {
@@ -296,6 +301,15 @@ int main()
     CHECK(!OpenFileDlg(nullptr, path, nullptr));
     CHECK(wcscmp(Path_Get(path), L"file.txt") == 0 && errors == 9);
     showMode = 0;
+#endif
+#if STANDARD_OPEN_DIRECTORY_ERROR
+    int const previousShows = openShows;
+    int const previousErrors = errors;
+    resolveError = ERROR_INSUFFICIENT_BUFFER;
+    CHECK(!OpenFileDlg(nullptr, path, nullptr));
+    CHECK(wcscmp(Path_Get(path), L"file.txt") == 0 && openShows == previousShows);
+    CHECK(errors == previousErrors + 1 && reportedError == ERROR_INSUFFICIENT_BUFFER);
+    resolveError = ERROR_SUCCESS;
 #endif
     Path_Release(path);
 #if HAS_TEXT_FILE_DIALOGS
