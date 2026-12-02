@@ -272,8 +272,30 @@ try {
     Add-Content -LiteralPath (Join-Path $temp 'GrepWinMode.inc') -Encoding utf8 -Value "#define GREP_DIRECTORY_TEXT $([int]$source.Contains('std::wstring grepWinDir;'))"
     $grepExeText = $source.Contains('Path_FindFileNamePath(exe.c_str())')
     Add-Content -LiteralPath (Join-Path $temp 'GrepWinMode.inc') -Encoding utf8 -Value "#define GREP_EXE_TEXT $([int]$grepExeText)"
+    $languageHelper = $source.IndexOf('static DWORD _UpdateGrepWinLanguage(', [StringComparison]::Ordinal)
+    if ($languageHelper -ge 0) {
+        $body = $source.IndexOf('{', $languageHelper)
+        $end = [regex]::Match($source.Substring($body), '(?m)^}')
+        if (!$end.Success) { throw 'Missing grepWin language helper end' }
+        $language = $source.Substring($languageHelper, $body + $end.Index + 1 - $languageHelper)
+        $start = $source.IndexOf('            LPCWSTR const defaultLanguage = (lngIdx < 0)', $grepStart, [StringComparison]::Ordinal)
+        $end = $source.IndexOf('            IniSectionSetInt(globalSection, L"darkmode"', $start, [StringComparison]::Ordinal)
+        if ($start -lt 0 -or $end -lt 0) { throw 'Missing grepWin language caller' }
+        Set-Content -LiteralPath (Join-Path $temp 'GrepWinLanguageCall.inc') -Encoding utf8 -Value $source.Substring($start, $end - $start)
+    } else {
+        $start = $source.IndexOf('            HPATHL             hLngFilePath = Path_Allocate(NULL);', $grepStart, [StringComparison]::Ordinal)
+        $end = $source.IndexOf('            IniSectionSetInt(globalSection, L"darkmode"', $start, [StringComparison]::Ordinal)
+        if ($start -lt 0 -or $end -lt 0) { throw 'Missing grepWin language preparation' }
+        $language = $source.Substring($start, $end - $start)
+    }
+    Add-Content -LiteralPath (Join-Path $temp 'GrepWinMode.inc') -Encoding utf8 -Value "#define GREP_LANGUAGE_TEXT $([int]($languageHelper -ge 0))"
+    Set-Content -LiteralPath (Join-Path $temp 'GrepWinLanguage.inc') -Encoding utf8 -Value $language
     $moduleStart = $source.IndexOf("            // Notepad3 path (for grepWin's EditorCmd)", $grepStart, [StringComparison]::Ordinal)
-    $moduleEnd = $source.IndexOf('            Path_Release(hLngFilePath);', $moduleStart, [StringComparison]::Ordinal)
+    $moduleEnd = if ($languageHelper -ge 0) {
+        $source.IndexOf('            if (!editorReady) {', $moduleStart, [StringComparison]::Ordinal)
+    } else {
+        $source.IndexOf('            Path_Release(hLngFilePath);', $moduleStart, [StringComparison]::Ordinal)
+    }
     if ($moduleStart -lt 0 -or $moduleEnd -lt 0) { throw 'Missing grepWin editor module preparation' }
     Set-Content -LiteralPath (Join-Path $temp 'GrepWinEditorModule.inc') -Encoding utf8 -Value $source.Substring($moduleStart, $moduleEnd - $moduleStart)
     $grepFlags = [regex]::Match($source, '(?ms)^\s*try \{\r?\n\s*options \+= \(\(Settings\.EFR_Data\.fuFlags.*?^\s*\}\r?\n\s*catch \(const std::length_error&\) \{\r?\n\s*options\.clear\(\);\r?\n\s*optionsReady = false;\r?\n\s*\}')

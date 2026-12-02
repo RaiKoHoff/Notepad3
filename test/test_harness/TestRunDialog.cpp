@@ -256,6 +256,65 @@ static void TestGrepModulePath(HPATHL path) {
 #define Path_GetModuleFilePath TestGrepModulePath
 #endif
 #include "GrepWinHelpers.inc"
+static DWORD InfoBoxLastError(LPCWSTR, DWORD);
+static std::wstring languageSetting;
+static std::wstring writtenLanguage;
+static bool languageSettingPresent;
+static int languageDeletes, languageWrites, languageResets;
+static size_t TestLanguageGet(LPCWSTR, LPCWSTR, LPCWSTR fallback, LPWSTR output, size_t count) {
+    LPCWSTR const value = languageSettingPresent ? languageSetting.c_str() : fallback;
+    size_t const length = wcslen(value);
+    size_t copied = length < count - 1 ? length : count - 1;
+    if (copied && value[copied - 1] >= 0xD800 && value[copied - 1] <= 0xDBFF) { --copied; }
+    memcpy(output, value, copied * sizeof(WCHAR));
+    output[copied] = L'\0';
+    return copied;
+}
+static bool TestLanguageDelete(LPCWSTR, LPCWSTR, bool) { ++languageDeletes; return true; }
+static bool TestLanguageSet(LPCWSTR, LPCWSTR, LPCWSTR value) { ++languageWrites; writtenLanguage = value; return true; }
+static bool TestLanguageReset() { ++languageResets; return true; }
+static struct { LPCWSTR localename; } grepWinLangFileName[] = { { L"de-DE" } }, grepWinLangFileNamePortableApps[] = { { L"de-DE" } };
+#define IniSectionGetString TestLanguageGet
+#define IniSectionDelete TestLanguageDelete
+#define IniSectionSetString TestLanguageSet
+#define ResetIniFileCache TestLanguageReset
+#if GREP_LANGUAGE_TEXT
+#include "GrepWinLanguage.inc"
+static DWORD TestGrepLanguage(bool known, bool portable) {
+    return _UpdateGrepWinLanguage(L"global", known ? L"de-DE" : nullptr, L"C:\\grepWin", portable);
+}
+static bool TestGrepLanguageCaller(bool known, bool portable) {
+    HPATHL hGrepWinIniPath = nullptr;
+    LPCWSTR const globalSection = L"global";
+    std::wstring const grepWinDir = L"C:\\grepWin";
+    bool const bIsPortableApps = portable;
+    int const lngIdx = known ? 0 : -1;
+    bool continued = false;
+    [&]() {
+#include "GrepWinLanguageCall.inc"
+        continued = true;
+    }();
+    return continued;
+}
+#else
+static DWORD TestGrepLanguage(bool known, bool portable) {
+    int const previousErrors = toolErrors;
+    HPATHL hGrepWinIniPath = nullptr;
+    LPCWSTR const globalSection = L"global";
+    std::wstring const grepWinDir = L"C:\\grepWin";
+    bool const bIsPortableApps = portable;
+    int const lngIdx = known ? 0 : -1;
+    [&]() {
+#include "GrepWinLanguage.inc"
+        Path_Release(hLngFilePath);
+    }();
+    return toolErrors == previousErrors ? ERROR_SUCCESS : toolError;
+}
+#endif
+#undef ResetIniFileCache
+#undef IniSectionGetString
+#undef IniSectionDelete
+#undef IniSectionSetString
 static bool TestGrepEditorModule(std::wstring& result) {
 #include "GrepWinEditorModule.inc"
     if (editorReady) { result.swap(editorcmd); }
@@ -271,7 +330,6 @@ static bool TestGrepOptions(std::wstring& options) {
 static bool grepIniExists;
 static bool TestGrepIniExists(HPATHL) { return grepIniExists; }
 static int TestGrepInfoBox(UINT, LPCWSTR, UINT) { return 0; }
-static DWORD InfoBoxLastError(LPCWSTR, DWORD);
 #define Path_IsExistingFile TestGrepIniExists
 #define InfoBoxLng TestGrepInfoBox
 #define IDS_MUI_ERR_GREPWIN_PORTAPPS 4
@@ -668,6 +726,48 @@ int main() {
     CHECK(wcscmp(Path_Get(language), L"language.ini") == 0);
     Path_Release(language);
     Path_Release(languageDir);
+    languageSettingPresent = false;
+    languageWrites = languageDeletes = 0;
+    CHECK(TestGrepLanguage(true, false) == ERROR_SUCCESS);
+    CHECK(languageWrites == 1 && writtenLanguage == L"C:\\grepWin\\de-DE" && languageDeletes == 0);
+    languageSettingPresent = true;
+    languageSetting = L"language.ini";
+    languageWrites = languageDeletes = 0;
+    CHECK(TestGrepLanguage(true, true) == ERROR_SUCCESS);
+    CHECK(languageWrites == 1 && writtenLanguage == L"C:\\grepWin\\App\\GrepWin\\language.ini" && languageDeletes == 0);
+    languageWrites = languageDeletes = 0;
+    CHECK(TestGrepLanguage(false, false) == ERROR_SUCCESS && languageWrites == 0 && languageDeletes == 0);
+    languageSetting.clear();
+    CHECK(TestGrepLanguage(false, false) == ERROR_SUCCESS && languageDeletes == 1 && languageWrites == 0);
+    languageDeletes = 0;
+    CHECK(TestGrepLanguage(true, false) == ERROR_SUCCESS && languageDeletes == 1 && languageWrites == 0);
+#if GREP_LANGUAGE_TEXT
+    languageSetting.assign(PATHLONG_MAX_CCH - 2, L'x');
+    languageWrites = languageDeletes = 0;
+    CHECK(TestGrepLanguage(false, false) == ERROR_SUCCESS && languageWrites == 0 && languageDeletes == 0);
+    languageSetting.push_back(L'x');
+    CHECK(TestGrepLanguage(false, false) == ERROR_INSUFFICIENT_BUFFER);
+    languageSetting.push_back(static_cast<WCHAR>(0xD800));
+    CHECK(TestGrepLanguage(false, false) == ERROR_INSUFFICIENT_BUFFER);
+    languageSetting.assign(PATHLONG_MAX_CCH + 10, L'x');
+    languageSetting[PATHLONG_MAX_CCH - 1] = static_cast<WCHAR>(0xD800);
+    CHECK(TestGrepLanguage(false, false) == ERROR_INSUFFICIENT_BUFFER);
+    CHECK(languageWrites == 0 && languageDeletes == 0);
+    CHECK(!TestGrepLanguageCaller(false, false));
+    CHECK(toolErrors == 1 && toolError == ERROR_INSUFFICIENT_BUFFER && languageResets == 1);
+    languageSetting = L"language.ini";
+    for (int failure = 1; failure <= 2; ++failure) {
+        failAllocationAt = failure;
+        CHECK(TestGrepLanguage(true, false) == ERROR_OUTOFMEMORY && !failAllocationAt);
+    }
+    failNewAt = 1;
+    CHECK(TestGrepLanguage(true, false) == ERROR_OUTOFMEMORY && !failNewAt);
+    failLength = true;
+    CHECK(TestGrepLanguage(true, false) == ERROR_OUTOFMEMORY && !failLength);
+    CHECK(languageWrites == 0 && languageDeletes == 0);
+    CHECK(TestGrepLanguageCaller(true, false) && languageWrites == 1);
+    toolErrors = 0;
+#endif
     std::wstring editorcmd = L"previous";
     std::wstring longModule(400, L'a');
 #if GREP_MODULE_TEXT

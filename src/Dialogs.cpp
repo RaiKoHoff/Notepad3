@@ -5742,6 +5742,41 @@ static bool _PrepareGrepWinLanguagePath(HPATHL language, LPCWSTR directory, bool
     return ready;
 }
 
+static DWORD _UpdateGrepWinLanguage(LPCWSTR section, LPCWSTR defaultLanguage, LPCWSTR directory, bool portableApps)
+{
+    HPATHL path = NULL;
+    try {
+        std::wstring text(PATHLONG_MAX_CCH + 1, L'\0');
+        size_t const length = IniSectionGetString(section, L"languagefile", defaultLanguage ? defaultLanguage : L"",
+                                                  text.data(), text.size());
+        // The INI reader can omit a trailing high surrogate, hiding one code unit.
+        if (length >= PATHLONG_MAX_CCH - 1) { return ERROR_INSUFFICIENT_BUFFER; }
+        text.resize(length);
+        if (text.empty()) {
+            IniSectionDelete(section, L"languagefile", false);
+        }
+        else if (defaultLanguage) {
+            path = Path_Allocate(text.c_str());
+            if (!path || !Path_Get(path) || wcscmp(Path_Get(path), text.c_str()) != 0 ||
+                !_PrepareGrepWinLanguagePath(path, directory, portableApps)) {
+                Path_Release(path);
+                return ERROR_OUTOFMEMORY;
+            }
+            IniSectionSetString(section, L"languagefile", Path_Get(path));
+        }
+        Path_Release(path);
+        return ERROR_SUCCESS;
+    }
+    catch (const std::bad_alloc&) {
+        Path_Release(path);
+        return ERROR_OUTOFMEMORY;
+    }
+    catch (const std::length_error&) {
+        Path_Release(path);
+        return ERROR_OUTOFMEMORY;
+    }
+}
+
 static bool _PrepareGrepWinEditorCommand(std::wstring& command)
 {
     try {
@@ -5928,42 +5963,14 @@ void DialogGrepWin(HWND hwnd, LPCWSTR searchPattern)
                 }
             }
 
-            HPATHL             hLngFilePath = Path_Allocate(NULL);
-            LPWSTR             wchLngPathBuf = Path_WriteAccessBuf(hLngFilePath, PATHLONG_MAX_CCH);
-            const WCHAR* const langFile = L"languagefile";
-            if (!wchLngPathBuf || Path_GetBufCount(hLngFilePath) < PATHLONG_MAX_CCH) {
-                Path_Release(hLngFilePath);
+            LPCWSTR const defaultLanguage = (lngIdx < 0) ? NULL :
+                (bIsPortableApps ? grepWinLangFileNamePortableApps[lngIdx].localename : grepWinLangFileName[lngIdx].localename);
+            DWORD const languageError = _UpdateGrepWinLanguage(globalSection, defaultLanguage, grepWinDir.c_str(), bIsPortableApps);
+            if (languageError != ERROR_SUCCESS) {
                 ResetIniFileCache();
-                InfoBoxLastError(L"DialogGrepWin", ERROR_OUTOFMEMORY);
+                InfoBoxLastError(L"DialogGrepWin", languageError);
                 Path_Release(hGrepWinIniPath);
                 return;
-            }
-
-            if (lngIdx >= 0) {
-                LPCWSTR const langFileName = (bIsPortableApps ? grepWinLangFileNamePortableApps[lngIdx].localename : grepWinLangFileName[lngIdx].localename);
-                IniSectionGetString(globalSection, langFile, langFileName, wchLngPathBuf, Path_GetBufCount(hLngFilePath));
-                Path_Sanitize(hLngFilePath);
-                if (Path_IsEmpty(hLngFilePath)) {
-                    IniSectionDelete(globalSection, langFile, false);
-                }
-                else {
-                    // PortableApps: language files are in App\GrepWin\, not beside the launcher
-                    if (!_PrepareGrepWinLanguagePath(hLngFilePath, grepWinDir.c_str(), bIsPortableApps)) {
-                        Path_Release(hLngFilePath);
-                        ResetIniFileCache();
-                        InfoBoxLastError(L"DialogGrepWin", ERROR_OUTOFMEMORY);
-                        Path_Release(hGrepWinIniPath);
-                        return;
-                    }
-                    IniSectionSetString(globalSection, langFile, Path_Get(hLngFilePath));
-                }
-            }
-            else {
-                IniSectionGetString(globalSection, langFile, L"", wchLngPathBuf, Path_GetBufCount(hLngFilePath));
-                Path_Sanitize(hLngFilePath);
-                if (Path_IsEmpty(hLngFilePath)) {
-                    IniSectionDelete(globalSection, langFile, false);
-                }
             }
 
             IniSectionSetInt(globalSection, L"darkmode", UseDarkMode() ? 1 : 0);
@@ -5981,7 +5988,6 @@ void DialogGrepWin(HWND hwnd, LPCWSTR searchPattern)
             // If grepWin adds a column placeholder, extend /g to use line,column.
             std::wstring editorcmd;
             bool const editorReady = _PrepareGrepWinEditorCommand(editorcmd);
-            Path_Release(hLngFilePath);
             if (!editorReady) {
                 ResetIniFileCache();
                 InfoBoxLastError(L"DialogGrepWin", ERROR_OUTOFMEMORY);
