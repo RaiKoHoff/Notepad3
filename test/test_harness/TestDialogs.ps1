@@ -257,6 +257,7 @@ try {
     Set-Content -LiteralPath (Join-Path $temp 'GrepWinHelpers.inc') -Encoding utf8 -Value ($grepHelpers -join "`n")
     $grepModuleText = [int](($grepHelpers -join "`n").Contains('Path_GetModuleFilePathText'))
     Set-Content -LiteralPath (Join-Path $temp 'GrepWinMode.inc') -Encoding utf8 -Value "#define GREP_MODULE_TEXT $grepModuleText"
+    Add-Content -LiteralPath (Join-Path $temp 'GrepWinMode.inc') -Encoding utf8 -Value "#define GREP_DIRECTORY_TEXT $([int]$source.Contains('std::wstring grepWinDir;'))"
     $moduleStart = $source.IndexOf("            // Notepad3 path (for grepWin's EditorCmd)", $grepStart, [StringComparison]::Ordinal)
     $moduleEnd = $source.IndexOf('            Path_Release(hLngFilePath);', $moduleStart, [StringComparison]::Ordinal)
     if ($moduleStart -lt 0 -or $moduleEnd -lt 0) { throw 'Missing grepWin editor module preparation' }

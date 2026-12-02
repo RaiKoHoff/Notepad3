@@ -54,6 +54,7 @@ static bool growExpansion;
 static int failCurrentDirectory;
 static bool failModuleFileName;
 static bool failLength;
+static int failLengthAt;
 static int toolErrors;
 static DWORD toolError;
 static int browserWarnings;
@@ -75,7 +76,7 @@ static struct {
 #define Constants testConstants
 
 void* operator new(size_t size) {
-    if (failLength) {
+    if (failLength || (failLengthAt && --failLengthAt == 0)) {
         failLength = false;
         throw std::length_error("injected length failure");
     }
@@ -266,12 +267,18 @@ static void TestGrepLaunch(bool optionsReady, bool failSearchAllocation = false)
     std::wstring options = L"/custom";
     HPATHL hGrepWinIniPath = Path_Allocate(L"C:\\grepWin\\grepwin.ini");
     HPATHL hExeFilePath = Path_Allocate(L"C:\\grepWin\\grepWin.exe");
+#if GREP_DIRECTORY_TEXT
+    static const std::wstring grepWinDir = L"C:\\grepWin";
+#else
     HPATHL hGrepWinDir = Path_Allocate(L"C:\\grepWin");
+#endif
     if (failSearchAllocation) { failAllocationAt = 1; }
 #include "GrepWinLaunch.inc"
     Path_Release(hGrepWinIniPath);
     Path_Release(hExeFilePath);
+#if !GREP_DIRECTORY_TEXT
     Path_Release(hGrepWinDir);
+#endif
 }
 #undef Path_IsExistingFile
 #undef InfoBoxLng
@@ -335,10 +342,16 @@ static bool TestGrepExecutableExists(HPATHL) { return grepExecutableExists; }
 static void TestGrepPrepare() {
 #include "GrepWinPrepare.inc"
     grepExecutable = Path_Get(hExeFilePath) ? Path_Get(hExeFilePath) : L"";
+#if GREP_DIRECTORY_TEXT
+    grepDirectory = grepWinDir;
+#else
     grepDirectory = Path_Get(hGrepWinDir) ? Path_Get(hGrepWinDir) : L"";
+#endif
     grepPreparedOptions = options;
     Path_Release(hExeFilePath);
+#if !GREP_DIRECTORY_TEXT
     Path_Release(hGrepWinDir);
+#endif
 }
 #undef Path_IsExistingFile
 
@@ -470,6 +483,15 @@ int main() {
     Settings2.GrepWinPath.clear();
     TestGrepPrepare();
     CHECK(grepExecutable == L"C:\\Notepad3\\grepWin\\grepWin.exe" && grepDirectory == L"C:\\Notepad3\\grepWin");
+    Settings2.GrepWinPath = L"C:\\grepWin.exe";
+    TestGrepPrepare();
+    CHECK(grepExecutable == L"C:\\grepWin.exe" && grepDirectory == L"C:\\");
+    Settings2.GrepWinPath = L"grepWin.exe";
+    TestGrepPrepare();
+    CHECK(grepExecutable == L"grepWin.exe" && grepDirectory == L"grepWin.exe");
+    Settings2.GrepWinPath = L"\\\\server\\share\\grepWin.exe";
+    TestGrepPrepare();
+    CHECK(grepExecutable == L"\\\\server\\share\\grepWin.exe" && grepDirectory == L"\\\\server\\share");
     Settings2.GrepWinPath.assign(PATHLONG_MAX_CCH, L'x');
     toolErrors = 0;
     TestGrepPrepare();
@@ -481,23 +503,50 @@ int main() {
     failAllocationAt = 2;
     TestGrepPrepare();
     CHECK(toolErrors == 3 && toolError == ERROR_OUTOFMEMORY && !failAllocationAt);
+#if GREP_DIRECTORY_TEXT
+    Settings2.GrepWinPath = L"C:\\a-directory-long-enough-to-allocate\\grepWin.exe";
+    failNewAt = 2;
+    TestGrepPrepare();
+    CHECK(toolErrors == 4 && toolError == ERROR_OUTOFMEMORY && !failNewAt);
+    failLengthAt = 2;
+    TestGrepPrepare();
+    CHECK(toolErrors == 5 && toolError == ERROR_OUTOFMEMORY && !failLengthAt);
+#else
+    for (int failure = 3; failure <= 4; ++failure) {
+        failAllocationAt = failure;
+        TestGrepPrepare();
+        CHECK(toolError == ERROR_OUTOFMEMORY && !failAllocationAt);
+    }
+#endif
     grepExecutableExists = false;
     failKnownFolder = true;
     TestGrepPrepare();
-    CHECK(toolErrors == 4 && toolError == ERROR_OUTOFMEMORY);
+    CHECK(toolErrors == 6 && toolError == ERROR_OUTOFMEMORY);
     failKnownFolder = false;
     Path_Release(Paths.CurrentFile); Paths.CurrentFile = nullptr;
     launches = browserWarnings = toolErrors = 0;
     HPATHL language = Path_Allocate(L"language.ini");
     HPATHL languageDir = Path_Allocate(L"C:\\grepWin");
+#if GREP_DIRECTORY_TEXT
+    CHECK(_PrepareGrepWinLanguagePath(language, Path_Get(languageDir), false));
+#else
     CHECK(_PrepareGrepWinLanguagePath(language, languageDir, false));
+#endif
     CHECK(wcscmp(Path_Get(language), L"C:\\grepWin\\language.ini") == 0);
     Path_Reset(language, L"language.ini");
+#if GREP_DIRECTORY_TEXT
+    CHECK(_PrepareGrepWinLanguagePath(language, Path_Get(languageDir), true));
+#else
     CHECK(_PrepareGrepWinLanguagePath(language, languageDir, true));
+#endif
     CHECK(wcscmp(Path_Get(language), L"C:\\grepWin\\App\\GrepWin\\language.ini") == 0);
     Path_Reset(language, L"language.ini");
     failAllocationAt = 1;
+#if GREP_DIRECTORY_TEXT
+    CHECK(!_PrepareGrepWinLanguagePath(language, Path_Get(languageDir), true) && !failAllocationAt);
+#else
     CHECK(!_PrepareGrepWinLanguagePath(language, languageDir, true) && !failAllocationAt);
+#endif
     CHECK(wcscmp(Path_Get(language), L"language.ini") == 0);
     Path_Release(language);
     Path_Release(languageDir);
@@ -577,6 +626,7 @@ int main() {
     shellSuccess = true;
     TestGrepLaunch(true);
     CHECK(launches == 1 && toolErrors == 0);
+    CHECK(!launchedDirectoryNull && launchedDirectory == L"C:\\grepWin");
     CHECK(launchedArguments.find(L"/searchpath:\"C:\\Search Folder\"") != std::wstring::npos);
     Paths.CurrentFile = Path_Allocate(L"D:\\current folder\\file.txt");
     launches = toolErrors = 0;

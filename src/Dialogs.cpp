@@ -5732,13 +5732,14 @@ static bool _PrepareGrepWinArguments(bool portableApps, bool iniExists, LPCWSTR 
     }
 }
 
-static bool _PrepareGrepWinLanguagePath(HPATHL language, HPATHL directory, bool portableApps)
+static bool _PrepareGrepWinLanguagePath(HPATHL language, LPCWSTR directory, bool portableApps)
 {
-    HPATHL base = Path_Copy(directory);
-    bool const ready = base && Path_Get(base) && Path_Get(directory) &&
-        wcscmp(Path_Get(base), Path_Get(directory)) == 0 &&
-        (!portableApps || (Path_Append(base, L"App") && Path_Append(base, L"GrepWin"))) &&
-        Path_CanonicalizeEx(language, base);
+    if (!directory) { return false; }
+    if (!portableApps) { return Path_CanonicalizeExText(language, directory); }
+    HPATHL base = Path_Allocate(directory);
+    bool const ready = base && Path_Get(base) && wcscmp(Path_Get(base), directory) == 0 &&
+        Path_Append(base, L"App") && Path_Append(base, L"GrepWin") &&
+        Path_CanonicalizeExText(language, Path_Get(base));
     Path_Release(base);
     return ready;
 }
@@ -5830,13 +5831,18 @@ void DialogGrepWin(HWND hwnd, LPCWSTR searchPattern)
     }
 
     // working (grepwin.ini) directory
-    HPATHL hGrepWinDir = Path_Allocate(Path_Get(hExeFilePath));
-    if (!hGrepWinDir || !Path_Get(hGrepWinDir) ||
-        wcscmp(Path_Get(hGrepWinDir), Path_Get(hExeFilePath)) != 0 ||
-        !Path_RemoveFileSpec(hGrepWinDir)) {
+    std::wstring grepWinDir;
+    try {
+        grepWinDir.assign(Path_DirectoryView(hExeFilePath));
+    }
+    catch (const std::bad_alloc&) {
         InfoBoxLastError(L"DialogGrepWin", ERROR_OUTOFMEMORY);
         Path_Release(hExeFilePath);
-        Path_Release(hGrepWinDir);
+        return;
+    }
+    catch (const std::length_error&) {
+        InfoBoxLastError(L"DialogGrepWin", ERROR_OUTOFMEMORY);
+        Path_Release(hExeFilePath);
         return;
     }
 
@@ -5859,7 +5865,6 @@ void DialogGrepWin(HWND hwnd, LPCWSTR searchPattern)
             InfoBoxLastError(L"DialogGrepWin", ERROR_OUTOFMEMORY);
             Path_Release(hGrepWinIniPath);
             Path_Release(hExeFilePath);
-            Path_Release(hGrepWinDir);
             return;
         }
 
@@ -5873,7 +5878,7 @@ void DialogGrepWin(HWND hwnd, LPCWSTR searchPattern)
         }
         iniPathReady = iniPathReady && Path_Append(hGrepWinIniPath, wchIniFileName);
         if (iniPathReady && Path_IsRelative(hGrepWinIniPath)) {
-            LPCWSTR const directory = Path_Get(hGrepWinDir);
+            LPCWSTR const directory = grepWinDir.c_str();
             iniPathReady = directory && Path_Reset(hGrepWinIniPath, directory) > 0 &&
                 Path_Get(hGrepWinIniPath) && wcscmp(Path_Get(hGrepWinIniPath), directory) == 0;
             if (bIsPortableApps) {
@@ -5885,7 +5890,6 @@ void DialogGrepWin(HWND hwnd, LPCWSTR searchPattern)
             InfoBoxLastError(L"DialogGrepWin", ERROR_OUTOFMEMORY);
             Path_Release(hGrepWinIniPath);
             Path_Release(hExeFilePath);
-            Path_Release(hGrepWinDir);
             return;
         }
 
@@ -5938,7 +5942,6 @@ void DialogGrepWin(HWND hwnd, LPCWSTR searchPattern)
                 InfoBoxLastError(L"DialogGrepWin", ERROR_OUTOFMEMORY);
                 Path_Release(hGrepWinIniPath);
                 Path_Release(hExeFilePath);
-                Path_Release(hGrepWinDir);
                 return;
             }
 
@@ -5951,13 +5954,12 @@ void DialogGrepWin(HWND hwnd, LPCWSTR searchPattern)
                 }
                 else {
                     // PortableApps: language files are in App\GrepWin\, not beside the launcher
-                    if (!_PrepareGrepWinLanguagePath(hLngFilePath, hGrepWinDir, bIsPortableApps)) {
+                    if (!_PrepareGrepWinLanguagePath(hLngFilePath, grepWinDir.c_str(), bIsPortableApps)) {
                         Path_Release(hLngFilePath);
                         ResetIniFileCache();
                         InfoBoxLastError(L"DialogGrepWin", ERROR_OUTOFMEMORY);
                         Path_Release(hGrepWinIniPath);
                         Path_Release(hExeFilePath);
-                        Path_Release(hGrepWinDir);
                         return;
                     }
                     IniSectionSetString(globalSection, langFile, Path_Get(hLngFilePath));
@@ -5992,7 +5994,6 @@ void DialogGrepWin(HWND hwnd, LPCWSTR searchPattern)
                 InfoBoxLastError(L"DialogGrepWin", ERROR_OUTOFMEMORY);
                 Path_Release(hGrepWinIniPath);
                 Path_Release(hExeFilePath);
-                Path_Release(hGrepWinDir);
                 return;
             }
             IniSectionSetString(globalSection, L"editorcmd", editorcmd.c_str());
@@ -6070,7 +6071,7 @@ void DialogGrepWin(HWND hwnd, LPCWSTR searchPattern)
             sei.lpVerb = NULL;
             sei.lpFile = Path_Get(hExeFilePath);
             sei.lpParameters = params.c_str();
-            sei.lpDirectory = Path_Get(hGrepWinDir);
+            sei.lpDirectory = grepWinDir.c_str();
             sei.nShow = SW_SHOWNORMAL;
             if (!ShellExecuteExW(&sei) || (INT_PTR)sei.hInstApp < 32) {
                 InfoBoxLng(MB_ICONWARNING, NULL, bIsPortableApps ? IDS_MUI_ERR_GREPWIN_PORTAPPS : IDS_MUI_ERR_GREPWIN);
@@ -6083,7 +6084,6 @@ void DialogGrepWin(HWND hwnd, LPCWSTR searchPattern)
     }
 
     Path_Release(hExeFilePath);
-    Path_Release(hGrepWinDir);
 }
 
 
