@@ -5750,11 +5750,11 @@ static bool _PrepareGrepWinLanguagePath(HPATHL language, HPATHL directory, bool 
     return ready;
 }
 
-static bool _PrepareGrepWinEditorCommand(LPCWSTR module, std::wstring& command)
+static bool _PrepareGrepWinEditorCommand(std::wstring& command)
 {
-    if (!module || !*module) { return false; }
     try {
-        std::wstring result(module);
+        std::wstring result;
+        if (!Path_GetModuleFilePathText(result)) { return false; }
         result += L" /g %line% - %path%";
         command.swap(result);
         return true;
@@ -5990,13 +5990,9 @@ void DialogGrepWin(HWND hwnd, LPCWSTR searchPattern)
             IniSectionSetInt(globalSection, L"DotMatchesNewline", idotMLn);
 
             // Notepad3 path (for grepWin's EditorCmd)
-            HPATHL hpath_np3 = Path_Allocate(NULL);
-            if (hpath_np3) { Path_GetModuleFilePath(hpath_np3); }
-
             // If grepWin adds a column placeholder, extend /g to use line,column.
             std::wstring editorcmd;
-            bool const editorReady = _PrepareGrepWinEditorCommand(Path_Get(hpath_np3), editorcmd);
-            Path_Release(hpath_np3);
+            bool const editorReady = _PrepareGrepWinEditorCommand(editorcmd);
             Path_Release(hLngFilePath);
             if (!editorReady) {
                 ResetIniFileCache();

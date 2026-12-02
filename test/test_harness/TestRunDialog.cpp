@@ -207,19 +207,33 @@ static void BrowseRunCommand() {
 }
 
 #include "GrepWinArgs.inc"
-#include "GrepWinHelpers.inc"
+#include "GrepWinMode.inc"
 static int modulePathCalls;
+#if GREP_MODULE_TEXT
+static std::wstring grepModulePath = L"C:\\Notepad3\\Notepad3.exe";
+static bool grepModuleMissing;
+static bool TestGrepModulePathText(std::wstring& output) {
+    ++modulePathCalls;
+    if (grepModuleMissing) { return false; }
+    output = grepModulePath;
+    return true;
+}
+#define Path_GetModuleFilePathText TestGrepModulePathText
+#else
 static void TestGrepModulePath(HPATHL path) {
     ++modulePathCalls;
     if (path) { Path_Reset(path, L"C:\\Notepad3\\Notepad3.exe"); }
 }
 #define Path_GetModuleFilePath TestGrepModulePath
+#endif
+#include "GrepWinHelpers.inc"
 static bool TestGrepEditorModule(std::wstring& result) {
 #include "GrepWinEditorModule.inc"
-    result.swap(editorcmd);
+    if (editorReady) { result.swap(editorcmd); }
     return editorReady;
 }
 #undef Path_GetModuleFilePath
+#undef Path_GetModuleFilePathText
 static bool TestGrepOptions(std::wstring& options) {
     bool optionsReady = true;
 #include "GrepWinOptions.inc"
@@ -434,6 +448,29 @@ int main() {
     Path_Release(languageDir);
     std::wstring editorcmd = L"previous";
     std::wstring longModule(400, L'a');
+#if GREP_MODULE_TEXT
+    grepModulePath = longModule;
+    CHECK(_PrepareGrepWinEditorCommand(editorcmd));
+    CHECK(editorcmd == longModule + L" /g %line% - %path%");
+    for (int failure = 1; failure <= 2; ++failure) {
+        editorcmd = L"previous";
+        failNewAt = failure;
+        CHECK(!_PrepareGrepWinEditorCommand(editorcmd) && !failNewAt && editorcmd == L"previous");
+    }
+    failLength = true;
+    CHECK(!_PrepareGrepWinEditorCommand(editorcmd) && !failLength && editorcmd == L"previous");
+    grepModuleMissing = true;
+    CHECK(!_PrepareGrepWinEditorCommand(editorcmd) && editorcmd == L"previous");
+    grepModuleMissing = false;
+    grepModulePath = L"C:\\Notepad3\\Notepad3.exe";
+    modulePathCalls = 0;
+    CHECK(TestGrepEditorModule(editorcmd) && modulePathCalls == 1 &&
+          editorcmd == L"C:\\Notepad3\\Notepad3.exe /g %line% - %path%");
+    grepModuleMissing = true;
+    CHECK(!TestGrepEditorModule(editorcmd) && modulePathCalls == 2 &&
+          editorcmd == L"C:\\Notepad3\\Notepad3.exe /g %line% - %path%");
+    grepModuleMissing = false;
+#else
     CHECK(_PrepareGrepWinEditorCommand(longModule.c_str(), editorcmd));
     CHECK(editorcmd == longModule + L" /g %line% - %path%");
     editorcmd = L"previous";
@@ -444,6 +481,7 @@ int main() {
           editorcmd == L"C:\\Notepad3\\Notepad3.exe /g %line% - %path%");
     failAllocationAt = 1;
     CHECK(!TestGrepEditorModule(editorcmd) && !failAllocationAt && modulePathCalls == 1);
+#endif
     CHECK(TestGrepArguments(false, true, L"ignored") == L"/portable /content /custom /searchini:\"C:\\grepWin\\grepwin.ini\" /name:\"np3cmds\" /searchpath:\"C:\\Search Folder\"");
     CHECK(TestGrepArguments(false, false, L"a\"b\\") == L"/portable /content /custom /searchfor:\"a\\\"b\\\\\" /searchpath:\"C:\\Search Folder\"");
     CHECK(TestGrepArguments(true, true, L"a\"b\\") == L"/content /custom /searchfor:\"a\\\"b\\\\\" /searchpath:\"C:\\Search Folder\"");

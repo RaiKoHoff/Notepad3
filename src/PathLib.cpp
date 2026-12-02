@@ -1539,18 +1539,17 @@ void PTHAPI Path_GetAppDirectory(HPATHL hpth_out)
     }
 
     if (happdir_path.empty()) {
-        OwnedPath const candidate(Path_Allocate(NULL));
-        if (!candidate) {
-            _LogPathFailure(L"Application directory: allocation failed\n");
+        if (!_EnsureModulePath()) {
+            _LogPathFailure(L"Application directory: module path unavailable\n");
             return;
         }
-        Path_GetModuleFilePath(candidate.get());
-        if (Path_IsEmpty(candidate.get()) || !Path_RemoveFileSpec(candidate.get()) || Path_IsEmpty(candidate.get())) {
+        std::wstring_view const directory = Path_DirectoryViewText(_ModulePathCache().c_str());
+        if (directory.empty()) {
             _LogPathFailure(L"Application directory: module path unavailable\n");
             return;
         }
         try {
-            std::wstring value(Path_Get(candidate.get()));
+            std::wstring value(directory);
             happdir_path.swap(value);
         }
         catch (const std::bad_alloc&) {
