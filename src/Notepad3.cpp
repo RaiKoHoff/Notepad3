@@ -6542,20 +6542,31 @@ static bool _HandleFileCommands(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lPar
             break;
         }
 
-        HPATHL hdir = Path_Copy(Paths.CurrentFile); 
-        Path_RemoveFileSpec(hdir);
+        try {
+            LPCWSTR const currentFile = Path_Get(Paths.CurrentFile);
+            std::wstring file;
+            std::wstring directory;
+            if (currentFile) {
+                file.assign(currentFile);
+                directory.assign(Path_DirectoryView(Paths.CurrentFile));
+            }
 
-        SHELLEXECUTEINFO sei = { sizeof(SHELLEXECUTEINFO) };
-        sei.fMask = SEE_MASK_DEFAULT;
-        sei.hwnd = hwnd;
-        sei.lpVerb = NULL;
-        sei.lpFile = Path_Get(Paths.CurrentFile);
-        sei.lpParameters = NULL;
-        sei.lpDirectory = Path_Get(hdir);
-        sei.nShow = SW_SHOWNORMAL;
-        ShellExecuteExW(&sei);
-
-        Path_Release(hdir);
+            SHELLEXECUTEINFO sei = { sizeof(SHELLEXECUTEINFO) };
+            sei.fMask = SEE_MASK_DEFAULT;
+            sei.hwnd = hwnd;
+            sei.lpVerb = NULL;
+            sei.lpFile = currentFile ? file.c_str() : NULL;
+            sei.lpParameters = NULL;
+            sei.lpDirectory = currentFile ? directory.c_str() : NULL;
+            sei.nShow = SW_SHOWNORMAL;
+            ShellExecuteExW(&sei);
+        }
+        catch (const std::bad_alloc&) {
+            InfoBoxLastError(L"FileLaunch", ERROR_OUTOFMEMORY);
+        }
+        catch (const std::length_error&) {
+            InfoBoxLastError(L"FileLaunch", ERROR_OUTOFMEMORY);
+        }
     }
     break;
 

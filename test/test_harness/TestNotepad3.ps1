@@ -284,6 +284,16 @@ try {
         "#define HAS_DEFAULT_DIRECTORY_HELPER $([int]$hasDefaultDirectoryHelper)",
         ($saveCopyFunctions -join "`n")
     )
+    $launchStart = $source.IndexOf('    case IDM_FILE_LAUNCH: {', [StringComparison]::Ordinal)
+    $launchEnd = $source.IndexOf('    case IDM_FILE_EXPLORE_DIR:', $launchStart, [StringComparison]::Ordinal)
+    if ($launchStart -lt 0 -or $launchEnd -lt 0) { throw 'Missing file launch command' }
+    $launchCommand = $source.Substring($launchStart, $launchEnd - $launchStart)
+    Set-Content -LiteralPath (Join-Path $temp 'FileLaunchCommand.inc') -Encoding utf8 -Value @(
+        "#define STANDARD_FILE_LAUNCH $([int]$launchCommand.Contains('Path_DirectoryView'))",
+        'static void TestFileLaunch(HWND hwnd) { switch (IDM_FILE_LAUNCH) {',
+        $launchCommand,
+        '} }'
+    )
     & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl $nativeFlags /std:c++20 /EHsc `"$PSScriptRoot\TestSaveCopyDirectory.cpp`" PathLib.obj DynStrg.obj /Fe:TestSaveCopyDirectory.exe /link /OPT:REF /NODEFAULTLIB:user32-stub.lib /NODEFAULTLIB:uxtheme-stub.lib shell32.lib shlwapi.lib ole32.lib uuid.lib user32.lib advapi32.lib gdi32.lib"
     if ($LASTEXITCODE -ne 0) { throw 'Save Copy directory test build failed' }
     & (Join-Path $temp 'TestSaveCopyDirectory.exe')

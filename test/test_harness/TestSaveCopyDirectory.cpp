@@ -1,10 +1,12 @@
 #include <windows.h>
+#include <shellapi.h>
 #include <cstdio>
 #include <cstdlib>
 #include <cwchar>
 #include <new>
 #include <stdexcept>
 #include <string>
+#include "..\..\language\common_res.h"
 
 extern "C" {
 #include "..\..\src\Helpers.h"
@@ -16,12 +18,14 @@ SETTINGS_T Settings{};
 }
 
 static bool failNew;
+static int failNewAfter;
 static bool failLength;
 static bool failHeap;
 static int logs;
 void* operator new(size_t size)
 {
     if (failNew) { failNew = false; throw std::bad_alloc(); }
+    if (failNewAfter && --failNewAfter == 0) { throw std::bad_alloc(); }
     if (failLength) { failLength = false; throw std::length_error("injected"); }
     if (void* memory = std::malloc(size ? size : 1)) { return memory; }
     throw std::bad_alloc();
@@ -38,6 +42,45 @@ extern "C" BOOL WINAPI TestHeapFree(HANDLE heap, DWORD flags, LPVOID ptr) { retu
 
 #include "SaveCopyDirectory.inc"
 
+static int saves;
+static bool saveResult;
+static LPCWSTR savedFile;
+static bool clearFileAfterSave;
+static int launches;
+static WCHAR launchedFile[1024];
+static WCHAR launchedDirectory[1024];
+static bool nullFile;
+static bool nullDirectory;
+static bool changeDuringLaunch;
+static int errors;
+static DWORD reportedError;
+static bool FileSave(FileSaveFlags flags)
+{
+    ++saves;
+    if (flags != FSF_Ask) { std::abort(); }
+    if (clearFileAfterSave) {
+        Path_Release(Paths.CurrentFile);
+        Paths.CurrentFile = nullptr;
+    } else if (savedFile) {
+        Path_Reset(Paths.CurrentFile, savedFile);
+    }
+    return saveResult;
+}
+DWORD InfoBoxLastError(LPCWSTR, DWORD error) { ++errors; reportedError = error; return error; }
+static BOOL TestShellExecuteExW(SHELLEXECUTEINFOW* info)
+{
+    ++launches;
+    nullFile = !info->lpFile;
+    nullDirectory = !info->lpDirectory;
+    if (changeDuringLaunch) { Path_Reset(Paths.CurrentFile, L"D:\\changed-during-launch\\replacement.txt"); }
+    StringCchCopyW(launchedFile, ARRAYSIZE(launchedFile), info->lpFile ? info->lpFile : L"");
+    StringCchCopyW(launchedDirectory, ARRAYSIZE(launchedDirectory), info->lpDirectory ? info->lpDirectory : L"");
+    return TRUE;
+}
+#define ShellExecuteExW TestShellExecuteExW
+#include "FileLaunchCommand.inc"
+#undef ShellExecuteExW
+
 static int failures;
 #define CHECK(expr) do { if (!(expr)) { std::fprintf(stderr, "line %d: %s\n", __LINE__, #expr); ++failures; } } while (0)
 
@@ -49,6 +92,68 @@ int main()
     HPATHL file = Path_Allocate(L"C:\\copies\\copy.txt");
     CHECK(Paths.CurrentFile && directory && file);
     if (!Paths.CurrentFile || !directory || !file) return 1;
+
+    saveResult = true;
+    TestFileLaunch(nullptr);
+    CHECK(launches == 1 && saves == 0 && !nullFile && !nullDirectory);
+    CHECK(wcscmp(launchedFile, L"C:\\work\\document.txt") == 0);
+    CHECK(wcscmp(launchedDirectory, L"C:\\work") == 0);
+    CHECK(Path_Reset(Paths.CurrentFile, L"C:\\file.txt") > 0);
+    launches = 0;
+    TestFileLaunch(nullptr);
+    CHECK(launches == 1 && wcscmp(launchedDirectory, L"C:\\") == 0);
+    Path_Empty(Paths.CurrentFile, false);
+    launches = 0;
+    TestFileLaunch(nullptr);
+    CHECK(launches == 0 && saves == 0);
+    CHECK(Path_Reset(Paths.CurrentFile, L"C:\\work\\document.txt") > 0);
+    launches = 0;
+    Settings.SaveBeforeRunningTools = true;
+    savedFile = L"D:\\saved\\renamed.txt";
+    TestFileLaunch(nullptr);
+    CHECK(launches == 1 && saves == 1 && wcscmp(launchedFile, savedFile) == 0);
+    CHECK(wcscmp(launchedDirectory, L"D:\\saved") == 0);
+    launches = 0;
+    saveResult = false;
+    TestFileLaunch(nullptr);
+    CHECK(launches == 0 && saves == 2);
+    saveResult = true;
+    savedFile = L"";
+    TestFileLaunch(nullptr);
+    CHECK(launches == 1 && !nullFile && !nullDirectory && !*launchedFile && !*launchedDirectory);
+    CHECK(Path_Reset(Paths.CurrentFile, L"C:\\work\\document.txt") > 0);
+    launches = 0;
+    savedFile = nullptr;
+    clearFileAfterSave = true;
+    TestFileLaunch(nullptr);
+    CHECK(launches == 1 && nullFile && nullDirectory);
+    clearFileAfterSave = false;
+    Paths.CurrentFile = Path_Allocate(L"C:\\work\\document.txt");
+    CHECK(Paths.CurrentFile);
+    Settings.SaveBeforeRunningTools = false;
+
+#if STANDARD_FILE_LAUNCH
+    launches = 0;
+    changeDuringLaunch = true;
+    TestFileLaunch(nullptr);
+    CHECK(launches == 1 && wcscmp(launchedFile, L"C:\\work\\document.txt") == 0);
+    CHECK(wcscmp(launchedDirectory, L"C:\\work") == 0);
+    changeDuringLaunch = false;
+    LPCWSTR const longLaunchFile = L"C:\\a-long-directory-for-the-launch-test\\a-long-filename.txt";
+    CHECK(Path_Reset(Paths.CurrentFile, longLaunchFile) > 0);
+    for (int failAt = 1; failAt <= 2; ++failAt) {
+        launches = errors = 0;
+        failNewAfter = failAt;
+        TestFileLaunch(nullptr);
+        CHECK(!failNewAfter && launches == 0 && errors == 1 && reportedError == ERROR_OUTOFMEMORY);
+        CHECK(wcscmp(Path_Get(Paths.CurrentFile), longLaunchFile) == 0);
+    }
+    launches = errors = 0;
+    failLength = true;
+    TestFileLaunch(nullptr);
+    CHECK(!failLength && launches == 0 && errors == 1 && reportedError == ERROR_OUTOFMEMORY);
+    CHECK(Path_Reset(Paths.CurrentFile, L"C:\\work\\document.txt") > 0);
+#endif
 
     std::wstring lastCopyDirectory;
     _PrepareSaveDialogDirectory(directory, lastCopyDirectory, true);
