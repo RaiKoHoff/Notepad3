@@ -210,6 +210,8 @@ try {
     if (!$runBrowse.Success) { throw 'Missing RunDlgProc browse' }
     Set-Content -LiteralPath (Join-Path $temp 'RunBrowse.inc') -Encoding utf8 -Value $runBrowse.Value
     Set-Content -LiteralPath (Join-Path $temp 'RunBrowseMode.inc') -Encoding utf8 -Value "#define STANDARD_RUN_BROWSE $([int]$runBrowse.Value.Contains('std::wstring'))"
+    $runBrowseText = [int]$runBrowse.Value.Contains('FileOpenDlg(hwnd, command,')
+    Add-Content -LiteralPath (Join-Path $temp 'RunBrowseMode.inc') -Encoding utf8 -Value "#define RUN_BROWSE_TEXT_DIALOG $runBrowseText"
     $runSelect = [regex]::Match($source.Substring($runStart), '(?ms)^\s*case IDC_COMMANDLINE: \{.*?^\s*\}\r?\n\s*break;')
     if (!$runSelect.Success) { throw 'Missing RunDlgProc command-line validation' }
     Set-Content -LiteralPath (Join-Path $temp 'RunCommandLine.inc') -Encoding utf8 -Value $runSelect.Value
@@ -314,7 +316,7 @@ try {
 
     $saveDialogStart = $source.IndexOf('static bool _ShowFileSaveDialog(', [StringComparison]::Ordinal)
     $saveDialogEnd = $source.IndexOf('// ============================================================================', $saveDialogStart, [StringComparison]::Ordinal)
-    $saveWrapperStart = $source.IndexOf('bool FileSaveDlg(', $saveDialogEnd, [StringComparison]::Ordinal)
+    $saveWrapperStart = $source.IndexOf('bool FileSaveDlg(HWND hwnd, HPATHL', $saveDialogEnd, [StringComparison]::Ordinal)
     $saveWrapperBody = $source.IndexOf('{', $saveWrapperStart)
     $saveWrapperEnd = [regex]::Match($source.Substring($saveWrapperBody), '(?m)^}')
     $appSaveStart = $source.IndexOf('extern "C++" bool SaveFileDlg(', [StringComparison]::Ordinal)
@@ -326,7 +328,7 @@ try {
         $source.Substring($appSaveStart, $appSaveBody + $appSaveEnd.Index + 1 - $appSaveStart)
     }
     $saveDialog = $source.Substring($saveDialogStart, $saveDialogEnd - $saveDialogStart)
-    $openFunctions = foreach ($signature in @('static bool _ShowFileOpenDialog(', 'bool FileOpenDlg(', 'bool OpenFileDlg(')) {
+    $openFunctions = foreach ($signature in @('static bool _ShowFileOpenDialog(', 'bool FileOpenDlg(HWND hwnd, HPATHL', 'bool OpenFileDlg(')) {
         $start = $source.IndexOf($signature, [StringComparison]::Ordinal)
         if ($start -lt 0) { throw "Missing $signature" }
         $body = $source.IndexOf('{', $start)
@@ -334,13 +336,23 @@ try {
         if (!$end.Success) { throw "Missing end of $signature" }
         $source.Substring($start, $body + $end.Index + 1 - $start)
     }
+    $textDialogFunctions = foreach ($name in @('FileOpenDlg', 'FileSaveDlg')) {
+        $start = $source.IndexOf("extern `"C++`" bool $name(HWND hwnd, std::wstring&", [StringComparison]::Ordinal)
+        if ($start -lt 0) { continue }
+        $body = $source.IndexOf('{', $start)
+        $end = [regex]::Match($source.Substring($body), '(?m)^}')
+        if (!$end.Success) { throw "Missing $name text overload end" }
+        $source.Substring($start, $body + $end.Index + 1 - $start)
+    }
     Set-Content -LiteralPath (Join-Path $temp 'SaveFileDialog.inc') -Encoding utf8 -Value @(
         "#define STANDARD_SAVE_DIALOG_TEXT $([int]($appSaveStart -ge 0))",
         "#define STANDARD_OPEN_DIALOG_TEXT $([int]$openFunctions[0].Contains('std::wstring'))",
+        "#define HAS_TEXT_FILE_DIALOGS $([int]($textDialogFunctions.Count -eq 2))",
         ($openFunctions -join "`n"),
         $saveDialog,
         $source.Substring($saveWrapperStart, $saveWrapperBody + $saveWrapperEnd.Index + 1 - $saveWrapperStart),
-        $appSave
+        $appSave,
+        ($textDialogFunctions -join "`n")
     )
     & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl /c $workerFlags /std:c++20 /EHa /FI`"$PSScriptRoot\TestDynStrgFaults.h`" `"$root\src\DynStrg.cpp`" /Fo:DynStrgSave.obj && cl $workerFlags /std:c++20 /EHsc /I`"$temp`" `"$PSScriptRoot\TestSaveFileDialog.cpp`" PathLib.obj DynStrgSave.obj TestSettings.obj /Fe:TestSaveFileDialog.exe /link /OPT:REF shell32.lib shlwapi.lib ole32.lib uuid.lib user32.lib comctl32.lib"
     if ($LASTEXITCODE -ne 0) { throw 'Save file dialog test build failed' }

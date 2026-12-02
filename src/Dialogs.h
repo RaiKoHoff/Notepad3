@@ -336,6 +336,12 @@ bool FileOpenDlg(HWND hwnd, HPATHL hfile_pth_io, LPCWSTR lpInitialDir,
                  LPCWSTR lpFilter, LPCWSTR lpDefExt, DWORD dwFosOptions);
 bool FileSaveDlg(HWND hwnd, HPATHL hfile_pth_io, LPCWSTR lpInitialDir,
                  LPCWSTR lpFilter, LPCWSTR lpDefExt, DWORD dwFosOptions);
+#ifdef __cplusplus
+extern "C++" bool FileOpenDlg(HWND hwnd, std::wstring& filePath, LPCWSTR lpInitialDir,
+                              LPCWSTR lpFilter, LPCWSTR lpDefExt, DWORD dwFosOptions);
+extern "C++" bool FileSaveDlg(HWND hwnd, std::wstring& filePath, LPCWSTR lpInitialDir,
+                              LPCWSTR lpFilter, LPCWSTR lpDefExt, DWORD dwFosOptions);
+#endif
 
 
 // --- Hook Procedures for Std-System Dialogs ---------------------------------

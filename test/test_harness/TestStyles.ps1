@@ -72,6 +72,8 @@ try {
     Set-Content -LiteralPath (Join-Path $temp 'ThemeDialogs.inc') -Encoding utf8 -Value ($themeFunctions -join "`n")
     $standardFilter = $source.Contains('static bool _PrepareThemeFilter(')
     Set-Content -LiteralPath (Join-Path $temp 'ThemeDialogsMode.inc') -Encoding utf8 -Value "#define STANDARD_THEME_FILTER $([int]$standardFilter)"
+    $textThemeDialog = [int]$source.Contains('FileOpenDlg(hwnd, filePath, lpInitDir')
+    Add-Content -LiteralPath (Join-Path $temp 'ThemeDialogsMode.inc') -Encoding utf8 -Value "#define TEXT_THEME_DIALOG $textThemeDialog"
     $themeIncludes = "/I`"$temp`" /I`"$root\src`" /I`"$root\scintilla\include`" /I`"$root\lexilla`" /I`"$root\lexilla\include`""
     $themeFlags = "/nologo /utf-8 /O2 /Gy /MT /W4 /WX /DNDEBUG /DD_NP3_WIN10_DARK_MODE /DUNICODE /D_UNICODE $themeIncludes"
     & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl /c $themeFlags /std:c++20 /EHa `"$root\src\DynStrg.cpp`" /Fo:DynStrg.obj && cl $themeFlags /std:c++20 /EHsc `"$PSScriptRoot\TestThemeDialogs.cpp`" DynStrg.obj /Fe:TestThemeDialogs.exe /link /OPT:REF /NODEFAULTLIB:user32-stub.lib /NODEFAULTLIB:uxtheme-stub.lib user32.lib shlwapi.lib"

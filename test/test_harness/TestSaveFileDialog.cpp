@@ -292,6 +292,29 @@ int main()
     showMode = 0;
 #endif
     Path_Release(path);
+#if HAS_TEXT_FILE_DIALOGS
+    for (bool save : { false, true }) {
+        std::wstring selected = L"C:\\old\\file.txt";
+        errors = 0;
+        showMode = 0;
+        failHeap = true;
+        bool const accepted = save ? FileSaveDlg(nullptr, selected, L"C:\\initial", nullptr, nullptr, 0)
+                                   : FileOpenDlg(nullptr, selected, L"C:\\initial", nullptr, nullptr, 0);
+        CHECK(accepted && selected == expectedPath && failHeap && errors == 0);
+        failHeap = false;
+        CHECK(wcscmp(capturedFile, L"file.txt") == 0 && wcscmp(initialDirectory, L"C:\\initial") == 0);
+        showMode = 1;
+        CHECK(!(save ? FileSaveDlg(nullptr, selected, nullptr, nullptr, nullptr, 0)
+                     : FileOpenDlg(nullptr, selected, nullptr, nullptr, nullptr, 0)));
+        CHECK(selected == expectedPath && errors == 0);
+        for (showMode = 2; showMode <= 5; ++showMode) {
+            CHECK(!(save ? FileSaveDlg(nullptr, selected, nullptr, nullptr, nullptr, 0)
+                         : FileOpenDlg(nullptr, selected, nullptr, nullptr, nullptr, 0)));
+            CHECK(selected == expectedPath && errors == showMode - 1);
+            CHECK(reportedError == static_cast<DWORD>(showMode == 4 ? ERROR_GEN_FAILURE : ERROR_OUTOFMEMORY));
+        }
+    }
+#endif
     if (failures) { return 1; }
     std::puts("File dialog checks passed");
     return 0;

@@ -823,21 +823,25 @@ bool Style_Import(HWND hwnd)
         return false;
     }
 
-    HPATHL hfile_pth = Path_Allocate(NULL);
     HPATHL  hThemesDir = Path_Allocate(NULL);
     LPCWSTR lpInitDir  = _EnsureThemesDirectory(hThemesDir) ? Path_Get(hThemesDir) : NULL;
 
     bool result = false;
+    std::wstring filePath;
 
-    if (FileOpenDlg(hwnd, hfile_pth, lpInitDir, filter.c_str(), L"ini",
+    if (FileOpenDlg(hwnd, filePath, lpInitDir, filter.c_str(), L"ini",
             FOS_FILEMUSTEXIST | FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR |
             FOS_DONTADDTORECENT | FOS_SHAREAWARE)) {
-        Path_Sanitize(hfile_pth);
-        result = Style_ImportFromFile(hfile_pth);
+        HPATHL const selected = _CopyThemePath(filePath);
+        if (selected) {
+            result = Style_ImportFromFile(selected);
+            Path_Release(selected);
+        } else {
+            InfoBoxLastError(L"Style_Import", ERROR_OUTOFMEMORY);
+        }
     }
 
     Path_Release(hThemesDir);
-    Path_Release(hfile_pth);
     return result;
 }
 
@@ -1291,24 +1295,28 @@ bool Style_Export(HWND hwnd)
         return false;
     }
 
-    HPATHL hfile_pth = Path_Allocate(NULL);
     HPATHL  hThemesDir = Path_Allocate(NULL);
     LPCWSTR lpInitDir  = _EnsureThemesDirectory(hThemesDir) ? Path_Get(hThemesDir) : NULL;
 
     bool result = false;
+    std::wstring filePath;
 
-    if (FileSaveDlg(hwnd, hfile_pth, lpInitDir, filter.c_str(), L"ini",
+    if (FileSaveDlg(hwnd, filePath, lpInitDir, filter.c_str(), L"ini",
             FOS_OVERWRITEPROMPT | FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR |
             FOS_DONTADDTORECENT | FOS_SHAREAWARE)) {
-        Path_Sanitize(hfile_pth);
-        result = Style_ExportToFile(hfile_pth, true);
-        if (!result) {
-            InfoBoxLng(MB_ICONERROR, NULL, IDS_MUI_EXPORT_FAIL, Path_FindFileName(hfile_pth));
+        HPATHL const selected = _CopyThemePath(filePath);
+        if (selected) {
+            result = Style_ExportToFile(selected, true);
+            if (!result) {
+                InfoBoxLng(MB_ICONERROR, NULL, IDS_MUI_EXPORT_FAIL, Path_FindFileName(selected));
+            }
+            Path_Release(selected);
+        } else {
+            InfoBoxLastError(L"Style_Export", ERROR_OUTOFMEMORY);
         }
     }
 
     Path_Release(hThemesDir);
-    Path_Release(hfile_pth);
     return result;
 }
 

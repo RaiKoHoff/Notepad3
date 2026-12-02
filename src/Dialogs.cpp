@@ -1611,7 +1611,6 @@ CASE_WM_CTLCOLOR_SET:
         switch (LOWORD(wParam)) {
 
         case IDC_SEARCHEXE: {
-            HPATHL hfile_pth = NULL;
             DWORD error = ERROR_SUCCESS;
             try {
                 error = [&]() -> DWORD {
@@ -1631,11 +1630,7 @@ CASE_WM_CTLCOLOR_SET:
                     size_t const capacity = command.size() + 1;
                     std::wstring args(capacity, L'\0');
                     ExtractFirstArgument(command.c_str(), command.data(), args.data(), (int)capacity);
-                    hfile_pth = Path_Allocate(NULL);
-                    if (!hfile_pth || Path_Reset(hfile_pth, command.c_str()) <= 0 ||
-                        wcscmp(Path_Get(hfile_pth), command.c_str()) != 0) {
-                        return ERROR_OUTOFMEMORY;
-                    }
+                    command.resize(wcslen(command.c_str()));
                     std::wstring filter(EXTENSIONS_FILTER_BUFFER, L'\0');
                     int const filterLength = GetLngString(IDS_MUI_FILTER_EXE, filter.data(), (int)filter.size());
                     if (!filterLength || filterLength >= (int)filter.size() - 1) {
@@ -1643,15 +1638,14 @@ CASE_WM_CTLCOLOR_SET:
                     }
                     PrepareFilterStr(filter.data());
 
-                    if (FileOpenDlg(hwnd, hfile_pth, NULL, filter.c_str(), NULL,
+                    if (FileOpenDlg(hwnd, command, NULL, filter.c_str(), NULL,
                             FOS_FILEMUSTEXIST | FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR |
                             FOS_DONTADDTORECENT | FOS_SHAREAWARE | FOS_NODEREFERENCELINKS)) {
-                        LPCWSTR const selected = Path_Get(hfile_pth);
-                        if (!selected || !*selected) {
+                        if (command.empty()) {
                             return ERROR_INVALID_NAME;
                         }
                         std::wstring result = L"\"";
-                        result += selected;
+                        result += command;
                         result += L"\"";
                         if (args[0]) {
                             result += L" ";
@@ -1673,7 +1667,6 @@ CASE_WM_CTLCOLOR_SET:
             catch (const std::length_error&) {
                 error = ERROR_INSUFFICIENT_BUFFER;
             }
-            Path_Release(hfile_pth);
             if (error != ERROR_SUCCESS) {
                 DiagLog(L"Run dialog browse preparation failed: %lu\n", error);
             }
@@ -8138,6 +8131,18 @@ static bool _ShowFileSaveDialog(
 //  FileOpenDlg()  /  FileSaveDlg()
 //  General-purpose IFileDialog wrappers for use across modules.
 //
+extern "C++" bool FileOpenDlg(HWND hwnd, std::wstring& filePath, LPCWSTR lpInitialDir,
+                              LPCWSTR lpFilter, LPCWSTR lpDefExt, DWORD dwFosOptions)
+{
+    return _ShowFileOpenDialog(hwnd, filePath, lpInitialDir, lpFilter, lpDefExt, dwFosOptions);
+}
+
+extern "C++" bool FileSaveDlg(HWND hwnd, std::wstring& filePath, LPCWSTR lpInitialDir,
+                              LPCWSTR lpFilter, LPCWSTR lpDefExt, DWORD dwFosOptions)
+{
+    return _ShowFileSaveDialog(hwnd, filePath, lpInitialDir, lpFilter, lpDefExt, dwFosOptions);
+}
+
 bool FileOpenDlg(HWND hwnd, HPATHL hfile_pth_io, LPCWSTR lpInitialDir,
                  LPCWSTR lpFilter, LPCWSTR lpDefExt, DWORD dwFosOptions)
 {

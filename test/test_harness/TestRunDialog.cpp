@@ -176,14 +176,28 @@ static int GetLngString(UINT, LPWSTR output, int size) {
     if (failFilter) { return 0; }
     return SUCCEEDED(StringCchCopyW(output, size, L"Programs|*.exe|All|*.*|")) ? 25 : 0;
 }
-static bool FileOpenDlg(HWND, HPATHL path, LPCWSTR, LPCWSTR filter, LPCWSTR, DWORD) {
+static bool FileOpenDlg(HWND,
+#if RUN_BROWSE_TEXT_DIALOG
+    std::wstring& path,
+#else
+    HPATHL path,
+#endif
+    LPCWSTR, LPCWSTR filter, LPCWSTR, DWORD) {
     ++browses;
+#if RUN_BROWSE_TEXT_DIALOG
+    browseInitial = path;
+#else
     browseInitial = Path_Get(path) ? Path_Get(path) : L"";
+#endif
     if (wcscmp(filter, L"Programs") != 0 || wcscmp(filter + 9, L"*.exe") != 0) {
         std::abort();
     }
     if (browseSuccess) {
+#if RUN_BROWSE_TEXT_DIALOG
+        path = browseSelected;
+#else
         Path_Reset(path, browseSelected.c_str());
+#endif
     }
     return browseSuccess;
 }
@@ -802,6 +816,16 @@ int main() {
         CHECK(!failExpansionAt && browses == previousBrowses && diagnostics == previousDiagnostics + 1);
         CHECK(runCommand == L"notepad.exe /test");
     }
+#if RUN_BROWSE_TEXT_DIALOG
+    {
+        int const previousBrowses = browses;
+        failAllocationAt = 1;
+        BrowseRunCommand();
+        CHECK(failAllocationAt == 1 && browses == previousBrowses + 1);
+        failAllocationAt = 0;
+        runCommand = L"notepad.exe /test";
+    }
+#else
     for (int failure = 1; failure <= 2; ++failure) {
         int const previousBrowses = browses;
         int const previousDiagnostics = diagnostics;
@@ -810,6 +834,7 @@ int main() {
         CHECK(!failAllocationAt && browses == previousBrowses && diagnostics == previousDiagnostics + 1);
         CHECK(runCommand == L"notepad.exe /test");
     }
+#endif
     int previousBrowses = browses;
     int previousDiagnostics = diagnostics;
     failNewAt = 1;
