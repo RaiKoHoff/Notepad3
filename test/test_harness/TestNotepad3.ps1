@@ -203,7 +203,10 @@ try {
         if (!$end.Success) { throw "Missing end of $signature" }
         $source.Substring($start, $body + $end.Index + 1 - $start)
     }
-    Set-Content -LiteralPath (Join-Path $temp 'InstanceLookupMode.inc') -Encoding utf8 -Value "#define SCOPED_INSTANCE_LOOKUP $([int]$standardInstance)"
+    Set-Content -LiteralPath (Join-Path $temp 'InstanceLookupMode.inc') -Encoding utf8 -Value @(
+        "#define SCOPED_INSTANCE_LOOKUP $([int]$standardInstance)",
+        "#define STANDARD_INSTANCE_TEXT $([int]$instanceState.Contains('std::wstring'))"
+    )
     Set-Content -LiteralPath (Join-Path $temp 'InstanceLookup.inc') -Encoding utf8 -Value @($instanceState, ($instanceFunctions -join "`n"))
     if ($standardInstance) {
         $loadStart = $source.IndexOf('        InstanceLookupResult const lookup = FindOtherInstance(&hwnd, hopen_file);', [StringComparison]::Ordinal)

@@ -1983,9 +1983,10 @@ static BOOL CALLBACK _EnumTopmostWndProc(HWND hwnd, LPARAM lParam)
 enum class InstanceLookupResult { NotFound, Found, Failed };
 
 struct InstanceLookup {
-    HPATHL path;
+    std::wstring path;
+    std::wstring windowPath;
     HWND hwnd;
-    bool failed;
+    DWORD error;
 };
 
 static BOOL CALLBACK _EnumWndProc2(HWND hwnd, LPARAM lParam)
@@ -1998,27 +1999,32 @@ static BOOL CALLBACK _EnumWndProc2(HWND hwnd, LPARAM lParam)
 
         if (StrCmpW(szClassName, s_wchWndClass) == 0) {
 
-            WCHAR wchFileName[INTERNET_MAX_URL_LENGTH] = { L'\0' };
             DWORD_PTR dwResult = 0;
             HWND const hCtl = GetDlgItem(hwnd, IDC_FILENAME);
-            if (!hCtl || SendMessageTimeout(hCtl, WM_GETTEXT, COUNTOF(wchFileName),
-                    (LPARAM)wchFileName, SMTO_ABORTIFHUNG | SMTO_BLOCK, 500, &dwResult) == 0) {
+            lookup->windowPath[0] = L'\0';
+            if (!hCtl || SendMessageTimeout(hCtl, WM_GETTEXT, lookup->windowPath.size(),
+                    (LPARAM)lookup->windowPath.data(), SMTO_ABORTIFHUNG | SMTO_BLOCK, 500, &dwResult) == 0) {
                 return TRUE; // skip unresponsive instance
             }
 
+            if (dwResult >= PATHLONG_MAX_CCH) {
+                lookup->error = ERROR_INSUFFICIENT_BUFFER;
+                return FALSE;
+            }
+            LPCWSTR const wchFileName = lookup->windowPath.c_str();
             if (!*wchFileName) {
                 return TRUE;
             }
             HPATHL hpthFileName = Path_Allocate(wchFileName);
             if (!hpthFileName || !Path_Get(hpthFileName) ||
                 wcscmp(Path_Get(hpthFileName), wchFileName) != 0) {
-                lookup->failed = true;
+                lookup->error = ERROR_OUTOFMEMORY;
                 Path_Release(hpthFileName);
                 return FALSE;
             }
-            HPATHL const target = Path_Copy(lookup->path);
-            if (!target || !Path_Get(target) || wcscmp(Path_Get(target), Path_Get(lookup->path)) != 0) {
-                lookup->failed = true;
+            HPATHL const target = Path_Allocate(lookup->path.c_str());
+            if (!target || !Path_Get(target) || wcscmp(Path_Get(target), lookup->path.c_str()) != 0) {
+                lookup->error = ERROR_OUTOFMEMORY;
                 Path_Release(target);
                 Path_Release(hpthFileName);
                 return FALSE;
@@ -2047,17 +2053,22 @@ static InstanceLookupResult FindOtherInstance(HWND* phwnd, HPATHL hpthFileName)
     if (Path_IsEmpty(hpthFileName)) {
         return InstanceLookupResult::NotFound;
     }
-    HPATHL const path = Path_Copy(hpthFileName);
-    if (!path || !Path_Get(path) || wcscmp(Path_Get(path), Path_Get(hpthFileName)) != 0) {
-        Path_Release(path);
+    InstanceLookup lookup{};
+    try {
+        lookup.path.assign(Path_Get(hpthFileName));
+        lookup.windowPath.resize(PATHLONG_MAX_CCH + 1, L'\0');
+    }
+    catch (const std::bad_alloc&) {
         InfoBoxLastError(L"FindOtherInstance", ERROR_OUTOFMEMORY);
         return InstanceLookupResult::Failed;
     }
-    InstanceLookup lookup{ path, NULL, false };
-    EnumWindows(_EnumWndProc2, reinterpret_cast<LPARAM>(&lookup));
-    Path_Release(path);
-    if (lookup.failed) {
+    catch (const std::length_error&) {
         InfoBoxLastError(L"FindOtherInstance", ERROR_OUTOFMEMORY);
+        return InstanceLookupResult::Failed;
+    }
+    EnumWindows(_EnumWndProc2, reinterpret_cast<LPARAM>(&lookup));
+    if (lookup.error) {
+        InfoBoxLastError(L"FindOtherInstance", lookup.error);
         return InstanceLookupResult::Failed;
     }
     *phwnd = lookup.hwnd;

@@ -3,6 +3,10 @@
 #include <shlwapi.h>
 #include <strsafe.h>
 #include <cstdio>
+#include <cstdlib>
+#include <new>
+#include <stdexcept>
+#include <string>
 
 extern "C" {
 #include "..\..\src\Helpers.h"
@@ -16,6 +20,15 @@ CONSTANTS_T const Constants{};
 
 static int failHeapAt;
 static int heapFrees;
+static int failNewAt;
+void* operator new(size_t size)
+{
+    if (failNewAt && --failNewAt == 0) { throw std::bad_alloc(); }
+    if (void* memory = std::malloc(size)) { return memory; }
+    throw std::bad_alloc();
+}
+void operator delete(void* memory) noexcept { std::free(memory); }
+void operator delete(void* memory, size_t) noexcept { std::free(memory); }
 extern "C" LPVOID WINAPI TestHeapAlloc(HANDLE heap, DWORD flags, SIZE_T bytes)
 {
     if (failHeapAt && --failHeapAt == 0) return nullptr;
@@ -45,6 +58,8 @@ static DWORD InfoBoxLastError(LPCWSTR, DWORD error) { ++errors; lastError = erro
 #endif
 static HWND const firstWindow = reinterpret_cast<HWND>(1);
 static HWND const secondWindow = reinterpret_cast<HWND>(2);
+static LPCWSTR firstWindowPath = L"C:\\lookup\\inner.txt";
+static LPCWSTR secondWindowPath = L"C:\\lookup\\outer.txt";
 #define IDC_FILENAME 123
 
 static int TestGetClassName(HWND, LPWSTR output, int capacity)
@@ -80,10 +95,10 @@ static LRESULT TestSendMessageTimeout(HWND hwnd, UINT, WPARAM capacity, LPARAM b
 #endif
     }
     if (hwnd == firstWindow && failFirstWindow) return 0;
-    LPCWSTR const path = hwnd == firstWindow ? L"C:\\lookup\\inner.txt" : L"C:\\lookup\\outer.txt";
-    HRESULT const copied = StringCchCopyW(reinterpret_cast<LPWSTR>(buffer), capacity, path);
-    *result = SUCCEEDED(copied) ? wcslen(path) : 0;
-    return SUCCEEDED(copied);
+    LPCWSTR const path = hwnd == firstWindow ? firstWindowPath : secondWindowPath;
+    StringCchCopyW(reinterpret_cast<LPWSTR>(buffer), capacity, path);
+    *result = wcslen(reinterpret_cast<LPCWSTR>(buffer));
+    return 1;
 }
 
 #if SCOPED_INSTANCE_LOOKUP
@@ -137,13 +152,57 @@ int main()
     CHECK(FindOtherInstance(&found, outerPath) == InstanceLookupResult::Found);
     CHECK(nestedFound && nestedWindow == firstWindow && found == secondWindow);
 
-    for (int failure = 1; failure <= 6; ++failure) {
+    std::wstring boundary = L"C:\\lookup\\";
+    boundary.resize(INTERNET_MAX_URL_LENGTH - 1, L'x');
+    std::wstring longer = boundary + L"x";
+    HPATHL boundaryPath = Path_Allocate(boundary.c_str());
+    HPATHL longerPath = Path_Allocate(longer.c_str());
+    secondWindowPath = boundary.c_str();
+    CHECK(FindOtherInstance(&found, boundaryPath) == InstanceLookupResult::Found && found == secondWindow);
+    secondWindowPath = longer.c_str();
+#if STANDARD_INSTANCE_TEXT
+    CHECK(FindOtherInstance(&found, boundaryPath) == InstanceLookupResult::NotFound && !found);
+    CHECK(FindOtherInstance(&found, longerPath) == InstanceLookupResult::Found && found == secondWindow);
+    std::wstring maxPath = L"C:\\lookup\\";
+    maxPath.resize(PATHLONG_MAX_CCH - 1, L'x');
+    std::wstring tooLong = maxPath + L"x";
+    HPATHL maxHandle = Path_Allocate(maxPath.c_str());
+    secondWindowPath = maxPath.c_str();
+    CHECK(FindOtherInstance(&found, maxHandle) == InstanceLookupResult::Found && found == secondWindow);
+    secondWindowPath = tooLong.c_str();
+    int const beforeOversized = errors;
+    CHECK(FindOtherInstance(&found, maxHandle) == InstanceLookupResult::Failed && !found);
+    CHECK(errors == beforeOversized + 1 && lastError == ERROR_INSUFFICIENT_BUFFER);
+    firstWindowPath = tooLong.c_str();
+    secondWindowPath = L"C:\\lookup\\outer.txt";
+    CHECK(FindOtherInstance(&found, outerPath) == InstanceLookupResult::Failed && !found);
+    CHECK(errors == beforeOversized + 2 && lastError == ERROR_INSUFFICIENT_BUFFER);
+    firstWindowPath = L"C:\\lookup\\inner.txt";
+    Path_Release(maxHandle);
+#else
+    CHECK(FindOtherInstance(&found, boundaryPath) == InstanceLookupResult::Found && found == secondWindow);
+    CHECK(FindOtherInstance(&found, longerPath) == InstanceLookupResult::NotFound && !found);
+#endif
+    secondWindowPath = L"C:\\lookup\\outer.txt";
+    Path_Release(boundaryPath);
+    Path_Release(longerPath);
+
+    for (int failure = 1; failure <= (STANDARD_INSTANCE_TEXT ? 4 : 6); ++failure) {
         failHeapAt = failure;
         int const previousErrors = errors;
         found = firstWindow;
         CHECK(FindOtherInstance(&found, outerPath) == InstanceLookupResult::Failed);
         CHECK(!failHeapAt && !found && errors == previousErrors + 1 && lastError == ERROR_OUTOFMEMORY);
     }
+#if STANDARD_INSTANCE_TEXT
+    for (int failure = 1; failure <= 2; ++failure) {
+        failNewAt = failure;
+        int const previousErrors = errors;
+        found = firstWindow;
+        CHECK(FindOtherInstance(&found, outerPath) == InstanceLookupResult::Failed);
+        CHECK(!failNewAt && !found && errors == previousErrors + 1 && lastError == ERROR_OUTOFMEMORY);
+    }
+#endif
     CHECK(FindOtherInstance(&found, nullptr) == InstanceLookupResult::Failed && lastError == ERROR_INVALID_PARAMETER);
 
     HPATHL loadPath = Path_Copy(outerPath);
