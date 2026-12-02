@@ -47,6 +47,8 @@ LPCWSTR Path_FindFileNamePath(LPCWSTR path);
 // Views are invalidated by mutation or release of their source and may not be NUL-terminated.
 std::wstring_view Path_DirectoryViewText(LPCWSTR path);
 std::wstring_view Path_DirectoryView(HPATHL path);
+// Uses Path_QuoteSpaces rules, not command-line escaping. Source must not refer to output; allocation can throw.
+void Path_AppendQuotedSpaces(std::wstring& output, std::wstring_view source, bool force);
 void Path_GetDisplayNamePath(LPWSTR display, DWORD capacity, LPCWSTR path, LPCWSTR replacement, bool stripPath);
 // Unvalidated links are left unchanged; allocation during string assignment can throw.
 bool Path_ResolveShortcutText(std::wstring& path);

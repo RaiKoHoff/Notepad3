@@ -295,6 +295,16 @@ try {
         $launchCommand,
         '} }'
     )
+    $runStart = $source.IndexOf('    case IDM_FILE_RUN: {', [StringComparison]::Ordinal)
+    $runEnd = $source.IndexOf('    case IDM_FILE_OPENWITH:', $runStart, [StringComparison]::Ordinal)
+    if ($runStart -lt 0 -or $runEnd -lt 0) { throw 'Missing file Run command' }
+    $runCommand = $source.Substring($runStart, $runEnd - $runStart)
+    Set-Content -LiteralPath (Join-Path $temp 'FileRunCommand.inc') -Encoding utf8 -Value @(
+        "#define STANDARD_FILE_RUN $([int]$runCommand.Contains('Path_AppendQuotedSpaces'))",
+        'static void TestFileRun(HWND hwnd) { switch (IDM_FILE_RUN) {',
+        $runCommand,
+        '} }'
+    )
     $clipStart = $source.IndexOf('    case IDM_EDIT_INSERT_FILENAME:', [StringComparison]::Ordinal)
     $clipEnd = $source.IndexOf('    case IDM_EDIT_INSERT_GUID:', $clipStart, [StringComparison]::Ordinal)
     if ($clipStart -lt 0 -or $clipEnd -lt 0) { throw 'Missing path clipboard commands' }

@@ -37,6 +37,7 @@ static std::wstring launchedArguments;
 static std::wstring launchedDirectory;
 static ULONG launchedMask;
 static bool shellSuccess;
+static bool changeCurrentDuringShell;
 static int launches;
 static int closed;
 static int refocused;
@@ -135,6 +136,7 @@ static UINT TestGetDlgItemText(HWND, int, LPWSTR output, int capacity) {
 }
 static BOOL TestShellExecuteExW(SHELLEXECUTEINFOW* info) {
     ++launches;
+    if (changeCurrentDuringShell) { Path_Reset(Paths.CurrentFile, L"D:\\changed\\replacement.txt"); }
     launchedFile = info->lpFile ? info->lpFile : L"";
     launchedArguments = info->lpParameters ? info->lpParameters : L"";
     launchedDirectory = info->lpDirectory ? info->lpDirectory : L"";
@@ -333,6 +335,19 @@ int main() {
     DialogFileBrowse(nullptr);
     CHECK(launches == 1 && launchedFile == L"C:\\Tools\\browser.exe");
     CHECK(launchedArguments == L"/flag \"C:\\Docs\\current file.txt\"" && toolErrors == 0);
+    CHECK(Path_Reset(Paths.CurrentFile, L"\"already quoted") > 0);
+    DialogFileBrowse(nullptr);
+    CHECK(launchedArguments == L"/flag \"already quoted");
+    CHECK(Path_Reset(Paths.CurrentFile, L"C:\\plain.txt") > 0);
+    DialogFileBrowse(nullptr);
+    CHECK(launchedArguments == L"/flag \"C:\\plain.txt\"");
+    CHECK(Path_Reset(Paths.CurrentFile, L"C:\\Docs\\current file.txt") > 0);
+    changeCurrentDuringShell = true;
+    DialogFileBrowse(nullptr);
+    CHECK(launchedArguments == L"/flag \"C:\\Docs\\current file.txt\"");
+    changeCurrentDuringShell = false;
+    CHECK(Path_Reset(Paths.CurrentFile, L"C:\\Docs\\current file.txt") > 0);
+    launches = 1;
     Settings2.FileBrowserPath = L"explorer.exe";
     DialogFileBrowse(nullptr);
     CHECK(exploreCommands == 1 && launches == 1);

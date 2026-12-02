@@ -6604,10 +6604,18 @@ static bool _HandleFileCommands(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lPar
         if (Settings.SaveBeforeRunningTools && !FileSave(FSF_Ask)) {
             break;
         }
-        HPATHL hcpy = Path_Copy(Paths.CurrentFile);
-        Path_QuoteSpaces(hcpy, false);
-        RunDlg(hwnd, Path_Get(hcpy));
-        Path_Release(hcpy);
+        try {
+            LPCWSTR const current = Path_Get(Paths.CurrentFile);
+            std::wstring command;
+            if (current) { Path_AppendQuotedSpaces(command, current, false); }
+            RunDlg(hwnd, current ? command.c_str() : NULL);
+        }
+        catch (const std::bad_alloc&) {
+            InfoBoxLastError(L"FileRun", ERROR_OUTOFMEMORY);
+        }
+        catch (const std::length_error&) {
+            InfoBoxLastError(L"FileRun", ERROR_OUTOFMEMORY);
+        }
     }
     break;
 

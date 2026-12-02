@@ -5643,14 +5643,8 @@ void DialogFileBrowse(HWND hwnd)
                 hTemp = NULL;
             }
             if (Path_IsNotEmpty(Paths.CurrentFile)) {
-                LPCWSTR const current = Path_Get(Paths.CurrentFile);
-                hTemp = Path_Allocate(current);
-                if (!hTemp || !Path_Get(hTemp) || wcscmp(Path_Get(hTemp), current) != 0 ||
-                    !Path_QuoteSpaces(hTemp, true)) {
-                    return ERROR_OUTOFMEMORY;
-                }
                 if (!params.empty()) { params.push_back(L' '); }
-                params.append(Path_Get(hTemp));
+                Path_AppendQuotedSpaces(params, Path_Get(Paths.CurrentFile), true);
                 if (params.size() >= PATHLONG_MAX_CCH) { return ERROR_INSUFFICIENT_BUFFER; }
             }
             SHELLEXECUTEINFO sei = { sizeof(SHELLEXECUTEINFO) };

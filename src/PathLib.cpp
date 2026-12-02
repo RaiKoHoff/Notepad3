@@ -1655,6 +1655,20 @@ extern "C++" LPCWSTR Path_FindFileNamePath(LPCWSTR path)
 // ----------------------------------------------------------------------------
 
 
+static bool _PathShouldQuoteSpaces(std::wstring_view source, bool force)
+{
+    return (force || source.find(L' ') != std::wstring_view::npos) &&
+        (source.empty() || source.front() != L'"');
+}
+
+extern "C++" void Path_AppendQuotedSpaces(std::wstring& output, std::wstring_view source, bool force)
+{
+    bool const quote = _PathShouldQuoteSpaces(source, force);
+    if (quote) { output.push_back(L'"'); }
+    output.append(source);
+    if (quote) { output.push_back(L'"'); }
+}
+
 bool PTHAPI Path_QuoteSpaces(HPATHL hpth_in_out, bool bForceQuotes)
 {
     if (!hpth_in_out)
@@ -1663,15 +1677,13 @@ bool PTHAPI Path_QuoteSpaces(HPATHL hpth_in_out, bool bForceQuotes)
     LPCWSTR const text = PathGet(hpth_in_out);
     std::wstring_view const original(text ? text : L"");
     bool const found = bForceQuotes || original.find(L' ') != std::wstring_view::npos;
-    if (!found || (!original.empty() && original.front() == L'"')) {
+    if (!_PathShouldQuoteSpaces(original, bForceQuotes)) {
         return found;
     }
     try {
         std::wstring result;
         result.reserve(original.size() + 2);
-        result.push_back(L'"');
-        result.append(original);
-        result.push_back(L'"');
+        Path_AppendQuotedSpaces(result, original, bForceQuotes);
         if (_PathReplaceWithCopy(hpth_in_out, result.c_str())) {
             return true;
         }

@@ -82,6 +82,20 @@ static BOOL TestShellExecuteExW(SHELLEXECUTEINFOW* info)
 #include "FileLaunchCommand.inc"
 #undef ShellExecuteExW
 
+static int runDialogs;
+static bool runNull;
+static bool changeDuringRun;
+static WCHAR runDefault[1024];
+static INT_PTR RunDlg(HWND, LPCWSTR text)
+{
+    ++runDialogs;
+    runNull = !text;
+    if (changeDuringRun) { Path_Reset(Paths.CurrentFile, L"D:\\changed\\replacement.txt"); }
+    StringCchCopyW(runDefault, ARRAYSIZE(runDefault), text ? text : L"");
+    return 0;
+}
+#include "FileRunCommand.inc"
+
 static WCHAR clipboardText[1024];
 static int clipboardCalls;
 static bool mutateAfterCopy;
@@ -194,6 +208,57 @@ int main()
     TestFileLaunch(nullptr);
     CHECK(!failLength && launches == 0 && errors == 1 && reportedError == ERROR_OUTOFMEMORY);
     CHECK(Path_Reset(Paths.CurrentFile, L"C:\\work\\document.txt") > 0);
+#endif
+
+    struct RunCase { LPCWSTR input; LPCWSTR expected; } const runCases[] = {
+        { L"C:\\simple.txt", L"C:\\simple.txt" },
+        { L"C:\\folder\\file name.txt", L"\"C:\\folder\\file name.txt\"" },
+        { L"C:\\folder\\file\tname.txt", L"C:\\folder\\file\tname.txt" },
+        { L"\"already quoted", L"\"already quoted" },
+        { L"C:\\\x03a9\\file name.txt", L"\"C:\\\x03a9\\file name.txt\"" },
+        { L"", L"" },
+    };
+    for (auto const& test : runCases) {
+        CHECK(Path_Reset(Paths.CurrentFile, test.input) > 0);
+        TestFileRun(nullptr);
+        CHECK(!runNull && wcscmp(runDefault, test.expected) == 0);
+    }
+    CHECK(Path_Reset(Paths.CurrentFile, L"C:\\before\\file name.txt") > 0);
+    changeDuringRun = true;
+    TestFileRun(nullptr);
+    CHECK(wcscmp(runDefault, L"\"C:\\before\\file name.txt\"") == 0);
+    changeDuringRun = false;
+    Settings.SaveBeforeRunningTools = true;
+    saveResult = false;
+    int const beforeRun = runDialogs;
+    TestFileRun(nullptr);
+    CHECK(runDialogs == beforeRun);
+    saveResult = true;
+    savedFile = L"D:\\after save\\file.txt";
+    TestFileRun(nullptr);
+    CHECK(runDialogs == beforeRun + 1 && wcscmp(runDefault, L"\"D:\\after save\\file.txt\"") == 0);
+    savedFile = nullptr;
+    clearFileAfterSave = true;
+    TestFileRun(nullptr);
+    CHECK(runNull);
+    clearFileAfterSave = false;
+    Paths.CurrentFile = Path_Allocate(L"");
+    CHECK(Paths.CurrentFile != nullptr);
+    Settings.SaveBeforeRunningTools = false;
+
+#if STANDARD_FILE_RUN
+    CHECK(Path_Reset(Paths.CurrentFile, L"C:\\long directory name\\long filename.txt") > 0);
+    for (int kind = 0; kind < 2; ++kind) {
+        int const previousDialogs = runDialogs;
+        errors = 0;
+        if (kind == 0) { failNew = true; } else { failLength = true; }
+        TestFileRun(nullptr);
+        CHECK(!failNew && !failLength && runDialogs == previousDialogs && errors == 1 && reportedError == ERROR_OUTOFMEMORY);
+    }
+    failHeap = true;
+    TestFileRun(nullptr);
+    CHECK(failHeap && wcscmp(runDefault, L"\"C:\\long directory name\\long filename.txt\"") == 0);
+    failHeap = false;
 #endif
 
     CHECK(Path_Reset(Paths.CurrentFile, L"C:\\work\\document.txt") > 0);
