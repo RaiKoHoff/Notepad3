@@ -45,6 +45,7 @@ void operator delete(void* memory, size_t) noexcept { std::free(memory); }
 // Extracted settings and commands; INI, editor, paths, saves and launches are stubbed.
 struct TestPath {
     std::wstring value;
+    bool initialized = true;
 };
 constexpr size_t PATHLONG_MAX_CCH = 0x8000;
 #define COUNTOF(value) _countof(value)
@@ -66,6 +67,8 @@ std::wstring savedPath;
 bool saveResult = true;
 bool reloadDuringSave = false;
 bool reloadDuringLaunch = false;
+bool changePathDuringLaunch = false;
+bool directoryAllocationFails = false;
 bool fileExists = true;
 bool launchResult = true;
 HRESULT conversionError = S_OK;
@@ -110,6 +113,7 @@ struct Launch {
     std::wstring className;
     ULONG mask;
     int show;
+    bool nullDirectory;
 };
 std::vector<Launch> launches;
 
@@ -150,28 +154,47 @@ DWORD TestExpandEnvironmentStringsW(LPCWSTR input, LPWSTR output, DWORD size) {
 }
 #define ExpandEnvironmentStringsW TestExpandEnvironmentStringsW
 std::wstring& PathValue(HPATHL value) { return reinterpret_cast<TestPath*>(value)->value; }
-LPCWSTR Path_Get(HPATHL value) { return PathValue(value).c_str(); }
-bool Path_IsEmpty(HPATHL value) { return PathValue(value).empty(); }
+LPCWSTR Path_Get(HPATHL value) { return value && reinterpret_cast<TestPath*>(value)->initialized ? PathValue(value).c_str() : nullptr; }
+bool Path_IsEmpty(HPATHL value) { return !Path_Get(value) || PathValue(value).empty(); }
 bool Path_IsNotEmpty(HPATHL value) { return !Path_IsEmpty(value); }
 size_t Path_GetLength(HPATHL value) { return PathValue(value).size(); }
 bool Path_IsExistingFile(HPATHL) {
     if (bufferGrowthFails) { failNextNew = true; }
     return fileExists;
 }
-HPATHL Path_Copy(HPATHL value) { return reinterpret_cast<HPATHL>(new TestPath{ PathValue(value) }); }
+HPATHL Path_Copy(HPATHL value) {
+    LPCWSTR const text = Path_Get(value);
+    return reinterpret_cast<HPATHL>(new TestPath{ text ? text : L"", text != nullptr });
+}
 void Path_Release(HPATHL value) { ++pathsReleased; delete reinterpret_cast<TestPath*>(value); }
 void Path_RemoveFileSpec(HPATHL value) {
+    if (!Path_Get(value) || PathValue(value).empty()) { return; }
     std::wstring& path = PathValue(value);
     const size_t at = path.find_last_of(L'\\');
-    path.resize(at == 2 ? 3 : at);
+    if (at != std::wstring::npos) { path.resize(at == 2 ? 3 : at); }
+}
+std::wstring_view Path_DirectoryView(HPATHL value) {
+    LPCWSTR const text = Path_Get(value);
+    if (!text) { return {}; }
+    std::wstring_view path(text);
+    size_t const separator = path.find_last_of(L'\\');
+    if (separator != std::wstring_view::npos) {
+        path = path.substr(0, separator == 2 ? 3 : separator);
+    }
+    if (directoryAllocationFails) { failNextNew = true; }
+    return path;
 }
 HPATHL Path_Allocate(LPCWSTR value) {
     ++pathsAllocated;
-    return reinterpret_cast<HPATHL>(new TestPath{ value ? value : L"" });
+    return reinterpret_cast<HPATHL>(new TestPath{ value ? value : L"", value != nullptr });
 }
-void Path_GetModuleFilePath(HPATHL value) { PathValue(value) = L"C:\\Program Files\\Notepad3.exe"; }
+void Path_GetModuleFilePath(HPATHL value) {
+    PathValue(value) = L"C:\\Program Files\\Notepad3.exe";
+    reinterpret_cast<TestPath*>(value)->initialized = true;
+}
 int Path_Reset(HPATHL value, LPCWSTR text) {
     PathValue(value) = text ? text : L"";
+    reinterpret_cast<TestPath*>(value)->initialized = true;
     if (failNewInstanceWithoutFileAllocation) { failNextNew = true; }
     return 1;
 }
@@ -222,9 +245,10 @@ DWORD InfoBoxLastError(LPCWSTR context, DWORD error) {
 }
 BOOL TestShellExecuteExW(SHELLEXECUTEINFOW* info) {
     if (reloadDuringLaunch) { Settings2.HyperlinkShellExURLWithApp.assign(256, L'y'); }
+    if (changePathDuringLaunch) { PathValue(Paths.CurrentFile).assign(256, L'x'); }
     launches.push_back({ info->lpFile, info->lpParameters ? info->lpParameters : L"",
                         info->lpDirectory ? info->lpDirectory : L"",
-                        info->lpClass ? info->lpClass : L"", info->fMask, info->nShow });
+                        info->lpClass ? info->lpClass : L"", info->fMask, info->nShow, !info->lpDirectory });
     if (!launchResult) { SetLastError(ERROR_FILE_NOT_FOUND); }
     return launchResult;
 }
@@ -382,6 +406,8 @@ int wmain() {
     Globals.hMainMenu = CreateActionMenu(true);
     const auto reset = [&] {
         current.value = L"C:\\Notes\\readme.md";
+        current.initialized = true;
+        Paths.CurrentFile = reinterpret_cast<HPATHL>(&current);
         StrgReset(first, L"https://example.test/?q=%s");
         StrgReset(second, L"https://example.test/second/%s");
         StrgReset(third, L"${FILE_URL}");
@@ -399,6 +425,8 @@ int wmain() {
         saveResult = fileExists = launchResult = true;
         reloadDuringSave = false;
         reloadDuringLaunch = false;
+        changePathDuringLaunch = false;
+        directoryAllocationFails = false;
         failSettingKey = nullptr;
         conversionError = S_OK;
         associationError = S_OK;
@@ -935,6 +963,34 @@ int wmain() {
         && launches[0].arguments == L"\"file:///C:/Notes/readme.md\""
         && launches[0].directory == L"C:\\Notes" && saves == 0
         && launches[0].className.empty() && associationQueries == 0);
+    preview();
+    changePathDuringLaunch = true;
+    RunAction();
+    check("launch directory survives current-file mutation during Shell call",
+        launches.size() == 1 && launches[0].directory == L"C:\\Notes");
+    reset();
+    current.value.clear();
+    RunAction();
+    check("empty initialized path provides an empty Shell directory",
+        launches.size() == 1 && !launches[0].nullDirectory && launches[0].directory.empty());
+    reset();
+    current.initialized = false;
+    RunAction();
+    check("lazy path provides a null Shell directory",
+        launches.size() == 1 && launches[0].nullDirectory);
+    reset();
+    Paths.CurrentFile = nullptr;
+    RunAction();
+    check("missing path provides a null Shell directory",
+        launches.size() == 1 && launches[0].nullDirectory);
+#if WEB_TEMPLATE_STD_DIRECTORY
+    reset();
+    current.value = L"C:\\a-directory-long-enough-to-require-allocation\\file.txt";
+    directoryAllocationFails = true;
+    RunAction();
+    check("directory allocation failure reports and does not launch",
+        launches.empty() && !failNextNew && reportedErrors == 1 && reportedError == ERROR_OUTOFMEMORY);
+#endif
     preview();
     StrgReset(arguments, L"");
     RunAction();

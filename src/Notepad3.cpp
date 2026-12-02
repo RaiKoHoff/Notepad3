@@ -5746,13 +5746,16 @@ static void _RunWebTemplateActionImpl(int iLoWParam)
         return;
     }
 
-    HPATHL hdir = Path_Copy(Paths.CurrentFile);
-    Path_RemoveFileSpec(hdir);
+    bool const hasDirectory = Path_Get(Paths.CurrentFile) != NULL;
+    std::wstring directory;
+    if (hasDirectory) {
+        directory.assign(Path_DirectoryView(Paths.CurrentFile));
+    }
 
     SHELLEXECUTEINFO sei = { sizeof(SHELLEXECUTEINFO) };
     sei.fMask = bFileTemplate ? SEE_MASK_FLAG_NO_UI : SEE_MASK_DEFAULT;
     sei.lpFile = hyperlink.c_str();
-    sei.lpDirectory = Path_Get(hdir);
+    sei.lpDirectory = hasDirectory ? directory.c_str() : NULL;
     sei.nShow = SW_SHOWNORMAL;
     if (bExplicitBrowser) {
         sei.lpFile = browserApp.c_str();
@@ -5768,7 +5771,6 @@ static void _RunWebTemplateActionImpl(int iLoWParam)
         DWORD const error = GetLastError();
         InfoBoxLastError(sei.lpFile, error);
     }
-    Path_Release(hdir);
 }
 
 static void _RunWebTemplateAction(int iLoWParam)

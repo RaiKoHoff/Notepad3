@@ -17,7 +17,8 @@ try {
     $standardTarget = $source.Contains('static bool _PrepareWebTemplate(LPCWSTR webTemplate, std::wstring& target,')
     $sharedArgs = $source.Contains('static bool _PrepareBrowserArguments(')
     $standardArgs = $sharedArgs -or $source.Contains('static bool _PrepareWebTemplateArguments(')
-    Set-Content (Join-Path $temp 'WebTemplateMode.inc') @("#define WEB_TEMPLATE_STD_BROWSER $([int]$standardBrowser)", "#define WEB_TEMPLATE_STD_TARGET $([int]$standardTarget)", "#define WEB_TEMPLATE_STD_ARGS $([int]$standardArgs)", "#define WEB_TEMPLATE_SHARED_ARGS $([int]$sharedArgs)") -Encoding utf8
+    $standardDirectory = $source.Contains('directory.assign(Path_DirectoryView(Paths.CurrentFile))')
+    Set-Content (Join-Path $temp 'WebTemplateMode.inc') @("#define WEB_TEMPLATE_STD_BROWSER $([int]$standardBrowser)", "#define WEB_TEMPLATE_STD_TARGET $([int]$standardTarget)", "#define WEB_TEMPLATE_STD_ARGS $([int]$standardArgs)", "#define WEB_TEMPLATE_SHARED_ARGS $([int]$sharedArgs)", "#define WEB_TEMPLATE_STD_DIRECTORY $([int]$standardDirectory)") -Encoding utf8
     $helpers = foreach ($signature in @('static bool _IsFileWebTemplate(', 'static bool _CanRunWebTemplate(', 'static void _UpdateWebTemplateMenu(', 'static HRESULT _GetDefaultBrowserClass(', 'static DWORD _ExpandWebTemplateEnvironment(', 'static DWORD _AppendEncodedWebTemplateSelection(', 'static bool _FormatSelectionWebTemplate(', 'static bool _PrepareMultiSelectionWebTemplate(', 'static bool _PrepareSelectionWebTemplate(', 'static bool _PrepareWebTemplateImpl(', 'static bool _PrepareWebTemplate(', 'static bool _PrepareWebTemplateArguments(', 'static bool _PrepareBrowserArguments(', 'static void _RunWebTemplateActionImpl(', 'static void _RunWebTemplateAction(')) {
         $start = $source.IndexOf($signature, [StringComparison]::Ordinal)
         if ($start -lt 0) { continue }
