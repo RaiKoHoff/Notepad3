@@ -157,6 +157,8 @@ try {
     Set-Content -LiteralPath (Join-Path $temp 'TitleInfoMode.inc') -Encoding utf8 -Value "#define STANDARD_TITLE_INFO $([int]$standardTitle)"
     $standardTitleCache = $source.Contains('static std::wstring s_wchCachedFilePath')
     Add-Content -LiteralPath (Join-Path $temp 'TitleInfoMode.inc') -Encoding utf8 -Value "#define STANDARD_TITLE_CACHE $([int]$standardTitleCache)"
+    $standardTitleDirectoryView = $source.Contains('Path_DirectoryViewText(')
+    Add-Content -LiteralPath (Join-Path $temp 'TitleInfoMode.inc') -Encoding utf8 -Value "#define STANDARD_TITLE_DIRECTORY_VIEW $([int]$standardTitleDirectoryView)"
     $titleWindowEnd = [regex]::Match($source.Substring($titleEnd), '(?ms)^void SetWindowTitle\(.*?^\}')
     if (!$titleWindowEnd.Success) { throw 'Missing SetWindowTitle' }
     Set-Content -LiteralPath (Join-Path $temp 'TitleWindow.inc') -Encoding utf8 -Value $source.Substring($titleEnd, $titleWindowEnd.Index + $titleWindowEnd.Length)
@@ -291,7 +293,7 @@ try {
     & (Join-Path $temp 'TestNewWindow.exe')
     if ($LASTEXITCODE -ne 0) { throw 'New window tests failed' }
 
-    & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl $workerFlags /std:c++20 /EHsc /I`"$temp`" `"$PSScriptRoot\TestWindowTitle.cpp`" PathLib.obj DynStrg.obj TestSettings.obj /Fe:TestWindowTitle.exe /link /OPT:REF shell32.lib shlwapi.lib ole32.lib uuid.lib user32.lib comctl32.lib"
+    & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl /c $workerFlags /std:c++20 /EHa /FI`"$PSScriptRoot\TestDynStrgFaults.h`" `"$root\src\DynStrg.cpp`" /Fo:DynStrgTitle.obj && cl $workerFlags /std:c++20 /EHsc /I`"$temp`" `"$PSScriptRoot\TestWindowTitle.cpp`" PathLib.obj DynStrgTitle.obj TestSettings.obj /Fe:TestWindowTitle.exe /link /OPT:REF shell32.lib shlwapi.lib ole32.lib uuid.lib user32.lib comctl32.lib"
     if ($LASTEXITCODE -ne 0) { throw 'Window title test build failed' }
     & (Join-Path $temp 'TestWindowTitle.exe')
     if ($LASTEXITCODE -ne 0) { throw 'Window title tests failed' }

@@ -20,6 +20,7 @@ PATHS_T Paths{};
 #include "TitleInfoMode.inc"
 static bool failNew;
 static bool failLength;
+static bool failHeap;
 static int diagnostics;
 static int updates;
 static WCHAR title[MIDSZ_BUFFER];
@@ -38,6 +39,17 @@ void* operator new(size_t size) {
 }
 void operator delete(void* memory) noexcept { std::free(memory); }
 void operator delete(void* memory, size_t) noexcept { std::free(memory); }
+
+extern "C" LPVOID WINAPI TestHeapAlloc(HANDLE heap, DWORD flags, SIZE_T bytes) {
+    if (failHeap) { failHeap = false; return nullptr; }
+    return HeapAlloc(heap, flags, bytes);
+}
+extern "C" LPVOID WINAPI TestHeapReAlloc(HANDLE heap, DWORD flags, LPVOID memory, SIZE_T bytes) {
+    return HeapReAlloc(heap, flags, memory, bytes);
+}
+extern "C" BOOL WINAPI TestHeapFree(HANDLE heap, DWORD flags, LPVOID memory) {
+    return HeapFree(heap, flags, memory);
+}
 
 extern "C" void DiagLog(const wchar_t*, ...) { ++diagnostics; }
 static int GetLngString(UINT id, LPWSTR output, int size) {
@@ -91,16 +103,23 @@ int main()
     SetWindowTitle(nullptr, path, props, excerpt, false);
     SetWindowTitle(nullptr, sameCase, props, excerpt, true);
     CHECK(wcsstr(title, L"some file.txt [C:\\Notes]") != nullptr);
+#if STANDARD_TITLE_DIRECTORY_VIEW
+    failHeap = true;
+    SetWindowTitle(nullptr, sameCase, props, excerpt, true);
+    CHECK(failHeap && wcsstr(title, L"some file.txt [C:\\Notes]") != nullptr);
+    failHeap = false;
+#endif
+    int const priorUpdates = updates;
     props.iFormat = 2;
     SetWindowTitle(nullptr, path, props, excerpt, false);
-    CHECK(updates == 6 && wcsstr(title, L"C:\\Notes\\some file.txt") != nullptr);
+    CHECK(updates == priorUpdates + 1 && wcsstr(title, L"C:\\Notes\\some file.txt") != nullptr);
     SetWindowTitle(nullptr, empty, props, excerpt, false);
-    CHECK(updates == 7 && wcsstr(title, L"Untitled") != nullptr);
+    CHECK(updates == priorUpdates + 2 && wcsstr(title, L"Untitled") != nullptr);
     SetWindowTitle(nullptr, empty, props, excerpt, false);
-    CHECK(updates == 8);
+    CHECK(updates == priorUpdates + 3);
     s_bFreezeAppTitle = true;
     SetWindowTitle(nullptr, path, props, excerpt, true);
-    CHECK(updates == 8);
+    CHECK(updates == priorUpdates + 3);
     s_bFreezeAppTitle = false;
 
 #if STANDARD_TITLE_CACHE
@@ -141,6 +160,40 @@ int main()
     const int beforeRetry = updates;
     SetWindowTitle(nullptr, other, props, excerpt, false);
     CHECK(updates == beforeRetry + 1);
+
+    struct DirectoryCase { LPCWSTR path; LPCWSTR directory; } const cases[] = {
+        { L"C:\\file.txt", L"C:\\" },
+        { L"C:\\folder \\file.txt", L"C:\\folder" },
+        { L"\\\\server\\share\\file.txt", L"\\\\server\\share" },
+        { L"folder\\/file.txt", L"folder\\" },
+        { L"file.txt", L"file.txt" },
+    };
+#if STANDARD_TITLE_DIRECTORY_VIEW
+    CHECK(Path_DirectoryViewText(nullptr).empty());
+#endif
+    for (auto const& test : cases) {
+#if STANDARD_TITLE_DIRECTORY_VIEW
+        std::wstring_view const view = Path_DirectoryViewText(test.path);
+        CHECK(view.data() == test.path && view == test.directory);
+#endif
+        HPATHL const input = Path_Allocate(test.path);
+        CHECK(input != nullptr);
+        if (input) {
+            SetWindowTitle(nullptr, input, props, excerpt, true);
+            std::wstring const expected = std::wstring(L" [") + test.directory + L"]";
+            CHECK(wcsstr(title, expected.c_str()) != nullptr);
+            Path_Release(input);
+        }
+    }
+
+    std::wstring longPath = L"C:\\" + std::wstring(MIDSZ_BUFFER + 32, L'x') + L"\\file.txt";
+    HPATHL const longInput = Path_Allocate(longPath.c_str());
+    CHECK(longInput != nullptr);
+    if (longInput) {
+        SetWindowTitle(nullptr, longInput, props, excerpt, true);
+        CHECK(wcslen(title) == COUNTOF(title) - 1 && title[COUNTOF(title) - 2] == L'x');
+        Path_Release(longInput);
+    }
 #endif
 
     CleanupDlgResources();

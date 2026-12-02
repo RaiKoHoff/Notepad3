@@ -44,7 +44,8 @@ bool Path_GetFileAttributesExPath(LPCWSTR path, GET_FILEEX_INFO_LEVELS level, LP
 DWORD Path_GetFileAttributesPath(LPCWSTR path);
 bool Path_IsValidUNCPath(LPCWSTR path);
 LPCWSTR Path_FindFileNamePath(LPCWSTR path);
-// The view is invalidated by mutation or release of the path handle.
+// Views are invalidated by mutation or release of their source and may not be NUL-terminated.
+std::wstring_view Path_DirectoryViewText(LPCWSTR path);
 std::wstring_view Path_DirectoryView(HPATHL path);
 void Path_GetDisplayNamePath(LPWSTR display, DWORD capacity, LPCWSTR path, LPCWSTR replacement, bool stripPath);
 // Unvalidated links are left unchanged; allocation during string assignment can throw.

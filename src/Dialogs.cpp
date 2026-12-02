@@ -6386,14 +6386,11 @@ void SetWindowTitle(HWND hwnd, const HPATHL pthFilePath, const TITLEPROPS_T prop
             }
             StringCchCat(szTitle, COUNTOF(szTitle), s_wchCachedDisplayName);
             if (properties.iFormat == 1) {
-                HPATHL hdir = Path_Allocate(s_wchCachedFilePath.empty() ? Path_Get(pthFilePath) : s_wchCachedFilePath.c_str());
-                if (Path_IsNotEmpty(hdir)) {
-                    Path_RemoveFileSpec(hdir);
-                }
+                std::wstring_view const directory = Path_DirectoryViewText(
+                    s_wchCachedFilePath.empty() ? Path_Get(pthFilePath) : s_wchCachedFilePath.c_str());
                 StringCchCat(szTitle, COUNTOF(szTitle), L" [");
-                StringCchCat(szTitle, COUNTOF(szTitle), Path_Get(hdir));
+                StringCchCatNW(szTitle, COUNTOF(szTitle), directory.data(), directory.size());
                 StringCchCat(szTitle, COUNTOF(szTitle), L"]");
-                Path_Release(hdir);
             }
         }
         else {

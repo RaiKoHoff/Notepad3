@@ -1097,9 +1097,8 @@ static std::wstring_view _PathTrimDirectory(std::wstring_view original)
 }
 }
 
-extern "C++" std::wstring_view Path_DirectoryView(HPATHL path)
+extern "C++" std::wstring_view Path_DirectoryViewText(LPCWSTR text)
 {
-    LPCWSTR const text = Path_Get(path);
     if (!text) { return {}; }
     std::wstring_view original(text);
     LPCWSTR const file = Path_FindFileNamePath(text);
@@ -1107,6 +1106,11 @@ extern "C++" std::wstring_view Path_DirectoryView(HPATHL path)
         original = original.substr(0, static_cast<size_t>(file - text));
     }
     return _PathTrimDirectory(original);
+}
+
+extern "C++" std::wstring_view Path_DirectoryView(HPATHL path)
+{
+    return Path_DirectoryViewText(Path_Get(path));
 }
 
 bool PTHAPI Path_RemoveFileSpec(HPATHL hpth_in_out)
