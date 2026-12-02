@@ -1455,20 +1455,15 @@ void PTHAPI Path_UnExpandEnvStrings(HPATHL hpth)
 //  A successful result is cached. The output is empty on failure.
 //  Pass NULL to release the cache.
 //
-void PTHAPI Path_GetModuleFilePath(HPATHL hpth_out)
+static std::wstring& _ModulePathCache()
 {
     static std::wstring mod_path;
+    return mod_path;
+}
 
-    if (!hpth_out) {
-        if (!mod_path.empty()) {
-            std::wstring().swap(mod_path);
-        }
-        else {
-            assert(hpth_out != NULL);
-        }
-        return;
-    }
-
+static bool _EnsureModulePath()
+{
+    std::wstring& mod_path = _ModulePathCache();
     if (mod_path.empty()) {
         try {
             std::wstring buffer(PATHLONG_MAX_CCH, L'\0');
@@ -1488,13 +1483,34 @@ void PTHAPI Path_GetModuleFilePath(HPATHL hpth_out)
         catch (const std::length_error&) {
             _LogPathFailure(L"Module path: length limit exceeded\n");
         }
-        if (mod_path.empty()) {
-            Path_Empty(hpth_out, false);
-            return;
+    }
+    return !mod_path.empty();
+}
+
+extern "C++" bool Path_GetModuleFilePathText(std::wstring& output)
+{
+    if (!_EnsureModulePath()) {
+        return false;
+    }
+    std::wstring value(_ModulePathCache());
+    output.swap(value);
+    return true;
+}
+
+void PTHAPI Path_GetModuleFilePath(HPATHL hpth_out)
+{
+    if (!hpth_out) {
+        std::wstring& mod_path = _ModulePathCache();
+        if (!mod_path.empty()) {
+            std::wstring().swap(mod_path);
         }
+        else {
+            assert(hpth_out != NULL);
+        }
+        return;
     }
 
-    if (!_PathReplaceWithCopy(hpth_out, mod_path.c_str())) {
+    if (!_EnsureModulePath() || !_PathReplaceWithCopy(hpth_out, _ModulePathCache().c_str())) {
         Path_Empty(hpth_out, false);
     }
 }

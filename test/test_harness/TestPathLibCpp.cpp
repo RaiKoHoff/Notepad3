@@ -241,6 +241,39 @@ void TestFailRealloc() { failRealloc = true; }
 bool TestReallocFailed() { return !failRealloc; }
 void TestFailHeap(int at) { failHeapAt = at; }
 bool TestHeapFailed() { return !failHeapAt; }
+#if HAS_MODULE_TEXT
+bool TestModulePathText(HPATHL path) {
+    std::wstring output = L"retained";
+    TestSetCacheMode(3);
+    if (Path_GetModuleFilePathText(output) || output != L"retained" || TestModuleCalls() != 1) { return false; }
+    TestSetCacheMode(1);
+    TestFailHeap(1);
+    if (Path_GetModuleFilePathText(output) || !TestHeapFailed() || output != L"retained") { return false; }
+    if (!Path_GetModuleFilePathText(output) || output != L"D:\\first\\Notepad3.exe" || TestModuleCalls() != 2) { return false; }
+    Path_GetModuleFilePath(path);
+    if (wcscmp(Path_Get(path), output.c_str()) != 0 || TestModuleCalls() != 2) { return false; }
+    std::wstring snapshot(output);
+    TestSetCacheMode(2);
+    TestFailNew(1);
+    bool threw = false;
+    try { Path_GetModuleFilePathText(output); }
+    catch (const std::bad_alloc&) { threw = true; }
+    if (!threw || !TestNewFailed() || output != snapshot || TestModuleCalls() != 0) { return false; }
+    TestFailLength();
+    threw = false;
+    try { Path_GetModuleFilePathText(output); }
+    catch (const std::length_error&) { threw = true; }
+    if (!threw || !TestLengthFailed() || output != snapshot || TestModuleCalls() != 0) { return false; }
+    Path_GetModuleFilePath(NULL);
+    if (!Path_GetModuleFilePathText(output) || output != L"E:\\second\\Notepad3.exe" ||
+        snapshot != L"D:\\first\\Notepad3.exe" || TestModuleCalls() != 1) { return false; }
+    Path_GetModuleFilePath(path);
+    if (wcscmp(Path_Get(path), output.c_str()) != 0 || TestModuleCalls() != 1) { return false; }
+    Path_GetModuleFilePath(NULL);
+    TestSetCacheMode(0);
+    return true;
+}
+#endif
 LPVOID WINAPI TestHeapAlloc(HANDLE heap, DWORD flags, SIZE_T size) {
     if (failHeapAt && --failHeapAt == 0) { return nullptr; }
     return HeapAlloc(heap, flags, size);

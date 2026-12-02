@@ -173,6 +173,7 @@ try {
     }
     if (!$source.Contains('bool DialogNewWindow(')) { throw 'Missing DialogNewWindow' }
     Set-Content -LiteralPath (Join-Path $temp 'NewWindow.inc') -Encoding utf8 -Value ($newWindowFunctions -join "`n")
+    Set-Content -LiteralPath (Join-Path $temp 'NewWindowMode.inc') -Encoding utf8 -Value "#define NEW_WINDOW_MODULE_TEXT $([int]$source.Contains('Path_GetModuleFilePathText'))"
     $notepadSource = Get-Content -LiteralPath (Join-Path $root 'src\Notepad3.cpp') -Raw
     $reload = [regex]::Match($notepadSource, '(?m)^\s*if \(DialogNewWindow\(Globals\.hwndMain, true, Paths\.CurrentFile, NULL\)\) \{\s*CloseApplication\(\);\s*\}')
     if (!$reload.Success) { throw 'Missing conditional new-window reload' }
@@ -219,6 +220,7 @@ try {
     Set-Content -LiteralPath (Join-Path $temp 'RunExecute.inc') -Encoding utf8 -Value $runExecute.Value
     Set-Content -LiteralPath (Join-Path $temp 'RunExecuteMode.inc') -Encoding utf8 -Value "#define STANDARD_RUN_EXECUTE $([int](!$alternateSource -or $runExecute.Value.Contains('Path_ExpandCommandLine')))"
     Add-Content -LiteralPath (Join-Path $temp 'RunExecuteMode.inc') -Encoding utf8 -Value "#define RUN_USES_PARENT_DIR $([int]$runExecute.Value.Contains('_GetParentDir'))"
+    Add-Content -LiteralPath (Join-Path $temp 'RunExecuteMode.inc') -Encoding utf8 -Value "#define RUN_MODULE_TEXT $([int]$runExecute.Value.Contains('Path_GetModuleFilePathText'))"
     $parentDir = [regex]::Match($source, '(?ms)^static void _GetParentDir\(HPATHL hpth\)\r?\n\{.*?^\}')
     if (!$parentDir.Success) { throw 'Missing _GetParentDir' }
     Set-Content -LiteralPath (Join-Path $temp 'RunParentDir.inc') -Encoding utf8 -Value $parentDir.Value

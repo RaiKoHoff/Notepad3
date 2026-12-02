@@ -105,6 +105,10 @@ bool failNewInstanceAllocation = false;
 bool failNewInstanceWithoutFileAllocation = false;
 bool mutatePathDuringPlacement = false;
 bool failInstanceSnapshot = false;
+bool failInstanceModuleLookup = false;
+bool failInstanceModuleSnapshot = false;
+bool mutateModuleDuringPlacement = false;
+std::wstring instanceModule = L"C:\\Program Files\\Notepad3.exe";
 int foregroundLocks = 0;
 int foregroundRestores = 0;
 int foregroundTimers = 0;
@@ -213,6 +217,15 @@ void Path_GetModuleFilePath(HPATHL value) {
     if (failNewInstanceWithoutFileAllocation || failInstanceSnapshot) { failNextNew = true; }
 #endif
 }
+#if STD_INSTANCE_MODULE
+bool Path_GetModuleFilePathText(std::wstring& output) {
+    if (failInstanceModuleLookup) { return false; }
+    if (failInstanceModuleSnapshot) { throw std::bad_alloc(); }
+    output = instanceModule;
+    if (failNewInstanceWithoutFileAllocation || failInstanceSnapshot) { failNextNew = true; }
+    return true;
+}
+#endif
 int Path_Reset(HPATHL value, LPCWSTR text) {
     PathValue(value) = text ? text : L"";
     reinterpret_cast<TestPath*>(value)->initialized = true;
@@ -223,6 +236,7 @@ int CountRunningInstances() { return 2; }
 WININFO GetMyWindowPlacement(HWND, MONITORINFO*, int, bool) {
     if (failNewInstanceAllocation) { failNextNew = true; }
     if (mutatePathDuringPlacement) { PathValue(Paths.CurrentFile)[0] = L'D'; }
+    if (mutateModuleDuringPlacement) { instanceModule = L"D:\\changed\\Notepad3.exe"; }
     return { 10, 20, 800, 600, false, 100, 96 };
 }
 BOOL TestIsWindow(HWND) { return FALSE; }
@@ -541,6 +555,8 @@ int wmain() {
         failNewInstanceWithoutFileAllocation = false;
         mutatePathDuringPlacement = false;
         failInstanceSnapshot = false;
+        failInstanceModuleLookup = failInstanceModuleSnapshot = mutateModuleDuringPlacement = false;
+        instanceModule = L"C:\\Program Files\\Notepad3.exe";
         foregroundLocks = foregroundRestores = foregroundTimers = 0;
         failUrlConversion = false;
         urlConversionError = E_FAIL;
@@ -620,7 +636,24 @@ int wmain() {
     check("new instance rejects a failed file snapshot",
         !LaunchNewInstance(nullptr, L"/n", L"C:\\a-directory-long-enough-to-allocate\\file.txt")
         && launches.empty() && reportedErrors == 1 && reportedError == ERROR_OUTOFMEMORY
-        && pathsAllocated == 1 && pathsReleased == 1);
+        && pathsAllocated == (STD_INSTANCE_MODULE ? 0 : 1) && pathsReleased == pathsAllocated);
+#endif
+#if STD_INSTANCE_MODULE
+    reset();
+    mutateModuleDuringPlacement = true;
+    check("new instance snapshots the executable before placement reentry",
+        LaunchNewInstance(nullptr, L"/n", L"C:\\Notes\\a.txt") && launches.size() == 1
+        && launches[0].file == L"C:\\Program Files\\Notepad3.exe");
+    reset();
+    failInstanceModuleLookup = true;
+    check("new instance reports module lookup failure",
+        !LaunchNewInstance(nullptr, L"/n", nullptr) && launches.empty()
+        && reportedErrors == 1 && reportedError == ERROR_FILE_NOT_FOUND);
+    reset();
+    failInstanceModuleSnapshot = true;
+    check("new instance reports module snapshot allocation failure",
+        !LaunchNewInstance(nullptr, L"/n", nullptr) && launches.empty()
+        && reportedErrors == 1 && reportedError == ERROR_OUTOFMEMORY);
 #endif
     reset();
     launchResult = false;
@@ -651,19 +684,19 @@ int wmain() {
     check("new instance reports argument copy allocation failure and releases paths",
         !LaunchNewInstance(nullptr, L"/a-long-parameter-that-requires-allocation", L"C:\\Notes\\a.txt")
         && launches.empty() && !failNextNew && reportedErrors == 1 && reportedError == ERROR_OUTOFMEMORY
-        && pathsAllocated == (STD_INSTANCE_PATH ? 1 : 2) && pathsReleased == pathsAllocated);
+        && pathsAllocated == (STD_INSTANCE_MODULE ? 0 : (STD_INSTANCE_PATH ? 1 : 2)) && pathsReleased == pathsAllocated);
     reset();
     failNewInstanceAllocation = true;
     check("new instance reports command construction allocation failure and releases paths",
         !LaunchNewInstance(nullptr, L"/n", L"C:\\Notes\\a.txt")
         && launches.empty() && !failNextNew && reportedErrors == 1 && reportedError == ERROR_OUTOFMEMORY
-        && pathsAllocated == (STD_INSTANCE_PATH ? 1 : 2) && pathsReleased == pathsAllocated);
+        && pathsAllocated == (STD_INSTANCE_MODULE ? 0 : (STD_INSTANCE_PATH ? 1 : 2)) && pathsReleased == pathsAllocated);
     reset();
     failNewInstanceWithoutFileAllocation = true;
     check("new instance reports allocation failure without a file and releases paths",
         !LaunchNewInstance(nullptr, L"/a-long-parameter-that-requires-allocation", nullptr)
         && launches.empty() && !failNextNew && reportedErrors == 1 && reportedError == ERROR_OUTOFMEMORY
-        && pathsAllocated == (STD_INSTANCE_PATH ? 1 : 2) && pathsReleased == pathsAllocated);
+        && pathsAllocated == (STD_INSTANCE_MODULE ? 0 : (STD_INSTANCE_PATH ? 1 : 2)) && pathsReleased == pathsAllocated);
     reset();
     check("new instance treats absent parameters as empty",
         LaunchNewInstance(nullptr, nullptr, nullptr) && launches.size() == 1

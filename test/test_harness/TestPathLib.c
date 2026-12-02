@@ -38,6 +38,9 @@ void TestFailRealloc(void);
 bool TestReallocFailed(void);
 void TestFailHeap(int at);
 bool TestHeapFailed(void);
+#if HAS_MODULE_TEXT
+bool TestModulePathText(HPATHL path);
+#endif
 void TestObservePath(LPCWSTR path, LPCWSTR expected);
 int TestObservedPathCalls(void);
 int TestObservedPathChanges(void);
@@ -205,6 +208,9 @@ int main(void)
     Path_GetAppDirectory(NULL);
     CHECK(Path_GetCurrentDirectory(NULL));
     TestSetCacheMode(0);
+#if HAS_MODULE_TEXT
+    CHECK(TestModulePathText(path));
+#endif
 
     TestSetPersistenceMode(1);
     CHECK(Path_Reset(path, L"docs\\item.txt") > 0);

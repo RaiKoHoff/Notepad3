@@ -1705,7 +1705,6 @@ CASE_WM_CTLCOLOR_SET:
 
 
         case IDOK: {
-            HPATHL modulePath = NULL;
             DWORD error = ERROR_SUCCESS;
             try {
                 error = [&]() -> DWORD {
@@ -1734,18 +1733,14 @@ CASE_WM_CTLCOLOR_SET:
                     }
 
                     LPCWSTR executable = command.c_str();
+                    std::wstring modulePath;
                     bool const bQuickExit = StringCchCompareXI(executable, _W(SAPPNAME)) == 0 ||
                                             StringCchCompareXI(executable, _W(SAPPNAME) L".exe") == 0;
                     if (bQuickExit) {
-                        modulePath = Path_Allocate(NULL);
-                        if (!modulePath) {
-                            return ERROR_OUTOFMEMORY;
-                        }
-                        Path_GetModuleFilePath(modulePath);
-                        if (Path_IsEmpty(modulePath)) {
+                        if (!Path_GetModuleFilePathText(modulePath)) {
                             return ERROR_FILE_NOT_FOUND;
                         }
-                        executable = Path_Get(modulePath);
+                        executable = modulePath.c_str();
                     }
                     bool const hasDirectory = Path_IsNotEmpty(Paths.CurrentFile);
                     std::wstring directory;
@@ -1781,7 +1776,6 @@ CASE_WM_CTLCOLOR_SET:
             catch (const std::length_error&) {
                 error = ERROR_INSUFFICIENT_BUFFER;
             }
-            Path_Release(modulePath);
             if (error != ERROR_SUCCESS) {
                 DiagLog(L"Run dialog command preparation failed: %lu\n", error);
             }
@@ -5561,33 +5555,32 @@ bool DialogNewWindow(HWND hwnd, bool bSaveBeforeOpen, const HPATHL hFilePath, WI
     if (bSaveBeforeOpen && !FileSave(FSF_Ask)) {
         return false;
     }
-    HPATHL hmod_pth = Path_Allocate(NULL);
-    if (!hmod_pth) {
-        InfoBoxLastError(L"DialogNewWindow", ERROR_OUTOFMEMORY);
-        return false;
-    }
-    Path_GetModuleFilePath(hmod_pth);
-    if (!Path_IsNotEmpty(hmod_pth)) {
-        Path_Release(hmod_pth);
-        InfoBoxLastError(L"DialogNewWindow", ERROR_FILE_NOT_FOUND);
-        return false;
-    }
-
-    std::wstring parameters;
     bool launched = false;
-    if (_PrepareNewWindowArguments(hwnd, hFilePath, wi, parameters)) {
-        SHELLEXECUTEINFO sei = { sizeof(SHELLEXECUTEINFO) };
-        sei.fMask = SEE_MASK_NOASYNC | SEE_MASK_NOZONECHECKS;
-        sei.hwnd = hwnd;
-        sei.lpVerb = NULL;
-        sei.lpFile = Path_Get(hmod_pth);
-        sei.lpParameters = parameters.c_str();
-        sei.lpDirectory = Paths.WorkingDirectory.c_str();
-        sei.nShow = SW_SHOWNORMAL;
-        launched = ShellExecuteExW(&sei);
+    try {
+        std::wstring executable;
+        if (!Path_GetModuleFilePathText(executable)) {
+            InfoBoxLastError(L"DialogNewWindow", ERROR_FILE_NOT_FOUND);
+            return false;
+        }
+        std::wstring parameters;
+        if (_PrepareNewWindowArguments(hwnd, hFilePath, wi, parameters)) {
+            SHELLEXECUTEINFO sei = { sizeof(SHELLEXECUTEINFO) };
+            sei.fMask = SEE_MASK_NOASYNC | SEE_MASK_NOZONECHECKS;
+            sei.hwnd = hwnd;
+            sei.lpVerb = NULL;
+            sei.lpFile = executable.c_str();
+            sei.lpParameters = parameters.c_str();
+            sei.lpDirectory = Paths.WorkingDirectory.c_str();
+            sei.nShow = SW_SHOWNORMAL;
+            launched = ShellExecuteExW(&sei);
+        }
     }
-
-    Path_Release(hmod_pth);
+    catch (const std::bad_alloc&) {
+        InfoBoxLastError(L"DialogNewWindow", ERROR_OUTOFMEMORY);
+    }
+    catch (const std::length_error&) {
+        InfoBoxLastError(L"DialogNewWindow", ERROR_OUTOFMEMORY);
+    }
     return launched;
 }
 

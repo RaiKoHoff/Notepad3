@@ -14282,20 +14282,13 @@ bool LaunchNewInstance(HWND hwnd, LPCWSTR lpszParameter, LPCWSTR lpszFilePath)
     if (hwnd && !IsWindow(hwnd)) {
         return false;
     }
-    HPATHL hexe_pth = Path_Allocate(NULL);
-    if (!hexe_pth) {
-        InfoBoxLastError(L"LaunchNewInstance", ERROR_OUTOFMEMORY);
-        return false;
-    }
-    Path_GetModuleFilePath(hexe_pth);
-    if (Path_IsEmpty(hexe_pth)) {
-        Path_Release(hexe_pth);
-        InfoBoxLastError(L"LaunchNewInstance", ERROR_FILE_NOT_FOUND);
-        return false;
-    }
-
     bool res = false;
     try {
+        std::wstring executable;
+        if (!Path_GetModuleFilePathText(executable)) {
+            InfoBoxLastError(L"LaunchNewInstance", ERROR_FILE_NOT_FOUND);
+            return false;
+        }
         std::wstring const filePathSnapshot = lpszFilePath ? lpszFilePath : L"";
         bool const hasFilePath = !filePathSnapshot.empty();
         std::wstring const directory = hasFilePath
@@ -14316,7 +14309,7 @@ bool LaunchNewInstance(HWND hwnd, LPCWSTR lpszParameter, LPCWSTR lpszFilePath)
             sei.fMask = SEE_MASK_DEFAULT;
             sei.hwnd = hwnd;
             sei.lpVerb = NULL;
-            sei.lpFile = Path_Get(hexe_pth);
+            sei.lpFile = executable.c_str();
             sei.lpParameters = parameters.c_str();
             sei.lpDirectory = directory.c_str();
             sei.nShow = SW_NORMAL;
@@ -14330,7 +14323,6 @@ bool LaunchNewInstance(HWND hwnd, LPCWSTR lpszParameter, LPCWSTR lpszFilePath)
         InfoBoxLastError(L"LaunchNewInstance", ERROR_OUTOFMEMORY);
     }
 
-    Path_Release(hexe_pth);
     return res;
 }
 

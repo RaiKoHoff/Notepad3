@@ -17,6 +17,7 @@ extern "C" {
 }
 #include "TitleInfoMode.inc"
 #include "RunCommandLineMode.inc"
+#include "NewWindowMode.inc"
 
 #define COUNTOF(value) _countof(value)
 constexpr size_t PATHLONG_MAX_CCH = 0x8000;
@@ -44,6 +45,10 @@ static bool failNextNew;
 static bool failNextTitleLength;
 static bool failPathAllocation;
 static bool failPathCopy;
+static bool failModuleLookup;
+static bool failModuleSnapshot;
+static bool changeModuleDuringPlacement;
+static std::wstring moduleText = L"C:\\Program Files\\Notepad3.exe";
 static HPATHL failOnPath;
 static DWORD reportedError;
 static int reportedErrors;
@@ -82,8 +87,18 @@ void Path_GetModuleFilePath(HPATHL path) {
     AsPath(path)->text = L"C:\\Program Files\\Notepad3.exe";
     if (injectArgumentFailure) { failNextNew = true; }
 }
+#if NEW_WINDOW_MODULE_TEXT
+bool Path_GetModuleFilePathText(std::wstring& output) {
+    if (failModuleLookup) { return false; }
+    if (failModuleSnapshot) { throw std::bad_alloc(); }
+    output = moduleText;
+    if (injectArgumentFailure) { failNextNew = true; }
+    return true;
+}
+#endif
 bool FileSave(FileSaveFlags) { ++saves; return saveResult; }
 WININFO GetMyWindowPlacement(HWND, MONITORINFO*, int, bool) {
+    if (changeModuleDuringPlacement) { moduleText = L"D:\\changed\\Notepad3.exe"; }
     return { 10, 20, 800, 600, false, 110, 96 };
 }
 BOOL TestShellExecuteExW(SHELLEXECUTEINFOW* info) {
@@ -312,6 +327,27 @@ int main()
         && launchedShow == SW_SHOWNORMAL);
     CHECK(allocatedPaths == releasedPaths);
 
+#if NEW_WINDOW_MODULE_TEXT
+    launches = reportedErrors = 0;
+    changeModuleDuringPlacement = true;
+    CHECK(DialogNewWindow(nullptr, false, filePath, nullptr));
+    changeModuleDuringPlacement = false;
+    CHECK(launches == 1 && launchedFile == L"C:\\Program Files\\Notepad3.exe");
+    moduleText = L"C:\\Program Files\\Notepad3.exe";
+
+    launches = reportedErrors = 0;
+    failModuleLookup = true;
+    CHECK(!DialogNewWindow(nullptr, false, nullptr, nullptr));
+    failModuleLookup = false;
+    CHECK(launches == 0 && reportedErrors == 1 && reportedError == ERROR_FILE_NOT_FOUND);
+
+    launches = reportedErrors = 0;
+    failModuleSnapshot = true;
+    CHECK(!DialogNewWindow(nullptr, false, nullptr, nullptr));
+    failModuleSnapshot = false;
+    CHECK(launches == 0 && reportedErrors == 1 && reportedError == ERROR_OUTOFMEMORY);
+    reportedErrors = 0;
+#endif
     launches = saves = 0;
     Flags.bStickyWindowPosition = true;
     ini.text.clear();
@@ -322,12 +358,14 @@ int main()
     CHECK(reportedContext && wcscmp(reportedContext, L"DialogNewWindow") == 0);
     CHECK(allocatedPaths == releasedPaths);
 
+#if !NEW_WINDOW_MODULE_TEXT
     launches = reportedErrors = 0;
     failPathAllocation = true;
     CHECK(!DialogNewWindow(nullptr, false, nullptr, nullptr));
     failPathAllocation = false;
     CHECK(launches == 0 && reportedErrors == 1 && reportedError == ERROR_OUTOFMEMORY);
     CHECK(allocatedPaths == releasedPaths);
+#endif
 
     launches = reportedErrors = 0;
     file.text = L"C:\\Notes\\a-long-filename-that-requires-reallocation.txt";

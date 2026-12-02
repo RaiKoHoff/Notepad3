@@ -39,6 +39,7 @@ static bool launchedDirectoryNull;
 static ULONG launchedMask;
 static bool shellSuccess;
 static bool changeCurrentDuringShell;
+static bool releaseModuleDuringShell;
 static int launches;
 static int closed;
 static int refocused;
@@ -138,6 +139,7 @@ static UINT TestGetDlgItemText(HWND, int, LPWSTR output, int capacity) {
 static BOOL TestShellExecuteExW(SHELLEXECUTEINFOW* info) {
     ++launches;
     if (changeCurrentDuringShell) { Path_Reset(Paths.CurrentFile, L"D:\\changed\\replacement.txt"); }
+    if (releaseModuleDuringShell) { Path_GetModuleFilePath(nullptr); }
     launchedFile = info->lpFile ? info->lpFile : L"";
     launchedArguments = info->lpParameters ? info->lpParameters : L"";
     launchedDirectoryNull = info->lpDirectory == nullptr;
@@ -721,9 +723,32 @@ int main() {
 
     launches = closed = diagnostics = 0;
     runCommand = L"Notepad3 /test";
+    Path_GetModuleFilePath(nullptr);
     failAllocationAt = 1;
     ExecuteRunCommand();
     CHECK(failAllocationAt == 0 && launches == 0 && closed == 0 && diagnostics == 1);
+    launches = closed = diagnostics = 0;
+    failModuleFileName = true;
+    ExecuteRunCommand();
+    failModuleFileName = false;
+    CHECK(launches == 0 && closed == 0 && diagnostics == 1);
+    ExecuteRunCommand();
+    CHECK(launches == 1 && closed == 1);
+#if RUN_MODULE_TEXT
+    std::wstring const expectedModule = launchedFile;
+    launches = closed = diagnostics = 0;
+    releaseModuleDuringShell = true;
+    ExecuteRunCommand();
+    releaseModuleDuringShell = false;
+    CHECK(launches == 1 && closed == 1 && launchedFile == expectedModule);
+    launches = closed = diagnostics = 0;
+    ExecuteRunCommand();
+    CHECK(launches == 1 && closed == 1);
+    launches = closed = diagnostics = 0;
+    failNewAt = 5;
+    ExecuteRunCommand();
+    CHECK(failNewAt == 0 && launches == 0 && closed == 0 && diagnostics == 1);
+#endif
     CHECK(Path_Reset(Paths.CurrentFile, L"C:\\a-directory-long-enough-to-allocate\\document.txt") > 0);
     runCommand = L"notepad.exe /test";
     for (int failure = 1; failure <= 5; ++failure) {
