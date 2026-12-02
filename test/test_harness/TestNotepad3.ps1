@@ -110,6 +110,7 @@ try {
     }
     Set-Content -LiteralPath (Join-Path $temp 'StartupMode.inc') -Encoding utf8 -Value "#define STANDARD_STARTUP_PATH $([int]$standardStartup)"
     Add-Content -LiteralPath (Join-Path $temp 'StartupMode.inc') -Encoding utf8 -Value "#define STARTUP_APP_TEXT $([int]$source.Contains('Path_GetAppDirectoryText'))"
+    Add-Content -LiteralPath (Join-Path $temp 'StartupMode.inc') -Encoding utf8 -Value "#define STARTUP_CURRENT_TEXT $([int]$source.Contains('Path_GetCurrentDirectoryText'))"
     Set-Content -LiteralPath (Join-Path $temp 'StartupPaths.inc') -Encoding utf8 -Value @($startupPathHelpers, $startupFunctions)
     Set-Content -LiteralPath (Join-Path $temp 'StartupHelpers.inc') -Encoding utf8 -Value ($startupHelpers -join "`n")
     $directoryStart = $source.IndexOf('static DWORD _InitializeStartupDirectories(', [StringComparison]::Ordinal)

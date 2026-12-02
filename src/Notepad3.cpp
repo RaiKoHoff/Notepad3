@@ -1360,32 +1360,27 @@ static void _ReportEarlyStartupError(DWORD error)
 
 static DWORD _InitializeStartupDirectories()
 {
-    HPATHL const working = Path_Allocate(NULL);
     DWORD error = ERROR_SUCCESS;
-    if (!working) {
+    try {
+        std::wstring app;
+        if (!Path_GetAppDirectoryText(app)) {
+            error = ERROR_GEN_FAILURE;
+        }
+        else {
+            std::wstring cwd;
+            if (!Path_GetCurrentDirectoryText(cwd) || cwd.empty()) {
+                cwd = app;
+            }
+            Paths.ModuleDirectory.swap(app);
+            Paths.WorkingDirectory.swap(cwd);
+        }
+    }
+    catch (const std::bad_alloc&) {
         error = ERROR_OUTOFMEMORY;
     }
-    else {
-        try {
-            std::wstring app;
-            if (!Path_GetAppDirectoryText(app)) {
-                error = ERROR_GEN_FAILURE;
-            }
-            else {
-                std::wstring cwd = Path_GetCurrentDirectory(working) && Path_IsNotEmpty(working)
-                    ? Path_Get(working) : app;
-                Paths.ModuleDirectory.swap(app);
-                Paths.WorkingDirectory.swap(cwd);
-            }
-        }
-        catch (const std::bad_alloc&) {
-            error = ERROR_OUTOFMEMORY;
-        }
-        catch (const std::length_error&) {
-            error = ERROR_INSUFFICIENT_BUFFER;
-        }
+    catch (const std::length_error&) {
+        error = ERROR_INSUFFICIENT_BUFFER;
     }
-    Path_Release(working);
     return error;
 }
 

@@ -124,6 +124,8 @@ static DWORD ParseCmdLnOption(LPWSTR option, LPWSTR, size_t) { return TestElevat
 static bool failModuleLookup;
 static bool failWorkingLookup;
 static bool failWorkingAssignment;
+static bool failWorkingLength;
+static bool emptyWorking;
 static int workingLookups;
 static int setDirectoryCalls;
 static WCHAR processDirectory[128];
@@ -142,6 +144,18 @@ static void TestGetAppDirectory(HPATHL path)
 }
 #define Path_GetAppDirectory TestGetAppDirectory
 #endif
+#if STARTUP_CURRENT_TEXT
+static bool TestGetWorkingDirectoryText(std::wstring& output)
+{
+    ++workingLookups;
+    if (failWorkingLength) { failLength = true; }
+    if (failWorkingAssignment) { failNew = true; }
+    if (failWorkingLookup) { return false; }
+    if (!emptyWorking) { output = L"D:\\long-working-directory"; }
+    return true;
+}
+#define Path_GetCurrentDirectoryText TestGetWorkingDirectoryText
+#else
 static bool TestGetWorkingDirectory(HPATHL path)
 {
     ++workingLookups;
@@ -149,18 +163,20 @@ static bool TestGetWorkingDirectory(HPATHL path)
     if (failWorkingAssignment) { failNew = true; }
     return !failWorkingLookup;
 }
+#define Path_GetCurrentDirectory TestGetWorkingDirectory
+#endif
 static BOOL WINAPI TestSetCurrentDirectory(LPCWSTR path)
 {
     ++setDirectoryCalls;
     StringCchCopyW(processDirectory, COUNTOF(processDirectory), path);
     return TRUE;
 }
-#define Path_GetCurrentDirectory TestGetWorkingDirectory
 #define SetCurrentDirectoryW TestSetCurrentDirectory
 #include "StartupDirectories.inc"
 #undef Path_GetAppDirectory
 #undef Path_GetAppDirectoryText
 #undef Path_GetCurrentDirectory
+#undef Path_GetCurrentDirectoryText
 #undef SetCurrentDirectoryW
 
 WININFO g_IniWinInfo{};
@@ -220,13 +236,20 @@ int main()
     CHECK(wcscmp(processDirectory, L"C:\\long-module-directory") == 0);
     CHECK(Paths.ModuleDirectory == L"C:\\long-module-directory" && Paths.WorkingDirectory == Paths.ModuleDirectory);
     failWorkingLookup = false;
+#if STARTUP_CURRENT_TEXT
+    emptyWorking = true;
+    CHECK(_InitializeStartupDirectories() == ERROR_SUCCESS && Paths.WorkingDirectory == Paths.ModuleDirectory);
+    emptyWorking = false;
+#endif
     CHECK(_InitializeStartupDirectories() == ERROR_SUCCESS);
     CHECK(Paths.WorkingDirectory == L"D:\\long-working-directory");
+#if !STARTUP_CURRENT_TEXT
     for (int failure = 1; failure <= (STARTUP_APP_TEXT ? 1 : 2); ++failure) {
         failHeapAt = failure;
         CHECK(_InitializeStartupDirectories() == ERROR_OUTOFMEMORY && !failHeapAt);
         CHECK(Paths.ModuleDirectory == L"C:\\long-module-directory" && Paths.WorkingDirectory == L"D:\\long-working-directory");
     }
+#endif
     failNew = true;
     CHECK(_InitializeStartupDirectories() == ERROR_OUTOFMEMORY && !failNew);
     CHECK(Paths.ModuleDirectory == L"C:\\long-module-directory" && Paths.WorkingDirectory == L"D:\\long-working-directory");
@@ -236,6 +259,14 @@ int main()
     failWorkingAssignment = true;
     CHECK(_InitializeStartupDirectories() == ERROR_OUTOFMEMORY && !failNew);
     CHECK(Paths.ModuleDirectory == L"C:\\long-module-directory" && Paths.WorkingDirectory == L"D:\\long-working-directory");
+#if STARTUP_CURRENT_TEXT
+    failWorkingAssignment = false;
+    failWorkingLength = true;
+    CHECK(_InitializeStartupDirectories() == ERROR_INSUFFICIENT_BUFFER && !failLength);
+    CHECK(Paths.ModuleDirectory == L"C:\\long-module-directory" && Paths.WorkingDirectory == L"D:\\long-working-directory");
+    failWorkingLength = false;
+    failWorkingAssignment = true;
+#endif
     failWorkingLookup = true;
     CHECK(_InitializeStartupDirectories() == ERROR_OUTOFMEMORY && !failNew);
     CHECK(Paths.ModuleDirectory == L"C:\\long-module-directory" && Paths.WorkingDirectory == L"D:\\long-working-directory");

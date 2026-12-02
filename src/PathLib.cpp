@@ -1965,21 +1965,15 @@ bool PTHAPI Path_StripToRoot(HPATHL hpth_in_out)
 //  NOTE: The cached value becomes stale if the working directory changes
 //  after the first call (via SetCurrentDirectory or similar).
 //
-bool PTHAPI Path_GetCurrentDirectory(HPATHL hpth_out)
+static std::wstring& _CurrentDirectoryCache()
 {
     static std::wstring wrk_path;
+    return wrk_path;
+}
 
-    HSTRINGW hstr = ToHStrgW(hpth_out);
-    if (!hstr) {
-        if (!wrk_path.empty()) {
-            std::wstring().swap(wrk_path);
-        }
-        else {
-            assert(hstr != NULL);
-        }
-        return true;
-    }
-
+static bool _EnsureCurrentDirectory()
+{
+    std::wstring& wrk_path = _CurrentDirectoryCache();
     if (wrk_path.empty()) {
         try {
             std::wstring buffer(PATHLONG_MAX_CCH, L'\0');
@@ -2003,8 +1997,37 @@ bool PTHAPI Path_GetCurrentDirectory(HPATHL hpth_out)
             return false;
         }
     }
+    return true;
+}
 
-    if (!_PathReplaceWithCopy(hpth_out, wrk_path.c_str())) {
+extern "C++" bool Path_GetCurrentDirectoryText(std::wstring& output)
+{
+    if (!_EnsureCurrentDirectory()) {
+        return false;
+    }
+    std::wstring value(_CurrentDirectoryCache());
+    output.swap(value);
+    return true;
+}
+
+bool PTHAPI Path_GetCurrentDirectory(HPATHL hpth_out)
+{
+    HSTRINGW hstr = ToHStrgW(hpth_out);
+    if (!hstr) {
+        std::wstring& wrk_path = _CurrentDirectoryCache();
+        if (!wrk_path.empty()) {
+            std::wstring().swap(wrk_path);
+        }
+        else {
+            assert(hstr != NULL);
+        }
+        return true;
+    }
+
+    if (!_EnsureCurrentDirectory()) {
+        return false;
+    }
+    if (!_PathReplaceWithCopy(hpth_out, _CurrentDirectoryCache().c_str())) {
         SetLastError(ERROR_NOT_ENOUGH_MEMORY);
         _LogPathFailure(L"Current directory: result copy failed\n");
         return false;

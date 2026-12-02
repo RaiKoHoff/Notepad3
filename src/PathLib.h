@@ -42,6 +42,8 @@ bool Path_GetKnownFolderChecked(REFKNOWNFOLDERID folder, HPATHL output, bool* fa
 bool Path_GetModuleFilePathText(std::wstring& output);
 // Shares the application-directory cache; leaves output unchanged on initialization failure. Copying can throw.
 bool Path_GetAppDirectoryText(std::wstring& output);
+// Shares the current-directory cache; leaves output unchanged on initialization failure. Copying can throw.
+bool Path_GetCurrentDirectoryText(std::wstring& output);
 bool Path_CreateFavLnkPath(LPCWSTR linkName, const HPATHL target, LPCWSTR directory);
 DWORD Path_BrowseDirectoryText(HWND owner, LPCWSTR title, std::wstring& directory);
 bool Path_GetFileAttributesExPath(LPCWSTR path, GET_FILEEX_INFO_LEVELS level, LPVOID info);

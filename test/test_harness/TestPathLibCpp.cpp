@@ -310,6 +310,45 @@ bool TestAppDirectoryText(HPATHL path) {
     return true;
 }
 #endif
+#if HAS_CURRENT_DIRECTORY_TEXT
+bool TestCurrentDirectoryText(HPATHL path) {
+    std::wstring output = L"retained";
+    TestSetCacheMode(3);
+    if (Path_GetCurrentDirectoryText(output) || GetLastError() != ERROR_ACCESS_DENIED ||
+        output != L"retained" || TestCurrentCalls() != 1) { return false; }
+    TestSetCacheMode(4);
+    if (Path_GetCurrentDirectoryText(output) || GetLastError() != ERROR_INSUFFICIENT_BUFFER ||
+        output != L"retained" || TestCurrentCalls() != 1) { return false; }
+    TestSetCacheMode(1);
+    TestFailNew(1);
+    if (Path_GetCurrentDirectoryText(output) || GetLastError() != ERROR_NOT_ENOUGH_MEMORY ||
+        !TestNewFailed() || output != L"retained") { return false; }
+    TestFailLength();
+    if (Path_GetCurrentDirectoryText(output) || GetLastError() != ERROR_INSUFFICIENT_BUFFER ||
+        !TestLengthFailed() || output != L"retained") { return false; }
+    if (!Path_GetCurrentDirectoryText(output) || output != L"D:\\first\\working" || TestCurrentCalls() != 1) { return false; }
+    if (!Path_GetCurrentDirectory(path) || wcscmp(Path_Get(path), output.c_str()) != 0 || TestCurrentCalls() != 1) { return false; }
+    std::wstring snapshot(output);
+    TestSetCacheMode(2);
+    TestFailNew(1);
+    bool threw = false;
+    try { Path_GetCurrentDirectoryText(output); }
+    catch (const std::bad_alloc&) { threw = true; }
+    if (!threw || !TestNewFailed() || output != snapshot || TestCurrentCalls() != 0) { return false; }
+    TestFailLength();
+    threw = false;
+    try { Path_GetCurrentDirectoryText(output); }
+    catch (const std::length_error&) { threw = true; }
+    if (!threw || !TestLengthFailed() || output != snapshot || TestCurrentCalls() != 0) { return false; }
+    if (!Path_GetCurrentDirectory(NULL) || !Path_GetCurrentDirectory(path) ||
+        wcscmp(Path_Get(path), L"E:\\second\\working") != 0 || TestCurrentCalls() != 1) { return false; }
+    if (!Path_GetCurrentDirectoryText(output) || output != L"E:\\second\\working" ||
+        snapshot != L"D:\\first\\working" || TestCurrentCalls() != 1) { return false; }
+    if (!Path_GetCurrentDirectory(NULL)) { return false; }
+    TestSetCacheMode(0);
+    return true;
+}
+#endif
 LPVOID WINAPI TestHeapAlloc(HANDLE heap, DWORD flags, SIZE_T size) {
     if (failHeapAt && --failHeapAt == 0) { return nullptr; }
     return HeapAlloc(heap, flags, size);

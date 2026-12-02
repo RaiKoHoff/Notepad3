@@ -44,6 +44,9 @@ bool TestModulePathText(HPATHL path);
 #if HAS_APP_DIRECTORY_TEXT
 bool TestAppDirectoryText(HPATHL path);
 #endif
+#if HAS_CURRENT_DIRECTORY_TEXT
+bool TestCurrentDirectoryText(HPATHL path);
+#endif
 void TestObservePath(LPCWSTR path, LPCWSTR expected);
 int TestObservedPathCalls(void);
 int TestObservedPathChanges(void);
@@ -164,12 +167,14 @@ int main(void)
     CHECK(wcscmp(Path_Get(path), L"retain-app") == 0 && TestModuleCalls() == 2);
     CHECK(Path_Reset(path, L"retain-current") > 0);
     CHECK(!Path_GetCurrentDirectory(path));
+    CHECK(GetLastError() == ERROR_ACCESS_DENIED);
     CHECK(wcscmp(Path_Get(path), L"retain-current") == 0 && TestCurrentCalls() == 1);
     TestSetCacheMode(4);
     Path_GetModuleFilePath(path);
     CHECK(Path_IsEmpty(path) && TestModuleCalls() == 1);
     CHECK(Path_Reset(path, L"retain-current") > 0);
     CHECK(!Path_GetCurrentDirectory(path));
+    CHECK(GetLastError() == ERROR_INSUFFICIENT_BUFFER);
     CHECK(wcscmp(Path_Get(path), L"retain-current") == 0 && TestCurrentCalls() == 1);
     TestSetCacheMode(1);
     TestFailNew(1);
@@ -178,6 +183,7 @@ int main(void)
     CHECK(Path_Reset(path, L"retain-current") > 0);
     TestFailNew(1);
     CHECK(!Path_GetCurrentDirectory(path));
+    CHECK(GetLastError() == ERROR_NOT_ENOUGH_MEMORY);
     CHECK(TestNewFailed() && wcscmp(Path_Get(path), L"retain-current") == 0);
     Path_GetModuleFilePath(path);
     CHECK(wcscmp(Path_Get(path), L"D:\\first\\Notepad3.exe") == 0 && TestModuleCalls() == 1);
@@ -196,6 +202,11 @@ int main(void)
     CHECK(TestHeapFailed() && wcscmp(Path_Get(path), L"retain-app") == 0);
     CHECK(Path_GetCurrentDirectory(path));
     CHECK(wcscmp(Path_Get(path), L"D:\\first\\working") == 0 && TestCurrentCalls() == 1);
+    CHECK(Path_Reset(path, L"retain-current") > 0);
+    TestFailHeap(1);
+    CHECK(!Path_GetCurrentDirectory(path));
+    CHECK(GetLastError() == ERROR_NOT_ENOUGH_MEMORY);
+    CHECK(TestHeapFailed() && wcscmp(Path_Get(path), L"retain-current") == 0 && TestCurrentCalls() == 1);
     TestSetCacheMode(2);
     Path_GetModuleFilePath(path);
     CHECK(wcscmp(Path_Get(path), L"D:\\first\\Notepad3.exe") == 0 && TestModuleCalls() == 0);
@@ -236,6 +247,9 @@ int main(void)
 #endif
 #if HAS_APP_DIRECTORY_TEXT
     CHECK(TestAppDirectoryText(path));
+#endif
+#if HAS_CURRENT_DIRECTORY_TEXT
+    CHECK(TestCurrentDirectoryText(path));
 #endif
 
     TestSetPersistenceMode(1);
