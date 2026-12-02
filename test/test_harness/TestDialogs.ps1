@@ -307,8 +307,18 @@ try {
         $source.Substring($appSaveStart, $appSaveBody + $appSaveEnd.Index + 1 - $appSaveStart)
     }
     $saveDialog = $source.Substring($saveDialogStart, $saveDialogEnd - $saveDialogStart)
+    $openFunctions = foreach ($signature in @('static bool _ShowFileOpenDialog(', 'bool FileOpenDlg(', 'bool OpenFileDlg(')) {
+        $start = $source.IndexOf($signature, [StringComparison]::Ordinal)
+        if ($start -lt 0) { throw "Missing $signature" }
+        $body = $source.IndexOf('{', $start)
+        $end = [regex]::Match($source.Substring($body), '(?m)^}')
+        if (!$end.Success) { throw "Missing end of $signature" }
+        $source.Substring($start, $body + $end.Index + 1 - $start)
+    }
     Set-Content -LiteralPath (Join-Path $temp 'SaveFileDialog.inc') -Encoding utf8 -Value @(
         "#define STANDARD_SAVE_DIALOG_TEXT $([int]($appSaveStart -ge 0))",
+        "#define STANDARD_OPEN_DIALOG_TEXT $([int]$openFunctions[0].Contains('std::wstring'))",
+        ($openFunctions -join "`n"),
         $saveDialog,
         $source.Substring($saveWrapperStart, $saveWrapperBody + $saveWrapperEnd.Index + 1 - $saveWrapperStart),
         $appSave

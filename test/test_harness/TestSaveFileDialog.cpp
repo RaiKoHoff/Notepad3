@@ -57,14 +57,20 @@ void _CanonicalizeInitialDir(HPATHL directory, bool writable) {
     if (Path_IsEmpty(directory)) { Path_Reset(directory, L"C:\\fallback"); }
 }
 bool Style_GetFileFilterStr(LPWSTR filter, int, LPWSTR extension, int, bool save) {
-    if (!save) { std::abort(); }
+    (void)save;
     filter[0] = extension[0] = L'\0';
     return true;
 }
+void _ResolveOpenInitialDir(HPATHL directory) {
+    StringCchCopyW(resolvedDirectory, ARRAYSIZE(resolvedDirectory), Path_Get(directory));
+    if (Path_IsEmpty(directory)) { Path_Reset(directory, L"C:\\fallback"); }
+}
 
 static IFileSaveDialogVtbl dialogVtbl{};
+static IFileOpenDialogVtbl openDialogVtbl{};
 static IShellItemVtbl itemVtbl{};
 static IFileSaveDialog dialog{ &dialogVtbl };
+static IFileOpenDialog openDialog{ &openDialogVtbl };
 static IShellItem item{ &itemVtbl };
 static ULONG STDMETHODCALLTYPE DialogRelease(IFileSaveDialog*) { ++dialogReleases; return 0; }
 static HRESULT STDMETHODCALLTYPE GetOptions(IFileSaveDialog*, DWORD* options) { *options = 0; return S_OK; }
@@ -83,6 +89,23 @@ static HRESULT STDMETHODCALLTYPE GetResult(IFileSaveDialog*, IShellItem** output
     *output = (showMode == 3 || showMode == 4) ? nullptr : &item;
     return showMode == 3 ? E_OUTOFMEMORY : S_OK;
 }
+static ULONG STDMETHODCALLTYPE OpenRelease(IFileOpenDialog*) { ++dialogReleases; return 0; }
+static HRESULT STDMETHODCALLTYPE OpenGetOptions(IFileOpenDialog*, DWORD* options) { *options = 0; return S_OK; }
+static HRESULT STDMETHODCALLTYPE OpenSetOptions(IFileOpenDialog*, DWORD) { return S_OK; }
+static HRESULT STDMETHODCALLTYPE OpenSetFileTypes(IFileOpenDialog*, UINT, const COMDLG_FILTERSPEC*) { return S_OK; }
+static HRESULT STDMETHODCALLTYPE OpenSetDefaultExtension(IFileOpenDialog*, LPCWSTR) { return S_OK; }
+static HRESULT STDMETHODCALLTYPE OpenSetFolder(IFileOpenDialog*, IShellItem*) { return S_OK; }
+static HRESULT STDMETHODCALLTYPE OpenSetFileName(IFileOpenDialog*, LPCWSTR name) {
+    StringCchCopyW(capturedFile, ARRAYSIZE(capturedFile), name);
+    return S_OK;
+}
+static HRESULT STDMETHODCALLTYPE OpenShow(IFileOpenDialog*, HWND) {
+    return showMode == 1 ? HRESULT_FROM_WIN32(ERROR_CANCELLED) : S_OK;
+}
+static HRESULT STDMETHODCALLTYPE OpenGetResult(IFileOpenDialog*, IShellItem** output) {
+    *output = (showMode == 3 || showMode == 4) ? nullptr : &item;
+    return showMode == 3 ? E_OUTOFMEMORY : S_OK;
+}
 static ULONG STDMETHODCALLTYPE ItemRelease(IShellItem*) { ++itemReleases; return 0; }
 static HRESULT STDMETHODCALLTYPE GetDisplayName(IShellItem*, SIGDN, LPWSTR* output) {
     if (showMode == 5) { *output = nullptr; return E_OUTOFMEMORY; }
@@ -97,8 +120,8 @@ static HRESULT STDMETHODCALLTYPE GetDisplayName(IShellItem*, SIGDN, LPWSTR* outp
     if (showMode == 2) { failNew = true; }
     return S_OK;
 }
-static HRESULT WINAPI TestCoCreateInstance(REFCLSID, LPUNKNOWN, DWORD, REFIID, LPVOID* output) {
-    *output = &dialog;
+static HRESULT WINAPI TestCoCreateInstance(REFCLSID clsid, LPUNKNOWN, DWORD, REFIID, LPVOID* output) {
+    *output = IsEqualCLSID(clsid, CLSID_FileOpenDialog) ? static_cast<void*>(&openDialog) : static_cast<void*>(&dialog);
     return S_OK;
 }
 static HRESULT WINAPI TestCreateItem(LPCWSTR name, IBindCtx*, REFIID, void** output) {
@@ -128,6 +151,15 @@ int main()
     dialogVtbl.SetFileName = SetFileName;
     dialogVtbl.Show = Show;
     dialogVtbl.GetResult = GetResult;
+    openDialogVtbl.Release = OpenRelease;
+    openDialogVtbl.GetOptions = OpenGetOptions;
+    openDialogVtbl.SetOptions = OpenSetOptions;
+    openDialogVtbl.SetFileTypes = OpenSetFileTypes;
+    openDialogVtbl.SetDefaultExtension = OpenSetDefaultExtension;
+    openDialogVtbl.SetFolder = OpenSetFolder;
+    openDialogVtbl.SetFileName = OpenSetFileName;
+    openDialogVtbl.Show = OpenShow;
+    openDialogVtbl.GetResult = OpenGetResult;
     itemVtbl.Release = ItemRelease;
     itemVtbl.GetDisplayName = GetDisplayName;
     HPATHL path = Path_Allocate(L"C:\\old\\file.txt");
@@ -197,7 +229,70 @@ int main()
     CHECK(appPath == L"file.txt" && errors == 8 && !failHeapAfter);
 #endif
     Path_Release(path);
+
+    errors = 0;
+    path = Path_Allocate(L"C:\\old\\file.txt");
+    CHECK(path && FileOpenDlg(nullptr, path, L"C:\\initial", nullptr, nullptr, 0));
+    CHECK(wcscmp(Path_Get(path), expectedPath) == 0);
+    CHECK(wcscmp(capturedFile, L"file.txt") == 0 && wcscmp(initialDirectory, L"C:\\initial") == 0);
+    CHECK(Path_Reset(path, L"C:\\directory") > 0);
+    showMode = 1;
+    CHECK(!OpenFileDlg(nullptr, path, path));
+    CHECK(Path_IsEmpty(path) && wcscmp(resolvedDirectory, L"C:\\directory") == 0 && errors == 0);
+    CHECK(Path_Reset(path, L"old") > 0);
+    CHECK(!FileOpenDlg(nullptr, path, nullptr, nullptr, nullptr, 0));
+    CHECK(wcscmp(Path_Get(path), L"old") == 0 && errors == 0);
+    Path_Release(path);
+    path = Path_Allocate(L"old");
+    showMode = 0;
+    injectCopyFailure = true;
+#if STANDARD_OPEN_DIALOG_TEXT
+    CHECK(!FileOpenDlg(nullptr, path, nullptr, nullptr, nullptr, 0));
+    CHECK(wcscmp(Path_Get(path), L"old") == 0 && errors == 1 && reportedError == ERROR_OUTOFMEMORY);
+#else
+    CHECK(FileOpenDlg(nullptr, path, nullptr, nullptr, nullptr, 0));
+    CHECK(wcscmp(Path_Get(path), expectedPath) != 0 && errors == 0);
+#endif
+    failHeap = failRealloc = injectCopyFailure = false;
+#if STANDARD_OPEN_DIALOG_TEXT
+    showMode = 2;
+    CHECK(!FileOpenDlg(nullptr, path, nullptr, nullptr, nullptr, 0));
+    CHECK(wcscmp(Path_Get(path), L"old") == 0 && errors == 2 && !failNew);
+    showMode = 0;
+    injectCopyFailure = true;
+    failHeapAfter = 2;
+    CHECK(!FileOpenDlg(nullptr, path, nullptr, nullptr, nullptr, 0));
+    CHECK(wcscmp(Path_Get(path), L"old") == 0 && errors == 3 && !failHeapAfter);
+    failHeap = failRealloc = injectCopyFailure = false;
+    for (showMode = 3; showMode <= 5; ++showMode) {
+        CHECK(!FileOpenDlg(nullptr, path, nullptr, nullptr, nullptr, 0));
+        CHECK(wcscmp(Path_Get(path), L"old") == 0 && errors == showMode + 1);
+        CHECK(reportedError == static_cast<DWORD>(showMode == 4 ? ERROR_GEN_FAILURE : ERROR_OUTOFMEMORY));
+    }
+    showMode = 0;
+    CHECK(Path_Reset(path, L"C:\\directory") > 0);
+    CHECK(OpenFileDlg(nullptr, path, path));
+    CHECK(wcscmp(Path_Get(path), expectedPath) == 0 && wcscmp(resolvedDirectory, L"C:\\directory") == 0);
+    CHECK(Path_Reset(path, L"C:\\directory") > 0);
+    injectCopyFailure = true;
+    CHECK(!OpenFileDlg(nullptr, path, path));
+    CHECK(Path_IsEmpty(path) && errors == 7 && reportedError == ERROR_OUTOFMEMORY);
+    failHeap = failRealloc = injectCopyFailure = false;
+    CHECK(Path_Reset(path, L"C:\\directory") > 0);
+    failHeapAfter = 1;
+    CHECK(!OpenFileDlg(nullptr, path, path));
+    CHECK(wcscmp(Path_Get(path), L"C:\\directory") == 0 && errors == 8 && !failHeapAfter);
+    failHeapAfter = 2;
+    CHECK(!OpenFileDlg(nullptr, path, path));
+    CHECK(wcscmp(Path_Get(path), L"C:\\directory") == 0 && errors == 9 && !failHeapAfter);
+    showMode = 1;
+    CHECK(Path_Reset(path, L"file.txt") > 0);
+    CHECK(!OpenFileDlg(nullptr, path, nullptr));
+    CHECK(wcscmp(Path_Get(path), L"file.txt") == 0 && errors == 9);
+    showMode = 0;
+#endif
+    Path_Release(path);
     if (failures) { return 1; }
-    std::puts("Save file dialog checks passed");
+    std::puts("File dialog checks passed");
     return 0;
 }
