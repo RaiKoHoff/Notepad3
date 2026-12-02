@@ -10240,59 +10240,70 @@ bool HandleHotSpotURLClicked(const DocPos position, const HYPERLINK_OPS operatio
                     LockSetForegroundWindow(LSFW_LOCK);
                 }
 
-                HPATHL hDirectory = Path_Allocate(NULL);
+                try {
+                    [&]() {
+                        bool const fileUrl = UrlIsFileUrl(szTextW);
+                        if (fileUrl) {
+                            // ShellExecuteExW() will handle file-system path correctly for "file://" protocol
+                            StringCchCopy(szUnEscW, COUNTOF(szUnEscW), chkPreFix);
+                            dCch -= (DWORD)lenPfx;
+                        }
+                        HRESULT const urlResult = fileUrl
+                            ? PathCreateFromUrl(szTextW, &szUnEscW[lenPfx], &dCch, 0)
+                            : UrlUnescapeW(szTextW, szUnEscW, &dCch, URL_UNESCAPE_AS_UTF8);
+                        if (FAILED(urlResult)) {
+                            DWORD const error = HRESULT_FACILITY(urlResult) == FACILITY_WIN32
+                                ? HRESULT_CODE(urlResult) : ERROR_INVALID_DATA;
+                            InfoBoxLastError(L"Hyperlink", error);
+                            return;
+                        }
 
-                if (UrlIsFileUrl(szTextW)) {
-                    // ShellExecuteExW() will handle file-system path correctly for "file://" protocol
-                    StringCchCopy(szUnEscW, COUNTOF(szUnEscW), chkPreFix);
-                    dCch -= (DWORD)lenPfx;
-                    PathCreateFromUrl(szTextW, &szUnEscW[lenPfx], &dCch, 0);
-                    Path_Reset(hDirectory, szUnEscW);
-                    Path_RemoveFileSpec(hDirectory);
-                } else {
-                    UrlUnescapeEx(szTextW, szUnEscW, &dCch);
-                }
-                if (Path_IsEmpty(hDirectory) && Path_IsNotEmpty(Paths.CurrentFile)) {
-                    Path_Reset(hDirectory, Path_Get(Paths.CurrentFile));
-                    Path_RemoveFileSpec(hDirectory);
-                }
+                        std::wstring directory;
+                        bool directoryPresent = false;
+                        if (fileUrl) {
+                            directory.assign(Path_DirectoryViewText(szUnEscW));
+                            directoryPresent = true;
+                        }
+                        if (directory.empty() && Path_IsNotEmpty(Paths.CurrentFile)) {
+                            directory.assign(Path_DirectoryView(Paths.CurrentFile));
+                            directoryPresent = true;
+                        }
 
-                if (!Settings2.HyperlinkShellExURLWithApp.empty()) {
-                    try {
-                        std::wstring const browserApp = Settings2.HyperlinkShellExURLWithApp;
-                        std::wstring const browserArguments = Settings2.HyperlinkShellExURLCmdLnArgs;
-                        std::wstring arguments;
-                        if (_PrepareBrowserArguments(szUnEscW, browserArguments, arguments, L"Hyperlink")) {
+                        if (!Settings2.HyperlinkShellExURLWithApp.empty()) {
+                            std::wstring const browserApp = Settings2.HyperlinkShellExURLWithApp;
+                            std::wstring const browserArguments = Settings2.HyperlinkShellExURLCmdLnArgs;
+                            std::wstring arguments;
+                            if (_PrepareBrowserArguments(szUnEscW, browserArguments, arguments, L"Hyperlink")) {
+                                SHELLEXECUTEINFO sei = { sizeof(SHELLEXECUTEINFO) };
+                                sei.fMask = SEE_MASK_DEFAULT;
+                                sei.hwnd = NULL;
+                                sei.lpVerb = NULL;
+                                sei.lpFile = browserApp.c_str();
+                                sei.lpParameters = arguments.empty() ? szUnEscW : arguments.c_str();
+                                sei.lpDirectory = directoryPresent ? directory.c_str() : NULL;
+                                sei.nShow = nShowFlag;
+                                bHandled = ShellExecuteExW(&sei);
+                            }
+                        } else {
+                            const WCHAR *const lpVerb = StrIsEmpty(Settings2.HyperlinkFileProtocolVerb) ? NULL : Settings2.HyperlinkFileProtocolVerb;
+
                             SHELLEXECUTEINFO sei = { sizeof(SHELLEXECUTEINFO) };
-                            sei.fMask = SEE_MASK_DEFAULT;
+                            sei.fMask = SEE_MASK_NOZONECHECKS;
                             sei.hwnd = NULL;
-                            sei.lpVerb = NULL;
-                            sei.lpFile = browserApp.c_str();
-                            sei.lpParameters = arguments.empty() ? szUnEscW : arguments.c_str();
-                            sei.lpDirectory = Path_Get(hDirectory);
+                            sei.lpVerb = lpVerb;
+                            sei.lpFile = szUnEscW;
+                            sei.lpParameters = NULL;
+                            sei.lpDirectory = directoryPresent ? directory.c_str() : NULL;
                             sei.nShow = nShowFlag;
                             bHandled = ShellExecuteExW(&sei);
                         }
-                    }
-                    catch (const std::bad_alloc&) {
-                        InfoBoxLastError(L"Hyperlink", ERROR_OUTOFMEMORY);
-                    }
-                    catch (const std::length_error&) {
-                        InfoBoxLastError(L"Hyperlink", ERROR_OUTOFMEMORY);
-                    }
-                } else {
-
-                    const WCHAR *const lpVerb = StrIsEmpty(Settings2.HyperlinkFileProtocolVerb) ? NULL : Settings2.HyperlinkFileProtocolVerb;
-
-                    SHELLEXECUTEINFO sei = { sizeof(SHELLEXECUTEINFO) };
-                    sei.fMask = SEE_MASK_NOZONECHECKS;
-                    sei.hwnd = NULL;
-                    sei.lpVerb = lpVerb;
-                    sei.lpFile = szUnEscW;
-                    sei.lpParameters = NULL;
-                    sei.lpDirectory = Path_Get(hDirectory);
-                    sei.nShow = nShowFlag;
-                    bHandled = ShellExecuteExW(&sei);
+                    }();
+                }
+                catch (const std::bad_alloc&) {
+                    InfoBoxLastError(L"Hyperlink", ERROR_OUTOFMEMORY);
+                }
+                catch (const std::length_error&) {
+                    InfoBoxLastError(L"Hyperlink", ERROR_OUTOFMEMORY);
                 }
 
                 if (bBackground) {
@@ -10300,8 +10311,6 @@ bool HandleHotSpotURLClicked(const DocPos position, const HYPERLINK_OPS operatio
                     SetForegroundWindow(Globals.hwndMain);
                     SetTimer(Globals.hwndMain, ID_FGLOCKRELEASETIMER, 600, _ForegroundLockReleaseTimerProc);
                 }
-
-                Path_Release(hDirectory);
             }
         }
     }
@@ -14285,43 +14294,42 @@ bool LaunchNewInstance(HWND hwnd, LPCWSTR lpszParameter, LPCWSTR lpszFilePath)
         return false;
     }
 
-    bool const hasFilePath = StrIsNotEmpty(lpszFilePath);
-    HPATHL hdir_pth = Path_Allocate(lpszFilePath);
-    if (!hdir_pth || (hasFilePath && Path_IsEmpty(hdir_pth))) {
-        Path_Release(hdir_pth);
-        Path_Release(hexe_pth);
-        InfoBoxLastError(L"LaunchNewInstance", ERROR_OUTOFMEMORY);
-        return false;
-    }
-    WCHAR wchPos[80] = { L'\0' };
-    if (!hasFilePath) {
-        Path_Reset(hdir_pth, Paths.WorkingDirectory.c_str());
-    }
-    else {
-        int const offset = Settings2.LaunchInstanceWndPosOffset;
-        int const bFullVisible = Settings2.LaunchInstanceFullVisible;
-        int const instCnt = CountRunningInstances();
-        WININFO wi = GetMyWindowPlacement(hwnd, NULL, offset * instCnt, bFullVisible);
-        StringCchPrintf(wchPos, COUNTOF(wchPos), L"-pos " WINDOWPOS_STRGFORMAT, wi.x, wi.y, wi.cx, wi.cy, wi.dpi, (int)wi.max);
-
-        Path_RemoveFileSpec(hdir_pth);
-    }
-
-    std::wstring parameters;
     bool res = false;
-    if (_PrepareNewInstanceArguments(lpszParameter, hasFilePath ? wchPos : NULL, lpszFilePath, parameters)) {
-        SHELLEXECUTEINFO sei = { sizeof(SHELLEXECUTEINFO) };
-        sei.fMask = SEE_MASK_DEFAULT;
-        sei.hwnd = hwnd;
-        sei.lpVerb = NULL;
-        sei.lpFile = Path_Get(hexe_pth);
-        sei.lpParameters = parameters.c_str();
-        sei.lpDirectory = Path_Get(hdir_pth);
-        sei.nShow = SW_NORMAL;
-        res = ShellExecuteExW(&sei);
+    try {
+        std::wstring const filePathSnapshot = lpszFilePath ? lpszFilePath : L"";
+        bool const hasFilePath = !filePathSnapshot.empty();
+        std::wstring const directory = hasFilePath
+            ? std::wstring(Path_DirectoryViewText(filePathSnapshot.c_str()))
+            : Paths.WorkingDirectory;
+        WCHAR wchPos[80] = { L'\0' };
+        if (hasFilePath) {
+            int const offset = Settings2.LaunchInstanceWndPosOffset;
+            int const bFullVisible = Settings2.LaunchInstanceFullVisible;
+            int const instCnt = CountRunningInstances();
+            WININFO wi = GetMyWindowPlacement(hwnd, NULL, offset * instCnt, bFullVisible);
+            StringCchPrintf(wchPos, COUNTOF(wchPos), L"-pos " WINDOWPOS_STRGFORMAT, wi.x, wi.y, wi.cx, wi.cy, wi.dpi, (int)wi.max);
+        }
+
+        std::wstring parameters;
+        if (_PrepareNewInstanceArguments(lpszParameter, hasFilePath ? wchPos : NULL, filePathSnapshot.c_str(), parameters)) {
+            SHELLEXECUTEINFO sei = { sizeof(SHELLEXECUTEINFO) };
+            sei.fMask = SEE_MASK_DEFAULT;
+            sei.hwnd = hwnd;
+            sei.lpVerb = NULL;
+            sei.lpFile = Path_Get(hexe_pth);
+            sei.lpParameters = parameters.c_str();
+            sei.lpDirectory = directory.c_str();
+            sei.nShow = SW_NORMAL;
+            res = ShellExecuteExW(&sei);
+        }
+    }
+    catch (const std::bad_alloc&) {
+        InfoBoxLastError(L"LaunchNewInstance", ERROR_OUTOFMEMORY);
+    }
+    catch (const std::length_error&) {
+        InfoBoxLastError(L"LaunchNewInstance", ERROR_OUTOFMEMORY);
     }
 
-    Path_Release(hdir_pth);
     Path_Release(hexe_pth);
     return res;
 }

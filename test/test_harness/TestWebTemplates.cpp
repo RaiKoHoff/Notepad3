@@ -103,6 +103,13 @@ int pathsAllocated = 0;
 int pathsReleased = 0;
 bool failNewInstanceAllocation = false;
 bool failNewInstanceWithoutFileAllocation = false;
+bool mutatePathDuringPlacement = false;
+bool failInstanceSnapshot = false;
+int foregroundLocks = 0;
+int foregroundRestores = 0;
+int foregroundTimers = 0;
+bool failUrlConversion = false;
+HRESULT urlConversionError = E_FAIL;
 bool enabled[CMD_WEBACTION3 + 1]{};
 std::map<std::wstring, std::wstring> iniValues;
 LPCWSTR failSettingKey = nullptr;
@@ -118,6 +125,7 @@ struct Launch {
 std::vector<Launch> launches;
 
 bool StrIsNotEmpty(LPCWSTR value) { return value && *value; }
+bool StrIsEmpty(LPCWSTR value) { return !value || !*value; }
 void StrgReset(std::wstring& value, LPCWSTR text) { value.assign(text); }
 LPCWSTR StrgGet(const std::wstring& value) { return value.c_str(); }
 #if !WEB_TEMPLATE_STD_BROWSER
@@ -184,6 +192,16 @@ std::wstring_view Path_DirectoryView(HPATHL value) {
     if (directoryAllocationFails) { failNextNew = true; }
     return path;
 }
+std::wstring_view Path_DirectoryViewText(LPCWSTR text) {
+    if (!text) { return {}; }
+    std::wstring_view path(text);
+    size_t const separator = path.find_last_of(L'\\');
+    if (separator != std::wstring_view::npos) {
+        path = path.substr(0, separator == 2 ? 3 : separator);
+    }
+    if (directoryAllocationFails) { failNextNew = true; }
+    return path;
+}
 HPATHL Path_Allocate(LPCWSTR value) {
     ++pathsAllocated;
     return reinterpret_cast<HPATHL>(new TestPath{ value ? value : L"", value != nullptr });
@@ -191,6 +209,9 @@ HPATHL Path_Allocate(LPCWSTR value) {
 void Path_GetModuleFilePath(HPATHL value) {
     PathValue(value) = L"C:\\Program Files\\Notepad3.exe";
     reinterpret_cast<TestPath*>(value)->initialized = true;
+#if STD_INSTANCE_PATH
+    if (failNewInstanceWithoutFileAllocation || failInstanceSnapshot) { failNextNew = true; }
+#endif
 }
 int Path_Reset(HPATHL value, LPCWSTR text) {
     PathValue(value) = text ? text : L"";
@@ -201,6 +222,7 @@ int Path_Reset(HPATHL value, LPCWSTR text) {
 int CountRunningInstances() { return 2; }
 WININFO GetMyWindowPlacement(HWND, MONITORINFO*, int, bool) {
     if (failNewInstanceAllocation) { failNextNew = true; }
+    if (mutatePathDuringPlacement) { PathValue(Paths.CurrentFile)[0] = L'D'; }
     return { 10, 20, 800, 600, false, 100, 96 };
 }
 BOOL TestIsWindow(HWND) { return FALSE; }
@@ -370,9 +392,63 @@ void UpdateMenu(bool se, bool mrs, bool bPosInSel, bool bIsHLink) {
 }
 bool RunHyperlinkBrowser(LPCWSTR szUnEscW, HPATHL hDirectory, int nShowFlag) {
     bool bHandled = false;
+#if STD_HYPERLINK_DIRECTORY
+    LPCWSTR const path = Path_Get(hDirectory);
+    bool const pendingFailure = failNextNew;
+    failNextNew = false;
+    std::wstring directory = path ? path : L"";
+    failNextNew = pendingFailure;
+    bool const directoryPresent = path != nullptr;
+#endif
+    try {
 #include "HyperlinkBrowser.inc"
+    }
+    catch (const std::bad_alloc&) { InfoBoxLastError(L"Hyperlink", ERROR_OUTOFMEMORY); }
+    catch (const std::length_error&) { InfoBoxLastError(L"Hyperlink", ERROR_OUTOFMEMORY); }
     return bHandled;
 }
+void UrlUnescapeEx(LPWSTR url, LPWSTR output, DWORD* length) {
+    if (failUrlConversion) { StringCchCopyW(output, *length, L"incomplete"); return; }
+    UrlUnescapeW(url, output, length, URL_UNESCAPE_AS_UTF8);
+}
+HRESULT TestPathCreateFromUrl(LPCWSTR url, LPWSTR output, DWORD* length, DWORD flags) {
+    if (failUrlConversion) { StringCchCopyW(output, *length, L"incomplete"); return urlConversionError; }
+    return PathCreateFromUrlW(url, output, length, flags);
+}
+HRESULT TestUrlUnescape(LPWSTR url, LPWSTR output, DWORD* length, DWORD flags) {
+    if (failUrlConversion) { StringCchCopyW(output, *length, L"incomplete"); return urlConversionError; }
+    return UrlUnescapeW(url, output, length, flags);
+}
+BOOL TestSetWindowPos(HWND, HWND, int, int, int, int, UINT) { return TRUE; }
+BOOL TestLockSetForegroundWindow(UINT) { ++foregroundLocks; return TRUE; }
+BOOL TestSetForegroundWindow(HWND) { ++foregroundRestores; return TRUE; }
+UINT_PTR TestSetTimer(HWND, UINT_PTR, UINT, TIMERPROC) { ++foregroundTimers; return 1; }
+void CALLBACK _ForegroundLockReleaseTimerProc(HWND, UINT, UINT_PTR, DWORD) {}
+#define SetWindowPos TestSetWindowPos
+#define LockSetForegroundWindow TestLockSetForegroundWindow
+#define SetForegroundWindow TestSetForegroundWindow
+#define SetTimer TestSetTimer
+#define ID_FGLOCKRELEASETIMER 1
+#undef PathCreateFromUrl
+#define PathCreateFromUrl TestPathCreateFromUrl
+#define UrlUnescapeW TestUrlUnescape
+bool RunHyperlinkShell(LPCWSTR input, int nShowFlag, bool bBackground = false) {
+    WCHAR szTextW[INTERNET_MAX_URL_LENGTH + 1]{};
+    WCHAR szUnEscW[INTERNET_MAX_URL_LENGTH + 1]{};
+    StringCchCopyW(szTextW, COUNTOF(szTextW), input);
+    DWORD dCch = COUNTOF(szUnEscW);
+    LPCWSTR const chkPreFix = L"file://";
+    size_t const lenPfx = 7;
+    bool bHandled = false;
+#include "HyperlinkShell.inc"
+    return bHandled;
+}
+#undef SetWindowPos
+#undef LockSetForegroundWindow
+#undef SetForegroundWindow
+#undef SetTimer
+#undef PathCreateFromUrl
+#undef UrlUnescapeW
 HMENU CreateActionMenu(bool mainMenu) {
     HMENU actions = CreatePopupMenu();
     AppendMenuW(actions, MF_STRING, CMD_WEBACTION1,
@@ -463,6 +539,11 @@ int wmain() {
         pathsAllocated = pathsReleased = 0;
         failNewInstanceAllocation = false;
         failNewInstanceWithoutFileAllocation = false;
+        mutatePathDuringPlacement = false;
+        failInstanceSnapshot = false;
+        foregroundLocks = foregroundRestores = foregroundTimers = 0;
+        failUrlConversion = false;
+        urlConversionError = E_FAIL;
         launches.clear();
     };
     int failures = 0;
@@ -520,6 +601,28 @@ int wmain() {
         LaunchNewInstance(nullptr, L"/n", nullptr) && launches.size() == 1
         && launches[0].arguments == L"/n" && launches[0].directory == L"C:\\Work");
     reset();
+    check("new instance keeps a drive-root directory",
+        LaunchNewInstance(nullptr, L"/n", L"C:\\file.txt") && launches.size() == 1
+        && launches[0].directory == L"C:\\");
+    reset();
+    mutatePathDuringPlacement = true;
+    check("new instance snapshots the file before placement reentry",
+        LaunchNewInstance(nullptr, L"/n", Path_Get(Paths.CurrentFile)) && launches.size() == 1
+#if STD_INSTANCE_PATH
+        && launches[0].arguments.find(L"C:\\Notes\\readme.md") != std::wstring::npos
+#else
+        && launches[0].arguments.find(L"D:\\Notes\\readme.md") != std::wstring::npos
+#endif
+        && launches[0].directory == L"C:\\Notes");
+#if STD_INSTANCE_PATH
+    reset();
+    failInstanceSnapshot = true;
+    check("new instance rejects a failed file snapshot",
+        !LaunchNewInstance(nullptr, L"/n", L"C:\\a-directory-long-enough-to-allocate\\file.txt")
+        && launches.empty() && reportedErrors == 1 && reportedError == ERROR_OUTOFMEMORY
+        && pathsAllocated == 1 && pathsReleased == 1);
+#endif
+    reset();
     launchResult = false;
     check("new instance propagates shell launch failure",
         !LaunchNewInstance(nullptr, L"/n", L"C:\\Notes\\a.txt") && launches.size() == 1);
@@ -548,19 +651,19 @@ int wmain() {
     check("new instance reports argument copy allocation failure and releases paths",
         !LaunchNewInstance(nullptr, L"/a-long-parameter-that-requires-allocation", L"C:\\Notes\\a.txt")
         && launches.empty() && !failNextNew && reportedErrors == 1 && reportedError == ERROR_OUTOFMEMORY
-        && pathsAllocated == 2 && pathsReleased == 2);
+        && pathsAllocated == (STD_INSTANCE_PATH ? 1 : 2) && pathsReleased == pathsAllocated);
     reset();
     failNewInstanceAllocation = true;
     check("new instance reports command construction allocation failure and releases paths",
         !LaunchNewInstance(nullptr, L"/n", L"C:\\Notes\\a.txt")
         && launches.empty() && !failNextNew && reportedErrors == 1 && reportedError == ERROR_OUTOFMEMORY
-        && pathsAllocated == 2 && pathsReleased == 2);
+        && pathsAllocated == (STD_INSTANCE_PATH ? 1 : 2) && pathsReleased == pathsAllocated);
     reset();
     failNewInstanceWithoutFileAllocation = true;
     check("new instance reports allocation failure without a file and releases paths",
         !LaunchNewInstance(nullptr, L"/a-long-parameter-that-requires-allocation", nullptr)
         && launches.empty() && !failNextNew && reportedErrors == 1 && reportedError == ERROR_OUTOFMEMORY
-        && pathsAllocated == 2 && pathsReleased == 2);
+        && pathsAllocated == (STD_INSTANCE_PATH ? 1 : 2) && pathsReleased == pathsAllocated);
     reset();
     check("new instance treats absent parameters as empty",
         LaunchNewInstance(nullptr, nullptr, nullptr) && launches.size() == 1
@@ -784,6 +887,55 @@ int wmain() {
     RunAction();
     check("legacy percent selection retains its first-line behavior for multiple selections",
         launches.size() == 1 && launches[0].file == L"https://example.test/?q=two");
+    reset();
+    check("HTTP hyperlink uses the current document directory",
+        RunHyperlinkShell(L"https://example.test/", SW_SHOWNORMAL) && launches.size() == 1
+        && launches[0].directory == L"C:\\Notes" && !launches[0].nullDirectory);
+    reset();
+    current.value.clear();
+    check("HTTP hyperlink without a current file passes no directory",
+        RunHyperlinkShell(L"https://example.test/", SW_SHOWNORMAL) && launches.size() == 1
+        && launches[0].nullDirectory);
+    reset();
+    check("file hyperlink uses its own directory",
+        RunHyperlinkShell(L"file:///D:/folder/file.txt", SW_SHOWNORMAL) && launches.size() == 1
+        && !launches[0].nullDirectory && launches[0].directory.find(L"D:\\folder") != std::wstring::npos);
+    for (LPCWSTR input : { L"https://example.test/", L"file:///D:/folder/file.txt" }) {
+        reset();
+        failUrlConversion = true;
+#if CHECKED_HYPERLINK_CONVERSION
+        check("failed hyperlink conversion reports without launching",
+            !RunHyperlinkShell(input, SW_SHOWNOACTIVATE, true) && launches.empty() && reportedErrors == 1
+            && reportedError == ERROR_INVALID_DATA
+            && foregroundLocks == 1 && foregroundRestores == 1 && foregroundTimers == 1);
+#else
+        check("failed hyperlink conversion currently still launches",
+            RunHyperlinkShell(input, SW_SHOWNOACTIVATE, true) && launches.size() == 1 && reportedErrors == 0
+            && foregroundLocks == 1 && foregroundRestores == 1 && foregroundTimers == 1);
+#endif
+    }
+#if CHECKED_HYPERLINK_CONVERSION
+    reset();
+    failUrlConversion = true;
+    urlConversionError = HRESULT_FROM_WIN32(ERROR_INSUFFICIENT_BUFFER);
+    check("hyperlink conversion reports Win32 failure codes",
+        !RunHyperlinkShell(L"https://example.test/", SW_SHOWNORMAL) && launches.empty()
+        && reportedErrors == 1 && reportedError == ERROR_INSUFFICIENT_BUFFER);
+#endif
+#if STD_HYPERLINK_DIRECTORY
+    reset();
+    current.value = L"C:\\a-directory-long-enough-to-allocate\\file.txt";
+    directoryAllocationFails = true;
+    check("HTTP hyperlink aborts when its directory snapshot fails",
+        !RunHyperlinkShell(L"https://example.test/", SW_SHOWNOACTIVATE, true) && launches.empty()
+        && reportedErrors == 1 && reportedError == ERROR_OUTOFMEMORY && !failNextNew
+        && foregroundLocks == 1 && foregroundRestores == 1 && foregroundTimers == 1);
+    reset();
+    directoryAllocationFails = true;
+    check("file hyperlink aborts when its directory snapshot fails",
+        !RunHyperlinkShell(L"file:///D:/a-directory-long-enough-to-allocate/file.txt", SW_SHOWNORMAL)
+        && launches.empty() && reportedErrors == 1 && reportedError == ERROR_OUTOFMEMORY && !failNextNew);
+#endif
     reset();
     StrgReset(app, L"C:\\Browser\\browser.exe");
     StrgReset(arguments, L"--new-window \"${URL}\"");

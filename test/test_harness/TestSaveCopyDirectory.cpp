@@ -420,6 +420,20 @@ int main()
     _PrepareSaveDialogDirectory(dialogDirectory, lastCopyDirectory, false);
     CHECK(dialogDirectory == L"C:\\");
     CHECK(Path_Reset(Paths.CurrentFile, L"C:\\work\\document.txt") > 0);
+    LPCWSTR const directoryInputs[] = {
+        L"C:\\file.txt", L"\\\\server\\share\\file.txt",
+        L"folder\\/file.txt", L"file.txt", L"file://D:\\folder\\file.txt"
+    };
+    for (LPCWSTR input : directoryInputs) {
+        HPATHL const original = Path_Allocate(input);
+        CHECK(original != nullptr);
+        if (original) {
+            std::wstring const view(Path_DirectoryViewText(input));
+            Path_RemoveFileSpec(original);
+            CHECK(Path_Get(original) && view == Path_Get(original));
+            Path_Release(original);
+        }
+    }
 #else
     _PrepareSaveDialogDirectory(directory, lastCopyDirectory, true);
     CHECK(wcscmp(Path_Get(directory), L"C:\\work") == 0);
