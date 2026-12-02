@@ -258,6 +258,8 @@ try {
     $grepModuleText = [int](($grepHelpers -join "`n").Contains('Path_GetModuleFilePathText'))
     Set-Content -LiteralPath (Join-Path $temp 'GrepWinMode.inc') -Encoding utf8 -Value "#define GREP_MODULE_TEXT $grepModuleText"
     Add-Content -LiteralPath (Join-Path $temp 'GrepWinMode.inc') -Encoding utf8 -Value "#define GREP_DIRECTORY_TEXT $([int]$source.Contains('std::wstring grepWinDir;'))"
+    $grepExeText = $source.Contains('Path_FindFileNamePath(exe.c_str())')
+    Add-Content -LiteralPath (Join-Path $temp 'GrepWinMode.inc') -Encoding utf8 -Value "#define GREP_EXE_TEXT $([int]$grepExeText)"
     $moduleStart = $source.IndexOf("            // Notepad3 path (for grepWin's EditorCmd)", $grepStart, [StringComparison]::Ordinal)
     $moduleEnd = $source.IndexOf('            Path_Release(hLngFilePath);', $moduleStart, [StringComparison]::Ordinal)
     if ($moduleStart -lt 0 -or $moduleEnd -lt 0) { throw 'Missing grepWin editor module preparation' }
@@ -291,10 +293,20 @@ try {
         Set-Content -LiteralPath (Join-Path $temp "$name.inc") -Encoding utf8 -Value $source.Substring($start, $body + $end.Index + 1 - $start)
     }
     Set-Content -LiteralPath (Join-Path $temp 'FileBrowserMode.inc') -Encoding utf8 -Value "#define FILE_BROWSER_TEXT $([int]$source.Contains('Path_IsRelativePath(exe.c_str())'))"
-    $grepPrepareStart = $source.IndexOf('    HPATHL hExeFilePath = Path_Allocate(NULL);', $grepStart, [StringComparison]::Ordinal)
+    $grepFunction = $source.IndexOf('void DialogGrepWin(', $grepStart, [StringComparison]::Ordinal)
+    $grepPrepareStart = if ($grepExeText) {
+        $source.IndexOf('    std::wstring exe;', $grepFunction, [StringComparison]::Ordinal)
+    } else {
+        $source.IndexOf('    HPATHL hExeFilePath = Path_Allocate(NULL);', $grepFunction, [StringComparison]::Ordinal)
+    }
     $grepPrepareEnd = $source.IndexOf('    // detect PortableApps installation', $grepPrepareStart, [StringComparison]::Ordinal)
     if ($grepPrepareStart -lt 0 -or $grepPrepareEnd -lt 0) { throw 'Missing grepWin executable preparation' }
     Set-Content -LiteralPath (Join-Path $temp 'GrepWinPrepare.inc') -Encoding utf8 -Value $source.Substring($grepPrepareStart, $grepPrepareEnd - $grepPrepareStart)
+    if ($grepExeText) {
+        $iniEnd = $source.IndexOf('        // INI-File sections for cmdln settings', $grepPrepareEnd, [StringComparison]::Ordinal)
+        if ($iniEnd -lt 0) { throw 'Missing grepWin INI path preparation' }
+        Set-Content -LiteralPath (Join-Path $temp 'GrepWinIni.inc') -Encoding utf8 -Value $source.Substring($grepPrepareEnd, $iniEnd - $grepPrepareEnd)
+    }
     & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl $workerFlags /std:c++20 /EHsc /I`"$temp`" `"$PSScriptRoot\TestNewWindow.cpp`" DynStrg.obj /Fe:TestNewWindow.exe /link /OPT:REF user32.lib shlwapi.lib"
     if ($LASTEXITCODE -ne 0) { throw 'New window test build failed' }
     & (Join-Path $temp 'TestNewWindow.exe')
