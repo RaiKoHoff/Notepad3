@@ -393,9 +393,8 @@ static void PrependLongPathPrefix(HPATHL hpth_in_out)
 }
 // ----------------------------------------------------------------------------
 
-static LPCWSTR _Path_SkipLPPrefix(const HSTRINGW hpth_str)
+static LPCWSTR _Path_SkipLPPrefixText(LPCWSTR start)
 {
-    LPCWSTR start = StrgGet(hpth_str);
     if (wcsstr(start, PATHUNC_PREFIX1) == start) {
         start += wcslen(PATHUNC_PREFIX1) - 1;
     }
@@ -403,6 +402,11 @@ static LPCWSTR _Path_SkipLPPrefix(const HSTRINGW hpth_str)
         start += wcslen(PATHLONG_PREFIX);
     }
     return start;
+}
+
+static LPCWSTR _Path_SkipLPPrefix(const HSTRINGW hpth_str)
+{
+    return _Path_SkipLPPrefixText(StrgGet(hpth_str));
 }
 // ----------------------------------------------------------------------------
 
@@ -799,22 +803,26 @@ static LPCWSTR _Path_SkipRoot(const HPATHL hpth)
 //  _Path_IsRelative()
 //  TODO: §§§ make LongPath version instead of slicing MAX_PATH
 //
-static bool _Path_IsRelative(const HPATHL hpth)
+static bool _Path_IsRelativeText(LPCWSTR path, size_t length)
 {
-    HSTRINGW hstr = ToHStrgW(hpth);
-    if (!hstr || !StrgGet(hstr))
+    if (!path)
         return true; // empty is relative
 
-    LPCWSTR const skip = _Path_SkipLPPrefix(hstr);
+    LPCWSTR const skip = _Path_SkipLPPrefixText(path);
 
-    if (StrgGetLength(hstr) >= MAX_PATH_EXPLICIT) {
+    if (length >= MAX_PATH_EXPLICIT) {
         WCHAR prefix[MAX_PATH_EXPLICIT + 1];
-        LPCWSTR const path = StrgGet(hstr);
         wmemcpy(prefix, path, MAX_PATH_EXPLICIT);
         prefix[MAX_PATH_EXPLICIT] = L'\0';
         return PathIsRelativeW(prefix + (skip - path)) != FALSE;
     }
     return PathIsRelativeW(skip) != FALSE;
+}
+
+static bool _Path_IsRelative(const HPATHL hpth)
+{
+    HSTRINGW hstr = ToHStrgW(hpth);
+    return _Path_IsRelativeText(hstr ? StrgGet(hstr) : NULL, hstr ? StrgGetLength(hstr) : 0);
 }
 // ----------------------------------------------------------------------------
 
@@ -1592,6 +1600,11 @@ void PTHAPI Path_GetAppDirectory(HPATHL hpth_out)
 bool PTHAPI Path_IsRelative(const HPATHL hpath)
 {
     return _Path_IsRelative(hpath);
+}
+
+extern "C++" bool Path_IsRelativePath(LPCWSTR path)
+{
+    return _Path_IsRelativeText(path, path ? wcslen(path) : 0);
 }
 // ----------------------------------------------------------------------------
 

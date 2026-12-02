@@ -5592,45 +5592,39 @@ bool DialogNewWindow(HWND hwnd, bool bSaveBeforeOpen, const HPATHL hFilePath, WI
 //
 void DialogFileBrowse(HWND hwnd)
 {
-    HPATHL hExeFile = NULL;
     HPATHL hTemp = NULL;
     DWORD error = ERROR_SUCCESS;
     try {
         error = [&]() -> DWORD {
             std::wstring params(PATHLONG_MAX_CCH, L'\0');
-            hExeFile = Path_Allocate(NULL);
-            wchar_t* const exe = Path_WriteAccessBuf(hExeFile, PATHLONG_MAX_CCH);
-            if (!exe || Path_GetBufCount(hExeFile) < PATHLONG_MAX_CCH) {
-                return ERROR_OUTOFMEMORY;
-            }
+            std::wstring exe(PATHLONG_MAX_CCH, L'\0');
             if (!Settings2.FileBrowserPath.empty()) {
                 if (Settings2.FileBrowserPath.size() >= PATHLONG_MAX_CCH) {
                     return ERROR_INSUFFICIENT_BUFFER;
                 }
-                ExtractFirstArgument(Settings2.FileBrowserPath.c_str(), exe, params.data(), PATHLONG_MAX_CCH);
-                Path_Sanitize(hExeFile);
-                if (!Path_ExpandEnvStringsChecked(hExeFile)) {
+                ExtractFirstArgument(Settings2.FileBrowserPath.c_str(), exe.data(), params.data(), PATHLONG_MAX_CCH);
+                exe.resize(wcslen(exe.c_str()));
+                if (Path_ExpandToolSetting(exe) != ERROR_SUCCESS) {
                     return ERROR_INVALID_DATA;
                 }
             }
+            else {
+                exe.clear();
+            }
             params.resize(wcslen(params.c_str()));
-            if (StrStrIW(Path_Get(hExeFile), L"explorer.exe") && params.empty()) {
+            if (StrStrIW(exe.c_str(), L"explorer.exe") && params.empty()) {
                 SendWMCommand(hwnd, IDM_FILE_EXPLORE_DIR);
                 return ERROR_SUCCESS;
             }
-            if (Path_IsEmpty(hExeFile) &&
-                (Path_Reset(hExeFile, Constants.FileBrowserMiniPath) <= 0 ||
-                 !Path_Get(hExeFile) || wcscmp(Path_Get(hExeFile), Constants.FileBrowserMiniPath) != 0)) {
-                return ERROR_OUTOFMEMORY;
-            }
-            if (Path_IsRelative(hExeFile)) {
+            if (exe.empty()) { exe.assign(Constants.FileBrowserMiniPath); }
+            if (Path_IsRelativePath(exe.c_str())) {
                 LPCWSTR const module = Paths.ModuleDirectory.c_str();
                 hTemp = Path_Allocate(module);
                 if (!hTemp || !Path_Get(hTemp) || wcscmp(Path_Get(hTemp), module) != 0 ||
-                    !Path_Append(hTemp, Path_Get(hExeFile))) {
+                    !Path_Append(hTemp, exe.c_str())) {
                     return ERROR_OUTOFMEMORY;
                 }
-                if (Path_IsExistingFile(hTemp)) { Path_Swap(hExeFile, hTemp); }
+                if (Path_IsExistingFile(hTemp)) { exe.assign(Path_Get(hTemp)); }
                 Path_Release(hTemp);
                 hTemp = NULL;
             }
@@ -5642,7 +5636,7 @@ void DialogFileBrowse(HWND hwnd)
             SHELLEXECUTEINFO sei = { sizeof(SHELLEXECUTEINFO) };
             sei.fMask = SEE_MASK_FLAG_NO_UI | SEE_MASK_NOZONECHECKS;
             sei.hwnd = hwnd;
-            sei.lpFile = Path_Get(hExeFile);
+            sei.lpFile = exe.c_str();
             sei.lpParameters = params.c_str();
             sei.nShow = SW_SHOWNORMAL;
             ShellExecuteExW(&sei);
@@ -5659,7 +5653,6 @@ void DialogFileBrowse(HWND hwnd)
         error = ERROR_INSUFFICIENT_BUFFER;
     }
     Path_Release(hTemp);
-    Path_Release(hExeFile);
     if (error != ERROR_SUCCESS) { InfoBoxLastError(L"DialogFileBrowse", error); }
 }
 

@@ -349,6 +349,27 @@ bool TestCurrentDirectoryText(HPATHL path) {
     return true;
 }
 #endif
+#if HAS_RELATIVE_PATH_TEXT
+bool TestRelativePathText() {
+    if (!Path_IsRelativePath(nullptr)) { return false; }
+    for (LPCWSTR input : { L"", L"file.exe", L"..\\file.exe", L"C:file.exe", L"C:\\file.exe",
+            L"\\rooted", L"\\\\server\\share\\file", L"\\\\?\\C:\\file", L"\\\\?\\UNC\\server\\share\\file",
+            L"\\\\.\\device\\file" }) {
+        HPATHL const path = Path_Allocate(input);
+        bool const matches = path && Path_IsRelative(path) == Path_IsRelativePath(input);
+        Path_Release(path);
+        if (!matches) { return false; }
+    }
+    for (LPCWSTR prefix : { L"relative\\", L"C:\\", L"\\\\server\\share\\", L"\\\\?\\C:\\", L"\\\\?\\UNC\\server\\share\\" }) {
+        std::wstring const input = std::wstring(prefix) + std::wstring(MAX_PATH_EXPLICIT + 5, L'x');
+        HPATHL const path = Path_Allocate(input.c_str());
+        bool const matches = path && Path_IsRelative(path) == Path_IsRelativePath(input.c_str());
+        Path_Release(path);
+        if (!matches) { return false; }
+    }
+    return true;
+}
+#endif
 LPVOID WINAPI TestHeapAlloc(HANDLE heap, DWORD flags, SIZE_T size) {
     if (failHeapAt && --failHeapAt == 0) { return nullptr; }
     return HeapAlloc(heap, flags, size);

@@ -289,6 +289,7 @@ try {
         if (!$end.Success) { throw "Missing $name end" }
         Set-Content -LiteralPath (Join-Path $temp "$name.inc") -Encoding utf8 -Value $source.Substring($start, $body + $end.Index + 1 - $start)
     }
+    Set-Content -LiteralPath (Join-Path $temp 'FileBrowserMode.inc') -Encoding utf8 -Value "#define FILE_BROWSER_TEXT $([int]$source.Contains('Path_IsRelativePath(exe.c_str())'))"
     $grepPrepareStart = $source.IndexOf('    HPATHL hExeFilePath = Path_Allocate(NULL);', $grepStart, [StringComparison]::Ordinal)
     $grepPrepareEnd = $source.IndexOf('    // detect PortableApps installation', $grepPrepareStart, [StringComparison]::Ordinal)
     if ($grepPrepareStart -lt 0 -or $grepPrepareEnd -lt 0) { throw 'Missing grepWin executable preparation' }

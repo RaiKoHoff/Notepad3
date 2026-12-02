@@ -49,6 +49,7 @@ DWORD Path_BrowseDirectoryText(HWND owner, LPCWSTR title, std::wstring& director
 bool Path_GetFileAttributesExPath(LPCWSTR path, GET_FILEEX_INFO_LEVELS level, LPVOID info);
 DWORD Path_GetFileAttributesPath(LPCWSTR path);
 bool Path_IsValidUNCPath(LPCWSTR path);
+bool Path_IsRelativePath(LPCWSTR path);
 LPCWSTR Path_FindFileNamePath(LPCWSTR path);
 // Views are invalidated by mutation or release of their source and may not be NUL-terminated.
 std::wstring_view Path_DirectoryViewText(LPCWSTR path);

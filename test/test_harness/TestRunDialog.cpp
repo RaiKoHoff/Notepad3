@@ -49,6 +49,7 @@ static int failNewAt;
 static int failExpansionAt;
 static bool failKnownFolder;
 static bool fallbackKnownFolder;
+static bool browserKnownFolder;
 static bool growExpansion;
 static int failCurrentDirectory;
 static bool failModuleFileName;
@@ -60,6 +61,9 @@ static int exploreCommands;
 static int adminSearchMode;
 static int adminSearchCalls;
 static bool grepExecutableExists;
+static bool browserExistsOverride;
+static bool browserExistsResult;
+static std::wstring browserCandidate;
 static std::wstring grepExecutable;
 static std::wstring grepDirectory;
 static std::wstring grepPreparedOptions;
@@ -113,6 +117,14 @@ extern "C" HRESULT WINAPI TestRunGetKnownFolderPath(REFKNOWNFOLDERID folder, DWO
     if (fallbackKnownFolder) {
         *output = nullptr;
         return E_FAIL;
+    }
+    if (browserKnownFolder) {
+        LPCWSTR const value = L"D:\\Desktop";
+        size_t const bytes = (wcslen(value) + 1) * sizeof(WCHAR);
+        *output = static_cast<PWSTR>(CoTaskMemAlloc(bytes));
+        if (!*output) { return E_OUTOFMEMORY; }
+        CopyMemory(*output, value, bytes);
+        return S_OK;
     }
     return SHGetKnownFolderPath(folder, flags, token, output);
 }
@@ -307,7 +319,15 @@ static DWORD TestAdminSearchPath(LPCWSTR, LPCWSTR, LPCWSTR, DWORD capacity, LPWS
 #define IDS_MUI_ERR_ADMINEXE 7
 #define IDM_FILE_EXPLORE_DIR 8
 #define SearchPathW TestAdminSearchPath
+#include "FileBrowserMode.inc"
+static bool TestBrowserExists(HPATHL path) {
+    if (!browserExistsOverride) { return Path_IsExistingFile(path); }
+    browserCandidate = Path_Get(path) ? Path_Get(path) : L"";
+    return browserExistsResult;
+}
+#define Path_IsExistingFile TestBrowserExists
 #include "DialogFileBrowse.inc"
+#undef Path_IsExistingFile
 #include "DialogAdminExe.inc"
 #undef SearchPathW
 static bool TestGrepExecutableExists(HPATHL) { return grepExecutableExists; }
@@ -376,15 +396,50 @@ int main() {
     DialogFileBrowse(nullptr);
     CHECK(launches == 2 && toolError == ERROR_INSUFFICIENT_BUFFER);
     Settings2.FileBrowserPath = L"C:\\Tools\\browser.exe";
+#if FILE_BROWSER_TEXT
+    Settings2.FileBrowserPath = L"browser.exe";
+#endif
     failAllocationAt = 1;
     DialogFileBrowse(nullptr);
     CHECK(launches == 2 && toolError == ERROR_OUTOFMEMORY && !failAllocationAt);
+    Settings2.FileBrowserPath = L"C:\\Tools\\browser.exe";
     failNewAt = 1;
     DialogFileBrowse(nullptr);
     CHECK(launches == 2 && toolError == ERROR_OUTOFMEMORY && !failNewAt);
+    failLength = true;
+    DialogFileBrowse(nullptr);
+    CHECK(launches == 2 && toolError == ERROR_INSUFFICIENT_BUFFER && !failLength);
     Settings2.FileBrowserPath = L"C:\\Tools\\browser.exe " + std::wstring(PATHLONG_MAX_CCH - 26, L'x');
     DialogFileBrowse(nullptr);
     CHECK(launches == 2 && toolError == ERROR_INSUFFICIENT_BUFFER);
+    int const browserStart = launches;
+    browserExistsOverride = true;
+    browserExistsResult = false;
+    Settings2.FileBrowserPath = L"folder\\..\\browser.exe /arg";
+    DialogFileBrowse(nullptr);
+    CHECK(launches == browserStart + 1 && launchedFile == L"folder\\..\\browser.exe");
+    CHECK(browserCandidate == L"C:\\Notepad3\\browser.exe" && launchedArguments == L"/arg \"C:\\Docs\\current file.txt\"");
+    browserExistsResult = true;
+    DialogFileBrowse(nullptr);
+    CHECK(launches == browserStart + 2 && launchedFile == L"C:\\Notepad3\\browser.exe");
+    CHECK(SetEnvironmentVariableW(L"NP3_BROWSER_TEST", L"D:\\Program Files"));
+    Settings2.FileBrowserPath = L"\"%NP3_BROWSER_TEST%\\browser.exe\" /env";
+    DialogFileBrowse(nullptr);
+    CHECK(launches == browserStart + 3 && launchedFile == L"D:\\Program Files\\browser.exe");
+    CHECK(launchedArguments == L"/env \"C:\\Docs\\current file.txt\"");
+    CHECK(SetEnvironmentVariableW(L"NP3_BROWSER_TEST", nullptr));
+    failExpansionAt = 1;
+    DialogFileBrowse(nullptr);
+    CHECK(launches == browserStart + 3 && toolError == ERROR_INVALID_DATA && !failExpansionAt);
+    browserKnownFolder = true;
+    Settings2.FileBrowserPath = L"%CSIDL:DESKTOP%\\browser.exe";
+    DialogFileBrowse(nullptr);
+    CHECK(launches == browserStart + 4 && launchedFile == L"D:\\Desktop\\browser.exe");
+    failKnownFolder = true;
+    DialogFileBrowse(nullptr);
+    CHECK(launches == browserStart + 4 && toolError == ERROR_INVALID_DATA);
+    failKnownFolder = browserKnownFolder = false;
+    browserExistsOverride = false;
     launches = toolErrors = 0;
     Settings2.AdministrationTool = L"admin.exe";
     DialogAdminExe(nullptr, true);

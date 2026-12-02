@@ -47,6 +47,9 @@ bool TestAppDirectoryText(HPATHL path);
 #if HAS_CURRENT_DIRECTORY_TEXT
 bool TestCurrentDirectoryText(HPATHL path);
 #endif
+#if HAS_RELATIVE_PATH_TEXT
+bool TestRelativePathText(void);
+#endif
 void TestObservePath(LPCWSTR path, LPCWSTR expected);
 int TestObservedPathCalls(void);
 int TestObservedPathChanges(void);
@@ -250,6 +253,9 @@ int main(void)
 #endif
 #if HAS_CURRENT_DIRECTORY_TEXT
     CHECK(TestCurrentDirectoryText(path));
+#endif
+#if HAS_RELATIVE_PATH_TEXT
+    CHECK(TestRelativePathText());
 #endif
 
     TestSetPersistenceMode(1);
