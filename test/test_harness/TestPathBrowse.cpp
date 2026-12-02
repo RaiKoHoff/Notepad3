@@ -19,6 +19,10 @@ int TestShellLoads();
 void TestShellSetResult(LPCWSTR);
 void TestFailNew(int);
 bool TestNewFailed();
+void TestFailLength();
+bool TestLengthFailed();
+void TestSetCacheMode(int);
+int TestCurrentCalls();
 LPCWSTR TestShellSavePath();
 }
 
@@ -53,7 +57,41 @@ int main()
         CHECK(TestBrowseItemReleases() == (mode == 7 ? 0 : mode == 6 ? 1 : 2));
     }
 
-    HPATHL path = Path_Allocate(original.c_str());
+    directory.clear();
+    TestSetBrowseMode(1);
+    TestSetCacheMode(3);
+    CHECK(Path_BrowseDirectoryText(nullptr, L"title", directory) == ERROR_PATH_NOT_FOUND);
+    CHECK(directory.empty() && TestCurrentCalls() == 1 && TestBrowseShows() == 0);
+    TestSetCacheMode(4);
+    CHECK(Path_BrowseDirectoryText(nullptr, L"title", directory) == ERROR_PATH_NOT_FOUND);
+    CHECK(directory.empty() && TestCurrentCalls() == 1 && TestBrowseShows() == 0);
+    TestSetCacheMode(1);
+    TestFailNew(1);
+    CHECK(Path_BrowseDirectoryText(nullptr, L"title", directory) == ERROR_PATH_NOT_FOUND);
+    CHECK(TestNewFailed() && directory.empty() && TestCurrentCalls() == 0 && TestBrowseShows() == 0);
+    HPATHL path = Path_Allocate(NULL);
+    CHECK(path && Path_GetCurrentDirectory(path) && TestCurrentCalls() == 1);
+    Path_Release(path);
+    TestSetCacheMode(2);
+    TestFailNew(1);
+    CHECK(Path_BrowseDirectoryText(nullptr, L"title", directory) == ERROR_OUTOFMEMORY);
+    CHECK(TestNewFailed() && directory.empty() && TestCurrentCalls() == 0 && TestBrowseShows() == 0);
+    TestFailLength();
+    CHECK(Path_BrowseDirectoryText(nullptr, L"title", directory) == ERROR_FILENAME_EXCED_RANGE);
+    CHECK(TestLengthFailed() && directory.empty() && TestCurrentCalls() == 0 && TestBrowseShows() == 0);
+    CHECK(Path_BrowseDirectoryText(nullptr, L"title", directory) == ERROR_SUCCESS);
+    CHECK(wcscmp(TestBrowseInitial(), L"D:\\first\\working") == 0 && TestCurrentCalls() == 0);
+    path = Path_Allocate(original.c_str());
+    CHECK(path != nullptr);
+    TestSetBrowseMode(1);
+    CHECK(Path_BrowseDirectory(nullptr, L"title", path, nullptr, true));
+    CHECK(wcscmp(TestBrowseInitial(), L"D:\\first\\working") == 0 && TestCurrentCalls() == 0);
+    CHECK(wcscmp(Path_Get(path), L"D:\\selected\\directory-long-enough-to-allocate") == 0);
+    Path_Release(path);
+    CHECK(Path_GetCurrentDirectory(nullptr));
+    TestSetCacheMode(0);
+
+    path = Path_Allocate(original.c_str());
     CHECK(path != nullptr);
     TestSetBrowseMode(1);
     CHECK(Path_BrowseDirectory(nullptr, L"title", path, path, true));

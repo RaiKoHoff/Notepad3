@@ -2479,11 +2479,7 @@ static DWORD _PathBrowseDirectory(HWND hwndParent, LPCWSTR lpszTitle, LPCWSTR ba
         if (base && *base) {
             initial.assign(base);
         } else {
-            OwnedPath const current(Path_Allocate(NULL));
-            if (!current) { return ERROR_OUTOFMEMORY; }
-            Path_GetCurrentDirectory(current.get());
-            if (Path_IsEmpty(current.get())) { return ERROR_PATH_NOT_FOUND; }
-            initial.assign(Path_Get(current.get()));
+            if (!Path_GetCurrentDirectoryText(initial) || initial.empty()) { return ERROR_PATH_NOT_FOUND; }
         }
     }
     catch (const std::bad_alloc&) { return ERROR_OUTOFMEMORY; }
