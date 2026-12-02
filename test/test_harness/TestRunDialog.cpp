@@ -35,6 +35,7 @@ static bool failSetText;
 static std::wstring launchedFile;
 static std::wstring launchedArguments;
 static std::wstring launchedDirectory;
+static bool launchedDirectoryNull;
 static ULONG launchedMask;
 static bool shellSuccess;
 static bool changeCurrentDuringShell;
@@ -139,6 +140,7 @@ static BOOL TestShellExecuteExW(SHELLEXECUTEINFOW* info) {
     if (changeCurrentDuringShell) { Path_Reset(Paths.CurrentFile, L"D:\\changed\\replacement.txt"); }
     launchedFile = info->lpFile ? info->lpFile : L"";
     launchedArguments = info->lpParameters ? info->lpParameters : L"";
+    launchedDirectoryNull = info->lpDirectory == nullptr;
     launchedDirectory = info->lpDirectory ? info->lpDirectory : L"";
     launchedMask = info->fMask;
     info->hInstApp = reinterpret_cast<HINSTANCE>(static_cast<INT_PTR>(shellSuccess ? 33 : 0));
@@ -186,7 +188,7 @@ static bool FileOpenDlg(HWND, HPATHL path, LPCWSTR, LPCWSTR filter, LPCWSTR, DWO
 #define IDC_COMMANDLINE 1
 #define IDC_SEARCHEXE 2
 #define IDS_MUI_FILTER_EXE 3
-#if STANDARD_RUN_EXECUTE
+#if RUN_USES_PARENT_DIR
 #include "RunParentDir.inc"
 #endif
 static void ExecuteRunCommand() {
@@ -650,7 +652,36 @@ int main() {
     SetEnvironmentVariableW(L"NP3_RUN_TEST", nullptr);
 
 #if STANDARD_RUN_EXECUTE
+    struct DirectoryCase { LPCWSTR file; LPCWSTR directory; bool isNull; };
+    for (DirectoryCase const& entry : {
+        DirectoryCase{ L"C:\\Work\\document.txt", L"C:\\Work", false },
+        DirectoryCase{ L"C:\\document.txt", L"C:\\", false },
+        DirectoryCase{ L"C:", L"C:\\", false },
+        DirectoryCase{ L"1:\\document.txt", L"1:\\", false },
+        DirectoryCase{ L"filename.txt", L"filename.txt", false },
+        DirectoryCase{ L"\\", L"", false },
+        DirectoryCase{ L"", L"", true }
+    }) {
+        CHECK(Path_Reset(Paths.CurrentFile, entry.file) > 0);
+        launches = closed = 0;
+        runCommand = L"notepad.exe";
+        ExecuteRunCommand();
+        CHECK(launches == 1 && closed == 1 && launchedDirectory == entry.directory && launchedDirectoryNull == entry.isNull);
+    }
+
+    CHECK(Path_Reset(Paths.CurrentFile, L"C:\\a-directory-long-enough-to-allocate\\document.txt") > 0);
+    changeCurrentDuringShell = true;
+    launches = closed = 0;
+    ExecuteRunCommand();
+    changeCurrentDuringShell = false;
+    CHECK(launches == 1 && closed == 1 && launchedDirectory == L"C:\\a-directory-long-enough-to-allocate");
+
     Path_Release(Paths.CurrentFile);
+    Paths.CurrentFile = nullptr;
+    launches = closed = 0;
+    ExecuteRunCommand();
+    CHECK(launches == 1 && closed == 1 && launchedDirectoryNull);
+
     Paths.CurrentFile = Path_Allocate(L"C:\\document.txt");
     launches = closed = 0;
     runCommand = L"notepad.exe";
@@ -688,20 +719,14 @@ int main() {
     ExecuteRunCommand();
     CHECK(launches == 0 && closed == 0 && diagnostics == 1);
 
-    runCommand = L"notepad.exe /test";
-    for (int failure = 1; failure <= 2; ++failure) {
-        launches = closed = diagnostics = 0;
-        failAllocationAt = failure;
-        ExecuteRunCommand();
-        CHECK(failAllocationAt == 0 && launches == 0 && closed == 0 && diagnostics == 1);
-    }
     launches = closed = diagnostics = 0;
     runCommand = L"Notepad3 /test";
     failAllocationAt = 1;
     ExecuteRunCommand();
     CHECK(failAllocationAt == 0 && launches == 0 && closed == 0 && diagnostics == 1);
+    CHECK(Path_Reset(Paths.CurrentFile, L"C:\\a-directory-long-enough-to-allocate\\document.txt") > 0);
     runCommand = L"notepad.exe /test";
-    for (int failure = 1; failure <= 4; ++failure) {
+    for (int failure = 1; failure <= 5; ++failure) {
         launches = closed = diagnostics = 0;
         failNewAt = failure;
         ExecuteRunCommand();

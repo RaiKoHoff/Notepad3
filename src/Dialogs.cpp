@@ -1706,7 +1706,6 @@ CASE_WM_CTLCOLOR_SET:
 
         case IDOK: {
             HPATHL modulePath = NULL;
-            HPATHL pthDirectory = NULL;
             DWORD error = ERROR_SUCCESS;
             try {
                 error = [&]() -> DWORD {
@@ -1748,12 +1747,13 @@ CASE_WM_CTLCOLOR_SET:
                         }
                         executable = Path_Get(modulePath);
                     }
-                    if (Path_IsNotEmpty(Paths.CurrentFile)) {
-                        pthDirectory = Path_Copy(Paths.CurrentFile);
-                        if (Path_IsEmpty(pthDirectory)) {
-                            return ERROR_OUTOFMEMORY;
+                    bool const hasDirectory = Path_IsNotEmpty(Paths.CurrentFile);
+                    std::wstring directory;
+                    if (hasDirectory) {
+                        directory.assign(Path_DirectoryView(Paths.CurrentFile));
+                        if (directory.size() == 2 && directory[1] == L':') {
+                            directory.push_back(L'\\');
                         }
-                        _GetParentDir(pthDirectory);
                     }
 
                     SHELLEXECUTEINFO sei = { sizeof(SHELLEXECUTEINFO) };
@@ -1762,7 +1762,7 @@ CASE_WM_CTLCOLOR_SET:
                     sei.lpVerb = NULL;
                     sei.lpFile = executable;
                     sei.lpParameters = args.c_str();
-                    sei.lpDirectory = Path_Get(pthDirectory);
+                    sei.lpDirectory = hasDirectory ? directory.c_str() : NULL;
                     sei.nShow = SW_SHOWNORMAL;
                     if (bQuickExit) {
                         sei.fMask |= SEE_MASK_NOZONECHECKS;
@@ -1781,7 +1781,6 @@ CASE_WM_CTLCOLOR_SET:
             catch (const std::length_error&) {
                 error = ERROR_INSUFFICIENT_BUFFER;
             }
-            Path_Release(pthDirectory);
             Path_Release(modulePath);
             if (error != ERROR_SUCCESS) {
                 DiagLog(L"Run dialog command preparation failed: %lu\n", error);
