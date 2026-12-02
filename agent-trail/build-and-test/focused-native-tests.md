@@ -55,6 +55,6 @@ The Dialogs runner extracts default-button mapping and file-filter conversion an
 
 The Edit runner extracts EOL detection, numeric helpers, selection/undo sequencing and logical-sort comparators. It uses scripted Scintilla stubs and real Windows logical string comparison; it does not exercise actual Scintilla, file I/O, TinyExpr or GUI behavior.
 
-The Notepad3 runner extracts expression-result formatting and links it to a C caller with the TinyExpr bit-width query stubbed. It covers decimal, hexadecimal, binary, logical and bounded-buffer formatting, not expression parsing, startup or editor UI.
+The Notepad3 runner extracts expression-result formatting and links it to a C caller with the TinyExpr bit-width query stubbed. It covers decimal, hexadecimal, binary, logical and bounded-buffer formatting, not expression parsing. It also exercises extracted startup parsing and relaunch logic with stubbed process launches, not full startup integration or editor UI.
 
 The TinyExpr runner links the real interface and library to a C++ caller; see [TinyExpr++ and the Notepad3 interface](../domain/tinyexpr-wrapper.md#test) for coverage and locale limits.

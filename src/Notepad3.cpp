@@ -14267,70 +14267,83 @@ bool LaunchNewInstance(HWND hwnd, LPCWSTR lpszParameter, LPCWSTR lpszFilePath)
 bool RelaunchMultiInst()
 {
     if (Flags.MultiFileArg && (s_cFileList > 1)) {
+        try {
+            std::wstring sourceCommand(GetCommandLine());
+            size_t maxFileLength = 0;
+            for (int i = 0; i < s_cFileList; i++) {
+                maxFileLength = max_s(maxFileLength, s_fileList[i].size());
+            }
+            constexpr size_t positionCapacity = 80;
+            constexpr size_t extraCapacity = positionCapacity + COUNTOF(L" /n - ") + 1;
+            if (sourceCommand.size() > sourceCommand.max_size() - extraCapacity ||
+                maxFileLength > sourceCommand.max_size() - sourceCommand.size() - extraCapacity) {
+                throw std::length_error("multi-file command line");
+            }
+            size_t const len = sourceCommand.size() + maxFileLength + extraCapacity;
+            std::wstring command(len, L'\0');
+            if (s_cchiFileList < 0 || static_cast<size_t>(s_cchiFileList) > sourceCommand.size()) {
+                InfoBoxLastError(L"RelaunchMultiInst", ERROR_INVALID_DATA);
+                return true;
+            }
+            StrTab2Space(sourceCommand.data());
+            sourceCommand.resize(static_cast<size_t>(s_cchiFileList));
 
-        LPWSTR lpCmdLine = StrDup(GetCommandLine());
+            int fileListOffset = s_cchiFileList;
+            WCHAR* const start = sourceCommand.data();
+            WCHAR* separator = start + s_cchiFileList;
+            while (separator > start && separator[-1] == L' ') { --separator; }
+            bool const hasSeparator = separator > start && (separator[-1] == L'-' || separator[-1] == L'+') &&
+                (separator == start + 1 || separator[-2] == L' ');
+            WCHAR* pwch = CharPrev(start, StrEnd(start, 0));
+            int k = 0;
+            while (pwch >= start && (*pwch == L' ' || *pwch == L'-' || *pwch == L'+')) {
+                *pwch = L' ';
+                if (k++ > 1) {
+                    --fileListOffset;
+                }
+                if (pwch == start) { break; }
+                pwch = CharPrev(start, pwch);
+            }
+            s_cchiFileList = fileListOffset;
 
-        size_t fl = 0;
-        for (int i = 0; i < s_cFileList; i++) {
-            fl = max_s(fl, s_fileList[i].size());
+            int const offset = Settings2.LaunchInstanceWndPosOffset;
+
+            for (int i = 0; i < s_cFileList; i++) {
+
+                WININFO wi = g_IniWinInfo;
+                wi.x += (i * offset);
+                wi.y += (i * offset);
+                WCHAR wchPos[positionCapacity] = { L'\0' };
+                if (!Globals.CmdLnFlag_PosParam) {
+                    StringCchPrintf(wchPos, COUNTOF(wchPos), L" -pos " WINDOWPOS_STRGFORMAT, wi.x, wi.y, wi.cx, wi.cy, wi.dpi, (int)wi.max);
+                }
+                size_t const pl = StringCchLen(wchPos, COUNTOF(wchPos)) + 1;
+
+                StringCchCopy(command.data(), len, sourceCommand.c_str());
+                StringCchCat(command.data(), len, wchPos);
+                size_t const insertAt = hasSeparator ? static_cast<size_t>(fileListOffset) + pl : StringCchLen(command.c_str(), len);
+                StringCchCopy(command.data() + insertAt, len - insertAt, L" /n - ");
+                StringCchCat(command.data(), len, s_fileList[i].c_str());
+
+                s_fileList[i].clear();
+
+                STARTUPINFO si = { sizeof(STARTUPINFO) };
+                PROCESS_INFORMATION pi = { 0 };
+                CreateProcessW(NULL, command.data(), NULL, NULL, false, CREATE_NEW_PROCESS_GROUP, NULL, Paths.WorkingDirectory.c_str(), &si, &pi);
+                //~WaitForSingleObject(pi.hProcess, INFINITE);
+                WaitForSingleObject(pi.hProcess, 125); // pause 125ms to start next
+                CloseHandle(pi.hThread);
+                CloseHandle(pi.hProcess);
+            }
+
+            s_argFilePath.clear();
         }
-        size_t len = StringCchLen(lpCmdLine,0) + fl + 80ULL;
-        LPWSTR lpCmdLineNew = (LPWSTR)AllocMem(sizeof(WCHAR) * len, HEAP_ZERO_MEMORY);
-        if (!lpCmdLine || !lpCmdLineNew) {
-            LocalFree(lpCmdLine);
-            FreeMem(lpCmdLineNew);
+        catch (const std::bad_alloc&) {
             InfoBoxLastError(L"RelaunchMultiInst", ERROR_OUTOFMEMORY);
-            return true;
         }
-
-        StrTab2Space(lpCmdLine);
-        StringCchCopy(lpCmdLine + s_cchiFileList, 2, L"");
-
-        WCHAR* pwch = CharPrev(lpCmdLine, StrEnd(lpCmdLine, len));
-        int k = 0;
-        while (*pwch == L' ' || *pwch == L'-' || *pwch == L'+') {
-            *pwch = L' ';
-            pwch = CharPrev(lpCmdLine, pwch);
-            if (k++ > 1) {
-                s_cchiFileList--;
-            }
+        catch (const std::length_error&) {
+            InfoBoxLastError(L"RelaunchMultiInst", ERROR_OUTOFMEMORY);
         }
-
-        int const offset = Settings2.LaunchInstanceWndPosOffset;
-
-        for (int i = 0; i < s_cFileList; i++) {
-
-            WININFO wi = g_IniWinInfo;
-            wi.x += (i * offset);
-            wi.y += (i * offset);
-            WCHAR wchPos[80] = { L'\0' };
-            if (!Globals.CmdLnFlag_PosParam) {
-                StringCchPrintf(wchPos, COUNTOF(wchPos), L" -pos " WINDOWPOS_STRGFORMAT, wi.x, wi.y, wi.cx, wi.cy, wi.dpi, (int)wi.max);
-            }
-            size_t const pl = StringCchLen(wchPos, 80) + 1;
-
-            StringCchCopy(lpCmdLineNew, len, lpCmdLine);
-            StringCchCat(lpCmdLineNew, len, wchPos);
-            StringCchCopy(lpCmdLineNew + s_cchiFileList + pl, 8, L" /n - ");
-            StringCchCat(lpCmdLineNew, len, s_fileList[i].c_str());
-
-            s_fileList[i].clear();
-
-            STARTUPINFO si = { sizeof(STARTUPINFO) };
-            PROCESS_INFORMATION pi = { 0 };
-            CreateProcessW(NULL, lpCmdLineNew, NULL, NULL, false, CREATE_NEW_PROCESS_GROUP, NULL, Paths.WorkingDirectory.c_str(), &si, &pi);
-            //~WaitForSingleObject(pi.hProcess, INFINITE);
-            WaitForSingleObject(pi.hProcess, 125); // pause 125ms to start next
-            CloseHandle(pi.hThread);
-            CloseHandle(pi.hProcess);
-        }
-
-        LocalFree(lpCmdLine); // StrDup()
-        lpCmdLine = NULL;
-        FreeMem(lpCmdLineNew);
-        lpCmdLineNew = NULL;
-        s_argFilePath.clear();
-
         return true;
     }
 

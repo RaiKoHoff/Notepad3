@@ -21,10 +21,12 @@ CONSTANTS_T const Constants{};
 
 static int failHeapAt;
 static bool failNew;
+static int failNewAt;
 static bool failLength;
 void* operator new(size_t size) {
     if (failLength) { failLength = false; throw std::length_error("injected"); }
     if (failNew) { failNew = false; throw std::bad_alloc(); }
+    if (failNewAt && --failNewAt == 0) throw std::bad_alloc();
     if (void* memory = std::malloc(size ? size : 1)) return memory;
     throw std::bad_alloc();
 }
@@ -152,8 +154,6 @@ static BOOL WINAPI TestSetCurrentDirectory(LPCWSTR path)
 
 WININFO g_IniWinInfo{};
 static std::vector<std::wstring> launched;
-static bool failDuplicate;
-static LPWSTR TestStrDup(LPCWSTR text) { return failDuplicate ? nullptr : StrDupW(text); }
 static BOOL TestCreateProcess(LPCWSTR, LPWSTR command, LPSECURITY_ATTRIBUTES, LPSECURITY_ATTRIBUTES,
                               BOOL, DWORD, LPVOID, LPCWSTR, LPSTARTUPINFOW, LPPROCESS_INFORMATION info) {
     launched.emplace_back(command);
@@ -163,11 +163,9 @@ static BOOL TestCreateProcess(LPCWSTR, LPWSTR command, LPSECURITY_ATTRIBUTES, LP
 }
 static DWORD TestWaitForSingleObject(HANDLE, DWORD) { return WAIT_OBJECT_0; }
 static BOOL TestCloseHandle(HANDLE) { return TRUE; }
-#undef StrDup
 #undef CreateProcessW
 #undef WaitForSingleObject
 #undef CloseHandle
-#define StrDup TestStrDup
 #define CreateProcessW TestCreateProcess
 #define WaitForSingleObject TestWaitForSingleObject
 #define CloseHandle TestCloseHandle
@@ -403,17 +401,87 @@ int main()
     commandLine = L"notepad3.exe - \"C:\\some folder\\one.txt\" \"C:\\two.txt\"";
     CHECK(ParseCommandLine() == ERROR_SUCCESS && s_cFileList == 2);
     Flags.MultiFileArg = true;
-    failDuplicate = true;
-    CHECK(RelaunchMultiInst() && launched.empty() && errors == handoffErrors + 3);
+    int const originalFileListOffset = s_cchiFileList;
+    for (int failure = 1; failure <= 2; ++failure) {
+        failNewAt = failure;
+        CHECK(RelaunchMultiInst() && !failNewAt && launched.empty() && errors == handoffErrors + 2 + failure);
+        CHECK(s_cchiFileList == originalFileListOffset);
+        CHECK(s_fileList[0] == L"\"C:\\some folder\\one.txt\"" && s_fileList[1] == L"C:\\two.txt");
+    }
+    failLength = true;
+    CHECK(RelaunchMultiInst() && !failLength && launched.empty() && errors == handoffErrors + 5);
+    CHECK(s_cchiFileList == originalFileListOffset);
+    s_cchiFileList = -1;
+    CHECK(RelaunchMultiInst() && launched.empty() && lastError == ERROR_INVALID_DATA);
     CHECK(s_fileList[0] == L"\"C:\\some folder\\one.txt\"" && s_fileList[1] == L"C:\\two.txt");
-    failDuplicate = false;
-    failAppAllocAt = 1;
-    CHECK(RelaunchMultiInst() && !failAppAllocAt && launched.empty() && errors == handoffErrors + 4);
+    s_cchiFileList = originalFileListOffset;
     CHECK(RelaunchMultiInst() && launched.size() == 2);
     CHECK(launched[0].find(L"\"C:\\some folder\\one.txt\"") != std::wstring::npos);
     CHECK(launched[1].find(L"C:\\two.txt") != std::wstring::npos);
     CHECK(s_argFilePath.empty() && s_fileList[0].empty() && s_fileList[1].empty());
     ResetArguments();
+
+    launched.clear();
+    Globals.CmdLnFlag_PosParam = true;
+    commandLine = L"notepad3.exe + \"C:\\some folder\\one.txt\" \"C:\\two.txt\"";
+    CHECK(ParseCommandLine() == ERROR_SUCCESS && s_cFileList == 2);
+    CHECK(RelaunchMultiInst() && launched.size() == 2);
+    if (launched.size() == 2) {
+        CHECK(launched[0] == L"notepad3.exe    /n - \"C:\\some folder\\one.txt\"");
+        CHECK(launched[1] == L"notepad3.exe    /n - C:\\two.txt");
+    }
+    ResetArguments();
+
+    launched.clear();
+    Globals.CmdLnFlag_PosParam = false;
+    commandLine = L"notepad3.exe \"C:\\some folder\\one.txt\" \"C:\\two.txt\"";
+    CHECK(ParseCommandLine() == ERROR_SUCCESS && s_cFileList == 2);
+    CHECK(RelaunchMultiInst() && launched.size() == 2);
+    if (launched.size() == 2) {
+        int argc = 0;
+        LPWSTR* argv = CommandLineToArgvW(launched[0].c_str(), &argc);
+        CHECK(argv && argc == 6);
+        if (argv) {
+            if (argc == 6) {
+                CHECK(wcscmp(argv[1], L"-pos") == 0);
+                CHECK(wcscmp(argv[3], L"/n") == 0 && wcscmp(argv[4], L"-") == 0);
+                CHECK(wcscmp(argv[5], L"C:\\some folder\\one.txt") == 0);
+            }
+            LocalFree(argv);
+        }
+    }
+    ResetArguments();
+
+    launched.clear();
+    Globals.CmdLnFlag_PosParam = true;
+    commandLine = L"notepad3.exe \"C:\\some folder\\one.txt\" \"C:\\two.txt\"";
+    CHECK(ParseCommandLine() == ERROR_SUCCESS && s_cFileList == 2);
+    CHECK(RelaunchMultiInst() && launched.size() == 2);
+    if (launched.size() == 2) {
+        CHECK(launched[0] == L"notepad3.exe  /n - \"C:\\some folder\\one.txt\"");
+        CHECK(launched[1] == L"notepad3.exe  /n - C:\\two.txt");
+    }
+    ResetArguments();
+
+    for (LPCWSTR spacing : { L"  ", L"   ", L"\t  " }) {
+        launched.clear();
+        commandLine = std::wstring(L"notepad3.exe") + spacing + L"\"C:\\some folder\\one.txt\" \"C:\\two.txt\"";
+        CHECK(ParseCommandLine() == ERROR_SUCCESS && s_cFileList == 2);
+        CHECK(RelaunchMultiInst() && launched.size() == 2);
+        if (launched.size() == 2) {
+            int argc = 0;
+            LPWSTR* argv = CommandLineToArgvW(launched[0].c_str(), &argc);
+            CHECK(argv && argc == 4);
+            if (argv) {
+                if (argc == 4) {
+                    CHECK(wcscmp(argv[1], L"/n") == 0 && wcscmp(argv[2], L"-") == 0);
+                    CHECK(wcscmp(argv[3], L"C:\\some folder\\one.txt") == 0);
+                }
+                LocalFree(argv);
+            }
+        }
+        ResetArguments();
+    }
 #else
     Path_Release(s_pthArgFilePath);
 #endif
