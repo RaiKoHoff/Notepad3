@@ -382,9 +382,10 @@ try {
         'StringCchCopyW(savePrompt, COUNTOF(savePrompt), wchFileName); return true;',
         '}'
     )
-    $fileLoadStart = $source.IndexOf('bool FileLoad(LPCWSTR path,', [StringComparison]::Ordinal)
+    $fileLoadStart = $source.IndexOf('static bool _FileLoad(LPCWSTR path,', [StringComparison]::Ordinal)
     $fileLoadText = if ($fileLoadStart -ge 0) {
-        $functions = foreach ($signature in @('static HPATHL _CopyPathText(', 'bool FileIO(bool fLoad, LPCWSTR path,')) {
+        $functions = foreach ($signature in @('static HPATHL _CopyPathText(', 'bool FileIO(bool fLoad, LPCWSTR path,',
+                                              'bool FileLoad(LPCWSTR path,', 'bool FileReload(')) {
             $start = $source.IndexOf($signature, [StringComparison]::Ordinal)
             if ($start -lt 0) { throw "Missing $signature" }
             $body = $source.IndexOf('{', $start)
@@ -394,7 +395,6 @@ try {
         }
         # Fragments stay in production order: the path is read only after the save prompt.
         $fragments = foreach ($range in @(
-            @('    if (bReloadFile && path) {', '    EditFileIOStatus fioStatus'),
             @('    if (!(fLoadFlags & FLF_DontSave)) {', '    EditBookmarkResetNavigation();'),
             @('    // Read only after the save prompt', '    Path_NormalizeExText(hopen_file'))) {
             $start = $source.IndexOf($range[0], $fileLoadStart, [StringComparison]::Ordinal)
@@ -402,9 +402,14 @@ try {
             if ($start -lt 0 -or $end -lt 0) { throw "Missing FileLoad fragment $($range[0])" }
             $source.Substring($start, $end - $start)
         }
-        @('#define STANDARD_FILE_LOAD_TEXT 1') + $functions + @(
+        # The public FileLoad/FileReload wrappers call a _FileLoad that records the prepared path.
+        @('#define STANDARD_FILE_LOAD_TEXT 1') + $functions[0..1] + @(
             'static bool TestLoadPath(LPCWSTR path, FileLoadFlags fLoadFlags, HPATHL* result) {',
-            'bool const bReloadFile = (fLoadFlags & FLF_Reload);') + $fragments + @('*result = hopen_file; return true;', '}')
+            'bool const bReloadFile = (fLoadFlags & FLF_Reload);') + $fragments + @('*result = hopen_file; return true;', '}',
+            'static std::wstring testLoadedPath;',
+            'static bool _FileLoad(LPCWSTR path, const FileLoadFlags fLoadFlags, const DocPos, const DocLn) {',
+            'HPATHL loaded = nullptr; bool const ok = TestLoadPath(path, fLoadFlags, &loaded);',
+            'testLoadedPath = (ok && loaded) ? Path_Get(loaded) : L""; Path_Release(loaded); return ok; }') + $functions[2..3]
     } else { @('#define STANDARD_FILE_LOAD_TEXT 0') }
     Set-Content -LiteralPath (Join-Path $temp 'FileLoadPath.inc') -Encoding utf8 -Value $fileLoadText
     $editSource = Get-Content -LiteralPath (Join-Path $root 'src\Edit.cpp') -Raw

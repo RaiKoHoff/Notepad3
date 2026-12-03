@@ -19,6 +19,8 @@ pwsh -NoProfile -File "$tests\TestTinyExpr.ps1" -Architecture x64
 pwsh -NoProfile -File Build\scripts\Test-Docs.ps1
 ```
 
+For a bounded change, do not run `RunModuleTests.ps1`. Run the runners whose scripts or harness sources extract, stub or include the changed functions and headers: runners extract code by signature text, so search `test\test_harness` for the changed signatures and source files.
+
 The local module runners build in unique directories under ignored `test\test_tmp` and remove their generated files afterwards. The lexer-sorting (`src\Styles.cpp`), zoom call-tip (`src\Notepad3.cpp`) and WebTemplate (`src\Notepad3.cpp`, linking `src\DynStrg.cpp`) runners extract functions into those temporary harnesses. The lexer-sorting, zoom call-tip and Dlapi runners create hidden Win32 windows; obtain approval before running any of them or the aggregate module runner on a shared desktop. Native CI runs neither these nor the other `test\test_harness` runners.
 
 When renaming source files, update filename-based extraction runners and, for tests in CI, `.github\workflows\native-tests.yml` path filters so tests and CI triggers follow the new paths.

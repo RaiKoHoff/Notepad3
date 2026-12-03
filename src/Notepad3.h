@@ -133,8 +133,10 @@ extern int g_flagMatchText;
 
 bool ConsistentIndentationCheck(EditFileIOStatus* status);
 
-// With FLF_Reload, path must be NULL: the current file is read after the save prompt.
+// path is non-null; "" shows the Open dialog. Reloads use FileReload.
 bool FileLoad(LPCWSTR path, const FileLoadFlags fLoadFlags, const DocPos curPos, const DocLn visLn);
+// Reloads Paths.CurrentFile, read after the save prompt.
+bool FileReload(const FileLoadFlags fLoadFlags, const DocPos curPos, const DocLn visLn);
 bool FileSave(FileSaveFlags fSaveFlags);
 bool FileRevert(bool bIgnoreCmdLnEnc);
 bool FileIO(bool fLoad, LPCWSTR path, EditFileIOStatus* status,

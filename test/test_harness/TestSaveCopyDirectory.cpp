@@ -187,6 +187,7 @@ static LPCWSTR openDialogChoice;
     ++openDialogs;
     return openDialogChoice && Path_Reset(output, openDialogChoice) > 0;
 }
+DEFINE_ENUM_FLAG_OPERATORS(FileLoadFlags) // as in Notepad3.cpp
 #include "FileLoadPath.inc"
 
 static int failures;
@@ -573,38 +574,49 @@ int main()
         CHECK(!failHeapAfter && editSaves == 1 && errors == 0 && logs == logsBefore + 1);
         CHECK(Globals.dwLastError == ERROR_OUTOFMEMORY);
     }
-    CHECK(!FileIO(true, nullptr, &status, FLF_None, FSF_None, true) && editLoads == 1);
+    {
+        // A NULL path is a caller error, not an allocation failure.
+        int const logsBefore = logs;
+        CHECK(!FileIO(true, nullptr, &status, FLF_None, FSF_None, true) && editLoads == 1);
+        CHECK(Globals.dwLastError == ERROR_INVALID_PARAMETER && logs == logsBefore + 1);
+    }
 
-    HPATHL loadPath = nullptr;
     CHECK(Path_Reset(Paths.CurrentFile, L"C:\\work\\document.txt") > 0);
     saves = 0;
     saveResult = true;
     clearFileAfterSave = false;
     savedFile = L"C:\\saved\\renamed.txt";
-    CHECK(TestLoadPath(nullptr, FLF_Reload, &loadPath));
-    CHECK(saves == 1 && loadPath && wcscmp(Path_Get(loadPath), L"C:\\saved\\renamed.txt") == 0);
-    Path_Release(loadPath);
-    loadPath = nullptr;
+    CHECK(FileReload(FLF_None, 0, 0));
+    CHECK(saves == 1 && testLoadedPath == L"C:\\saved\\renamed.txt");
     savedFile = nullptr;
-    CHECK(!TestLoadPath(L"C:\\other.txt", static_cast<FileLoadFlags>(FLF_Reload | FLF_DontSave), &loadPath));
-    CHECK(!loadPath && saves == 1);
-    CHECK(TestLoadPath(L"C:\\work\\next.txt", FLF_DontSave, &loadPath));
-    CHECK(loadPath && wcscmp(Path_Get(loadPath), L"C:\\work\\next.txt") == 0 && openDialogs == 0);
-    Path_Release(loadPath);
-    loadPath = nullptr;
+    // A current file without a buffer reads as empty: the reload shows the Open dialog, no error.
+    Path_Release(Paths.CurrentFile);
+    Paths.CurrentFile = Path_Allocate(nullptr);
+    CHECK(Paths.CurrentFile && !Path_Get(Paths.CurrentFile));
+    errors = 0;
     openDialogChoice = L"C:\\work\\chosen.txt";
-    CHECK(TestLoadPath(nullptr, FLF_DontSave, &loadPath));
-    CHECK(openDialogs == 1 && loadPath && wcscmp(Path_Get(loadPath), L"C:\\work\\chosen.txt") == 0);
-    Path_Release(loadPath);
-    loadPath = nullptr;
+    CHECK(FileReload(FLF_DontSave, 0, 0));
+    CHECK(openDialogs == 1 && errors == 0 && testLoadedPath == L"C:\\work\\chosen.txt");
+    openDialogChoice = nullptr;
+    {
+        int const logsBefore = logs;
+        CHECK(!FileLoad(nullptr, FLF_None, 0, 0));
+        CHECK(!FileLoad(L"C:\\other.txt", FLF_Reload, 0, 0));
+        CHECK(saves == 1 && openDialogs == 1 && logs == logsBefore + 2);
+    }
+    CHECK(FileLoad(L"C:\\work\\next.txt", FLF_DontSave, 0, 0));
+    CHECK(testLoadedPath == L"C:\\work\\next.txt" && openDialogs == 1);
+    openDialogChoice = L"C:\\work\\chosen.txt";
+    CHECK(FileLoad(L"", FLF_DontSave, 0, 0));
+    CHECK(openDialogs == 2 && testLoadedPath == L"C:\\work\\chosen.txt");
     openDialogChoice = nullptr;
     saveResult = false;
-    CHECK(!TestLoadPath(L"C:\\work\\next.txt", FLF_None, &loadPath) && saves == 2 && !loadPath);
+    CHECK(!FileLoad(L"C:\\work\\next.txt", FLF_None, 0, 0) && saves == 2);
     saveResult = true;
     errors = 0;
     failHeap = true;
-    CHECK(!TestLoadPath(L"C:\\work\\next.txt", FLF_DontSave, &loadPath));
-    CHECK(!failHeap && !loadPath && errors == 1 && reportedError == ERROR_OUTOFMEMORY);
+    CHECK(!FileLoad(L"C:\\work\\next.txt", FLF_DontSave, 0, 0));
+    CHECK(!failHeap && errors == 1 && reportedError == ERROR_OUTOFMEMORY);
 #endif
 
     Path_Release(file);

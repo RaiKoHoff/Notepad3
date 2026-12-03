@@ -1,4 +1,5 @@
 #include <windows.h>
+#include <cassert>
 #include <cstdio>
 #include <string>
 

@@ -1,5 +1,6 @@
 #include <windows.h>
 #include <shlwapi.h>
+#include <cassert>
 #include <string>
 #include <cstdio>
 #include <cstdlib>

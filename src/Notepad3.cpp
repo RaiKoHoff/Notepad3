@@ -927,6 +927,7 @@ static int                   s_iCaretPolicyV = CARET_EVEN;
 
 static HPATHL _CopyPathText(LPCWSTR text)
 {
+    assert(text);
     HPATHL const path = Path_Allocate(text);
     if (!path || !Path_Get(path) || wcscmp(Path_Get(path), text) != 0) {
         Path_Release(path);
@@ -2449,9 +2450,8 @@ HWND InitInstance(const HINSTANCE hInstance, int nCmdShow, bool bAutoLoadMostRec
     }
 
     if (!bOpened) {
-        Path_Reset(hfile_pth, L"");
         fLoadFlags = FLF_DontSave | FLF_New | FLF_SkipUnicodeDetect | FLF_SkipANSICPDetection;
-        FileLoad(Path_Get(hfile_pth), fLoadFlags, 0, 0); // init editor frame
+        FileLoad(L"", fLoadFlags, 0, 0); // init editor frame
     }
 
     // reset
@@ -4965,6 +4965,12 @@ LRESULT MsgCopyData(HWND hwnd, WPARAM wParam, LPARAM lParam)
             CopyMemory(params, pcds->lpData, pcds->cbData);
 
             HPATHL hfile_pth = Path_Allocate(&params->wchData);
+            if (!hfile_pth || !Path_Get(hfile_pth)) {
+                Path_Release(hfile_pth);
+                FreeMem(params);
+                InfoBoxLastError(L"MsgCopyData", ERROR_OUTOFMEMORY);
+                return FALSE;
+            }
 
             if (params->flagLexerSpecified) {
                 s_flagLexerSpecified = true;
@@ -5022,7 +5028,7 @@ LRESULT MsgCopyData(HWND hwnd, WPARAM wParam, LPARAM lParam)
                         if (params->iInitialLexer < 0) {
                             WCHAR wchExt[32] = { L'\0' };
                             StringCchCopy(wchExt, COUNTOF(wchExt), L".");
-                            StringCchCopyN(CharNextW(wchExt), 32, StrEnd(Path_Get(hfile_pth), 0) + 1, 31);
+                            StringCchCopyN(CharNextW(wchExt), 32, StrEndW(&params->wchData, 0) + 1, 31);
                             Style_SetLexerFromName(Globals.hwndEdit, Path_Get(hfile_pth), wchExt);
                         } else if (params->iInitialLexer >= 0 && params->iInitialLexer < Style_NumOfLexers()) {
                             Style_SetLexerFromID(Globals.hwndEdit, params->iInitialLexer);
@@ -5030,7 +5036,7 @@ LRESULT MsgCopyData(HWND hwnd, WPARAM wParam, LPARAM lParam)
                     }
 
                     if (params->flagTitleExcerpt) {
-                        StringCchCopyN(s_wchTitleExcerpt, COUNTOF(s_wchTitleExcerpt), StrEnd(Path_Get(hfile_pth), 0) + 1, COUNTOF(s_wchTitleExcerpt));
+                        StringCchCopyN(s_wchTitleExcerpt, COUNTOF(s_wchTitleExcerpt), StrEndW(&params->wchData, 0) + 1, COUNTOF(s_wchTitleExcerpt));
                     }
                 }
                 // reset
@@ -6407,9 +6413,7 @@ static bool _HandleFileCommands(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lPar
             }
         }
         else {
-            HPATHL hempty = Path_Allocate(L"");
-            FileLoad(Path_Get(hempty), fLoadFlags, 0, 0);
-            Path_Release(hempty);
+            FileLoad(L"", fLoadFlags, 0, 0);
         }
 
         if (hsel) {
@@ -6419,12 +6423,10 @@ static bool _HandleFileCommands(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lPar
 
 
     case IDM_FILE_OPEN: {
-        HPATHL hfile_pth = Path_Allocate(L"");
         FileLoadFlags fLoadFlags = FLF_None;
         fLoadFlags |= Settings.SkipUnicodeDetection ? FLF_SkipUnicodeDetect : FLF_None;
         fLoadFlags |= Settings.SkipANSICodePageDetection ? FLF_SkipANSICPDetection : FLF_None;
-        FileLoad(Path_Get(hfile_pth), fLoadFlags, 0, 0);
-        Path_Release(hfile_pth);
+        FileLoad(L"", fLoadFlags, 0, 0);
     } break;
 
 
@@ -6853,7 +6855,7 @@ static bool _HandleEncodingCommands(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM 
             if (SelectEncodingDlg(hwnd, &iNewEncoding, true)) {
                 Encoding_Forced(iNewEncoding);
                 FileLoadFlags const fLoadFlags = FLF_DontSave | FLF_Reload | FLF_SkipUnicodeDetect | FLF_SkipANSICPDetection;
-                FileLoad(NULL, fLoadFlags, SciCall_GetCurrentPos(), SciCall_GetFirstVisibleLine());
+                FileReload(fLoadFlags, SciCall_GetCurrentPos(), SciCall_GetFirstVisibleLine());
             }
         }
     }
@@ -9097,7 +9099,7 @@ static bool _HandleCmdCommands(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lPara
         if (Path_IsNotEmpty(Paths.CurrentFile)) {
             Encoding_Forced(Settings.DefaultEncoding);
             FileLoadFlags const fLoadFlags = FLF_Reload | FLF_SkipUnicodeDetect | FLF_SkipANSICPDetection;
-            FileLoad(NULL, fLoadFlags, SciCall_GetCurrentPos(), SciCall_GetFirstVisibleLine());
+            FileReload(fLoadFlags, SciCall_GetCurrentPos(), SciCall_GetFirstVisibleLine());
         }
     }
     break;
@@ -9107,7 +9109,7 @@ static bool _HandleCmdCommands(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lPara
         if (Path_IsNotEmpty(Paths.CurrentFile)) {
             Encoding_Forced(CPI_ANSI_DEFAULT);
             FileLoadFlags const fLoadFlags = FLF_Reload | FLF_SkipUnicodeDetect | FLF_SkipANSICPDetection;
-            FileLoad(NULL, fLoadFlags, SciCall_GetCurrentPos(), SciCall_GetFirstVisibleLine());
+            FileReload(fLoadFlags, SciCall_GetCurrentPos(), SciCall_GetFirstVisibleLine());
         }
     }
     break;
@@ -9117,7 +9119,7 @@ static bool _HandleCmdCommands(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lPara
         if (Path_IsNotEmpty(Paths.CurrentFile)) {
             Encoding_Forced(CPI_OEM);
             FileLoadFlags const fLoadFlags = FLF_Reload | FLF_SkipUnicodeDetect | FLF_SkipANSICPDetection;
-            FileLoad(NULL, fLoadFlags, SciCall_GetCurrentPos(), SciCall_GetFirstVisibleLine());
+            FileReload(fLoadFlags, SciCall_GetCurrentPos(), SciCall_GetFirstVisibleLine());
         }
     }
     break;
@@ -9127,7 +9129,7 @@ static bool _HandleCmdCommands(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lPara
         if (Path_IsNotEmpty(Paths.CurrentFile)) {
             Encoding_Forced(Encoding_GetByCodePage(54936)); // GB18030
             FileLoadFlags const fLoadFlags = FLF_Reload | FLF_SkipUnicodeDetect | FLF_SkipANSICPDetection;
-            FileLoad(NULL, fLoadFlags, SciCall_GetCurrentPos(), SciCall_GetFirstVisibleLine());
+            FileReload(fLoadFlags, SciCall_GetCurrentPos(), SciCall_GetFirstVisibleLine());
         }
     }
     break;
@@ -9137,7 +9139,7 @@ static bool _HandleCmdCommands(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lPara
         if (Path_IsNotEmpty(Paths.CurrentFile)) {
             Encoding_Forced(CPI_UTF8);
             FileLoadFlags const fLoadFlags = FLF_Reload | FLF_SkipUnicodeDetect | FLF_SkipANSICPDetection;
-            FileLoad(NULL, fLoadFlags, SciCall_GetCurrentPos(), SciCall_GetFirstVisibleLine());
+            FileReload(fLoadFlags, SciCall_GetCurrentPos(), SciCall_GetFirstVisibleLine());
         }
     }
     break;
@@ -9147,7 +9149,7 @@ static bool _HandleCmdCommands(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lPara
         if (Path_IsNotEmpty(Paths.CurrentFile)) {
             Encoding_Forced(CPI_NONE);
             FileLoadFlags const fLoadFlags = FLF_Reload | FLF_ForceEncDetection;
-            FileLoad(NULL, fLoadFlags, SciCall_GetCurrentPos(), SciCall_GetFirstVisibleLine());
+            FileReload(fLoadFlags, SciCall_GetCurrentPos(), SciCall_GetFirstVisibleLine());
         }
     }
     break;
@@ -9160,7 +9162,7 @@ static bool _HandleCmdCommands(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lPara
             FileLoadFlags fLoadFlags = FLF_Reload;
             fLoadFlags |= Settings.SkipUnicodeDetection ? FLF_SkipUnicodeDetect : FLF_None;
             fLoadFlags |= Settings.SkipANSICodePageDetection ? FLF_SkipANSICPDetection : FLF_None;
-            FileLoad(NULL, fLoadFlags, SciCall_GetCurrentPos(), SciCall_GetFirstVisibleLine());
+            FileReload(fLoadFlags, SciCall_GetCurrentPos(), SciCall_GetFirstVisibleLine());
             Settings.NoEncodingTags = _bNoEncodingTags;
         }
     }
@@ -13141,6 +13143,12 @@ static inline bool IsFileVarLogFile()
 bool FileIO(bool fLoad, LPCWSTR path, EditFileIOStatus* status,
     FileLoadFlags fLoadFlags, FileSaveFlags fSaveFlags, bool bSetSavePoint)
 {
+    if (!path) {
+        assert("FileIO: path must be non-null" && false);
+        DiagLog(L"FileIO: path must be non-null\n");
+        Globals.dwLastError = ERROR_INVALID_PARAMETER;
+        return false;
+    }
     HPATHL const hfile_pth = _CopyPathText(path);
     if (!hfile_pth) {
         DiagLog(L"FileIO: path allocation failed\n");
@@ -13232,15 +13240,11 @@ static inline void _ResetFileWatchingMode() {
     FileWatching.FileWatchingMode = Settings.FileWatchingMode;
 }
 
-bool FileLoad(LPCWSTR path, const FileLoadFlags fLoadFlags, const DocPos curPos, const DocLn visLn)
+// A reload ignores path and reads Paths.CurrentFile after the save prompt.
+static bool _FileLoad(LPCWSTR path, const FileLoadFlags fLoadFlags, const DocPos curPos, const DocLn visLn)
 {
     bool fSuccess = false;
     bool const bReloadFile = (fLoadFlags & FLF_Reload);
-    if (bReloadFile && path) {
-        assert("FileLoad: a reload takes no path" && false);
-        DiagLog(L"FileLoad: a reload takes no path\n");
-        return false;
-    }
 
     EditFileIOStatus fioStatus = INIT_FILEIO_STATUS;
     fioStatus.iEOLMode = Settings.DefaultEOLMode;
@@ -13310,7 +13314,8 @@ bool FileLoad(LPCWSTR path, const FileLoadFlags fLoadFlags, const DocPos curPos,
     }
 
     // Read only after the save prompt: Save As swaps the current-file buffer.
-    LPCWSTR const source = bReloadFile ? Path_Get(Paths.CurrentFile) : (path ? path : L"");
+    LPCWSTR const current = Path_Get(Paths.CurrentFile);
+    LPCWSTR const source = bReloadFile ? (current ? current : L"") : path;
     HPATHL hopen_file = _CopyPathText(source);
     if (!hopen_file) {
         InfoBoxLastError(L"FileLoad", ERROR_OUTOFMEMORY);
@@ -13578,6 +13583,22 @@ bool FileLoad(LPCWSTR path, const FileLoadFlags fLoadFlags, const DocPos curPos,
 
 
 
+bool FileLoad(LPCWSTR path, const FileLoadFlags fLoadFlags, const DocPos curPos, const DocLn visLn)
+{
+    if (!path || (fLoadFlags & FLF_Reload)) {
+        assert("FileLoad: path must be non-null; reloads use FileReload" && false);
+        DiagLog(L"FileLoad: path must be non-null; reloads use FileReload\n");
+        return false;
+    }
+    return _FileLoad(path, fLoadFlags, curPos, visLn);
+}
+
+bool FileReload(const FileLoadFlags fLoadFlags, const DocPos curPos, const DocLn visLn)
+{
+    return _FileLoad(L"", fLoadFlags | FLF_Reload, curPos, visLn);
+}
+
+
 //=============================================================================
 //
 //  FileRevert()
@@ -13606,7 +13627,7 @@ bool FileRevert(bool bIgnoreCmdLnEnc)
     FileLoadFlags fLoadFlags = FLF_DontSave | FLF_Reload;
     fLoadFlags |= Settings.SkipUnicodeDetection ? FLF_SkipUnicodeDetect : FLF_None;
     fLoadFlags |= Settings.SkipANSICodePageDetection ? FLF_SkipANSICPDetection : FLF_None;
-    bool const result = FileLoad(NULL, fLoadFlags, curPos, firstVisibleLine);
+    bool const result = FileReload(fLoadFlags, curPos, firstVisibleLine);
     //~InstallFileWatching(true);
 
     if (result) {
