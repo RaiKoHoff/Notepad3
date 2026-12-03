@@ -145,6 +145,9 @@ void AutoSaveStart(bool bReset);
 void AutoSaveStop();
 void AutoSaveDoWork(FileSaveFlags fSaveFlags);
 void CALLBACK AutoSaveTimerProc(HWND hwnd, UINT uMsg, UINT_PTR idEvent, DWORD dwTime);
+bool AutoSaveRecoverySave(void);
+void AutoSaveRecoveryDelete(void);
+void AutoSaveRecoveryCheckOnStartup(void);
 
 //LPCWSTR BackupGetDefaultFolder(HPATHL hfile_pth_io);
 

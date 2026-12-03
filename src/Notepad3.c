@@ -1563,6 +1563,10 @@ int WINAPI wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance, 
     ResetTmpCache();
     ResetIniFileCache();
 
+    // Offer to restore a recovery snapshot left behind by a previous
+    // crashed / killed session (no-op if there is none).
+    AutoSaveRecoveryCheckOnStartup();
+
 
     MSG msg;
     while (GetMessage(&msg, NULL, 0, 0)) {
@@ -12965,6 +12969,7 @@ bool FileSave(FileSaveFlags fSaveFlags)
 
     if (!(fSaveFlags & FSF_SaveAs) && !(fSaveFlags & FSF_SaveAlways) && !bSaveNeeded) {
         _MRU_UpdateSession();
+        AutoSaveRecoveryDelete(); // document is clean - no recovery snapshot needed anymore
         AutoSaveStop();
         ResetFileObservationData(true);
         return true;
@@ -12999,6 +13004,7 @@ bool FileSave(FileSaveFlags fSaveFlags)
             return false;
         case IDNO:
             _MRU_UpdateSession();
+            AutoSaveRecoveryDelete(); // user explicitly discarded the changes
             AutoSaveStop();
             return true;
         default:
@@ -13161,6 +13167,7 @@ bool FileSave(FileSaveFlags fSaveFlags)
     }
 
     if (fSuccess) {
+        AutoSaveRecoveryDelete(); // real file is up to date - drop the recovery snapshot
         AutoSaveStop();
         ResetFileObservationData(true);
     }
@@ -14394,7 +14401,7 @@ static bool s_bAutoSaveTimerSet = false;
 
 void        AutoSaveStart(bool bReset)
 {
-    if ((Settings.AutoSaveOptions & ASB_Periodic) && Settings.AutoSaveInterval >= USER_TIMER_MINIMUM) {
+    if (((Settings.AutoSaveOptions & ASB_Periodic) || Settings2.AutoSaveRecovery) && Settings.AutoSaveInterval >= USER_TIMER_MINIMUM) {
         if (bReset || !s_bAutoSaveTimerSet) {
             s_bAutoSaveTimerSet = true;
             SetTimer(Globals.hwndMain, ID_AUTOSAVETIMER, Settings.AutoSaveInterval, AutoSaveTimerProc);
@@ -14430,7 +14437,198 @@ void AutoSaveDoWork(FileSaveFlags fSaveFlags)
 	if (!IsSaveNeeded()) {
         return;
     }
-    FileSave(fSaveFlags | FSF_AutoSave);
+    if (fSaveFlags & FSF_EndSession) {
+        // Session end (shutdown / suspend path): keep the historic behaviour.
+        FileSave(fSaveFlags | FSF_AutoSave);
+        return;
+    }
+    if (Path_IsEmpty(Paths.CurrentFile)) {
+        // Untitled document: FileSave() would open a modal "Save As" dialog
+        // from a timer - never do that. Write a silent recovery snapshot
+        // to %TEMP% instead, so the content survives a crash.
+        if (Settings2.AutoSaveRecovery) {
+            AutoSaveRecoverySave();
+        }
+        return;
+    }
+    if (Settings.AutoSaveOptions & ASB_Periodic) {
+        // Named file + periodic autosave enabled: save to the original file
+        // (historic behaviour); the recovery snapshot is then obsolete.
+        if (FileSave(fSaveFlags | FSF_AutoSave)) {
+            AutoSaveRecoveryDelete();
+        }
+    } else if (Settings2.AutoSaveRecovery) {
+        // Named file, periodic overwrite disabled: snapshot only,
+        // the original file is NOT touched without an explicit save.
+        AutoSaveRecoverySave();
+    }
+}
+
+
+//=============================================================================
+//
+//  AutoSaveRecovery - crash-recovery snapshots for unsaved documents
+//
+//  Based on Notepad3 (RaiKoHoff/Notepad3, BSD 3-Clause).
+//
+//  Design (minimal, silent, non-intrusive):
+//  - On every AutoSave timer tick, a modified document that is not saved
+//    to its original file is written as a *copy* (FSF_SaveCopy, so the
+//    document's modified flag is preserved) to:
+//        %TEMP%\Notepad3Recovery\<name>_<pid>.np3recovery
+//    plus a sidecar "<...>.np3recovery.info" whose first line is the
+//    original file path (empty for untitled documents).
+//  - Nothing is ever written over the user's original file by this code.
+//  - The snapshot is deleted as soon as the document is saved, discarded
+//    or closed cleanly (see the AutoSaveRecoveryDelete() hooks in
+//    FileSave()). A snapshot that survives therefore indicates an
+//    unclean exit, and AutoSaveRecoveryCheckOnStartup() offers to load it.
+//  - All failures are silent by design: autosave must never interrupt
+//    typing with a modal dialog.
+//
+static bool _AutoSaveRecoveryBuildPaths(WCHAR* wchFile, size_t cchFile, WCHAR* wchInfo, size_t cchInfo)
+{
+    WCHAR wchDir[MAX_PATH_EXPLICIT + 1] = { L'\0' };
+    if (!GetTempPathW(COUNTOF(wchDir), wchDir)) {
+        return false;
+    }
+    if (StringCchCatW(wchDir, COUNTOF(wchDir), L"Notepad3Recovery\\") != S_OK) {
+        return false;
+    }
+    CreateDirectoryW(wchDir, NULL); // ignore ERROR_ALREADY_EXISTS
+
+    WCHAR wchBase[128] = { L'\0' };
+    if (Path_IsNotEmpty(Paths.CurrentFile)) {
+        Path_GetDisplayName(wchBase, COUNTOF(wchBase), Paths.CurrentFile, NULL, true);
+        // strip extension and characters that are awkward in a file name
+        WCHAR* pchDot = StrRChrW(wchBase, NULL, L'.');
+        if (pchDot) {
+            *pchDot = L'\0';
+        }
+        for (WCHAR* pch = wchBase; *pch; ++pch) {
+            if (StrChrW(L"\\/:*?\"<>|", *pch)) {
+                *pch = L'_';
+            }
+        }
+    }
+    if (wchBase[0] == L'\0') {
+        StringCchCopyW(wchBase, COUNTOF(wchBase), L"Untitled");
+    }
+
+    if (StringCchPrintfW(wchFile, cchFile, L"%s%s_%lu.np3recovery", wchDir, wchBase, (unsigned long)GetCurrentProcessId()) != S_OK) {
+        return false;
+    }
+    if (wchInfo) {
+        if (StringCchPrintfW(wchInfo, cchInfo, L"%s.info", wchFile) != S_OK) {
+            return false;
+        }
+    }
+    return true;
+}
+
+
+bool AutoSaveRecoverySave(void)
+{
+    WCHAR wchFile[MAX_PATH_EXPLICIT + 1] = { L'\0' };
+    WCHAR wchInfo[MAX_PATH_EXPLICIT + 1] = { L'\0' };
+    if (!_AutoSaveRecoveryBuildPaths(wchFile, COUNTOF(wchFile), wchInfo, COUNTOF(wchInfo))) {
+        return false;
+    }
+
+    EditFileIOStatus fioStatus = INIT_FILEIO_STATUS;
+    fioStatus.iEncoding = Encoding_GetCurrent();
+    fioStatus.iEOLMode  = SciCall_GetEOLMode();
+
+    HPATHL hpthRecovery = Path_Allocate(wchFile);
+    // FSF_SaveCopy | FSF_AutoSave: write content without clearing the
+    // document's modified flag and without touching the original file.
+    bool const bOk = FileIO(false, hpthRecovery, &fioStatus, FLF_None, (FSF_SaveCopy | FSF_AutoSave), false);
+    Path_Release(hpthRecovery);
+    if (!bOk) {
+        return false; // silent by design
+    }
+
+    // Sidecar: remember where this content belongs (may be empty = untitled).
+    HANDLE const hInfo = CreateFileW(wchInfo, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (IS_VALID_HANDLE(hInfo)) {
+        LPCWSTR const pwszOrig = Path_IsNotEmpty(Paths.CurrentFile) ? Path_Get(Paths.CurrentFile) : L"";
+        DWORD cbWritten = 0;
+        WriteFile(hInfo, pwszOrig, (DWORD)(StringCchLen(pwszOrig, MAX_PATH_EXPLICIT) * sizeof(WCHAR)), &cbWritten, NULL);
+        CloseHandle(hInfo);
+    }
+    return true;
+}
+
+
+void AutoSaveRecoveryDelete(void)
+{
+    WCHAR wchFile[MAX_PATH_EXPLICIT + 1] = { L'\0' };
+    WCHAR wchInfo[MAX_PATH_EXPLICIT + 1] = { L'\0' };
+    if (_AutoSaveRecoveryBuildPaths(wchFile, COUNTOF(wchFile), wchInfo, COUNTOF(wchInfo))) {
+        DeleteFileW(wchFile);
+        DeleteFileW(wchInfo);
+    }
+}
+
+
+void AutoSaveRecoveryCheckOnStartup(void)
+{
+    if (!Settings2.AutoSaveRecovery) {
+        return;
+    }
+
+    WCHAR wchDir[MAX_PATH_EXPLICIT + 1] = { L'\0' };
+    if (!GetTempPathW(COUNTOF(wchDir), wchDir)) {
+        return;
+    }
+    if (StringCchCatW(wchDir, COUNTOF(wchDir), L"Notepad3Recovery\\") != S_OK) {
+        return;
+    }
+
+    WCHAR wchPattern[MAX_PATH_EXPLICIT + 32] = { L'\0' };
+    StringCchPrintfW(wchPattern, COUNTOF(wchPattern), L"%s*.np3recovery", wchDir);
+
+    WIN32_FIND_DATAW findData = { 0 };
+    HANDLE const hFind = FindFirstFileW(wchPattern, &findData);
+    if (hFind == INVALID_HANDLE_VALUE) {
+        return; // no snapshot left behind - the common, clean case
+    }
+    FindClose(hFind);
+
+    // NOTE: hard-coded English prompt for now - a localised string
+    // (IDS_MUI_*) would require updating all language resource files.
+    // A snapshot may also belong to another still-running instance;
+    // loading is therefore strictly opt-in via this prompt.
+    WCHAR wchMsg[1024] = { L'\0' };
+    StringCchPrintfW(wchMsg, COUNTOF(wchMsg),
+        L"Notepad3 found unsaved recovery data from a previous session:\n\n%s%s\n\n"
+        L"Load it now? (Choose 'No' to leave the recovery files untouched.)",
+        wchDir, findData.cFileName);
+
+    if (MessageBoxW(Globals.hwndMain, wchMsg, L"Notepad3 - Recovery", MB_YESNO | MB_ICONWARNING) != IDYES) {
+        return;
+    }
+
+    // Only load into an empty, unmodified document; otherwise leave the
+    // files in place and let the user open them manually.
+    if (Path_IsNotEmpty(Paths.CurrentFile) || IsSaveNeeded()) {
+        MessageBoxW(Globals.hwndMain,
+            L"A document is already open. The recovery files were left in the folder shown before - open them manually when ready.",
+            L"Notepad3 - Recovery", MB_OK | MB_ICONINFORMATION);
+        return;
+    }
+
+    WCHAR wchFile[MAX_PATH_EXPLICIT + 1] = { L'\0' };
+    StringCchPrintfW(wchFile, COUNTOF(wchFile), L"%s%s", wchDir, findData.cFileName);
+    HPATHL hpthRecovery = Path_Allocate(wchFile);
+    if (FileLoad(hpthRecovery, (FLF_DontSave | FLF_SkipUnicodeDetect | FLF_SkipANSICPDetection), 0, 0)) {
+        // Mark as modified: the content exists only in the recovery file,
+        // the user must explicitly Save (As) it to a real location.
+        // The snapshot file itself is intentionally kept until then.
+        SetSaveNeeded(true);
+        UpdateTitlebar(Globals.hwndMain);
+    }
+    Path_Release(hpthRecovery);
 }
 
 //=============================================================================
