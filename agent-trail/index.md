@@ -53,10 +53,12 @@ See [Verification metadata pilot](playbooks/verification-metadata.md) for metada
 | Main source layout, menu dispatch, or bundled external tools | [Source layout and external tools](architecture/source-layout.md) |
 | Scintilla message replacements, zoom call-tip positioning, or Scintilla upgrades | [Scintilla API usage](architecture/scintilla-api-usage.md) |
 | Build, MSBuild, CI, test scripts, Python scripting | [Windows build and test](build-and-test/windows-build-and-test.md) |
-| Selecting native regression runners or interpreting their coverage | [Focused native tests](build-and-test/focused-native-tests.md) |
+| Selecting and running native regression runners | [Focused native tests](build-and-test/focused-native-tests.md) |
+| Interpreting what a native regression runner covers and does not cover | [Native test coverage](build-and-test/native-test-coverage.md) |
 | `Edit.cpp` load/save, atomic save, file watching, Open/MRU dialogs | [File I/O](domain/file-io.md) |
-| Any Win32 file/path call on `HPATHL` | [PathLib](domain/pathlib.md) |
-| Encoding selection or UTF-16/32 handling | [Encoding detection](domain/encoding-detection.md) |
+| Any Win32 file/path call on `HPATHL` or path text | [PathLib](domain/pathlib.md) |
+| Encoding selection precedence and UCHARDET confidence | [Encoding detection](domain/encoding-detection.md) |
+| UTF-8 with NUL bytes, BOM-less UTF-16/32 detection, UTF-32 conversion, or UCHARDET sampling | [Encoding structural checks](domain/encoding-structural-checks.md) |
 | Encoding diagnostics, detector regression tests, or coverage boundaries | [Encoding diagnostics and tests](domain/encoding-diagnostics-and-tests.md) |
 | Lexers, styles, themes | [Lexer development](domain/lexer-development.md) |
 | UI strings, locale resources | [Localization](domain/localization.md) |

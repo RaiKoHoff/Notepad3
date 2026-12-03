@@ -17,5 +17,7 @@ The runner stops at the first failure. It runs the architecture-aware tests on
 x86 and x64 and the directory, lexer-sorting and zoom-tooltip regressions on
 x64. Individual runners can also be invoked separately; see
 [focused native tests](../../agent-trail/build-and-test/focused-native-tests.md)
-for their commands, coverage and safety boundaries. When adding a local runner,
+for their commands and safety boundaries, and
+[native test coverage](../../agent-trail/build-and-test/native-test-coverage.md)
+for their coverage. When adding a local runner,
 add it to `RunModuleTests.ps1` explicitly.

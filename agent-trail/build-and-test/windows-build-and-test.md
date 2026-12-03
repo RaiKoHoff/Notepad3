@@ -6,7 +6,7 @@ Run commands from the repository root. Discover installed tools before assuming 
 
 ## Focused feedback
 
-See [Focused native tests](focused-native-tests.md) for runner commands, safety boundaries, and coverage.
+See [Focused native tests](focused-native-tests.md) for runner commands and safety boundaries, and [Native test coverage](native-test-coverage.md) for coverage.
 
 For compiler-only feedback on the main project, locate MSBuild:
 
