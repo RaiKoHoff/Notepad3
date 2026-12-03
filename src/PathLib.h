@@ -38,6 +38,12 @@ int Path_StrgComparePathText(HPATHL first, HPATHL second, LPCWSTR base, bool nor
 int Path_StrgComparePathText(HPATHL first, LPCWSTR second, LPCWSTR base, bool normalize);
 bool Path_AbsoluteFromAppChecked(HPATHL path, bool expand);
 bool Path_RelativeToAppChecked(HPATHL path, bool sourceIsFile, bool unexpandEnv, bool unexpandMyDocs);
+// Text forms of the four transforms above: same result as the handle form; false and path unchanged
+// on a detected failure (Path_NormalizeText detects only copy failures). Assignment can throw.
+bool Path_CanonicalizeText(std::wstring& path, LPCWSTR base);
+bool Path_NormalizeText(std::wstring& path, LPCWSTR base, bool realPath, bool searchPathIfRelative);
+bool Path_AbsoluteFromAppText(std::wstring& path, bool expand);
+bool Path_RelativeToAppText(std::wstring& path, bool sourceIsFile, bool unexpandEnv, bool unexpandMyDocs);
 bool Path_GetKnownFolderChecked(REFKNOWNFOLDERID folder, HPATHL output, bool* failed);
 // Shares the module cache; leaves output unchanged on initialization failure. Copying can throw.
 bool Path_GetModuleFilePathText(std::wstring& output);

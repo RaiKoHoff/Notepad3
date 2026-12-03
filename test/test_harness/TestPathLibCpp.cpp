@@ -423,6 +423,61 @@ bool TestAppendText() {
     return true;
 }
 #endif
+#if HAS_TRANSFORM_TEXT
+static bool _ApplyTransform(int kind, HPATHL handle, std::wstring& text, bool* handleOk) {
+    switch (kind) {
+    case 0:
+        *handleOk = Path_CanonicalizeExText(handle, L"C:\\base");
+        return Path_CanonicalizeText(text, L"C:\\base");
+    case 1:
+        Path_NormalizeExText(handle, L"C:\\base", true, false);
+        *handleOk = true;
+        return Path_NormalizeText(text, L"C:\\base", true, false);
+    case 2:
+        *handleOk = Path_AbsoluteFromAppChecked(handle, true);
+        return Path_AbsoluteFromAppText(text, true);
+    default:
+        *handleOk = Path_RelativeToAppChecked(handle, true, true, true);
+        return Path_RelativeToAppText(text, true, true, true);
+    }
+}
+bool TestTransformText() {
+    for (LPCWSTR input : { L"", L"file.txt", L"..\\dir\\file.txt", L"C:\\a\\..\\b\\file.txt",
+            L"%SystemRoot%\\x.txt", L"\\\\server\\share\\x\\..\\y" }) {
+        for (int kind = 0; kind < 4; ++kind) {
+            HPATHL const handle = Path_Allocate(input);
+            std::wstring text(input);
+            bool handleOk = false;
+            bool const textOk = handle && _ApplyTransform(kind, handle, text, &handleOk);
+            bool const same = handle && textOk == handleOk &&
+                (!textOk || text == (Path_Get(handle) ? Path_Get(handle) : L""));
+            Path_Release(handle);
+            if (!same) { return false; }
+        }
+    }
+    std::wstring const source = L"C:\\long-fixture-directory\\..\\long-fixture-name.txt";
+    for (int kind = 0; kind < 4; ++kind) {
+        bool reachedEnd = false;
+        for (int failure = 1; failure <= 64 && !reachedEnd; ++failure) {
+            std::wstring text = source;
+            TestFailHeap(failure);
+            bool const complete = kind == 0 ? Path_CanonicalizeText(text, L"C:\\base")
+                : kind == 1 ? Path_NormalizeText(text, L"C:\\base", true, false)
+                : kind == 2 ? Path_AbsoluteFromAppText(text, true)
+                : Path_RelativeToAppText(text, true, true, true);
+            bool const consumed = TestHeapFailed();
+            TestFailHeap(0);
+            if (!complete && text != source) { return false; }
+            reachedEnd = !consumed;
+        }
+        if (!reachedEnd) { return false; }
+    }
+    // The app-relative transforms fill the module caches; later cases expect them empty.
+    Path_GetAppDirectory(NULL);
+    Path_GetModuleFilePath(NULL);
+    return true;
+}
+#endif
 LPVOID WINAPI TestHeapAlloc(HANDLE heap, DWORD flags, SIZE_T size) {
     if (failHeapAt && --failHeapAt == 0) { return nullptr; }
     return HeapAlloc(heap, flags, size);

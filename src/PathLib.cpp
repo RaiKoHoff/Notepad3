@@ -882,16 +882,25 @@ bool PTHAPI Path_Append(HPATHL hpth_in_out, LPCWSTR more)
     return !more || !*more || _PathAppendChecked(hpth_in_out, more);
 }
 
+// Applies a handle transform to a copy of path and publishes the result only on success.
+extern "C++" {
+template <typename Transform>
+static bool _TransformPathText(std::wstring& path, Transform transform)
+{
+    OwnedPath const handle(Path_Allocate(path.c_str()));
+    if (!handle || !PathGet(handle.get()) || wcscmp(PathGet(handle.get()), path.c_str()) != 0 ||
+        !transform(handle.get())) {
+        return false;
+    }
+    path.assign(PathGet(handle.get()) ? PathGet(handle.get()) : L"");
+    return true;
+}
+}
+
 extern "C++" bool Path_AppendText(std::wstring& path, LPCWSTR more)
 {
     if (!more || !*more) { return true; }
-    OwnedPath const joined(Path_Allocate(path.c_str()));
-    if (!joined || !PathGet(joined.get()) || wcscmp(PathGet(joined.get()), path.c_str()) != 0 ||
-        !_PathAppendChecked(joined.get(), more)) {
-        return false;
-    }
-    path.assign(PathGet(joined.get()));
-    return true;
+    return _TransformPathText(path, [more](HPATHL joined) { return _PathAppendChecked(joined, more); });
 }
 // ----------------------------------------------------------------------------
 
@@ -2827,6 +2836,19 @@ extern "C++" size_t Path_NormalizeExText(HPATHL path, LPCWSTR base, bool realPat
     }
     return _PathNormalizeEx(path, NULL, base, realPath, searchPathIfRelative);
 }
+
+extern "C++" bool Path_CanonicalizeText(std::wstring& path, LPCWSTR base)
+{
+    return _TransformPathText(path, [base](HPATHL handle) { return Path_CanonicalizeExText(handle, base); });
+}
+
+extern "C++" bool Path_NormalizeText(std::wstring& path, LPCWSTR base, bool realPath, bool searchPathIfRelative)
+{
+    return _TransformPathText(path, [=](HPATHL handle) {
+        Path_NormalizeExText(handle, base, realPath, searchPathIfRelative);
+        return true;
+    });
+}
 // ----------------------------------------------------------------------------
 
 
@@ -3097,6 +3119,13 @@ extern "C++" bool Path_RelativeToAppChecked(HPATHL hpth_in_out, bool bSrcIsFile,
     return true;
 }
 
+extern "C++" bool Path_RelativeToAppText(std::wstring& path, bool sourceIsFile, bool unexpandEnv, bool unexpandMyDocs)
+{
+    return _TransformPathText(path, [=](HPATHL handle) {
+        return Path_RelativeToAppChecked(handle, sourceIsFile, unexpandEnv, unexpandMyDocs);
+    });
+}
+
 void PTHAPI Path_RelativeToApp(HPATHL hpth_in_out, bool bSrcIsFile, bool bUnexpandEnv, bool bUnexpandMyDocs)
 {
     Path_RelativeToAppChecked(hpth_in_out, bSrcIsFile, bUnexpandEnv, bUnexpandMyDocs);
@@ -3249,6 +3278,11 @@ extern "C++" bool Path_AbsoluteFromAppChecked(HPATHL hpth_in_out, bool bExpandEn
     }
     Path_Swap(hpth_in_out, candidate.get());
     return true;
+}
+
+extern "C++" bool Path_AbsoluteFromAppText(std::wstring& path, bool expand)
+{
+    return _TransformPathText(path, [expand](HPATHL handle) { return Path_AbsoluteFromAppChecked(handle, expand); });
 }
 
 void PTHAPI Path_AbsoluteFromApp(HPATHL hpth_in_out, bool bExpandEnv)

@@ -53,6 +53,9 @@ bool TestRelativePathText(void);
 #if HAS_APPEND_TEXT
 bool TestAppendText(void);
 #endif
+#if HAS_TRANSFORM_TEXT
+bool TestTransformText(void);
+#endif
 void TestObservePath(LPCWSTR path, LPCWSTR expected);
 int TestObservedPathCalls(void);
 int TestObservedPathChanges(void);
@@ -266,6 +269,9 @@ int main(void)
 #endif
 #if HAS_APPEND_TEXT
     CHECK(TestAppendText());
+#endif
+#if HAS_TRANSFORM_TEXT
+    CHECK(TestTransformText());
 #endif
 
     TestSetPersistenceMode(1);

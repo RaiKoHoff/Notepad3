@@ -3565,20 +3565,16 @@ LRESULT MsgCreate(HWND hwnd, WPARAM wParam,LPARAM lParam)
 }
 
 
-static bool _SetToolbarBitmapPath(std::wstring& target, HPATHL path)
+static bool _SetToolbarBitmapPath(std::wstring& target, LPCWSTR path)
 {
-    HPATHL const relative = Path_Copy(path);
-    if (!relative || !Path_Get(relative) || !Path_Get(path) ||
-        wcscmp(Path_Get(relative), Path_Get(path)) != 0 ||
-        !Path_RelativeToAppChecked(relative, true, true, true)) {
-        Path_Release(relative);
-        DiagLog(L"Toolbar bitmap path preparation failed\n");
-        return false;
-    }
-    bool result = false;
     try {
-        target.assign(Path_Get(relative));
-        result = true;
+        std::wstring relative(path);
+        if (!Path_RelativeToAppText(relative, true, true, true)) {
+            DiagLog(L"Toolbar bitmap path preparation failed\n");
+            return false;
+        }
+        target.swap(relative);
+        return true;
     }
     catch (const std::bad_alloc&) {
         DiagLog(L"Toolbar bitmap path assignment failed\n");
@@ -3586,21 +3582,29 @@ static bool _SetToolbarBitmapPath(std::wstring& target, HPATHL path)
     catch (const std::length_error&) {
         DiagLog(L"Toolbar bitmap path assignment failed\n");
     }
-    Path_Release(relative);
-    return result;
+    return false;
 }
 
-static void _UpdateToolbarBitmapVariant(HPATHL directory, LPCWSTR filename, std::wstring& target, LPCWSTR key)
+static void _UpdateToolbarBitmapVariant(LPCWSTR directory, LPCWSTR filename, std::wstring& target, LPCWSTR key)
 {
-    HPATHL const candidate = Path_Copy(directory);
-    if (!candidate || !Path_Get(candidate) || !Path_Get(directory) ||
-        wcscmp(Path_Get(candidate), Path_Get(directory)) != 0 || !Path_Append(candidate, filename)) {
-        Path_Release(candidate);
+    std::wstring candidate;
+    try {
+        candidate.assign(directory);
+        if (!Path_AppendText(candidate, filename)) {
+            DiagLog(L"Toolbar bitmap path preparation failed\n");
+            return;
+        }
+    }
+    catch (const std::bad_alloc&) {
         DiagLog(L"Toolbar bitmap path preparation failed\n");
         return;
     }
-    if (Path_IsExistingFile(candidate)) {
-        if (_SetToolbarBitmapPath(target, candidate)) {
+    catch (const std::length_error&) {
+        DiagLog(L"Toolbar bitmap path preparation failed\n");
+        return;
+    }
+    if (IsExistingFile(Path_GetFileAttributesPath(candidate.c_str()))) {
+        if (_SetToolbarBitmapPath(target, candidate.c_str())) {
             IniFileSetString(Paths.IniFile.c_str(), L"Toolbar Images", key, target.c_str());
         }
     }
@@ -3608,7 +3612,6 @@ static void _UpdateToolbarBitmapVariant(HPATHL directory, LPCWSTR filename, std:
         target.clear();
         IniFileDelete(Paths.IniFile.c_str(), L"Toolbar Images", key, false);
     }
-    Path_Release(candidate);
 }
 
 //=============================================================================
@@ -3630,66 +3633,51 @@ bool SelectExternalToolBar(HWND hwnd)
         return false;
     }
 
-    HPATHL const hfile_pth = Path_Allocate(filePath.c_str());
-    if (!hfile_pth || !Path_Get(hfile_pth) || wcscmp(Path_Get(hfile_pth), filePath.c_str()) != 0) {
-        Path_Release(hfile_pth);
+    try {
+        if (!Path_CanonicalizeText(filePath, Paths.ModuleDirectory.c_str())) {
+            DiagLog(L"Toolbar bitmap path preparation failed\n");
+            return false;
+        }
+    }
+    catch (const std::bad_alloc&) {
         DiagLog(L"Toolbar bitmap path preparation failed\n");
         return false;
     }
-    if (!Path_CanonicalizeExText(hfile_pth, Paths.ModuleDirectory.c_str())) {
-        Path_Release(hfile_pth);
+    catch (const std::length_error&) {
         DiagLog(L"Toolbar bitmap path preparation failed\n");
         return false;
     }
-    if (!_SetToolbarBitmapPath(g_tchToolbarBitmap, hfile_pth)) {
-        Path_Release(hfile_pth);
+    if (!_SetToolbarBitmapPath(g_tchToolbarBitmap, filePath.c_str())) {
         return false;
     }
     if (Globals.bCanSaveIniFile) {
         IniFileSetString(Paths.IniFile.c_str(), L"Toolbar Images", L"BitmapDefault", g_tchToolbarBitmap.c_str());
     }
 
-    bool res = false;
-
-    if (Path_IsNotEmpty(hfile_pth)) {
-
-        WCHAR strFileName[MAX_PATH_EXPLICIT] = { 0 };
-        WCHAR strNewFileName[MAX_PATH_EXPLICIT] = { 0 };
-
-        bool const prepared = Path_RenameExtension(hfile_pth, NULL) &&
-            SUCCEEDED(StringCchCopy(strFileName, COUNTOF(strFileName), Path_FindFileName(hfile_pth))) &&
-            Path_RemoveFileSpec(hfile_pth);
-        if (!prepared) {
-            DiagLog(L"Toolbar bitmap variant preparation failed\n");
-        }
-        else if (Globals.bCanSaveIniFile) {
-            if (SUCCEEDED(StringCchCopy(strNewFileName, COUNTOF(strNewFileName), strFileName)) &&
-                SUCCEEDED(StringCchCat(strNewFileName, COUNTOF(strNewFileName), L"Hot.bmp"))) {
-                _UpdateToolbarBitmapVariant(hfile_pth, strNewFileName, g_tchToolbarBitmapHot, L"BitmapHot");
-            }
-            else {
-                DiagLog(L"Toolbar bitmap variant preparation failed\n");
-            }
-            if (SUCCEEDED(StringCchCopy(strNewFileName, COUNTOF(strNewFileName), strFileName)) &&
-                SUCCEEDED(StringCchCat(strNewFileName, COUNTOF(strNewFileName), L"Disabled.bmp"))) {
-                _UpdateToolbarBitmapVariant(hfile_pth, strNewFileName, g_tchToolbarBitmapDisabled, L"BitmapDisabled");
-            }
-            else {
-                DiagLog(L"Toolbar bitmap variant preparation failed\n");
-            }
-        }
-
-        Settings.ToolBarTheme = 2;
-        res = true;
-
-    } else {
+    if (filePath.empty()) {
         IniFileDelete(Paths.IniFile.c_str(), L"Toolbar Images", L"BitmapHot", false);
         IniFileDelete(Paths.IniFile.c_str(), L"Toolbar Images", L"BitmapDisabled", false);
+        return false;
     }
 
-    Path_Release(hfile_pth);
+    if (Globals.bCanSaveIniFile) {
+        try {
+            LPCWSTR const name = Path_FindFileNamePath(filePath.c_str());
+            std::wstring const baseName(name, Path_FindExtensionPath(filePath.c_str()));
+            std::wstring const directory(Path_DirectoryViewText(filePath.c_str()));
+            _UpdateToolbarBitmapVariant(directory.c_str(), (baseName + L"Hot.bmp").c_str(), g_tchToolbarBitmapHot, L"BitmapHot");
+            _UpdateToolbarBitmapVariant(directory.c_str(), (baseName + L"Disabled.bmp").c_str(), g_tchToolbarBitmapDisabled, L"BitmapDisabled");
+        }
+        catch (const std::bad_alloc&) {
+            DiagLog(L"Toolbar bitmap variant preparation failed\n");
+        }
+        catch (const std::length_error&) {
+            DiagLog(L"Toolbar bitmap variant preparation failed\n");
+        }
+    }
 
-    return res;
+    Settings.ToolBarTheme = 2;
+    return true;
 }
 
 
@@ -3699,13 +3687,13 @@ bool SelectExternalToolBar(HWND hwnd)
 //
 //  _LoadToolbarBitmapFile()
 //
-static HBITMAP _LoadToolbarBitmapFile(const HPATHL hpath)
+static HBITMAP _LoadToolbarBitmapFile(LPCWSTR path)
 {
     HBITMAP hbmp = NULL;
 
-    if (Path_IsExistingFile(hpath)) {
+    if (IsExistingFile(Path_GetFileAttributesPath(path))) {
 
-        hbmp = (HBITMAP)LoadImage(NULL, Path_Get(hpath), IMAGE_BITMAP, 0, 0, LR_CREATEDIBSECTION | LR_LOADFROMFILE);
+        hbmp = (HBITMAP)LoadImage(NULL, path, IMAGE_BITMAP, 0, 0, LR_CREATEDIBSECTION | LR_LOADFROMFILE);
 
         bool bDimOK = false;
         int  height = 16;
@@ -3716,13 +3704,13 @@ static HBITMAP _LoadToolbarBitmapFile(const HPATHL hpath)
             bDimOK = (bmp.bmWidth >= (height * NUMTOOLBITMAPS));
         }
         if (!bDimOK) {
-            InfoBoxLng(MB_ICONWARNING, Constants.SuppressKey.NotSuitableToolbarDim, IDS_MUI_ERR_BITMAP, Path_Get(hpath),
+            InfoBoxLng(MB_ICONWARNING, Constants.SuppressKey.NotSuitableToolbarDim, IDS_MUI_ERR_BITMAP, path,
                 (height * NUMTOOLBITMAPS), height, NUMTOOLBITMAPS);
         }
     }
     else {
         WCHAR displayName[80];
-        Path_GetDisplayName(displayName, 80, hpath, L"<unknown>", false);
+        Path_GetDisplayNamePath(displayName, 80, path, L"<unknown>", false);
         InfoBoxLng(MB_ICONWARNING, NULL, IDS_MUI_ERR_LOADFILE, displayName);
     }
 
@@ -3732,16 +3720,21 @@ static HBITMAP _LoadToolbarBitmapFile(const HPATHL hpath)
 static HBITMAP _LoadConfiguredToolbarBitmap(std::wstring& path, LPCWSTR key, bool checkExists, bool* dirty, bool* preparationFailed)
 {
     if (preparationFailed) { *preparationFailed = false; }
-    HPATHL const file = Path_Allocate(path.c_str());
-    if (!file || !Path_Get(file) || wcscmp(Path_Get(file), path.c_str()) != 0 ||
-        !Path_AbsoluteFromAppChecked(file, true)) {
-        Path_Release(file);
+    std::wstring file;
+    bool prepared = false;
+    try {
+        file.assign(path);
+        prepared = Path_AbsoluteFromAppText(file, true);
+    }
+    catch (const std::bad_alloc&) {}
+    catch (const std::length_error&) {}
+    if (!prepared) {
         DiagLog(L"Toolbar bitmap path preparation failed\n");
         if (preparationFailed) { *preparationFailed = true; }
         return NULL;
     }
-    HBITMAP const bitmap = (!checkExists || Path_IsExistingFile(file)) ? _LoadToolbarBitmapFile(file) : NULL;
-    Path_Release(file);
+    HBITMAP const bitmap = (!checkExists || IsExistingFile(Path_GetFileAttributesPath(file.c_str()))) ?
+        _LoadToolbarBitmapFile(file.c_str()) : NULL;
     if (!bitmap) {
         path.clear();
         IniSectionDelete(L"Toolbar Images", key, false);
