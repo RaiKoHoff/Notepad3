@@ -98,10 +98,17 @@ static cpi_enc_t s_flagSetEncoding;
 static bool s_IsThisAnElevatedRelaunch;
 enum class InstanceLookupResult { Failed, NotFound, Found };
 static int lookups;
+#if STARTUP_LOOKUP_TEXT
+static InstanceLookupResult FindOtherInstance(HWND*, LPCWSTR path) {
+    if (*path) ++lookups;
+    return InstanceLookupResult::NotFound;
+}
+#else
 static InstanceLookupResult FindOtherInstance(HWND*, HPATHL path) {
     if (Path_IsNotEmpty(path)) ++lookups;
     return InstanceLookupResult::NotFound;
 }
+#endif
 static bool formatFails;
 static int earlyMessages;
 static WCHAR earlyMessage[512];

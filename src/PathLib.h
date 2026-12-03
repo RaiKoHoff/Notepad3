@@ -36,6 +36,8 @@ bool Path_CanonicalizeExText(HPATHL path, LPCWSTR base);
 size_t Path_NormalizeExText(HPATHL path, LPCWSTR base, bool realPath, bool searchPathIfRelative);
 int Path_StrgComparePathText(HPATHL first, HPATHL second, LPCWSTR base, bool normalize);
 int Path_StrgComparePathText(HPATHL first, LPCWSTR second, LPCWSTR base, bool normalize);
+// Compares without normalizing, as the forms above do with normalize false; allocation-free.
+int Path_StrgComparePathText(LPCWSTR first, LPCWSTR second);
 bool Path_AbsoluteFromAppChecked(HPATHL path, bool expand);
 bool Path_RelativeToAppChecked(HPATHL path, bool sourceIsFile, bool unexpandEnv, bool unexpandMyDocs);
 // Text forms of the four transforms above: same result as the handle form; false and path unchanged

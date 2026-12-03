@@ -111,6 +111,7 @@ try {
     Set-Content -LiteralPath (Join-Path $temp 'StartupMode.inc') -Encoding utf8 -Value "#define STANDARD_STARTUP_PATH $([int]$standardStartup)"
     Add-Content -LiteralPath (Join-Path $temp 'StartupMode.inc') -Encoding utf8 -Value "#define STARTUP_PARSE_TEXT $([int]$startupFunctions[0].Contains('std::wstring argumentBuffer1'))"
     Add-Content -LiteralPath (Join-Path $temp 'StartupMode.inc') -Encoding utf8 -Value "#define STARTUP_ARGUMENT_TEXT $([int]$source.Contains('Path_IsRootRelativePath(text)'))"
+    Add-Content -LiteralPath (Join-Path $temp 'StartupMode.inc') -Encoding utf8 -Value "#define STARTUP_LOOKUP_TEXT $([int]$source.Contains('FindOtherInstance(HWND* phwnd, LPCWSTR path)'))"
     Add-Content -LiteralPath (Join-Path $temp 'StartupMode.inc') -Encoding utf8 -Value "#define STARTUP_APP_TEXT $([int]$source.Contains('Path_GetAppDirectoryText'))"
     Add-Content -LiteralPath (Join-Path $temp 'StartupMode.inc') -Encoding utf8 -Value "#define STARTUP_CURRENT_TEXT $([int]$source.Contains('Path_GetCurrentDirectoryText'))"
     Set-Content -LiteralPath (Join-Path $temp 'StartupPaths.inc') -Encoding utf8 -Value @($startupPathHelpers, $startupFunctions)
@@ -265,15 +266,19 @@ try {
         if (!$end.Success) { throw "Missing end of $signature" }
         $source.Substring($start, $body + $end.Index + 1 - $start)
     }
+    $instanceLookupText = $source.Contains('static InstanceLookupResult FindOtherInstance(HWND* phwnd, LPCWSTR path)')
     Set-Content -LiteralPath (Join-Path $temp 'InstanceLookupMode.inc') -Encoding utf8 -Value @(
         "#define SCOPED_INSTANCE_LOOKUP $([int]$standardInstance)",
-        "#define STANDARD_INSTANCE_TEXT $([int]$instanceState.Contains('std::wstring'))"
+        "#define STANDARD_INSTANCE_TEXT $([int]$instanceState.Contains('std::wstring'))",
+        "#define INSTANCE_LOOKUP_TEXT $([int]$instanceLookupText)"
     )
     Set-Content -LiteralPath (Join-Path $temp 'InstanceLookup.inc') -Encoding utf8 -Value @($instanceState, ($instanceFunctions -join "`n"))
     if ($standardInstance) {
-        $loadStart = $source.IndexOf('        InstanceLookupResult const lookup = FindOtherInstance(&hwnd, hopen_file);', [StringComparison]::Ordinal)
+        $loadMarker = if ($instanceLookupText) { '        LPCWSTR const openPath = Path_Get(hopen_file);' } else { '        InstanceLookupResult const lookup = FindOtherInstance(&hwnd, hopen_file);' }
+        $loadStart = $source.IndexOf($loadMarker, [StringComparison]::Ordinal)
         $loadEnd = $source.IndexOf('        if (lookup == InstanceLookupResult::Found) {', $loadStart, [StringComparison]::Ordinal)
-        $startupPathName = if ($standardStartup) { 'hStartupPath' } else { 's_pthArgFilePath' }
+        $startupPathName = if ($instanceLookupText) { 's_argFilePath.c_str()' } elseif ($standardStartup) { 'hStartupPath' } else { 's_pthArgFilePath' }
+        $startupWrapper = if ($instanceLookupText) { 'static bool TestStartupLookup(HPATHL startupPath) { std::wstring const s_argFilePath(Path_Get(startupPath)); HWND hwnd = NULL;' } else { "static bool TestStartupLookup(HPATHL $startupPathName) { HWND hwnd = NULL;" }
         $startupStart = $source.IndexOf("        InstanceLookupResult const lookup = FindOtherInstance(&hwnd, $startupPathName);", [StringComparison]::Ordinal)
         $startupEnd = $source.IndexOf('        if (lookup == InstanceLookupResult::Found) {', $startupStart, [StringComparison]::Ordinal)
         $dropStart = $source.IndexOf('            HWND hwndSibling = NULL;', $source.IndexOf('LRESULT MsgDropFiles(', [StringComparison]::Ordinal), [StringComparison]::Ordinal)
@@ -283,7 +288,7 @@ try {
         Set-Content -LiteralPath (Join-Path $temp 'InstanceCallers.inc') -Encoding utf8 -Value @(
             'static bool TestLoadLookup(HPATHL hopen_file) { HWND hwnd = NULL;',
             $source.Substring($loadStart, $loadEnd - $loadStart), 'return true; }',
-            "static bool TestStartupLookup(HPATHL $startupPathName) { HWND hwnd = NULL;",
+            $startupWrapper,
             $source.Substring($startupStart, $startupEnd - $startupStart).Replace('        Path_Release(hStartupPath);', ''), 'return false; }',
             'static void TestDropLookup(DropEntry* e, bool bForceNew) { struct { bool snapshot = false; } entry; HWND hwnd = NULL; UINT i = 0; int spawned = 0; int cap = 5; bool warned = false; int offset = 0; bool fullVis = false;',
             $source.Substring($dropStart, $dropEnd.Index), '}'

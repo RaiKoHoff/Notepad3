@@ -116,7 +116,8 @@ static bool IsFileDeletedFlagSet() { return false; }
 static void SetFileObservationData(bool, void*) {}
 static LRESULT _OnDropOneFile(HWND, HPATHL, WININFO*) { ++opened; return 0; }
 enum class InstanceLookupResult { NotFound, Found, Failed };
-static InstanceLookupResult FindOtherInstance(HWND*, HPATHL) { return InstanceLookupResult::NotFound; }
+template <typename Path> // HPATHL or LPCWSTR, depending on the source's lookup interface
+static InstanceLookupResult FindOtherInstance(HWND*, Path) { return InstanceLookupResult::NotFound; }
 static BOOL TestForeground(HWND) { ++foreground; return TRUE; }
 static WININFO GetMyWindowPlacement(HWND, MONITORINFO*, int, bool) { return {}; }
 static bool DialogNewWindow(HWND, bool, LPCWSTR, WININFO*) { ++launched; return true; }

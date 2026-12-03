@@ -2,6 +2,7 @@
 #include <wininet.h>
 #include <shlwapi.h>
 #include <strsafe.h>
+#include <cassert>
 #include <cstdio>
 #include <cstdlib>
 #include <new>
@@ -83,6 +84,9 @@ static BOOL TestEnumWindows(WNDENUMPROC callback, LPARAM context)
 #define EnumWindows TestEnumWindows
 
 #include "InstanceLookup.inc"
+#if INSTANCE_LOOKUP_TEXT
+static InstanceLookupResult FindOtherInstance(HWND* window, HPATHL path) { return FindOtherInstance(window, Path_Get(path)); }
+#endif
 
 static LRESULT TestSendMessageTimeout(HWND hwnd, UINT, WPARAM capacity, LPARAM buffer, UINT, UINT, PDWORD_PTR result)
 {
@@ -187,6 +191,30 @@ int main()
     Path_Release(boundaryPath);
     Path_Release(longerPath);
 
+#if INSTANCE_LOOKUP_TEXT
+    // Normalization is best-effort, so an injected failure either fails the lookup or still finds the window.
+    for (int heapFault = 0; heapFault < 2; ++heapFault) {
+        int failed = 0;
+        bool reachedEnd = false;
+        for (int failure = 1; failure <= 64 && !reachedEnd; ++failure) {
+            if (heapFault) { failHeapAt = failure; }
+            else { failNewAt = failure; }
+            int const previousErrors = errors;
+            found = firstWindow;
+            InstanceLookupResult const result = FindOtherInstance(&found, outerPath);
+            reachedEnd = failHeapAt || failNewAt;
+            failHeapAt = failNewAt = 0;
+            if (result == InstanceLookupResult::Failed) {
+                CHECK(!found && errors == previousErrors + 1 && lastError == ERROR_OUTOFMEMORY);
+                ++failed;
+            }
+            else {
+                CHECK(result == InstanceLookupResult::Found && found == secondWindow && errors == previousErrors);
+            }
+        }
+        CHECK(reachedEnd && failed > 0);
+    }
+#else
     for (int failure = 1; failure <= (STANDARD_INSTANCE_TEXT ? 4 : 6); ++failure) {
         failHeapAt = failure;
         int const previousErrors = errors;
@@ -204,6 +232,7 @@ int main()
     }
 #endif
     CHECK(FindOtherInstance(&found, nullptr) == InstanceLookupResult::Failed && lastError == ERROR_INVALID_PARAMETER);
+#endif
 
     HPATHL loadPath = Path_Copy(outerPath);
     int const previousFrees = heapFrees;

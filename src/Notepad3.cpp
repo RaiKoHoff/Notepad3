@@ -2056,47 +2056,45 @@ static BOOL CALLBACK _EnumWndProc2(HWND hwnd, LPARAM lParam)
             if (!*wchFileName) {
                 return TRUE;
             }
-            HPATHL hpthFileName = Path_Allocate(wchFileName);
-            if (!hpthFileName || !Path_Get(hpthFileName) ||
-                wcscmp(Path_Get(hpthFileName), wchFileName) != 0) {
+            try {
+                std::wstring candidate(wchFileName);
+                if (!Path_NormalizeText(candidate, Paths.WorkingDirectory.c_str(), true, false)) {
+                    lookup->error = ERROR_OUTOFMEMORY;
+                    return FALSE;
+                }
+                if (Path_StrgComparePathText(candidate.c_str(), lookup->path.c_str()) == 0) {
+                    lookup->hwnd = hwnd;
+                    bContinue = FALSE;
+                }
+            }
+            catch (const std::bad_alloc&) {
                 lookup->error = ERROR_OUTOFMEMORY;
-                Path_Release(hpthFileName);
                 return FALSE;
             }
-            HPATHL const target = Path_Allocate(lookup->path.c_str());
-            if (!target || !Path_Get(target) || wcscmp(Path_Get(target), lookup->path.c_str()) != 0) {
+            catch (const std::length_error&) {
                 lookup->error = ERROR_OUTOFMEMORY;
-                Path_Release(target);
-                Path_Release(hpthFileName);
                 return FALSE;
             }
-            Path_NormalizeExText(hpthFileName, Paths.WorkingDirectory.c_str(), true, false);
-            Path_NormalizeExText(target, Paths.WorkingDirectory.c_str(), true, false);
-            if (Path_StrgComparePathText(hpthFileName, target, Paths.WorkingDirectory.c_str(), false) == 0) {
-                lookup->hwnd = hwnd;
-                bContinue = FALSE;
-            }
-            Path_Release(target);
-            Path_Release(hpthFileName);
         }
     }
     return bContinue;
 }
 
 
-static InstanceLookupResult FindOtherInstance(HWND* phwnd, HPATHL hpthFileName)
+static InstanceLookupResult FindOtherInstance(HWND* phwnd, LPCWSTR path)
 {
+    assert(path);
     *phwnd = NULL;
-    if (!hpthFileName) {
-        InfoBoxLastError(L"FindOtherInstance", ERROR_INVALID_PARAMETER);
-        return InstanceLookupResult::Failed;
-    }
-    if (Path_IsEmpty(hpthFileName)) {
+    if (!*path) {
         return InstanceLookupResult::NotFound;
     }
     InstanceLookup lookup{};
     try {
-        lookup.path.assign(Path_Get(hpthFileName));
+        lookup.path.assign(path);
+        if (!Path_NormalizeText(lookup.path, Paths.WorkingDirectory.c_str(), true, false)) {
+            InfoBoxLastError(L"FindOtherInstance", ERROR_OUTOFMEMORY);
+            return InstanceLookupResult::Failed;
+        }
         lookup.windowPath.resize(PATHLONG_MAX_CCH + 1, L'\0');
     }
     catch (const std::bad_alloc&) {
@@ -4862,7 +4860,7 @@ LRESULT MsgDropFiles(HWND hwnd, WPARAM wParam, LPARAM lParam)
             // open in another NP3 window, focus that window instead of spawning.
             HWND hwndSibling = NULL;
             InstanceLookupResult const lookup = Flags.bSingleFileInstance ?
-                FindOtherInstance(&hwndSibling, e->orig) : InstanceLookupResult::NotFound;
+                FindOtherInstance(&hwndSibling, Path_Get(e->orig)) : InstanceLookupResult::NotFound;
             if (lookup == InstanceLookupResult::Failed) {
                 _RegisterDropForDispatch(e->eff, entry.snapshot);
             } else if (lookup == InstanceLookupResult::Found &&
@@ -13344,7 +13342,8 @@ static bool _FileLoad(LPCWSTR path, const FileLoadFlags fLoadFlags, const DocPos
     if (!bReloadFile && Flags.bSingleFileInstance) {
 
         HWND hwnd = NULL;
-        InstanceLookupResult const lookup = FindOtherInstance(&hwnd, hopen_file);
+        LPCWSTR const openPath = Path_Get(hopen_file);
+        InstanceLookupResult const lookup = FindOtherInstance(&hwnd, openPath ? openPath : L"");
         if (lookup == InstanceLookupResult::Failed) {
             Path_Release(hopen_file);
             return false;
@@ -14174,16 +14173,9 @@ bool ActivatePrevInst(const bool bSetForground)
 
     if (Flags.bSingleFileInstance && !s_argFilePath.empty()) {
 
-        HPATHL const hStartupPath = _CopyStartupPath(s_argFilePath);
-        DWORD error = ERROR_OUTOFMEMORY;
-        if (hStartupPath) {
-            Path_NormalizeExText(hStartupPath, Paths.WorkingDirectory.c_str(), true, Flags.bSearchPathIfRelative);
-            if (Path_IsNotEmpty(hStartupPath)) {
-                error = _StoreStartupPath(s_argFilePath, hStartupPath);
-            }
-        }
+        DWORD const error = _NormalizeStartupPath(s_argFilePath, s_argFilePath.c_str(),
+                                                  Paths.WorkingDirectory.c_str(), Flags.bSearchPathIfRelative);
         if (error != ERROR_SUCCESS) {
-            Path_Release(hStartupPath);
             if (!bSetForground) {
                 DiagLog(L"Startup: unable to prepare recent file lookup\n");
                 s_argFilePath.clear();
@@ -14193,8 +14185,7 @@ bool ActivatePrevInst(const bool bSetForground)
             return true;
         }
 
-        InstanceLookupResult const lookup = FindOtherInstance(&hwnd, hStartupPath);
-        Path_Release(hStartupPath);
+        InstanceLookupResult const lookup = FindOtherInstance(&hwnd, s_argFilePath.c_str());
         if (lookup == InstanceLookupResult::Failed) {
             return true;
         }

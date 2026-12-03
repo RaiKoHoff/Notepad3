@@ -1114,6 +1114,11 @@ extern "C++" int Path_StrgComparePathText(HPATHL first, LPCWSTR second, LPCWSTR 
     Path_Release(copy);
     return cmp;
 }
+
+extern "C++" int Path_StrgComparePathText(LPCWSTR first, LPCWSTR second)
+{
+    return _ComparePathTextOrdinal(first, -1, second, -1);
+}
 // ----------------------------------------------------------------------------
 
 
