@@ -2419,8 +2419,12 @@ bool PTHAPI Path_IsDirectoryWritable(const HPATHL hpth)
     HSTRINGW hstr = ToHStrgW(hpth);
     if (!hstr)
         return false;
+    return Path_IsDirectoryWritablePath(StrgGet(hstr));
+}
 
-    HPATHL hxpth = Path_Allocate(StrgGet(hstr));
+extern "C++" bool Path_IsDirectoryWritablePath(LPCWSTR path)
+{
+    HPATHL hxpth = Path_Allocate(path);
     PrependLongPathPrefix(hxpth);
 
     // try creating a temp file — tests actual write permission
@@ -3008,6 +3012,21 @@ extern "C++" bool Path_GetKnownFolderChecked(REFKNOWNFOLDERID rfid, HPATHL outpu
     }
     CoTaskMemFree(folder);
     return result;
+}
+
+extern "C++" bool Path_GetKnownFolderText(REFKNOWNFOLDERID rfid, std::wstring& output)
+{
+    PWSTR folder = NULL;
+    bool const found = SUCCEEDED(SHGetKnownFolderPath(rfid, KF_FLAG_NO_ALIAS, NULL, &folder)) && folder;
+    try {
+        if (found) { output.assign(folder); }
+    }
+    catch (...) {
+        CoTaskMemFree(folder);
+        throw;
+    }
+    CoTaskMemFree(folder);
+    return found;
 }
 
 static bool _PathIsPrefixChecked(HPATHL prefix, HPATHL path, bool* result)

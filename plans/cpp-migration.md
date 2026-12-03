@@ -118,7 +118,7 @@ After each batch, run the focused checks for all affected boundaries, distinguis
 
 - **MiniPath directory-list short-name conversion.** MiniPath's separate `DirList_SelectItem` ignores both the requested path's and each item's `GetShortPathName` result. Characterize failed and oversized conversions, selection fallback and buffer ownership with a safely approved UI test before changing this path; runtime consequences are unverified.
 
-- **Open-directory resolution failures.** `_ResolveOpenInitialDir` and `_CanonicalizeInitialDir` still use legacy PathLib and MRU operations that do not report every internal allocation, normalization, existence or known-folder failure. Characterize failure propagation and runtime consequences before changing shared Open/Save directory fallback behavior.
+- **Open-directory resolution failures.** `_ResolveOpenInitialDir` and `_CanonicalizeInitialDir` report their own string allocation failures, but ignore failed canonicalization and app-relative conversion, and cannot tell a failed existence or known-folder query from a missing directory. Characterize failure propagation and runtime consequences before changing shared Open/Save directory fallback behavior.
 
 - **Elevated relaunch argument rewriting.** `RelaunchElevated` removes `/u ` and `-u ` as case-insensitive substrings, even inside quoted arguments, and detects `/f ` and `-f ` the same way. The focused relaunch harness characterizes removal inside a quoted INI path. Assess token-aware rewriting across launch and command-line parsing in a separate change, preserving quoting and obtaining approval for compatibility changes.
 

@@ -47,6 +47,9 @@ bool Path_NormalizeText(std::wstring& path, LPCWSTR base, bool realPath, bool se
 bool Path_AbsoluteFromAppText(std::wstring& path, bool expand);
 bool Path_RelativeToAppText(std::wstring& path, bool sourceIsFile, bool unexpandEnv, bool unexpandMyDocs);
 bool Path_GetKnownFolderChecked(REFKNOWNFOLDERID folder, HPATHL output, bool* failed);
+// Leaves output unchanged when the folder is unavailable; assignment can throw.
+bool Path_GetKnownFolderText(REFKNOWNFOLDERID folder, std::wstring& output);
+bool Path_IsDirectoryWritablePath(LPCWSTR path);
 // Shares the module cache; leaves output unchanged on initialization failure. Copying can throw.
 bool Path_GetModuleFilePathText(std::wstring& output);
 // Shares the application-directory cache; leaves output unchanged on initialization failure. Copying can throw.

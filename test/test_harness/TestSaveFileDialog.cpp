@@ -54,15 +54,32 @@ extern "C" void DiagLog(const wchar_t*, ...) {}
 DWORD InfoBoxLastError(LPCWSTR, DWORD error) { ++errors; reportedError = error; return error; }
 static int _ConvertFilterStrToSpec(LPCWSTR, COMDLG_FILTERSPEC** spec) { *spec = nullptr; return 0; }
 static void TestFreeMem(void*) {}
-void _CanonicalizeInitialDir(HPATHL directory, bool writable) {
-    if (!writable) { std::abort(); }
-    StringCchCopyW(resolvedDirectory, ARRAYSIZE(resolvedDirectory), Path_Get(directory));
-    if (Path_IsEmpty(directory)) { Path_Reset(directory, L"C:\\fallback"); }
-}
+#include "SaveFileDialogMode.inc"
 bool Style_GetFileFilterStr(LPWSTR filter, int, LPWSTR extension, int, bool save) {
     (void)save;
     filter[0] = extension[0] = L'\0';
     return true;
+}
+#if TEXT_INITIAL_DIRECTORY
+static DWORD canonicalizeError;
+DWORD _CanonicalizeInitialDir(LPCWSTR initialDir, std::wstring& directory, bool writable) {
+    if (!writable) { std::abort(); }
+    StringCchCopyW(resolvedDirectory, ARRAYSIZE(resolvedDirectory), initialDir);
+    if (canonicalizeError) { return canonicalizeError; }
+    directory = *initialDir ? initialDir : L"C:\\fallback";
+    return ERROR_SUCCESS;
+}
+DWORD _ResolveOpenInitialDir(LPCWSTR initialDir, std::wstring& directory) {
+    StringCchCopyW(resolvedDirectory, ARRAYSIZE(resolvedDirectory), initialDir);
+    if (resolveError) { return resolveError; }
+    directory = *initialDir ? initialDir : L"C:\\fallback";
+    return ERROR_SUCCESS;
+}
+#else
+void _CanonicalizeInitialDir(HPATHL directory, bool writable) {
+    if (!writable) { std::abort(); }
+    StringCchCopyW(resolvedDirectory, ARRAYSIZE(resolvedDirectory), Path_Get(directory));
+    if (Path_IsEmpty(directory)) { Path_Reset(directory, L"C:\\fallback"); }
 }
 DWORD _ResolveOpenInitialDir(HPATHL directory) {
     StringCchCopyW(resolvedDirectory, ARRAYSIZE(resolvedDirectory), Path_Get(directory));
@@ -70,6 +87,7 @@ DWORD _ResolveOpenInitialDir(HPATHL directory) {
     if (Path_IsEmpty(directory)) { Path_Reset(directory, L"C:\\fallback"); }
     return ERROR_SUCCESS;
 }
+#endif
 
 static IFileSaveDialogVtbl dialogVtbl{};
 static IFileOpenDialogVtbl openDialogVtbl{};
@@ -233,12 +251,20 @@ int main()
     CHECK(!SaveFileDlg(nullptr, appPath, L"C:\\initial"));
     CHECK(appPath == L"file.txt" && errors == 0);
     showMode = 0;
+#if TEXT_INITIAL_DIRECTORY
+    int const savesBefore = dialogReleases;
+    canonicalizeError = ERROR_OUTOFMEMORY;
+    CHECK(!SaveFileDlg(nullptr, appPath, L"C:\\initial"));
+    CHECK(appPath == L"file.txt" && errors == 1 && reportedError == ERROR_OUTOFMEMORY && dialogReleases == savesBefore);
+    canonicalizeError = ERROR_SUCCESS;
+#else
     failHeap = true;
     CHECK(!SaveFileDlg(nullptr, appPath, L"C:\\initial"));
     CHECK(appPath == L"file.txt" && errors == 1 && !failHeap);
     failHeapAfter = 2;
     CHECK(!SaveFileDlg(nullptr, appPath, L"C:\\initial"));
     CHECK(appPath == L"file.txt" && errors == 2 && !failHeapAfter);
+#endif
 #endif
 
     showMode = 0;
@@ -257,14 +283,17 @@ int main()
     CHECK(!OpenFileDlg(nullptr, openPath, L"C:\\directory"));
     CHECK(openPath == L"file.txt" && errors == 0);
     showMode = 0;
+#if !TEXT_INITIAL_DIRECTORY
     failHeap = true;
     CHECK(!OpenFileDlg(nullptr, openPath, L"C:\\directory"));
     CHECK(openPath == L"file.txt" && errors == 1 && reportedError == ERROR_OUTOFMEMORY && !failHeap);
+    errors = 0;
+#endif
     int const previousShows = openShows;
     resolveError = ERROR_INSUFFICIENT_BUFFER;
     CHECK(!OpenFileDlg(nullptr, openPath, L""));
     CHECK(openPath == L"file.txt" && openShows == previousShows);
-    CHECK(errors == 2 && reportedError == ERROR_INSUFFICIENT_BUFFER);
+    CHECK(errors == 1 && reportedError == ERROR_INSUFFICIENT_BUFFER);
     resolveError = ERROR_SUCCESS;
 #if HAS_TEXT_FILE_DIALOGS
     for (bool save : { false, true }) {

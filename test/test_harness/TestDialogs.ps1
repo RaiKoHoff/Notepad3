@@ -381,6 +381,8 @@ try {
         $source.Substring($start, $body + $end.Index + 1 - $start)
     }
     if ($saveWrapperStart -lt 0 -and $textDialogFunctions.Count -ne 2) { throw 'Missing file dialog overloads' }
+    $textInitialDirectory = [int]$source.Contains('static DWORD _CanonicalizeInitialDir(LPCWSTR initialDir')
+    Set-Content -LiteralPath (Join-Path $temp 'SaveFileDialogMode.inc') -Encoding utf8 -Value "#define TEXT_INITIAL_DIRECTORY $textInitialDirectory"
     Set-Content -LiteralPath (Join-Path $temp 'SaveFileDialog.inc') -Encoding utf8 -Value @(
         "#define STANDARD_SAVE_DIALOG_TEXT $([int]($appSaveStart -ge 0))",
         "#define HAS_TEXT_FILE_DIALOGS $([int]($textDialogFunctions.Count -eq 2))",

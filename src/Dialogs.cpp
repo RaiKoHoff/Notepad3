@@ -7840,67 +7840,86 @@ void CleanupDlgResources()
 }
 
 
+// Text form of _GetParentDir.
+static void _GetParentDirText(std::wstring& path)
+{
+    std::wstring_view const parent = Path_DirectoryViewText(path.c_str());
+    bool const driveOnly = parent.size() == 2 && parent[1] == L':';
+    path.resize(parent.size()); // a prefix of path, so shrinking does not allocate
+    if (driveOnly) { path.push_back(L'\\'); }
+}
+
 //=============================================================================
 //
-//  _CanonicalizeInitialDir()  TODO: use Path_NormalizeEx() here ?
+//  _CanonicalizeInitialDir()
+//  An empty initial directory falls back to the current file's directory, the default
+//  directories or the working directory; a missing (or unwritable) result to Documents.
 //
-static void _CanonicalizeInitialDir(HPATHL hpth_in_out, bool bMustBeWritable)
+static DWORD _CanonicalizeInitialDir(LPCWSTR initialDir, std::wstring& directory, bool bMustBeWritable)
 {
-    if (Path_IsEmpty(hpth_in_out)) {
-
-        if (!Paths.CurrentFile.empty()) {
-            Path_Reset(hpth_in_out, Paths.CurrentFile.c_str());
-            Path_RemoveFileSpec(hpth_in_out);
-        }
-        else if (!Settings.DefaultDirectoryOverride.empty()) {
-            Path_Reset(hpth_in_out, Settings.DefaultDirectoryOverride.c_str());
-        }
-        else if (!Settings2.DefaultDirectory.empty()) {
-            Path_Reset(hpth_in_out, Settings2.DefaultDirectory.c_str());
-        }
-        else {
-            Path_Reset(hpth_in_out, Paths.WorkingDirectory.c_str());
-        }
-        Path_CanonicalizeExText(hpth_in_out, Paths.ModuleDirectory.c_str());
-    }
-    else { // Path_IsNotEmpty(hpth_in_out)
-
-        if (Path_IsRelative(hpth_in_out)) {
-            Path_AbsoluteFromApp(hpth_in_out, true);
+    assert(initialDir);
+    try {
+        if (!*initialDir) {
+            if (!Paths.CurrentFile.empty()) {
+                directory.assign(Path_DirectoryViewText(Paths.CurrentFile.c_str()));
+            }
+            else if (!Settings.DefaultDirectoryOverride.empty()) {
+                directory.assign(Settings.DefaultDirectoryOverride);
+            }
+            else if (!Settings2.DefaultDirectory.empty()) {
+                directory.assign(Settings2.DefaultDirectory);
+            }
+            else {
+                directory.assign(Paths.WorkingDirectory);
+            }
+            Path_CanonicalizeText(directory, Paths.ModuleDirectory.c_str());
         }
         else {
-            Path_CanonicalizeExText(hpth_in_out, Paths.ModuleDirectory.c_str());
+            directory.assign(initialDir);
+            if (Path_IsRelativePath(initialDir)) {
+                Path_AbsoluteFromAppText(directory, true);
+            }
+            else {
+                Path_CanonicalizeText(directory, Paths.ModuleDirectory.c_str());
+            }
+            if (IsExistingFile(Path_GetFileAttributesPath(directory.c_str()))) {
+                directory.resize(Path_DirectoryViewText(directory.c_str()).size());
+            }
         }
-        if (Path_IsExistingFile(hpth_in_out)) {
-            Path_RemoveFileSpec(hpth_in_out);
+        if (!IsExistingDirectory(Path_GetFileAttributesPath(directory.c_str()))) {
+            Path_GetKnownFolderText(FOLDERID_Documents, directory);
         }
+        if (bMustBeWritable && !Path_IsDirectoryWritablePath(directory.c_str())) {
+            Path_GetKnownFolderText(FOLDERID_Documents, directory);
+        }
+        return ERROR_SUCCESS;
     }
-    // finally: directory exists and is writable if requested ?
-    if (!Path_IsExistingDirectory(hpth_in_out)) {
-        Path_GetKnownFolder(FOLDERID_Documents, hpth_in_out);
+    catch (const std::bad_alloc&) {
+        return ERROR_OUTOFMEMORY;
     }
-    if (bMustBeWritable && !Path_IsDirectoryWritable(hpth_in_out)) {
-        Path_GetKnownFolder(FOLDERID_Documents, hpth_in_out);
+    catch (const std::length_error&) {
+        return ERROR_INSUFFICIENT_BUFFER;
     }
 }
 
-static DWORD _ResolveOpenInitialDir(HPATHL hpth_in_out)
+// Without other defaults, the Open dialog starts in the most recent file's existing directory.
+static DWORD _ResolveOpenInitialDir(LPCWSTR initialDir, std::wstring& directory)
 {
-    if (Path_IsEmpty(hpth_in_out) && Paths.CurrentFile.empty() &&
+    assert(initialDir);
+    if (!*initialDir && Paths.CurrentFile.empty() &&
         Settings.DefaultDirectoryOverride.empty() && Settings2.DefaultDirectory.empty() &&
         Settings.SaveRecentFiles && MRU_Count(Globals.pFileMRU) > 0) {
         try {
             std::wstring file;
             DWORD const error = _FileMRU_ReadEntry(0, file);
             if (error != ERROR_SUCCESS) { return error; }
+            std::wstring recent(Path_UnQuoteSpacesView(file));
             if (!file.empty()) {
-                if (Path_Reset(hpth_in_out, file.c_str()) <= 0 || !Path_Get(hpth_in_out) ||
-                    wcscmp(Path_Get(hpth_in_out), file.c_str()) != 0) {
-                    return ERROR_OUTOFMEMORY;
-                }
-                Path_UnQuoteSpaces(hpth_in_out);
-                Path_AbsoluteFromApp(hpth_in_out, true);
-                _GetParentDir(hpth_in_out);
+                Path_AbsoluteFromAppText(recent, true);
+                _GetParentDirText(recent);
+            }
+            if (IsExistingDirectory(Path_GetFileAttributesPath(recent.c_str()))) {
+                return _CanonicalizeInitialDir(recent.c_str(), directory, false);
             }
         }
         catch (const std::bad_alloc&) {
@@ -7909,12 +7928,8 @@ static DWORD _ResolveOpenInitialDir(HPATHL hpth_in_out)
         catch (const std::length_error&) {
             return ERROR_INSUFFICIENT_BUFFER;
         }
-        if (!Path_IsExistingDirectory(hpth_in_out)) {
-            Path_Empty(hpth_in_out, false);
-        }
     }
-    _CanonicalizeInitialDir(hpth_in_out, false);
-    return ERROR_SUCCESS;
+    return _CanonicalizeInitialDir(initialDir, directory, false);
 }
 
 
@@ -8191,32 +8206,23 @@ extern "C++" bool OpenFileDlg(HWND hwnd, std::wstring& filePath, LPCWSTR initial
         assert("OpenFileDlg: initialDir must be non-null" && false);
         return false;
     }
-    HPATHL hpth_dir = Path_Allocate(initialDir);
-    if (!hpth_dir || !Path_Get(hpth_dir) || wcscmp(Path_Get(hpth_dir), initialDir) != 0) {
-        Path_Release(hpth_dir);
-        InfoBoxLastError(L"OpenFileDlg", ERROR_OUTOFMEMORY);
-        return false;
-    }
     WCHAR szDefExt[64] = { L'\0' };
     WCHAR szFilter[EXTENSIONS_FILTER_BUFFER];
     Style_GetFileFilterStr(szFilter, COUNTOF(szFilter), szDefExt, COUNTOF(szDefExt), false);
 
-    DWORD const directoryError = _ResolveOpenInitialDir(hpth_dir);
+    std::wstring directory;
+    DWORD const directoryError = _ResolveOpenInitialDir(initialDir, directory);
     if (directoryError != ERROR_SUCCESS) {
-        Path_Release(hpth_dir);
         InfoBoxLastError(L"OpenFileDlg", directoryError);
         return false;
     }
 
     LPCWSTR defExt = StrIsNotEmpty(szDefExt) ? szDefExt : Settings2.DefaultExtension;
-    LPCWSTR initDir = Path_IsNotEmpty(hpth_dir) ? Path_Get(hpth_dir) : NULL;
+    LPCWSTR initDir = directory.empty() ? NULL : directory.c_str();
 
-    bool const res = _ShowFileOpenDialog(hwnd, filePath, initDir, szFilter, defExt,
-                                         FOS_FILEMUSTEXIST | FOS_PATHMUSTEXIST |
-                                         FOS_DONTADDTORECENT | FOS_SHAREAWARE);
-
-    Path_Release(hpth_dir);
-    return res;
+    return _ShowFileOpenDialog(hwnd, filePath, initDir, szFilter, defExt,
+                               FOS_FILEMUSTEXIST | FOS_PATHMUSTEXIST |
+                               FOS_DONTADDTORECENT | FOS_SHAREAWARE);
 }
 
 // ============================================================================
@@ -8226,28 +8232,23 @@ extern "C++" bool OpenFileDlg(HWND hwnd, std::wstring& filePath, LPCWSTR initial
 //
 extern "C++" bool SaveFileDlg(HWND hwnd, std::wstring& filePath, const std::wstring& initialDir)
 {
-    HPATHL hpth_dir = Path_Allocate(initialDir.c_str());
-    if (!hpth_dir || !Path_Get(hpth_dir) || wcscmp(Path_Get(hpth_dir), initialDir.c_str()) != 0) {
-        Path_Release(hpth_dir);
-        InfoBoxLastError(L"SaveFileDlg", ERROR_OUTOFMEMORY);
-        return false;
-    }
-
     WCHAR szDefExt[64] = { L'\0' };
     WCHAR szFilter[EXTENSIONS_FILTER_BUFFER];
     Style_GetFileFilterStr(szFilter, COUNTOF(szFilter), szDefExt, COUNTOF(szDefExt), true);
 
-    _CanonicalizeInitialDir(hpth_dir, true);
+    std::wstring directory;
+    DWORD const directoryError = _CanonicalizeInitialDir(initialDir.c_str(), directory, true);
+    if (directoryError != ERROR_SUCCESS) {
+        InfoBoxLastError(L"SaveFileDlg", directoryError);
+        return false;
+    }
 
     LPCWSTR defExt = StrIsNotEmpty(szDefExt) ? szDefExt : Settings2.DefaultExtension;
-    LPCWSTR initDir = Path_IsNotEmpty(hpth_dir) ? Path_Get(hpth_dir) : NULL;
+    LPCWSTR initDir = directory.empty() ? NULL : directory.c_str();
 
-    bool const res = _ShowFileSaveDialog(hwnd, filePath, initDir, szFilter, defExt,
-                                          FOS_OVERWRITEPROMPT | FOS_PATHMUSTEXIST |
-                                          FOS_DONTADDTORECENT);
-
-    Path_Release(hpth_dir);
-    return res;
+    return _ShowFileSaveDialog(hwnd, filePath, initDir, szFilter, defExt,
+                               FOS_OVERWRITEPROMPT | FOS_PATHMUSTEXIST |
+                               FOS_DONTADDTORECENT);
 }
 
 
