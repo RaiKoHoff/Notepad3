@@ -72,8 +72,10 @@ try {
     Set-Content -LiteralPath (Join-Path $temp 'ThemeDialogs.inc') -Encoding utf8 -Value ($themeFunctions -join "`n")
     $standardFilter = $source.Contains('static bool _PrepareThemeFilter(')
     Set-Content -LiteralPath (Join-Path $temp 'ThemeDialogsMode.inc') -Encoding utf8 -Value "#define STANDARD_THEME_FILTER $([int]$standardFilter)"
-    $textThemeDialog = [int]$source.Contains('FileOpenDlg(hwnd, filePath, lpInitDir')
+    $textThemeDialog = [int]($source.Contains('FileOpenDlg(hwnd, filePath, lpInitDir') -or $source.Contains('FileOpenDlg(hwnd, filePath, themesDir.c_str()'))
     Add-Content -LiteralPath (Join-Path $temp 'ThemeDialogsMode.inc') -Encoding utf8 -Value "#define TEXT_THEME_DIALOG $textThemeDialog"
+    $textThemeDirectory = [int]$source.Contains('static void _EnsureThemesDirectory(std::wstring&')
+    Add-Content -LiteralPath (Join-Path $temp 'ThemeDialogsMode.inc') -Encoding utf8 -Value "#define TEXT_THEME_DIRECTORY $textThemeDirectory"
     $themeIncludes = "/I`"$temp`" /I`"$root\src`" /I`"$root\scintilla\include`" /I`"$root\lexilla`" /I`"$root\lexilla\include`""
     $themeFlags = "/nologo /utf-8 /O2 /Gy /MT /W4 /WX /DNDEBUG /DD_NP3_WIN10_DARK_MODE /DUNICODE /D_UNICODE $themeIncludes"
     & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl /c $themeFlags /std:c++20 /EHa `"$root\src\DynStrg.cpp`" /Fo:DynStrg.obj && cl $themeFlags /std:c++20 /EHsc `"$PSScriptRoot\TestThemeDialogs.cpp`" DynStrg.obj /Fe:TestThemeDialogs.exe /link /OPT:REF /NODEFAULTLIB:user32-stub.lib /NODEFAULTLIB:uxtheme-stub.lib user32.lib shlwapi.lib"
@@ -87,7 +89,7 @@ try {
         if ($tableStart -lt 0 -or $tableEnd -lt 0) { throw 'Missing theme table' }
         $table = $source.Substring($tableStart, $tableEnd + 'static THEMEFILES Theme_Files[25] = {};'.Length - $tableStart)
         $pathFunctions = foreach ($signature in @('unsigned ThemeItems_CountOf(', 'void ThemesItems_Init(', 'void ThemesItems_Release(',
-                'unsigned ThemesItems_MaxIndex(', 'static bool _BuildThemesDirectoryPath(', 'static HPATHL _CopyThemePath(',
+                'unsigned ThemesItems_MaxIndex(', 'static bool _BuildThemesDirectoryPath(std::wstring&', 'static HPATHL _CopyThemePath(',
                 'static void _FillThemesMenuTable(', 'bool Style_DynamicThemesMenuCmd(', 'bool Style_ImportTheme(', 'void Style_SaveSettings(')) {
             $start = $source.IndexOf($signature, [StringComparison]::Ordinal)
             if ($start -lt 0) { throw "Missing $signature" }

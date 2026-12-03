@@ -286,13 +286,19 @@ int main()
         CHECK(accepted && selected == expectedPath && failHeap && errors == 0);
         failHeap = false;
         CHECK(wcscmp(capturedFile, L"file.txt") == 0 && wcscmp(initialDirectory, L"C:\\initial") == 0);
-        showMode = 1;
+        showMode = 0;
+        int const showsBefore = openShows;
         CHECK(!(save ? FileSaveDlg(nullptr, selected, nullptr, nullptr, nullptr, 0)
                      : FileOpenDlg(nullptr, selected, nullptr, nullptr, nullptr, 0)));
+        CHECK(selected == expectedPath && errors == 0 && openShows == showsBefore);
+        CHECK(dialogReleases == previousDialogs + 2);
+        showMode = 1;
+        CHECK(!(save ? FileSaveDlg(nullptr, selected, L"", nullptr, nullptr, 0)
+                     : FileOpenDlg(nullptr, selected, L"", nullptr, nullptr, 0)));
         CHECK(selected == expectedPath && errors == 0);
         for (showMode = 2; showMode <= 5; ++showMode) {
-            CHECK(!(save ? FileSaveDlg(nullptr, selected, nullptr, nullptr, nullptr, 0)
-                         : FileOpenDlg(nullptr, selected, nullptr, nullptr, nullptr, 0)));
+            CHECK(!(save ? FileSaveDlg(nullptr, selected, L"", nullptr, nullptr, 0)
+                         : FileOpenDlg(nullptr, selected, L"", nullptr, nullptr, 0)));
             CHECK(selected == expectedPath && errors == showMode - 1);
             CHECK(reportedError == static_cast<DWORD>(showMode == 4 ? ERROR_GEN_FAILURE : ERROR_OUTOFMEMORY));
         }

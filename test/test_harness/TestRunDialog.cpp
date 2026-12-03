@@ -182,7 +182,12 @@ static bool FileOpenDlg(HWND,
 #else
     HPATHL path,
 #endif
-    LPCWSTR, LPCWSTR filter, LPCWSTR, DWORD) {
+    LPCWSTR initial, LPCWSTR filter, LPCWSTR, DWORD) {
+#if RUN_BROWSE_TEXT_DIALOG
+    if (!initial) { std::abort(); }
+#else
+    (void)initial;
+#endif
     ++browses;
 #if RUN_BROWSE_TEXT_DIALOG
     browseInitial = path;

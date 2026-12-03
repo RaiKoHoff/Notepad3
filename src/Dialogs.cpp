@@ -1639,7 +1639,7 @@ CASE_WM_CTLCOLOR_SET:
                     }
                     PrepareFilterStr(filter.data());
 
-                    if (FileOpenDlg(hwnd, command, NULL, filter.c_str(), NULL,
+                    if (FileOpenDlg(hwnd, command, L"", filter.c_str(), NULL,
                             FOS_FILEMUSTEXIST | FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR |
                             FOS_DONTADDTORECENT | FOS_SHAREAWARE | FOS_NODEREFERENCELINKS)) {
                         if (command.empty()) {
@@ -8158,16 +8158,25 @@ static bool _ShowFileSaveDialog(
 //
 //  FileOpenDlg()  /  FileSaveDlg()
 //  General-purpose IFileDialog wrappers for use across modules.
+//  An empty initial directory leaves the dialog's own default.
 //
 extern "C++" bool FileOpenDlg(HWND hwnd, std::wstring& filePath, LPCWSTR lpInitialDir,
                               LPCWSTR lpFilter, LPCWSTR lpDefExt, DWORD dwFosOptions)
 {
+    if (!lpInitialDir) {
+        assert("FileOpenDlg: lpInitialDir must be non-null" && false);
+        return false;
+    }
     return _ShowFileOpenDialog(hwnd, filePath, lpInitialDir, lpFilter, lpDefExt, dwFosOptions);
 }
 
 extern "C++" bool FileSaveDlg(HWND hwnd, std::wstring& filePath, LPCWSTR lpInitialDir,
                               LPCWSTR lpFilter, LPCWSTR lpDefExt, DWORD dwFosOptions)
 {
+    if (!lpInitialDir) {
+        assert("FileSaveDlg: lpInitialDir must be non-null" && false);
+        return false;
+    }
     return _ShowFileSaveDialog(hwnd, filePath, lpInitialDir, lpFilter, lpDefExt, dwFosOptions);
 }
 

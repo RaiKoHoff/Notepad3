@@ -102,10 +102,13 @@ static bool FileOpenDlg(HWND,
 #else
     HPATHL path,
 #endif
-    LPCWSTR, LPCWSTR, LPCWSTR, DWORD)
+    LPCWSTR initial, LPCWSTR, LPCWSTR, DWORD)
 {
 #if TOOLBAR_TEXT_DIALOG
+    if (!initial) { std::abort(); }
     ++dialogCalls;
+#else
+    (void)initial;
 #endif
     if (!selectFile) { return false; }
 #if TOOLBAR_TEXT_DIALOG

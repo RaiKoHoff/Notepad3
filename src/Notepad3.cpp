@@ -3622,7 +3622,7 @@ bool SelectExternalToolBar(HWND hwnd)
     PrepareFilterStr(wchFilter);
 
     std::wstring filePath;
-    if (!FileOpenDlg(hwnd, filePath, NULL, wchFilter, L"bmp",
+    if (!FileOpenDlg(hwnd, filePath, L"", wchFilter, L"bmp",
             FOS_FILEMUSTEXIST | FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR |
             FOS_DONTADDTORECENT | FOS_SHAREAWARE | FOS_NODEREFERENCELINKS)) {
         IniFileDelete(Paths.IniFile.c_str(), L"Toolbar Images", L"BitmapHot", false);

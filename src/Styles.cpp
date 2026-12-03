@@ -424,21 +424,25 @@ unsigned ThemesItems_MaxIndex()
 // Single source of truth for the 'themes' directory used by the View → Themes
 // menu scanner AND by the Customize Schemes Export/Import file dialogs.
 // Path = <parent of Paths.IniFile, or IniFileDefault as fallback>\themes.
-// No side effects; caller must Path_Release(hThemesDir_out).
+// No side effects; leaves themesDir unchanged on failure.
 // Returns true if a non-empty path was produced.
-static bool _BuildThemesDirectoryPath(HPATHL hThemesDir_out)
+static bool _BuildThemesDirectoryPath(std::wstring& themesDir)
 {
-    if (!hThemesDir_out) {
-        return false;
-    }
     LPCWSTR const text = !Paths.IniFile.empty() ? Paths.IniFile.c_str() : Paths.IniFileDefault.c_str();
     if (!*text) {
         return false;
     }
-    return Path_Reset(hThemesDir_out, text) > 0 && Path_Get(hThemesDir_out) &&
-        wcscmp(Path_Get(hThemesDir_out), text) == 0 &&
-        Path_RemoveFileSpec(hThemesDir_out) && Path_Append(hThemesDir_out, L"themes") &&
-        Path_IsNotEmpty(hThemesDir_out);
+    try {
+        std::wstring path(Path_DirectoryViewText(text));
+        if (!Path_AppendText(path, L"themes") || path.empty()) {
+            return false;
+        }
+        themesDir.swap(path);
+        return true;
+    }
+    catch (const std::bad_alloc&) {}
+    catch (const std::length_error&) {}
+    return false;
 }
 
 static HPATHL _CopyThemePath(LPCWSTR text)
@@ -459,15 +463,14 @@ static bool _Style_ExportToFile(LPCWSTR path, bool bForceAll, bool* preparationF
 // Export / Import file dialogs can open inside it on a fresh install. No
 // fallback to any other location is attempted — if creation fails (read-only
 // parent etc.) the caller still passes the path to the dialog; the user can
-// manually navigate elsewhere from there.
-static bool _EnsureThemesDirectory(HPATHL hThemesDir_out)
+// manually navigate elsewhere from there. Leaves themesDir empty if no path can be built.
+static void _EnsureThemesDirectory(std::wstring& themesDir)
 {
-    if (!_BuildThemesDirectoryPath(hThemesDir_out)) {
-        return false;
+    if (!_BuildThemesDirectoryPath(themesDir)) {
+        return;
     }
-    HRESULT const hr = Path_CreateDirectoryEx(hThemesDir_out);
+    HRESULT const hr = Path_CreateDirectoryExPath(themesDir.c_str());
     UNREFERENCED_PARAMETER(hr); // success or ERROR_ALREADY_EXISTS or read-only — all proceed
-    return true;
 }
 
 
@@ -491,78 +494,80 @@ static void _FillThemesMenuTable()
 
     unsigned iTheme = 1; // other themes
 
-    HPATHL hThemesDir = Path_Allocate(NULL);
-    if (!hThemesDir || !_BuildThemesDirectoryPath(hThemesDir)) {
-        if (!hThemesDir || !Paths.IniFile.empty() || !Paths.IniFileDefault.empty()) {
+    std::wstring themesDir;
+    if (!_BuildThemesDirectoryPath(themesDir)) {
+        if (!Paths.IniFile.empty() || !Paths.IniFileDefault.empty()) {
             DiagLog(L"Themes: unable to prepare themes directory\n");
         }
-        Path_Release(hThemesDir);
         return;
     }
 
     /// names are filled by Style_InsertThemesMenu()
 
-    if (Path_IsExistingDirectory(hThemesDir)) {
-
-        HPATHL hThemePath = Path_Copy(hThemesDir);
-        if (!hThemePath || !Path_Get(hThemePath) ||
-            wcscmp(Path_Get(hThemePath), Path_Get(hThemesDir)) != 0 || !Path_Append(hThemePath, L"*.ini")) {
-            DiagLog(L"Themes: unable to prepare theme search\n");
-            Path_Release(hThemePath);
-            Path_Release(hThemesDir);
-            return;
-        }
-
-        WIN32_FIND_DATA FindFileData;
-        ZeroMemory(&FindFileData, sizeof(WIN32_FIND_DATA));
-        HANDLE hFindFile = Path_FindFirstFile(hThemePath, &FindFileData);
-
-        // ---  fill table by directory entries  ---
-
-        if (IS_VALID_HANDLE(hFindFile)) {
-            
-            WCHAR wchFileName[SMALL_BUFFER] = { L'\0' };
-
-            for (iTheme = 1; iTheme < ThemeItems_CountOf(); ++iTheme) {
-
-                StringCchCopy(wchFileName, COUNTOF(wchFileName), PathFindFileNameW(FindFileData.cFileName));
-                PathCchRemoveExtension(wchFileName, COUNTOF(wchFileName));
-                StringCchCopy(Theme_Files[iTheme].szName, COUNTOF(Theme_Files[iTheme].szName), wchFileName);
-
-                LPCWSTR const directory = Path_Get(hThemesDir);
-                if (!directory || Path_Reset(hThemePath, directory) <= 0 ||
-                    !Path_Get(hThemePath) || wcscmp(Path_Get(hThemePath), directory) != 0 ||
-                    !Path_Append(hThemePath, FindFileData.cFileName)) {
-                    DiagLog(L"Themes: unable to prepare theme path\n");
-                    break;
-                }
-                try {
-                    std::wstring path(Path_Get(hThemePath));
-                    Theme_Files[iTheme].styleFilePath.swap(path);
-                }
-                catch (const std::bad_alloc&) {
-                    DiagLog(L"Themes: unable to prepare theme path\n");
-                    break;
-                }
-                catch (const std::length_error&) {
-                    DiagLog(L"Themes: unable to prepare theme path\n");
-                    break;
-                }
-                Theme_Files[iTheme].rid = (iTheme + IDM_THEMES_STD_CFG);
-                if (StringCchCompareXI(Theme_Files[iTheme].szName, Settings.CurrentThemeName) == 0) {
-                    Globals.uCurrentThemeIndex = iTheme;
-                }
-
-                if (!FindNextFileW(hFindFile, &FindFileData)) {
-                    break;
-                }
-            }
-            FindClose(hFindFile);
-        }
-        Path_Release(hThemePath);
+    if (!IsExistingDirectory(Path_GetFileAttributesPath(themesDir.c_str()))) {
+        return;
     }
 
-    Path_Release(hThemesDir);
+    WIN32_FIND_DATA FindFileData;
+    ZeroMemory(&FindFileData, sizeof(WIN32_FIND_DATA));
+    HANDLE hFindFile = INVALID_HANDLE_VALUE;
+    try {
+        std::wstring pattern(themesDir);
+        if (!Path_AppendText(pattern, L"*.ini")) {
+            DiagLog(L"Themes: unable to prepare theme search\n");
+            return;
+        }
+        hFindFile = Path_FindFirstFilePath(pattern.c_str(), &FindFileData);
+    }
+    catch (const std::bad_alloc&) {
+        DiagLog(L"Themes: unable to prepare theme search\n");
+        return;
+    }
+    catch (const std::length_error&) {
+        DiagLog(L"Themes: unable to prepare theme search\n");
+        return;
+    }
+
+    // ---  fill table by directory entries  ---
+
+    if (!IS_VALID_HANDLE(hFindFile)) {
+        return;
+    }
+
+    WCHAR wchFileName[SMALL_BUFFER] = { L'\0' };
+
+    for (iTheme = 1; iTheme < ThemeItems_CountOf(); ++iTheme) {
+
+        StringCchCopy(wchFileName, COUNTOF(wchFileName), PathFindFileNameW(FindFileData.cFileName));
+        PathCchRemoveExtension(wchFileName, COUNTOF(wchFileName));
+        StringCchCopy(Theme_Files[iTheme].szName, COUNTOF(Theme_Files[iTheme].szName), wchFileName);
+
+        try {
+            std::wstring path(themesDir);
+            if (!Path_AppendText(path, FindFileData.cFileName)) {
+                DiagLog(L"Themes: unable to prepare theme path\n");
+                break;
+            }
+            Theme_Files[iTheme].styleFilePath.swap(path);
+        }
+        catch (const std::bad_alloc&) {
+            DiagLog(L"Themes: unable to prepare theme path\n");
+            break;
+        }
+        catch (const std::length_error&) {
+            DiagLog(L"Themes: unable to prepare theme path\n");
+            break;
+        }
+        Theme_Files[iTheme].rid = (iTheme + IDM_THEMES_STD_CFG);
+        if (StringCchCompareXI(Theme_Files[iTheme].szName, Settings.CurrentThemeName) == 0) {
+            Globals.uCurrentThemeIndex = iTheme;
+        }
+
+        if (!FindNextFileW(hFindFile, &FindFileData)) {
+            break;
+        }
+    }
+    FindClose(hFindFile);
 }
 
 //=============================================================================
@@ -812,13 +817,13 @@ bool Style_Import(HWND hwnd)
         return false;
     }
 
-    HPATHL  hThemesDir = Path_Allocate(NULL);
-    LPCWSTR lpInitDir  = _EnsureThemesDirectory(hThemesDir) ? Path_Get(hThemesDir) : NULL;
+    std::wstring themesDir;
+    _EnsureThemesDirectory(themesDir);
 
     bool result = false;
     std::wstring filePath;
 
-    if (FileOpenDlg(hwnd, filePath, lpInitDir, filter.c_str(), L"ini",
+    if (FileOpenDlg(hwnd, filePath, themesDir.c_str(), filter.c_str(), L"ini",
             FOS_FILEMUSTEXIST | FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR |
             FOS_DONTADDTORECENT | FOS_SHAREAWARE)) {
         bool preparationFailed = false;
@@ -828,7 +833,6 @@ bool Style_Import(HWND hwnd)
         }
     }
 
-    Path_Release(hThemesDir);
     return result;
 }
 
@@ -1289,13 +1293,13 @@ bool Style_Export(HWND hwnd)
         return false;
     }
 
-    HPATHL  hThemesDir = Path_Allocate(NULL);
-    LPCWSTR lpInitDir  = _EnsureThemesDirectory(hThemesDir) ? Path_Get(hThemesDir) : NULL;
+    std::wstring themesDir;
+    _EnsureThemesDirectory(themesDir);
 
     bool result = false;
     std::wstring filePath;
 
-    if (FileSaveDlg(hwnd, filePath, lpInitDir, filter.c_str(), L"ini",
+    if (FileSaveDlg(hwnd, filePath, themesDir.c_str(), filter.c_str(), L"ini",
             FOS_OVERWRITEPROMPT | FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR |
             FOS_DONTADDTORECENT | FOS_SHAREAWARE)) {
         bool preparationFailed = false;
@@ -1307,7 +1311,6 @@ bool Style_Export(HWND hwnd)
         }
     }
 
-    Path_Release(hThemesDir);
     return result;
 }
 

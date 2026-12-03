@@ -39,20 +39,33 @@ struct FakePath { WCHAR text[32]; };
 static FakePath paths[2];
 #define IDS_MUI_FILTER_INI 1
 #define IDS_MUI_EXPORT_FAIL 2
-static HPATHL Path_Allocate(LPCWSTR) {
+[[maybe_unused]] static HPATHL Path_Allocate(LPCWSTR) {
     return reinterpret_cast<HPATHL>(&paths[pathsAllocated++]);
 }
-static void Path_Release(HPATHL) { ++pathsReleased; }
-static LPCWSTR Path_Get(HPATHL path) { return reinterpret_cast<FakePath*>(path)->text; }
+[[maybe_unused]] static void Path_Release(HPATHL) { ++pathsReleased; }
+[[maybe_unused]] static LPCWSTR Path_Get(HPATHL path) { return reinterpret_cast<FakePath*>(path)->text; }
 #if !TEXT_THEME_DIALOG
 static void Path_Sanitize(HPATHL) {}
 static LPCWSTR Path_FindFileName(HPATHL) { return L"theme.ini"; }
 #else
 static LPCWSTR Path_FindFileNamePath(LPCWSTR) { return L"theme.ini"; }
 #endif
+#if TEXT_THEME_DIRECTORY
+static void _EnsureThemesDirectory(std::wstring& directory) {
+    if (themesExist) { directory = L"C:\\Themes"; }
+}
+#else
 static bool _EnsureThemesDirectory(HPATHL path) {
     wcscpy_s(reinterpret_cast<FakePath*>(path)->text, L"C:\\Themes");
     return themesExist;
+}
+#endif
+static bool ExpectedInitial(LPCWSTR initial) {
+#if TEXT_THEME_DIRECTORY
+    return initial && wcscmp(initial, themesExist ? L"C:\\Themes" : L"") == 0;
+#else
+    return themesExist ? initial && wcscmp(initial, L"C:\\Themes") == 0 : !initial;
+#endif
 }
 static void GetLngString(int, LPWSTR output, int size) {
     if (maximumFilter) {
@@ -84,8 +97,7 @@ static bool FileOpenDlg(HWND,
 #endif
     LPCWSTR initial, LPCWSTR filter, LPCWSTR extension, int flags) {
     ++opens;
-    filterCorrect = CheckFilter(filter) && wcscmp(extension, L"ini") == 0 &&
-        (themesExist ? initial && wcscmp(initial, L"C:\\Themes") == 0 : !initial);
+    filterCorrect = CheckFilter(filter) && wcscmp(extension, L"ini") == 0 && ExpectedInitial(initial);
     flagsSeen = flags;
 #if TEXT_THEME_DIALOG
     if (dialogResult) { path = L"C:\\Themes\\theme.ini"; }
@@ -100,8 +112,7 @@ static bool FileSaveDlg(HWND,
 #endif
     LPCWSTR initial, LPCWSTR filter, LPCWSTR extension, int flags) {
     ++saves;
-    filterCorrect = CheckFilter(filter) && wcscmp(extension, L"ini") == 0 &&
-        (themesExist ? initial && wcscmp(initial, L"C:\\Themes") == 0 : !initial);
+    filterCorrect = CheckFilter(filter) && wcscmp(extension, L"ini") == 0 && ExpectedInitial(initial);
     flagsSeen = flags;
 #if TEXT_THEME_DIALOG
     if (dialogResult) { path = L"C:\\Themes\\theme.ini"; }

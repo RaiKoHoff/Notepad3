@@ -54,10 +54,17 @@ extern "C" BOOL WINAPI TestHeapFree(HANDLE heap, DWORD flags, LPVOID memory) {
 }
 extern "C" void DiagLog(const wchar_t*, ...) { ++diagnostics; }
 
-static bool TestDirectoryExists(HPATHL) { return directoryExists; }
 static bool TestFileExists(HPATHL) { return fileExists; }
-static DWORD TestFileAttributes(LPCWSTR) { return fileExists ? FILE_ATTRIBUTE_NORMAL : INVALID_FILE_ATTRIBUTES; }
-static HANDLE TestFindFirst(HPATHL, LPWIN32_FIND_DATAW data) {
+static DWORD TestFileAttributes(LPCWSTR path) {
+    size_t const length = wcslen(path);
+    if (length >= 7 && wcscmp(path + length - 7, L"\\themes") == 0) {
+        return directoryExists ? FILE_ATTRIBUTE_DIRECTORY : INVALID_FILE_ATTRIBUTES;
+    }
+    return fileExists ? FILE_ATTRIBUTE_NORMAL : INVALID_FILE_ATTRIBUTES;
+}
+static std::wstring searchPattern;
+static HANDLE TestFindFirst(LPCWSTR pattern, LPWIN32_FIND_DATAW data) {
+    searchPattern = pattern;
     findPosition = 0;
     if (!themeCount) { return INVALID_HANDLE_VALUE; }
     wcscpy_s(data->cFileName, L"First.ini");
@@ -115,10 +122,9 @@ static void TestFileExtToIni(bool) {}
 static int TestInfoBox(UINT, LPCWSTR, UINT) { return 0; }
 static void _ReadFromIniCache() { ++cacheReads; }
 
-#define Path_IsExistingDirectory TestDirectoryExists
 #define Path_IsExistingFile TestFileExists
 #define Path_GetFileAttributesPath TestFileAttributes
-#define Path_FindFirstFile TestFindFirst
+#define Path_FindFirstFilePath TestFindFirst
 #define FindNextFileW TestFindNext
 #define FindClose TestFindClose
 #define GetLngString TestGetLngString
@@ -161,6 +167,7 @@ int main() {
     CHECK(Theme_Files[1].styleFilePath == L"C:\\App\\themes\\First.ini");
     CHECK(Theme_Files[2].styleFilePath == L"C:\\App\\themes\\Second.ini");
     CHECK(Globals.uCurrentThemeIndex == 2 && ThemesItems_MaxIndex() == 2 && findClosed == 1);
+    CHECK(searchPattern == L"C:\\App\\themes\\*.ini");
 
     themeCount = 1;
     _FillThemesMenuTable();
