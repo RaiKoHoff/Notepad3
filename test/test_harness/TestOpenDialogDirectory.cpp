@@ -16,7 +16,7 @@ using HPATHL = TestPath*;
 constexpr size_t PATHLONG_MAX_CCH = 32768;
 constexpr size_t MAX_PATH_EXPLICIT = MAX_PATH;
 struct {
-    HPATHL CurrentFile;
+    std::wstring CurrentFile;
     std::wstring WorkingDirectory;
     std::wstring ModuleDirectory;
 } Paths;
@@ -44,7 +44,6 @@ void operator delete(void* memory) noexcept { std::free(memory); }
 void operator delete(void* memory, size_t) noexcept { std::free(memory); }
 
 static bool Path_IsEmpty(HPATHL p) { return p->value.empty(); }
-static bool Path_IsNotEmpty(HPATHL p) { return !Path_IsEmpty(p); }
 static LPCWSTR Path_Get(HPATHL p) { return p->value.c_str(); }
 static size_t Path_GetLength(HPATHL p) { return p->value.size(); }
 static int Path_Reset(HPATHL p, LPCWSTR value) {
@@ -97,10 +96,9 @@ static int MRU_Enum(std::vector<std::wstring>* mru, int index, LPWSTR buf, int c
 #include "OpenDialogDirectory.inc"
 
 int wmain() {
-    TestPath current{};
     TestPath output{};
     std::vector<std::wstring> mru;
-    Paths = { &current, L"C:\\Working", L"C:\\App" };
+    Paths = { L"", L"C:\\Working", L"C:\\App" };
     Settings = { L"", true };
     Settings2 = { L"" };
     Globals = { &mru };
@@ -146,11 +144,11 @@ int wmain() {
     check("configured default precedes history", L"C:\\Default");
     Settings.DefaultDirectoryOverride = L"C:\\Override";
     check("menu default precedes configured default", L"C:\\Override");
-    current.value = L"C:\\Current\\file.txt";
+    Paths.CurrentFile = L"C:\\Current\\file.txt";
     check("current file precedes defaults", L"C:\\Current");
     output.value = L"C:\\Explicit";
     check("explicit directory precedes current file", L"C:\\Explicit");
-    current.value.clear();
+    Paths.CurrentFile.clear();
     Settings.DefaultDirectoryOverride.clear();
     Settings2.DefaultDirectory.clear();
     mru = { L"C:\\Recent\\" + std::wstring(PATHLONG_MAX_CCH - 10, L'x') };

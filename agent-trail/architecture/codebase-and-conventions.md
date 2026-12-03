@@ -52,5 +52,5 @@ Before an approved vendored-library change, consult the [Lexilla patch registry]
 Never use a pointer returned by `Path_WriteAccessBuf()` / `StrgWriteAccessBuf()` after an operation that may reallocate or swap the same handle's buffer. Examples include `Path_CanonicalizeEx`, `Path_Swap` / `StrgSwap`, `Path_ExpandEnvStrings` / `ExpandEnvironmentStrgs`, `Path_Append` / `Path_Reset`, `StrgInsert` / `StrgReset`, and `Path_NormalizeEx` / `Path_AbsoluteFromApp` / `Path_RelativeToApp`.
 
 - For read-only access afterward, use `Path_Get(h)` / `StrgGet(h)`.
-- A `Path_Get()` pointer into a shared handle has the same lifetime: `FileSave` (Save As) calls `Path_Swap(Paths.CurrentFile, ...)`, which exchanges the data buffers ([`StrgSwap`](../../src/DynStrg.cpp#L352-L371)), so read `Paths.CurrentFile` after saving or copy it first.
+- A `Paths.CurrentFile.c_str()` pointer has the same lifetime: Save As in `FileSave` and every successful `FileLoad` replace the string through `_SetCurrentFile`, so read it after saving or copy it first.
 - For read-write access, reacquire with `Path_WriteAccessBuf(h, 0)` / `StrgWriteAccessBuf(h, 0)`. Size 0 does not grow an initialized buffer, but may allocate one for a lazy handle; check the returned pointer ([source](../../src/DynStrg.cpp#L515-L525)).

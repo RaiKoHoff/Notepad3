@@ -3528,7 +3528,7 @@ bool Style_GetFileFilterStr(LPWSTR lpszFilter, int cchFilter, LPWSTR lpszDefExt,
 {
     ZeroMemory(lpszFilter, cchFilter * sizeof(WCHAR));
 
-    LPCWSTR curExt = Path_FindExtensionPath(Path_Get(Paths.CurrentFile));
+    LPCWSTR curExt = Path_FindExtensionPath(Paths.CurrentFile.c_str());
     if (StrIsNotEmpty(curExt)) {
         curExt += 1;
     }

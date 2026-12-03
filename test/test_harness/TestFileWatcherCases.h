@@ -250,7 +250,7 @@ int main() {
     assert(StartFileWatch());
     run = s_fileWatch.run;
     assert(run && startedRun == run && run->refs == 2);
-    currentPath[3] = L'X';
+    Paths.CurrentFile[3] = L'X';
     assert(run->file == L"C:\\long-watcher-directory-name\\owned");
     assert(run->directory == L"C:\\long-watcher-directory-name");
     expectedDirectory = L"C:\\long-watcher-directory-name";
@@ -261,7 +261,7 @@ int main() {
     expectedDirectory = L"directory";
     StopFileWatch(Globals.hwndMain);
     AssertEventsClosed();
-    currentPath[3] = L'l';
+    Paths.CurrentFile[3] = L'l';
     assert(pathAllocations == pathFrees);
 
     // Run allocation, event, file preparation and thread failures clean up fully.

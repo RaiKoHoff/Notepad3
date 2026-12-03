@@ -1735,10 +1735,10 @@ CASE_WM_CTLCOLOR_SET:
                         }
                         executable = modulePath.c_str();
                     }
-                    bool const hasDirectory = Path_IsNotEmpty(Paths.CurrentFile);
+                    bool const hasDirectory = !Paths.CurrentFile.empty();
                     std::wstring directory;
                     if (hasDirectory) {
-                        directory.assign(Path_DirectoryViewText(Path_Get(Paths.CurrentFile)));
+                        directory.assign(Path_DirectoryViewText(Paths.CurrentFile.c_str()));
                         if (directory.size() == 2 && directory[1] == L':') {
                             directory.push_back(L'\\');
                         }
@@ -2021,7 +2021,7 @@ bool OpenWithDlg(HWND hwnd, LPCWSTR lpstrFile)
 {
     try {
         std::wstring params(lpstrFile ? lpstrFile : L"");
-        std::wstring const currentFile(Path_IsNotEmpty(Paths.CurrentFile) ? Path_Get(Paths.CurrentFile) : L"");
+        std::wstring const currentFile(!Paths.CurrentFile.empty() ? Paths.CurrentFile.c_str() : L"");
         std::wstring filename(PATHLONG_MAX_CCH, L'\0');
         DLITEM dliOpenWith = { 0 };
         dliOpenWith.mask = DLI_FILENAME;
@@ -2824,7 +2824,7 @@ static bool _FileMRU_HandleContextCmd(HWND hwnd, HWND hwndLV, UINT idCmd)
                 }
                 // don't remove myself
                 int iCur = 0;
-                if (!MRU_FindPath(Globals.pFileMRU, Path_Get(Paths.CurrentFile), &iCur)) {
+                if (!MRU_FindPath(Globals.pFileMRU, Paths.CurrentFile.c_str(), &iCur)) {
                     iCur = -1;
                 }
                 if (iCur != item) {
@@ -2984,7 +2984,7 @@ static void _FileMRU_HandleSelection(HWND hwnd, HWND hwndLV, UINT command)
     }
     if (!Path_IsExistingFile(path) || command == IDC_REMOVE) {
         int current = 0;
-        if (!MRU_FindPath(Globals.pFileMRU, Path_Get(Paths.CurrentFile), &current)) { current = -1; }
+        if (!MRU_FindPath(Globals.pFileMRU, Paths.CurrentFile.c_str(), &current)) { current = -1; }
         LONG const answer = IsYesOkay(command) ? InfoBoxLng(MB_YESNO | MB_ICONWARNING, NULL, IDS_MUI_ERR_MRUDLG)
                             : ((current == item) ? IDNO : IDYES);
         if (data->closed || data->generation != generation) {
@@ -3221,7 +3221,7 @@ CASE_WM_CTLCOLOR_SET:
                     DialogEnableControl(hwnd, IDOK, (cnt > 0));
                     // can't discard current file (its myself)
                     int cur = 0;
-                    if (!MRU_FindPath(Globals.pFileMRU, Path_Get(Paths.CurrentFile), &cur)) {
+                    if (!MRU_FindPath(Globals.pFileMRU, Paths.CurrentFile.c_str(), &cur)) {
                         cur = -1;
                     }
                     int const item = ListView_GetNextItem(hwndLV, -1, LVNI_ALL | LVNI_SELECTED);
@@ -3273,7 +3273,7 @@ CASE_WM_CTLCOLOR_SET:
 
         case IDC_CLEAR_LIST:
             ListView_DeleteAllItems(hwndLV);
-            MRU_Empty(Globals.pFileMRU, Path_IsNotEmpty(Paths.CurrentFile), Globals.bCanSaveIniFile);
+            MRU_Empty(Globals.pFileMRU, !Paths.CurrentFile.empty(), Globals.bCanSaveIniFile);
             SendWMCommand(hwnd, IDC_FILEMRU_UPDATE_VIEW);
             break;
 
@@ -5638,9 +5638,9 @@ void DialogFileBrowse(HWND hwnd)
                 Path_Release(hTemp);
                 hTemp = NULL;
             }
-            if (Path_IsNotEmpty(Paths.CurrentFile)) {
+            if (!Paths.CurrentFile.empty()) {
                 if (!params.empty()) { params.push_back(L' '); }
-                Path_AppendQuotedSpaces(params, Path_Get(Paths.CurrentFile), true);
+                Path_AppendQuotedSpaces(params, Paths.CurrentFile.c_str(), true);
                 if (params.size() >= PATHLONG_MAX_CCH) { return ERROR_INSUFFICIENT_BUFFER; }
             }
             SHELLEXECUTEINFO sei = { sizeof(SHELLEXECUTEINFO) };
@@ -6068,8 +6068,8 @@ void DialogGrepWin(HWND hwnd, LPCWSTR searchPattern)
         bool prepared = false;
         if (optionsReady && Path_Get(hGrepWinIniPath)) {
             bool const iniExists = Path_IsExistingFile(hGrepWinIniPath);
-            std::wstring_view const searchDir = Path_IsNotEmpty(Paths.CurrentFile)
-                ? Path_DirectoryViewText(Path_Get(Paths.CurrentFile)) : std::wstring_view(Paths.WorkingDirectory.c_str());
+            std::wstring_view const searchDir = !Paths.CurrentFile.empty()
+                ? Path_DirectoryViewText(Paths.CurrentFile.c_str()) : std::wstring_view(Paths.WorkingDirectory.c_str());
             prepared = _PrepareGrepWinArguments(bIsPortableApps, iniExists, options.c_str(),
                 searchPattern, Path_Get(hGrepWinIniPath), searchDir, params);
         }
@@ -7857,8 +7857,8 @@ static void _CanonicalizeInitialDir(HPATHL hpth_in_out, bool bMustBeWritable)
 {
     if (Path_IsEmpty(hpth_in_out)) {
 
-        if (Path_IsNotEmpty(Paths.CurrentFile)) {
-            Path_Reset(hpth_in_out, Path_Get(Paths.CurrentFile));
+        if (!Paths.CurrentFile.empty()) {
+            Path_Reset(hpth_in_out, Paths.CurrentFile.c_str());
             Path_RemoveFileSpec(hpth_in_out);
         }
         else if (!Settings.DefaultDirectoryOverride.empty()) {
@@ -7895,7 +7895,7 @@ static void _CanonicalizeInitialDir(HPATHL hpth_in_out, bool bMustBeWritable)
 
 static DWORD _ResolveOpenInitialDir(HPATHL hpth_in_out)
 {
-    if (Path_IsEmpty(hpth_in_out) && Path_IsEmpty(Paths.CurrentFile) &&
+    if (Path_IsEmpty(hpth_in_out) && Paths.CurrentFile.empty() &&
         Settings.DefaultDirectoryOverride.empty() && Settings2.DefaultDirectory.empty() &&
         Settings.SaveRecentFiles && MRU_Count(Globals.pFileMRU) > 0) {
         try {

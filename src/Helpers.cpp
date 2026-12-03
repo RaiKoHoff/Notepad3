@@ -1693,8 +1693,8 @@ bool Path_CanonicalizeWithDocAnchor(HPATHL hpth)
 {
     try {
         std::wstring anchor;
-        if (Path_IsNotEmpty(Paths.CurrentFile)) {
-            std::wstring_view const directory = Path_DirectoryViewText(Path_Get(Paths.CurrentFile));
+        if (!Paths.CurrentFile.empty()) {
+            std::wstring_view const directory = Path_DirectoryViewText(Paths.CurrentFile.c_str());
             if (!directory.empty()) {
                 anchor.assign(directory);
             }

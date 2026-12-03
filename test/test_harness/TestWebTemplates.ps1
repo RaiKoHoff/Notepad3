@@ -17,7 +17,7 @@ try {
     $standardTarget = $source.Contains('static bool _PrepareWebTemplate(LPCWSTR webTemplate, std::wstring& target,')
     $sharedArgs = $source.Contains('static bool _PrepareBrowserArguments(')
     $standardArgs = $sharedArgs -or $source.Contains('static bool _PrepareWebTemplateArguments(')
-    $standardDirectory = $source.Contains('directory.assign(Path_DirectoryView(Paths.CurrentFile))')
+    $standardDirectory = $source.Contains('directory.assign(Path_DirectoryViewText(Paths.CurrentFile.c_str()))')
     $standardInstance = $source.Contains('std::wstring const filePathSnapshot')
     $standardInstanceModule = $source.Contains('Path_GetModuleFilePathText')
     $standardHyperlinkDirectory = $source.Contains('bool directoryPresent = false;')

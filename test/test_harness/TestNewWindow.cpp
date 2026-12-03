@@ -317,7 +317,7 @@ int main()
     Paths.IniFile = L"C:\\Settings Folder\\Notepad3.ini";
     Paths.WorkingDirectory = L"C:\\Work";
     HPATHL const filePath = reinterpret_cast<HPATHL>(&file);
-    Paths.CurrentFile = filePath;
+    Paths.CurrentFile = file.text;
     StringCchCopyW(Settings2.AppUserModelID, COUNTOF(Settings2.AppUserModelID), L"NP3.Test");
     saveResult = true;
 
@@ -517,11 +517,10 @@ int main()
     CHECK(favorite == L"C:\\original.txt" && reportedErrors == 2);
 
     openWithMode = true;
-    TestPath current{ L"C:\\Work\\document.txt" };
-    Paths.CurrentFile = reinterpret_cast<HPATHL>(&current);
+    Paths.CurrentFile = L"C:\\Work\\document.txt";
     std::wstring sourceFile = L"C:\\Work\\a document with a long filename.txt";
     mutateDuringDialog = &sourceFile;
-    mutateCurrentDuringDialog = &current.text;
+    mutateCurrentDuringDialog = &Paths.CurrentFile;
     launches = reportedErrors = resolveCalls = 0;
     CHECK(OpenWithDlg(nullptr, sourceFile.c_str()));
     CHECK(launchedFile == L"C:\\Tools\\editor.exe");
@@ -551,7 +550,7 @@ int main()
     CHECK(!OpenWithDlg(nullptr, L"C:\\a document requiring quoted argument allocation.txt") && launches == 0 && reportedError == ERROR_OUTOFMEMORY);
     injectQuoteFailure = false;
     CHECK(allocatedPaths == releasedPaths);
-    Paths.CurrentFile = nullptr;
+    Paths.CurrentFile.clear();
     openWithMode = false;
 
     favoriteLoads = favoriteBrowseCalls = reportedErrors = 0;

@@ -34,7 +34,7 @@ typedef const wchar_t* HPATHL;
 static struct { HWND hwndMain = reinterpret_cast<HWND>(1); } Globals;
 static struct { LONG64 FileCheckInterval = 500; } FileWatching;
 static struct { int FileWatchingMethod = 0; } Settings2;
-static struct { HPATHL CurrentFile = L"C:\\directory\\owned"; } Paths;
+static struct { std::wstring CurrentFile = L"C:\\directory\\owned"; } Paths;
 
 static bool Path_IsEmpty(HPATHL path) { return !path || !*path; }
 static bool Path_IsNotEmpty(HPATHL path) { return !Path_IsEmpty(path); }

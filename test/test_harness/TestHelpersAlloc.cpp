@@ -8,7 +8,16 @@ extern "C" {
 #include "PathLib.h"
 DWORD InfoBoxLastError(LPCWSTR message, DWORD error);
 PATHS_T Paths{};
-HPATHL* TestCurrentFileSlot() { return &Paths.CurrentFile; }
+bool TestSetCurrentFile(LPCWSTR text)
+{
+    try {
+        Paths.CurrentFile = text ? text : L"";
+        return true;
+    }
+    catch (const std::bad_alloc&) {
+        return false;
+    }
+}
 bool TestSetWorkingDirectory(LPCWSTR text)
 {
     try {

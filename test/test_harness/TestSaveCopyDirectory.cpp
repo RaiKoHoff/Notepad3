@@ -63,10 +63,9 @@ static bool FileSave(FileSaveFlags flags)
     ++saves;
     if (flags != FSF_Ask) { std::abort(); }
     if (clearFileAfterSave) {
-        Path_Release(Paths.CurrentFile);
-        Paths.CurrentFile = nullptr;
+        Paths.CurrentFile.clear();
     } else if (savedFile) {
-        Path_Reset(Paths.CurrentFile, savedFile);
+        Paths.CurrentFile = savedFile;
     }
     return saveResult;
 }
@@ -76,7 +75,7 @@ static BOOL TestShellExecuteExW(SHELLEXECUTEINFOW* info)
     ++launches;
     nullFile = !info->lpFile;
     nullDirectory = !info->lpDirectory;
-    if (changeDuringLaunch) { Path_Reset(Paths.CurrentFile, L"D:\\changed-during-launch\\replacement.txt"); }
+    if (changeDuringLaunch) { Paths.CurrentFile = L"D:\\changed-during-launch\\replacement.txt"; }
     StringCchCopyW(launchedFile, ARRAYSIZE(launchedFile), info->lpFile ? info->lpFile : L"");
     StringCchCopyW(launchedDirectory, ARRAYSIZE(launchedDirectory), info->lpDirectory ? info->lpDirectory : L"");
     return TRUE;
@@ -93,7 +92,7 @@ static INT_PTR RunDlg(HWND, LPCWSTR text)
 {
     ++runDialogs;
     runNull = !text;
-    if (changeDuringRun) { Path_Reset(Paths.CurrentFile, L"D:\\changed\\replacement.txt"); }
+    if (changeDuringRun) { Paths.CurrentFile = L"D:\\changed\\replacement.txt"; }
     StringCchCopyW(runDefault, ARRAYSIZE(runDefault), text ? text : L"");
     return 0;
 }
@@ -113,7 +112,7 @@ static bool TestClipboardText(HWND, LPCWSTR text, size_t length)
     ++clipboardCalls;
     if (!text || wcslen(text) != length) { std::abort(); }
     StringCchCopyW(clipboardText, ARRAYSIZE(clipboardText), text);
-    if (mutateAfterCopy) { Path_Reset(Paths.CurrentFile, L"D:\\changed\\other.txt"); }
+    if (mutateAfterCopy) { Paths.CurrentFile = L"D:\\changed\\other.txt"; }
     return true;
 }
 static void GetLngString(int id, LPWSTR output, size_t capacity)
@@ -124,6 +123,7 @@ static WCHAR savePrompt[XHUGE_BUFFER];
 #include "SavePrompt.inc"
 
 static int tempCalls;
+static HPATHL atomicPath;
 static bool tempSucceeds;
 static bool mutateDuringTemp;
 static WCHAR tempDirectory[1024];
@@ -131,7 +131,7 @@ static UINT WINAPI TestGetTempFileNameW(LPCWSTR directory, LPCWSTR prefix, UINT 
 {
     ++tempCalls;
     if (wcscmp(prefix, L"NP3") != 0 || unique != 0) { std::abort(); }
-    if (mutateDuringTemp) { Path_Reset(Paths.CurrentFile, L"D:\\changed\\replacement.txt"); }
+    if (mutateDuringTemp) { Path_Reset(atomicPath, L"D:\\changed\\replacement.txt"); }
     StringCchCopyW(tempDirectory, COUNTOF(tempDirectory), directory);
     if (tempSucceeds) { StringCchCopyW(output, MAX_PATH_EXPLICIT + 1, L"C:\\temp.tmp"); }
     return tempSucceeds ? 1 : 0;
@@ -196,26 +196,27 @@ static int failures;
 int main()
 {
     Globals.hndlProcessHeap = GetProcessHeap();
-    Paths.CurrentFile = Path_Allocate(L"C:\\work\\document.txt");
+    Paths.CurrentFile = L"C:\\work\\document.txt";
     HPATHL directory = Path_Allocate(NULL);
     HPATHL file = Path_Allocate(L"C:\\copies\\copy.txt");
-    CHECK(Paths.CurrentFile && directory && file);
-    if (!Paths.CurrentFile || !directory || !file) return 1;
+    atomicPath = Path_Allocate(L"");
+    CHECK(directory && file && atomicPath);
+    if (!directory || !file || !atomicPath) return 1;
 
     saveResult = true;
     TestFileLaunch(nullptr);
     CHECK(launches == 1 && saves == 0 && !nullFile && !nullDirectory);
     CHECK(wcscmp(launchedFile, L"C:\\work\\document.txt") == 0);
     CHECK(wcscmp(launchedDirectory, L"C:\\work") == 0);
-    CHECK(Path_Reset(Paths.CurrentFile, L"C:\\file.txt") > 0);
+    Paths.CurrentFile = L"C:\\file.txt";
     launches = 0;
     TestFileLaunch(nullptr);
     CHECK(launches == 1 && wcscmp(launchedDirectory, L"C:\\") == 0);
-    Path_Empty(Paths.CurrentFile, false);
+    Paths.CurrentFile.clear();
     launches = 0;
     TestFileLaunch(nullptr);
     CHECK(launches == 0 && saves == 0);
-    CHECK(Path_Reset(Paths.CurrentFile, L"C:\\work\\document.txt") > 0);
+    Paths.CurrentFile = L"C:\\work\\document.txt";
     launches = 0;
     Settings.SaveBeforeRunningTools = true;
     savedFile = L"D:\\saved\\renamed.txt";
@@ -230,15 +231,14 @@ int main()
     savedFile = L"";
     TestFileLaunch(nullptr);
     CHECK(launches == 1 && !nullFile && !nullDirectory && !*launchedFile && !*launchedDirectory);
-    CHECK(Path_Reset(Paths.CurrentFile, L"C:\\work\\document.txt") > 0);
+    Paths.CurrentFile = L"C:\\work\\document.txt";
     launches = 0;
     savedFile = nullptr;
     clearFileAfterSave = true;
     TestFileLaunch(nullptr);
-    CHECK(launches == 1 && nullFile && nullDirectory);
+    CHECK(launches == 1 && !nullFile && !nullDirectory && !*launchedFile && !*launchedDirectory);
     clearFileAfterSave = false;
-    Paths.CurrentFile = Path_Allocate(L"C:\\work\\document.txt");
-    CHECK(Paths.CurrentFile);
+    Paths.CurrentFile = L"C:\\work\\document.txt";
     Settings.SaveBeforeRunningTools = false;
 
 #if STANDARD_FILE_LAUNCH
@@ -249,19 +249,19 @@ int main()
     CHECK(wcscmp(launchedDirectory, L"C:\\work") == 0);
     changeDuringLaunch = false;
     LPCWSTR const longLaunchFile = L"C:\\a-long-directory-for-the-launch-test\\a-long-filename.txt";
-    CHECK(Path_Reset(Paths.CurrentFile, longLaunchFile) > 0);
+    Paths.CurrentFile = longLaunchFile;
     for (int failAt = 1; failAt <= 2; ++failAt) {
         launches = errors = 0;
         failNewAfter = failAt;
         TestFileLaunch(nullptr);
         CHECK(!failNewAfter && launches == 0 && errors == 1 && reportedError == ERROR_OUTOFMEMORY);
-        CHECK(wcscmp(Path_Get(Paths.CurrentFile), longLaunchFile) == 0);
+        CHECK(wcscmp(Paths.CurrentFile.c_str(), longLaunchFile) == 0);
     }
     launches = errors = 0;
     failLength = true;
     TestFileLaunch(nullptr);
     CHECK(!failLength && launches == 0 && errors == 1 && reportedError == ERROR_OUTOFMEMORY);
-    CHECK(Path_Reset(Paths.CurrentFile, L"C:\\work\\document.txt") > 0);
+    Paths.CurrentFile = L"C:\\work\\document.txt";
 #endif
 
     struct RunCase { LPCWSTR input; LPCWSTR expected; } const runCases[] = {
@@ -273,11 +273,11 @@ int main()
         { L"", L"" },
     };
     for (auto const& test : runCases) {
-        CHECK(Path_Reset(Paths.CurrentFile, test.input) > 0);
+        Paths.CurrentFile = test.input;
         TestFileRun(nullptr);
         CHECK(!runNull && wcscmp(runDefault, test.expected) == 0);
     }
-    CHECK(Path_Reset(Paths.CurrentFile, L"C:\\before\\file name.txt") > 0);
+    Paths.CurrentFile = L"C:\\before\\file name.txt";
     changeDuringRun = true;
     TestFileRun(nullptr);
     CHECK(wcscmp(runDefault, L"\"C:\\before\\file name.txt\"") == 0);
@@ -294,10 +294,9 @@ int main()
     savedFile = nullptr;
     clearFileAfterSave = true;
     TestFileRun(nullptr);
-    CHECK(runNull);
+    CHECK(!runNull && !*runDefault);
     clearFileAfterSave = false;
-    Paths.CurrentFile = Path_Allocate(L"");
-    CHECK(Paths.CurrentFile != nullptr);
+    Paths.CurrentFile.clear();
     Settings.SaveBeforeRunningTools = false;
 
     struct SaveDirectoryCase { LPCWSTR input; LPCWSTR directory; } const saveCases[] = {
@@ -309,24 +308,27 @@ int main()
     };
     tempSucceeds = true;
     for (auto const& test : saveCases) {
-        CHECK(Path_Reset(Paths.CurrentFile, test.input) > 0);
+        Paths.CurrentFile = test.input;
+        CHECK(Path_Reset(atomicPath, test.input) > 0);
         CHECK(TestSavePromptText());
         std::wstring const expected = std::wstring(L"[") + test.directory + L"]";
         CHECK(wcsstr(savePrompt, expected.c_str()) != nullptr);
         int const previousCalls = tempCalls;
-        CHECK(TestAtomicDirectory(Paths.CurrentFile));
+        CHECK(TestAtomicDirectory(atomicPath));
         CHECK(tempCalls == previousCalls + 1 && wcscmp(tempDirectory, test.directory) == 0);
     }
     tempSucceeds = false;
-    CHECK(!TestAtomicDirectory(Paths.CurrentFile));
-    CHECK(Path_Reset(Paths.CurrentFile, L"") > 0);
+    CHECK(!TestAtomicDirectory(atomicPath));
+    Paths.CurrentFile.clear();
+    CHECK(Path_Reset(atomicPath, L"") > 0);
     int const previousCalls = tempCalls;
-    CHECK(!TestAtomicDirectory(Paths.CurrentFile) && tempCalls == previousCalls);
+    CHECK(!TestAtomicDirectory(atomicPath) && tempCalls == previousCalls);
     CHECK(TestSavePromptText() && wcscmp(savePrompt, L"Untitled") == 0);
 
 #if STANDARD_SAVE_PROMPT && STANDARD_ATOMIC_DIRECTORY
     LPCWSTR const longSavePath = L"C:\\long directory name for save\\long filename for save.txt";
-    CHECK(Path_Reset(Paths.CurrentFile, longSavePath) > 0);
+    Paths.CurrentFile = longSavePath;
+    CHECK(Path_Reset(atomicPath, longSavePath) > 0);
     for (int failAt = 1; failAt <= 3; ++failAt) {
         errors = 0;
         failNewAfter = failAt;
@@ -341,18 +343,18 @@ int main()
         int const callsBeforeFailure = tempCalls;
         int const logsBeforeFailure = logs;
         if (kind == 0) { failNew = true; } else { failLength = true; }
-        CHECK(!TestAtomicDirectory(Paths.CurrentFile));
+        CHECK(!TestAtomicDirectory(atomicPath));
         CHECK(!failNew && !failLength && tempCalls == callsBeforeFailure && logs == logsBeforeFailure + 1);
     }
     tempSucceeds = true;
     mutateDuringTemp = true;
-    CHECK(TestAtomicDirectory(Paths.CurrentFile));
+    CHECK(TestAtomicDirectory(atomicPath));
     CHECK(wcscmp(tempDirectory, L"C:\\long directory name for save") == 0);
     mutateDuringTemp = false;
 #endif
 
 #if STANDARD_FILE_RUN
-    CHECK(Path_Reset(Paths.CurrentFile, L"C:\\long directory name\\long filename.txt") > 0);
+    Paths.CurrentFile = L"C:\\long directory name\\long filename.txt";
     for (int kind = 0; kind < 2; ++kind) {
         int const previousDialogs = runDialogs;
         errors = 0;
@@ -366,28 +368,28 @@ int main()
     failHeap = false;
 #endif
 
-    CHECK(Path_Reset(Paths.CurrentFile, L"C:\\work\\document.txt") > 0);
+    Paths.CurrentFile = L"C:\\work\\document.txt";
     TestPathClipboard(nullptr, IDM_EDIT_INSERT_FILENAME);
     CHECK(clipboardCalls == 1 && wcscmp(clipboardText, L"document.txt") == 0);
     TestPathClipboard(nullptr, IDM_EDIT_INSERT_DIRNAME);
     CHECK(clipboardCalls == 2 && wcscmp(clipboardText, L"C:\\work") == 0);
     TestPathClipboard(nullptr, IDM_EDIT_INSERT_PATHNAME);
     CHECK(clipboardCalls == 3 && wcscmp(clipboardText, L"C:\\work\\document.txt") == 0);
-    CHECK(Path_Reset(Paths.CurrentFile, L"C:\\document.txt") > 0);
+    Paths.CurrentFile = L"C:\\document.txt";
     TestPathClipboard(nullptr, IDM_EDIT_INSERT_DIRNAME);
     CHECK(wcscmp(clipboardText, L"C:\\") == 0);
-    CHECK(Path_Reset(Paths.CurrentFile, L"\\\\?\\C:\\folder\\\x03a9.txt") > 0);
+    Paths.CurrentFile = L"\\\\?\\C:\\folder\\\x03a9.txt";
     TestPathClipboard(nullptr, IDM_EDIT_INSERT_FILENAME);
     CHECK(wcscmp(clipboardText, L"\x03a9.txt") == 0);
     TestPathClipboard(nullptr, IDM_EDIT_INSERT_DIRNAME);
     CHECK(wcscmp(clipboardText, L"\\\\?\\C:\\folder") == 0);
-    CHECK(Path_Reset(Paths.CurrentFile, L"\\document.txt") > 0);
+    Paths.CurrentFile = L"\\document.txt";
     TestPathClipboard(nullptr, IDM_EDIT_INSERT_DIRNAME);
     CHECK(!*clipboardText);
-    Path_Empty(Paths.CurrentFile, false);
+    Paths.CurrentFile.clear();
     TestPathClipboard(nullptr, IDM_EDIT_INSERT_FILENAME);
     CHECK(wcscmp(clipboardText, L"Untitled") == 0);
-    CHECK(Path_Reset(Paths.CurrentFile, L"C:\\work\\document.txt") > 0);
+    Paths.CurrentFile = L"C:\\work\\document.txt";
     SetNotifyIconTitle(nullptr);
     CHECK(trayUpdates == 1 && wcscmp(trayText, L"document.txt") == 0);
     modified = true;
@@ -396,10 +398,10 @@ int main()
     SetNotifyIconTitle(nullptr);
     CHECK(trayUpdates == 2 && wcscmp(trayText, L"* changed document.txt") == 0);
     modified = changed = false;
-    Path_Empty(Paths.CurrentFile, false);
+    Paths.CurrentFile.clear();
     SetNotifyIconTitle(nullptr);
     CHECK(trayUpdates == 3 && wcscmp(trayText, L"Untitled") == 0);
-    CHECK(Path_Reset(Paths.CurrentFile, L"C:\\work\\document.txt") > 0);
+    Paths.CurrentFile = L"C:\\work\\document.txt";
 
 #if STANDARD_CLIPBOARD_PATH
     failHeap = true;
@@ -411,9 +413,9 @@ int main()
     mutateAfterCopy = true;
     TestPathClipboard(nullptr, IDM_EDIT_INSERT_DIRNAME);
     CHECK(wcscmp(clipboardText, L"C:\\work") == 0);
-    CHECK(wcscmp(Path_Get(Paths.CurrentFile), L"D:\\changed\\other.txt") == 0);
+    CHECK(wcscmp(Paths.CurrentFile.c_str(), L"D:\\changed\\other.txt") == 0);
     mutateAfterCopy = false;
-    CHECK(Path_Reset(Paths.CurrentFile, L"C:\\a-directory-long-enough-to-allocate\\file.txt") > 0);
+    Paths.CurrentFile = L"C:\\a-directory-long-enough-to-allocate\\file.txt";
     int const previousClipboardCalls = clipboardCalls;
     WCHAR previousClipboard[ARRAYSIZE(clipboardText)];
     StringCchCopyW(previousClipboard, ARRAYSIZE(previousClipboard), clipboardText);
@@ -426,7 +428,7 @@ int main()
     TestPathClipboard(nullptr, IDM_EDIT_INSERT_DIRNAME);
     CHECK(!failLength && clipboardCalls == previousClipboardCalls && errors == 2 && reportedError == ERROR_OUTOFMEMORY);
     CHECK(wcscmp(clipboardText, previousClipboard) == 0);
-    CHECK(Path_Reset(Paths.CurrentFile, L"C:\\work\\document.txt") > 0);
+    Paths.CurrentFile = L"C:\\work\\document.txt";
 #endif
 
     std::wstring lastCopyDirectory;
@@ -448,10 +450,10 @@ int main()
     CHECK(!_SaveDialogSelectedPath(selectedPath) && failHeapAfter == 0);
     failHeapAfter = 2;
     CHECK(!_SaveDialogSelectedPath(selectedPath) && failHeapAfter == 0);
-    CHECK(Path_Reset(Paths.CurrentFile, L"C:\\") > 0);
+    Paths.CurrentFile = L"C:\\";
     _PrepareSaveDialogDirectory(dialogDirectory, lastCopyDirectory, false);
     CHECK(dialogDirectory == L"C:\\");
-    CHECK(Path_Reset(Paths.CurrentFile, L"C:\\work\\document.txt") > 0);
+    Paths.CurrentFile = L"C:\\work\\document.txt";
     LPCWSTR const directoryInputs[] = {
         L"C:\\file.txt", L"\\\\server\\share\\file.txt",
         L"folder\\/file.txt", L"file.txt", L"file://D:\\folder\\file.txt"
@@ -521,40 +523,40 @@ int main()
 
 #if HAS_DEFAULT_DIRECTORY_HELPER
     std::wstring overrideDirectory = L"previous";
-    CHECK(_SetDefaultDirectoryFromFile(overrideDirectory, Path_Get(Paths.CurrentFile)) == ERROR_SUCCESS);
+    CHECK(_SetDefaultDirectoryFromFile(overrideDirectory, Paths.CurrentFile.c_str()) == ERROR_SUCCESS);
     CHECK(overrideDirectory == L"C:\\work");
-    CHECK(Path_Reset(Paths.CurrentFile, L"C:\\file.txt") > 0);
-    CHECK(_SetDefaultDirectoryFromFile(overrideDirectory, Path_Get(Paths.CurrentFile)) == ERROR_SUCCESS);
+    Paths.CurrentFile = L"C:\\file.txt";
+    CHECK(_SetDefaultDirectoryFromFile(overrideDirectory, Paths.CurrentFile.c_str()) == ERROR_SUCCESS);
     CHECK(overrideDirectory == L"C:\\");
-    CHECK(Path_Reset(Paths.CurrentFile, L"folder\\/file.txt") > 0);
-    CHECK(_SetDefaultDirectoryFromFile(overrideDirectory, Path_Get(Paths.CurrentFile)) == ERROR_SUCCESS);
+    Paths.CurrentFile = L"folder\\/file.txt";
+    CHECK(_SetDefaultDirectoryFromFile(overrideDirectory, Paths.CurrentFile.c_str()) == ERROR_SUCCESS);
     CHECK(overrideDirectory == L"folder\\");
-    CHECK(Path_Reset(Paths.CurrentFile, L"\\file.txt") > 0);
-    CHECK(_SetDefaultDirectoryFromFile(overrideDirectory, Path_Get(Paths.CurrentFile)) == ERROR_SUCCESS);
+    Paths.CurrentFile = L"\\file.txt";
+    CHECK(_SetDefaultDirectoryFromFile(overrideDirectory, Paths.CurrentFile.c_str()) == ERROR_SUCCESS);
     CHECK(overrideDirectory.empty());
-    CHECK(Path_Reset(Paths.CurrentFile, L"C:\\work\\document.txt") > 0);
+    Paths.CurrentFile = L"C:\\work\\document.txt";
     overrideDirectory = L"previous";
     failHeap = true;
 #if STANDARD_DIRECTORY_CACHE
-    CHECK(_SetDefaultDirectoryFromFile(overrideDirectory, Path_Get(Paths.CurrentFile)) == ERROR_SUCCESS);
+    CHECK(_SetDefaultDirectoryFromFile(overrideDirectory, Paths.CurrentFile.c_str()) == ERROR_SUCCESS);
     CHECK(failHeap && overrideDirectory == L"C:\\work");
     failHeap = false;
     overrideDirectory = L"previous";
 #else
-    CHECK(_SetDefaultDirectoryFromFile(overrideDirectory, Path_Get(Paths.CurrentFile)) == ERROR_OUTOFMEMORY);
+    CHECK(_SetDefaultDirectoryFromFile(overrideDirectory, Paths.CurrentFile.c_str()) == ERROR_OUTOFMEMORY);
     CHECK(!failHeap && overrideDirectory == L"previous");
 #endif
-    Path_Reset(Paths.CurrentFile, longFile.c_str());
+    Paths.CurrentFile = longFile.c_str();
     failNew = true;
-    CHECK(_SetDefaultDirectoryFromFile(overrideDirectory, Path_Get(Paths.CurrentFile)) == ERROR_OUTOFMEMORY);
+    CHECK(_SetDefaultDirectoryFromFile(overrideDirectory, Paths.CurrentFile.c_str()) == ERROR_OUTOFMEMORY);
     CHECK(!failNew && overrideDirectory == L"previous");
     failLength = true;
-    CHECK(_SetDefaultDirectoryFromFile(overrideDirectory, Path_Get(Paths.CurrentFile)) == ERROR_INSUFFICIENT_BUFFER);
+    CHECK(_SetDefaultDirectoryFromFile(overrideDirectory, Paths.CurrentFile.c_str()) == ERROR_INSUFFICIENT_BUFFER);
     CHECK(!failLength && overrideDirectory == L"previous");
     CHECK(_SetDefaultDirectoryFromFile(overrideDirectory, nullptr) == ERROR_INVALID_DATA);
     CHECK(overrideDirectory == L"previous");
-    Path_Empty(Paths.CurrentFile, false);
-    CHECK(_SetDefaultDirectoryFromFile(overrideDirectory, Path_Get(Paths.CurrentFile)) == ERROR_INVALID_DATA);
+    Paths.CurrentFile.clear();
+    CHECK(_SetDefaultDirectoryFromFile(overrideDirectory, Paths.CurrentFile.c_str()) == ERROR_INVALID_DATA);
     CHECK(overrideDirectory == L"previous");
 #endif
 
@@ -581,7 +583,7 @@ int main()
         CHECK(Globals.dwLastError == ERROR_INVALID_PARAMETER && logs == logsBefore + 1);
     }
 
-    CHECK(Path_Reset(Paths.CurrentFile, L"C:\\work\\document.txt") > 0);
+    Paths.CurrentFile = L"C:\\work\\document.txt";
     saves = 0;
     saveResult = true;
     clearFileAfterSave = false;
@@ -589,10 +591,8 @@ int main()
     CHECK(FileReload(FLF_None, 0, 0));
     CHECK(saves == 1 && testLoadedPath == L"C:\\saved\\renamed.txt");
     savedFile = nullptr;
-    // A current file without a buffer reads as empty: the reload shows the Open dialog, no error.
-    Path_Release(Paths.CurrentFile);
-    Paths.CurrentFile = Path_Allocate(nullptr);
-    CHECK(Paths.CurrentFile && !Path_Get(Paths.CurrentFile));
+    // An untitled reload shows the Open dialog, no error.
+    Paths.CurrentFile.clear();
     errors = 0;
     openDialogChoice = L"C:\\work\\chosen.txt";
     CHECK(FileReload(FLF_DontSave, 0, 0));
@@ -617,11 +617,38 @@ int main()
     failHeap = true;
     CHECK(!FileLoad(L"C:\\work\\next.txt", FLF_DontSave, 0, 0));
     CHECK(!failHeap && errors == 1 && reportedError == ERROR_OUTOFMEMORY);
+    CHECK(testReservedCapacity >= PATHLONG_MAX_CCH);
+    {
+        // A failed reservation aborts before the save prompt.
+        int const savesBefore = saves;
+        errors = 0;
+        failNew = true;
+        CHECK(!FileLoad(L"C:\\work\\next.txt", FLF_None, 0, 0));
+        CHECK(!failNew && saves == savesBefore && errors == 1 && reportedError == ERROR_OUTOFMEMORY);
+        failNew = true;
+        CHECK(!FileReload(FLF_None, 0, 0));
+        CHECK(!failNew && saves == savesBefore && errors == 2);
+    }
+    {
+        // Storing into reserved text does not allocate, so it cannot fail after file I/O.
+        std::wstring reserved;
+        CHECK(_ReservePathText(reserved));
+        errors = 0;
+        failNew = true;
+        _SetCurrentFile(reserved, L"C:\\work\\stored after loading.txt");
+        CHECK(failNew && errors == 0 && Paths.CurrentFile == L"C:\\work\\stored after loading.txt");
+        CHECK(!_ReservePathText(reserved) && !failNew);
+        // Without a reservation, a failed store leaves the document untitled and reports it.
+        std::wstring unreserved;
+        failNew = true;
+        _SetCurrentFile(unreserved, L"C:\\work\\stored without reservation.txt");
+        CHECK(!failNew && errors == 1 && reportedError == ERROR_OUTOFMEMORY && Paths.CurrentFile.empty());
+    }
 #endif
 
     Path_Release(file);
     Path_Release(directory);
-    Path_Release(Paths.CurrentFile);
+    Path_Release(atomicPath);
     std::printf("Save Copy directory checks: %d failures\n", failures);
     return failures ? 1 : 0;
 }

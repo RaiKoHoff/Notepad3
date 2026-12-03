@@ -185,7 +185,7 @@ try {
     Set-Content -LiteralPath (Join-Path $temp 'NewWindow.inc') -Encoding utf8 -Value ($newWindowFunctions -join "`n")
     Set-Content -LiteralPath (Join-Path $temp 'NewWindowMode.inc') -Encoding utf8 -Value "#define NEW_WINDOW_MODULE_TEXT $([int]$source.Contains('Path_GetModuleFilePathText'))"
     $notepadSource = Get-Content -LiteralPath (Join-Path $root 'src\Notepad3.cpp') -Raw
-    $reload = [regex]::Match($notepadSource, '(?m)^\s*if \(FileSave\(FSF_Ask\) && DialogNewWindow\(Globals\.hwndMain, false, Path_Get\(Paths\.CurrentFile\), NULL\)\) \{\s*CloseApplication\(\);\s*\}')
+    $reload = [regex]::Match($notepadSource, '(?m)^\s*if \(FileSave\(FSF_Ask\) && DialogNewWindow\(Globals\.hwndMain, false, Paths\.CurrentFile\.c_str\(\), NULL\)\) \{\s*CloseApplication\(\);\s*\}')
     if (!$reload.Success) { throw 'Missing conditional new-window reload' }
     Set-Content -LiteralPath (Join-Path $temp 'NewWindowReload.inc') -Encoding utf8 -Value $reload.Value
     $drop = [regex]::Match($notepadSource, '(?m)^\s*if \(DialogNewWindow\(hwnd, sameFile, Path_Get\(e->eff\), &wi\)\) \{[\s\S]*?^\s*\} else \{\s*_RegisterDropForDispatch\(e->eff, entry\.snapshot\);\s*\}')

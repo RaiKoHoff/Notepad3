@@ -153,7 +153,7 @@ static UINT TestGetDlgItemText(HWND, int, LPWSTR output, int capacity) {
 }
 static BOOL TestShellExecuteExW(SHELLEXECUTEINFOW* info) {
     ++launches;
-    if (changeCurrentDuringShell) { Path_Reset(Paths.CurrentFile, L"D:\\changed\\replacement.txt"); }
+    if (changeCurrentDuringShell) { Paths.CurrentFile = L"D:\\changed\\replacement.txt"; }
     if (releaseModuleDuringShell) { Path_GetModuleFilePath(nullptr); }
     launchedFile = info->lpFile ? info->lpFile : L"";
     launchedArguments = info->lpParameters ? info->lpParameters : L"";
@@ -476,7 +476,7 @@ int main() {
     Globals.hndlProcessHeap = GetProcessHeap();
     Paths.ModuleDirectory = L"C:\\Notepad3";
     Paths.WorkingDirectory = L"C:\\Work";
-    Paths.CurrentFile = Path_Allocate(L"C:\\Docs\\current file.txt");
+    Paths.CurrentFile = L"C:\\Docs\\current file.txt";
 #if HAS_BACKUP_DIRECTORY_TEXT
     folderBrowseResult = ERROR_SUCCESS;
     TestBackupFolder(nullptr);
@@ -500,18 +500,18 @@ int main() {
     DialogFileBrowse(nullptr);
     CHECK(launches == 1 && launchedFile == L"C:\\Tools\\browser.exe");
     CHECK(launchedArguments == L"/flag \"C:\\Docs\\current file.txt\"" && toolErrors == 0);
-    CHECK(Path_Reset(Paths.CurrentFile, L"\"already quoted") > 0);
+    Paths.CurrentFile = L"\"already quoted";
     DialogFileBrowse(nullptr);
     CHECK(launchedArguments == L"/flag \"already quoted");
-    CHECK(Path_Reset(Paths.CurrentFile, L"C:\\plain.txt") > 0);
+    Paths.CurrentFile = L"C:\\plain.txt";
     DialogFileBrowse(nullptr);
     CHECK(launchedArguments == L"/flag \"C:\\plain.txt\"");
-    CHECK(Path_Reset(Paths.CurrentFile, L"C:\\Docs\\current file.txt") > 0);
+    Paths.CurrentFile = L"C:\\Docs\\current file.txt";
     changeCurrentDuringShell = true;
     DialogFileBrowse(nullptr);
     CHECK(launchedArguments == L"/flag \"C:\\Docs\\current file.txt\"");
     changeCurrentDuringShell = false;
-    CHECK(Path_Reset(Paths.CurrentFile, L"C:\\Docs\\current file.txt") > 0);
+    Paths.CurrentFile = L"C:\\Docs\\current file.txt";
     launches = 1;
     Settings2.FileBrowserPath = L"explorer.exe";
     DialogFileBrowse(nullptr);
@@ -699,7 +699,7 @@ int main() {
     CHECK(toolErrors == 6 && toolError == ERROR_OUTOFMEMORY);
     failKnownFolder = false;
 #endif
-    Path_Release(Paths.CurrentFile); Paths.CurrentFile = nullptr;
+    Paths.CurrentFile.clear();
     launches = browserWarnings = toolErrors = 0;
     HPATHL language = Path_Allocate(L"language.ini");
     HPATHL languageDir = Path_Allocate(L"C:\\grepWin");
@@ -847,12 +847,12 @@ int main() {
     CHECK(launchedFile == L"C:\\grepWin\\grepWin.exe");
     CHECK(!launchedDirectoryNull && launchedDirectory == L"C:\\grepWin");
     CHECK(launchedArguments.find(L"/searchpath:\"C:\\Search Folder\"") != std::wstring::npos);
-    Paths.CurrentFile = Path_Allocate(L"D:\\current folder\\file.txt");
+    Paths.CurrentFile = L"D:\\current folder\\file.txt";
     launches = toolErrors = 0;
     TestGrepLaunch(true);
     CHECK(launches == 1 && toolErrors == 0);
     CHECK(launchedArguments.find(L"/searchpath:\"D:\\current folder\"") != std::wstring::npos);
-    CHECK(Path_Reset(Paths.CurrentFile, L"D:\\file.txt") > 0);
+    Paths.CurrentFile = L"D:\\file.txt";
     TestGrepLaunch(true);
     CHECK(launchedArguments.find(L"/searchpath:\"D:\\\"") != std::wstring::npos);
     {
@@ -865,11 +865,10 @@ int main() {
             LocalFree(argv);
         }
     }
-    CHECK(Path_Reset(Paths.CurrentFile, L"file.txt") > 0);
+    Paths.CurrentFile = L"file.txt";
     TestGrepLaunch(true);
     CHECK(launchedArguments.find(L"/searchpath:\"file.txt\"") != std::wstring::npos);
-    Path_Release(Paths.CurrentFile);
-    Paths.CurrentFile = nullptr;
+    Paths.CurrentFile.clear();
     Paths.WorkingDirectory.clear();
     TestGrepLaunch(true);
     CHECK(launchedArguments.find(L"/searchpath:\"\"") != std::wstring::npos);
@@ -971,8 +970,7 @@ int main() {
 #endif
 
     refocused = 0;
-    Paths.CurrentFile = Path_Allocate(L"C:\\Work\\document.txt");
-    CHECK(Paths.CurrentFile != nullptr);
+    Paths.CurrentFile = L"C:\\Work\\document.txt";
     shellSuccess = true;
     runCommand = L"notepad.exe /a";
     ExecuteRunCommand();
@@ -1037,27 +1035,26 @@ int main() {
         DirectoryCase{ L"\\", L"", false },
         DirectoryCase{ L"", L"", true }
     }) {
-        CHECK(Path_Reset(Paths.CurrentFile, entry.file) > 0);
+        Paths.CurrentFile = entry.file;
         launches = closed = 0;
         runCommand = L"notepad.exe";
         ExecuteRunCommand();
         CHECK(launches == 1 && closed == 1 && launchedDirectory == entry.directory && launchedDirectoryNull == entry.isNull);
     }
 
-    CHECK(Path_Reset(Paths.CurrentFile, L"C:\\a-directory-long-enough-to-allocate\\document.txt") > 0);
+    Paths.CurrentFile = L"C:\\a-directory-long-enough-to-allocate\\document.txt";
     changeCurrentDuringShell = true;
     launches = closed = 0;
     ExecuteRunCommand();
     changeCurrentDuringShell = false;
     CHECK(launches == 1 && closed == 1 && launchedDirectory == L"C:\\a-directory-long-enough-to-allocate");
 
-    Path_Release(Paths.CurrentFile);
-    Paths.CurrentFile = nullptr;
+    Paths.CurrentFile.clear();
     launches = closed = 0;
     ExecuteRunCommand();
     CHECK(launches == 1 && closed == 1 && launchedDirectoryNull);
 
-    Paths.CurrentFile = Path_Allocate(L"C:\\document.txt");
+    Paths.CurrentFile = L"C:\\document.txt";
     launches = closed = 0;
     runCommand = L"notepad.exe";
     ExecuteRunCommand();
@@ -1122,7 +1119,7 @@ int main() {
     ExecuteRunCommand();
     CHECK(failNewAt == 0 && launches == 0 && closed == 0 && diagnostics == 1);
 #endif
-    CHECK(Path_Reset(Paths.CurrentFile, L"C:\\a-directory-long-enough-to-allocate\\document.txt") > 0);
+    Paths.CurrentFile = L"C:\\a-directory-long-enough-to-allocate\\document.txt";
     runCommand = L"notepad.exe /test";
     for (int failure = 1; failure <= 5; ++failure) {
         launches = closed = diagnostics = 0;
@@ -1196,7 +1193,6 @@ int main() {
     fallbackKnownFolder = false;
 #endif
 
-    Path_Release(Paths.CurrentFile);
     std::printf("Run dialog checks: %d failures\n", failures);
     return failures ? 1 : 0;
 }

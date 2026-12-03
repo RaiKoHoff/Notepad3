@@ -227,7 +227,7 @@ int main() {
     int const previousLaunches = launches;
     CHECK(!RelaunchElevated(nullptr) && launches == previousLaunches);
     Path_GetModuleFilePath(nullptr);
-    Paths.CurrentFile = Path_Allocate(L"C:\\Work\\document.txt");
+    Paths.CurrentFile = L"C:\\Work\\document.txt";
     EditFileIOStatus status{};
     CHECK(DoElevatedRelaunch(&status, true));
     CHECK(snapshotSaves == 1 && snapshotLaunches == 1 && saveDone == 1);
@@ -267,8 +267,7 @@ int main() {
     CHECK(!DoElevatedRelaunch(&status, true));
     CHECK(!failHeapAt && Globals.dwLastError == ERROR_OUTOFMEMORY && deletedFiles == beforeDeleted + 2);
     CHECK(snapshotSaves == 3 && snapshotLaunches == 2);
-    Path_Release(Paths.CurrentFile);
-    Paths.CurrentFile = Path_Allocate(L"C:\\Work\\document.tmp");
+    Paths.CurrentFile = L"C:\\Work\\document.tmp";
     int const previousReservations = snapshotReservations;
     snapshotSaveSuccess = false;
     int const previousSnapshotDeletes = deletedSnapshots;
@@ -278,7 +277,6 @@ int main() {
     CHECK(deletedSnapshots == previousSnapshotDeletes && deletedFiles == previousGuardDeletes + 1);
     snapshotSaveSuccess = true;
 #endif
-    Path_Release(Paths.CurrentFile);
     std::printf("Elevated relaunch checks: %d failures\n", failures);
     return failures ? 1 : 0;
 }

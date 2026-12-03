@@ -10,9 +10,8 @@
 #include "PathLib.h"
 
 GLOBALS_T Globals;
-HPATHL* TestCurrentFileSlot(void);
+bool TestSetCurrentFile(LPCWSTR text);
 bool TestSetWorkingDirectory(LPCWSTR text);
-#define CURRENT_FILE (*TestCurrentFileSlot())
 HANDLE g_hndlScintilla;
 void TestFailNextNew(void);
 #if defined(BACKGROUND_WORKER)
@@ -220,8 +219,9 @@ int main(void)
 
     WCHAR exePath[MAX_PATH];
     CHECK(GetModuleFileNameW(NULL, exePath, ARRAYSIZE(exePath)) > 0);
-    CURRENT_FILE = Path_Allocate(exePath);
-    HPATHL workingDirectory = Path_Copy(CURRENT_FILE);
+    HPATHL currentFile = Path_Allocate(exePath);
+    CHECK(TestSetCurrentFile(exePath));
+    HPATHL workingDirectory = Path_Copy(currentFile);
     Path_RemoveFileSpec(workingDirectory);
     CHECK(TestSetWorkingDirectory(Path_Get(workingDirectory)));
     HPATHL resolved = Path_Allocate(NULL);
@@ -235,7 +235,7 @@ int main(void)
     bool selectedIsDir = true;
     HPATHL selected = TestResolveSelectionForOpen(&selectedLine, &selectedIsDir);
     CHECK(selected && selectedLine == 42 && !selectedIsDir);
-    CHECK(Path_StrgComparePath(selected, CURRENT_FILE, workingDirectory, true) == 0);
+    CHECK(Path_StrgComparePath(selected, currentFile, workingDirectory, true) == 0);
     Path_Release(selected);
     failRange = true;
     CHECK(!TestResolveSelectionForOpen(&selectedLine, &selectedIsDir));
@@ -248,23 +248,23 @@ int main(void)
     reportedErrors = 0;
     bool isDir = true;
     CHECK(ResolveSelectionToPath(exePath, resolved, &isDir));
-    CHECK(!isDir && Path_StrgComparePath(resolved, CURRENT_FILE, workingDirectory, true) == 0);
+    CHECK(!isDir && Path_StrgComparePath(resolved, currentFile, workingDirectory, true) == 0);
     isDir = true;
-    CHECK(ResolveSelectionToPath(Path_FindFileName(CURRENT_FILE), resolved, &isDir));
-    CHECK(!isDir && Path_StrgComparePath(resolved, CURRENT_FILE, workingDirectory, true) == 0);
+    CHECK(ResolveSelectionToPath(Path_FindFileName(currentFile), resolved, &isDir));
+    CHECK(!isDir && Path_StrgComparePath(resolved, currentFile, workingDirectory, true) == 0);
     WCHAR wrapped[MAX_PATH + 16];
     CHECK(SUCCEEDED(StringCchPrintfW(wrapped, ARRAYSIZE(wrapped), L" \t\"%s\"\t ", exePath)));
     CHECK(ResolveSelectionToPath(wrapped, resolved, NULL));
-    CHECK(Path_StrgComparePath(resolved, CURRENT_FILE, workingDirectory, true) == 0);
+    CHECK(Path_StrgComparePath(resolved, currentFile, workingDirectory, true) == 0);
     CHECK(SUCCEEDED(StringCchPrintfW(wrapped, ARRAYSIZE(wrapped), L"\v'<%s>'\f", exePath)));
     CHECK(ResolveSelectionToPath(wrapped, resolved, NULL));
-    CHECK(Path_StrgComparePath(resolved, CURRENT_FILE, workingDirectory, true) == 0);
+    CHECK(Path_StrgComparePath(resolved, currentFile, workingDirectory, true) == 0);
     WCHAR url[INTERNET_MAX_URL_LENGTH + 1];
     DWORD urlLength = ARRAYSIZE(url);
     CHECK(SUCCEEDED(UrlCreateFromPathW(exePath, url, &urlLength, 0)));
     isDir = true;
     CHECK(ResolveSelectionToPath(url, resolved, &isDir));
-    CHECK(!isDir && Path_StrgComparePath(resolved, CURRENT_FILE, workingDirectory, true) == 0);
+    CHECK(!isDir && Path_StrgComparePath(resolved, currentFile, workingDirectory, true) == 0);
     WCHAR longUrl[INTERNET_MAX_URL_LENGTH + 32];
     CHECK(SUCCEEDED(StringCchCopyW(longUrl, ARRAYSIZE(longUrl), L"file:///")));
     for (size_t i = 8; i < ARRAYSIZE(longUrl) - 1; ++i) longUrl[i] = L'a';
@@ -279,20 +279,19 @@ int main(void)
     Path_Release(fallback);
     CHECK(SetEnvironmentVariableW(L"NP3_HELPERS_TEST_EXE_PATH", exePath));
     CHECK(ResolveSelectionToPath(L"%NP3_HELPERS_TEST_EXE_PATH%", resolved, NULL));
-    CHECK(Path_StrgComparePath(resolved, CURRENT_FILE, workingDirectory, true) == 0);
+    CHECK(Path_StrgComparePath(resolved, currentFile, workingDirectory, true) == 0);
     CHECK(SetEnvironmentVariableW(L"NP3_HELPERS_TEST_EXE_PATH", NULL));
     CHECK(TestSetWorkingDirectory(L"C:\\different-working-directory"));
-    HPATHL documentAnchor = Path_Copy(CURRENT_FILE);
+    HPATHL documentAnchor = Path_Copy(currentFile);
     CHECK(Path_RemoveFileSpec(documentAnchor) && Path_Append(documentAnchor, L"relative.txt"));
     CHECK(Path_Reset(resolved, L"relative.txt") > 0);
     CHECK(Path_CanonicalizeWithDocAnchor(resolved));
     CHECK(Path_StrgComparePath(resolved, documentAnchor, NULL, false) == 0);
-    HPATHL currentFile = CURRENT_FILE;
-    CURRENT_FILE = NULL;
+    CHECK(TestSetCurrentFile(NULL));
     CHECK(Path_Reset(resolved, L"relative.txt") > 0);
     CHECK(Path_CanonicalizeWithDocAnchor(resolved));
     CHECK(wcscmp(Path_Get(resolved), L"C:\\different-working-directory\\relative.txt") == 0);
-    CURRENT_FILE = currentFile;
+    CHECK(TestSetCurrentFile(Path_Get(currentFile)));
     CHECK(TestSetWorkingDirectory(Path_Get(workingDirectory)));
     Path_Release(documentAnchor);
     struct DirectoryViewCase { LPCWSTR input; LPCWSTR expected; } const directoryCases[] = {
@@ -315,10 +314,10 @@ int main(void)
         Path_Release(directoryPath);
     }
     HPATHL alias = Path_Allocate(L"C:\\a-long-document-directory\\file.txt");
-    CURRENT_FILE = alias;
+    CHECK(TestSetCurrentFile(Path_Get(alias)));
     CHECK(Path_CanonicalizeWithDocAnchor(alias));
     CHECK(wcscmp(Path_Get(alias), L"C:\\a-long-document-directory\\file.txt") == 0);
-    CHECK(Path_Reset(alias, L"folder\\file.txt") > 0);
+    CHECK(Path_Reset(alias, L"folder\\file.txt") > 0 && TestSetCurrentFile(Path_Get(alias)));
     HPATHL legacyAlias = Path_Copy(alias);
     HPATHL legacyAnchor = Path_Copy(alias);
     CHECK(Path_RemoveFileSpec(legacyAnchor) && Path_CanonicalizeEx(legacyAlias, legacyAnchor));
@@ -326,13 +325,13 @@ int main(void)
     CHECK(wcscmp(Path_Get(alias), Path_Get(legacyAlias)) == 0);
     Path_Release(legacyAlias);
     Path_Release(legacyAnchor);
-    CHECK(Path_Reset(alias, L"\\file.txt") > 0);
+    CHECK(Path_Reset(alias, L"\\file.txt") > 0 && TestSetCurrentFile(Path_Get(alias)));
     CHECK(TestSetWorkingDirectory(L"C:\\fallback"));
     CHECK(Path_Reset(resolved, L"relative.txt") > 0);
     CHECK(Path_CanonicalizeWithDocAnchor(resolved));
     CHECK(wcscmp(Path_Get(resolved), L"C:\\fallback\\relative.txt") == 0);
     CHECK(TestSetWorkingDirectory(Path_Get(workingDirectory)));
-    CHECK(Path_Reset(alias, L"C:\\a-long-document-directory\\file.txt") > 0);
+    CHECK(Path_Reset(alias, L"C:\\a-long-document-directory\\file.txt") > 0 && TestSetCurrentFile(Path_Get(alias)));
     CHECK(Path_Reset(resolved, L"relative.txt") > 0);
     reportedErrors = 0;
     TestFailNextNew();
@@ -354,7 +353,7 @@ int main(void)
     failHeapSize = 1;
     CHECK(TestHyperlinkPathPreparation(L"file.txt", &prepared) && !prepared);
     CHECK(!failHeapSize && reportedErrors == 1 && reportedError == ERROR_OUTOFMEMORY);
-    CHECK(Path_Reset(alias, L"C:\\d\\file.txt") > 0);
+    CHECK(Path_Reset(alias, L"C:\\d\\file.txt") > 0 && TestSetCurrentFile(Path_Get(alias)));
     CHECK(Path_Reset(resolved, L"relative.txt") > 0);
     reportedErrors = 0;
     allowPathDiagnostics = true;
@@ -364,12 +363,11 @@ int main(void)
     CHECK(wcscmp(Path_Get(resolved), L"relative.txt") == 0);
     allowPathDiagnostics = false;
     reportedErrors = 0;
-    CURRENT_FILE = currentFile;
     Path_Release(alias);
-    CURRENT_FILE = NULL;
+    CHECK(TestSetCurrentFile(NULL));
     CHECK(ResolveSelectionToPath(Path_FindFileName(currentFile), resolved, NULL));
     CHECK(Path_StrgComparePath(resolved, currentFile, workingDirectory, true) == 0);
-    CURRENT_FILE = currentFile;
+    CHECK(TestSetCurrentFile(Path_Get(currentFile)));
     isDir = false;
     CHECK(ResolveSelectionToPath(Path_Get(workingDirectory), resolved, &isDir) && isDir);
     isDir = true;
@@ -391,8 +389,8 @@ int main(void)
     CHECK(reportedErrors == 2 && reportedError == ERROR_OUTOFMEMORY);
     Path_Release(resolved);
     Path_Release(workingDirectory);
-    Path_Release(CURRENT_FILE);
-    CURRENT_FILE = NULL;
+    Path_Release(currentFile);
+    CHECK(TestSetCurrentFile(NULL));
 
 #if defined(BACKGROUND_WORKER)
     CHECK(TestBackgroundWorker() == 0);

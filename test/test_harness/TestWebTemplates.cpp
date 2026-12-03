@@ -238,7 +238,7 @@ int Path_Reset(HPATHL value, LPCWSTR text) {
 int CountRunningInstances() { return 2; }
 WININFO GetMyWindowPlacement(HWND, MONITORINFO*, int, bool) {
     if (failNewInstanceAllocation) { failNextNew = true; }
-    if (mutatePathDuringPlacement) { PathValue(Paths.CurrentFile)[0] = L'D'; }
+    if (mutatePathDuringPlacement) { Paths.CurrentFile[0] = L'D'; }
     if (mutateModuleDuringPlacement) { instanceModule = L"D:\\changed\\Notepad3.exe"; }
     return { 10, 20, 800, 600, false, 100, 96 };
 }
@@ -268,7 +268,7 @@ char* SciCall_GetRangePointer(DocPos start, DocPos) {
 }
 bool FileSave(int) {
     ++saves;
-    if (saveResult && !savedPath.empty()) { PathValue(Paths.CurrentFile) = savedPath; }
+    if (saveResult && !savedPath.empty()) { Paths.CurrentFile = savedPath; }
     if (reloadDuringSave) {
         Settings2.WebTemplate3.assign(256, L'x');
         Settings2.HyperlinkShellExURLWithApp.assign(256, L'y');
@@ -284,7 +284,7 @@ DWORD InfoBoxLastError(LPCWSTR context, DWORD error) {
 }
 BOOL TestShellExecuteExW(SHELLEXECUTEINFOW* info) {
     if (reloadDuringLaunch) { Settings2.HyperlinkShellExURLWithApp.assign(256, L'y'); }
-    if (changePathDuringLaunch) { PathValue(Paths.CurrentFile).assign(256, L'x'); }
+    if (changePathDuringLaunch) { Paths.CurrentFile.assign(256, L'x'); }
     launches.push_back({ info->lpFile, info->lpParameters ? info->lpParameters : L"",
                         info->lpDirectory ? info->lpDirectory : L"",
                         info->lpClass ? info->lpClass : L"", info->fMask, info->nShow, !info->lpDirectory });
@@ -407,10 +407,9 @@ void UpdateMenuOn(HMENU hmenu, bool se, bool mrs, bool bPosInSel, bool bIsHLink)
 void UpdateMenu(bool se, bool mrs, bool bPosInSel, bool bIsHLink) {
     UpdateMenuOn(Globals.hMainMenu, se, mrs, bPosInSel, bIsHLink);
 }
-bool RunHyperlinkBrowser(LPCWSTR szUnEscW, HPATHL hDirectory, int nShowFlag) {
+bool RunHyperlinkBrowser(LPCWSTR szUnEscW, LPCWSTR path, int nShowFlag) {
     bool bHandled = false;
 #if STD_HYPERLINK_DIRECTORY
-    LPCWSTR const path = Path_Get(hDirectory);
     bool const pendingFailure = failNextNew;
     failNextNew = false;
     std::wstring directory = path ? path : L"";
@@ -488,19 +487,15 @@ std::wstring MenuText(HMENU menu, UINT id) {
 }
 
 int wmain() {
-    TestPath current{};
     std::wstring& first = Settings2.WebTemplate1;
     std::wstring& second = Settings2.WebTemplate2;
     std::wstring& third = Settings2.WebTemplate3;
     std::wstring& app = Settings2.HyperlinkShellExURLWithApp;
     std::wstring& arguments = Settings2.HyperlinkShellExURLCmdLnArgs;
-    Paths.CurrentFile = reinterpret_cast<HPATHL>(&current);
     Paths.WorkingDirectory = L"C:\\Work";
     Globals.hMainMenu = CreateActionMenu(true);
     const auto reset = [&] {
-        current.value = L"C:\\Notes\\readme.md";
-        current.initialized = true;
-        Paths.CurrentFile = reinterpret_cast<HPATHL>(&current);
+        Paths.CurrentFile = L"C:\\Notes\\readme.md";
         StrgReset(first, L"https://example.test/?q=%s");
         StrgReset(second, L"https://example.test/second/%s");
         StrgReset(third, L"${FILE_URL}");
@@ -626,7 +621,7 @@ int wmain() {
     reset();
     mutatePathDuringPlacement = true;
     check("new instance snapshots the file before placement reentry",
-        LaunchNewInstance(nullptr, L"/n", Path_Get(Paths.CurrentFile)) && launches.size() == 1
+        LaunchNewInstance(nullptr, L"/n", Paths.CurrentFile.c_str()) && launches.size() == 1
 #if STD_INSTANCE_PATH
         && launches[0].arguments.find(L"C:\\Notes\\readme.md") != std::wstring::npos
 #else
@@ -928,7 +923,7 @@ int wmain() {
         RunHyperlinkShell(L"https://example.test/", SW_SHOWNORMAL) && launches.size() == 1
         && launches[0].directory == L"C:\\Notes" && !launches[0].nullDirectory);
     reset();
-    current.value.clear();
+    Paths.CurrentFile.clear();
     check("HTTP hyperlink without a current file passes no directory",
         RunHyperlinkShell(L"https://example.test/", SW_SHOWNORMAL) && launches.size() == 1
         && launches[0].nullDirectory);
@@ -960,7 +955,7 @@ int wmain() {
 #endif
 #if STD_HYPERLINK_DIRECTORY
     reset();
-    current.value = L"C:\\a-directory-long-enough-to-allocate\\file.txt";
+    Paths.CurrentFile = L"C:\\a-directory-long-enough-to-allocate\\file.txt";
     directoryAllocationFails = true;
     check("HTTP hyperlink aborts when its directory snapshot fails",
         !RunHyperlinkShell(L"https://example.test/", SW_SHOWNOACTIVATE, true) && launches.empty()
@@ -1038,25 +1033,25 @@ int wmain() {
     StrgReset(app, L"C:\\Browser\\browser.exe");
     StrgReset(arguments, L"--open \"${URL}\" \"${URL}\"");
     check("hyperlink browser replaces all URL tokens without reprocessing the URL",
-        RunHyperlinkBrowser(L"https://example.test/${URL}", Paths.CurrentFile, SW_SHOWNOACTIVATE)
+        RunHyperlinkBrowser(L"https://example.test/${URL}", Paths.CurrentFile.c_str(), SW_SHOWNOACTIVATE)
         && launches.size() == 1 && launches[0].file == StrgGet(app)
         && launches[0].arguments == L"--open \"https://example.test/${URL}\" \"https://example.test/${URL}\""
-        && launches[0].directory == Path_Get(Paths.CurrentFile)
+        && launches[0].directory == Paths.CurrentFile.c_str()
         && launches[0].mask == SEE_MASK_DEFAULT && launches[0].show == SW_SHOWNOACTIVATE);
     StrgReset(arguments, L"");
     launches.clear();
     check("empty hyperlink browser arguments fall back to the URL",
-        RunHyperlinkBrowser(L"https://example.test/", Paths.CurrentFile, SW_SHOWNORMAL)
+        RunHyperlinkBrowser(L"https://example.test/", Paths.CurrentFile.c_str(), SW_SHOWNORMAL)
         && launches.size() == 1 && launches[0].arguments == L"https://example.test/");
     StrgReset(arguments, L"--new-window");
     launches.clear();
     check("hyperlink browser arguments without a URL token remain unchanged",
-        RunHyperlinkBrowser(L"https://example.test/", Paths.CurrentFile, SW_SHOWNORMAL)
+        RunHyperlinkBrowser(L"https://example.test/", Paths.CurrentFile.c_str(), SW_SHOWNORMAL)
         && launches.size() == 1 && launches[0].arguments == L"--new-window");
     launchResult = false;
     launches.clear();
     check("hyperlink browser launch failure remains unhandled",
-        !RunHyperlinkBrowser(L"https://example.test/", Paths.CurrentFile, SW_SHOWNORMAL)
+        !RunHyperlinkBrowser(L"https://example.test/", Paths.CurrentFile.c_str(), SW_SHOWNORMAL)
         && launches.size() == 1 && reportedErrors == 0);
     launchResult = true;
     launches.clear();
@@ -1065,7 +1060,7 @@ int wmain() {
     reportedErrors = 0;
     failNextNew = true;
     check("hyperlink browser snapshot allocation failure reports without launching",
-        !RunHyperlinkBrowser(L"https://example.test/", Paths.CurrentFile, SW_SHOWNORMAL)
+        !RunHyperlinkBrowser(L"https://example.test/", Paths.CurrentFile.c_str(), SW_SHOWNORMAL)
         && launches.empty() && !failNextNew && reportedError == ERROR_OUTOFMEMORY && reportedErrors == 1);
     app = L"browser";
     reportedError = 0;
@@ -1073,28 +1068,28 @@ int wmain() {
     StrgReset(arguments, L"${URL}");
     failNextNew = true;
     check("hyperlink URL replacement allocation failure reports without launching",
-        !RunHyperlinkBrowser(L"https://example.test/long-url", Paths.CurrentFile, SW_SHOWNORMAL)
+        !RunHyperlinkBrowser(L"https://example.test/long-url", Paths.CurrentFile.c_str(), SW_SHOWNORMAL)
         && launches.empty() && !failNextNew && reportedError == ERROR_OUTOFMEMORY && reportedErrors == 1);
     reportedError = 0;
     reportedErrors = 0;
     StrgReset(arguments, L"--long-argument-template-requiring-allocation");
     failNextNew = true;
     check("hyperlink argument copy allocation failure reports without launching",
-        !RunHyperlinkBrowser(L"https://example.test/", Paths.CurrentFile, SW_SHOWNORMAL)
+        !RunHyperlinkBrowser(L"https://example.test/", Paths.CurrentFile.c_str(), SW_SHOWNORMAL)
         && launches.empty() && !failNextNew && reportedError == ERROR_OUTOFMEMORY && reportedErrors == 1);
 #endif
     arguments.clear();
     reportedError = 0;
     reportedErrors = 0;
     check("empty hyperlink arguments fall back to the URL",
-        RunHyperlinkBrowser(L"https://example.test/", Paths.CurrentFile, SW_SHOWNORMAL)
+        RunHyperlinkBrowser(L"https://example.test/", Paths.CurrentFile.c_str(), SW_SHOWNORMAL)
         && launches.size() == 1 && launches[0].arguments == L"https://example.test/"
         && reportedErrors == 0);
     app = L"C:\\Browser\\browser.exe";
     launches.clear();
     reloadDuringLaunch = true;
     check("hyperlink browser path survives a reentrant settings reload",
-        RunHyperlinkBrowser(L"https://example.test/", Paths.CurrentFile, SW_SHOWNORMAL)
+        RunHyperlinkBrowser(L"https://example.test/", Paths.CurrentFile.c_str(), SW_SHOWNORMAL)
         && launches.size() == 1 && launches[0].file == L"C:\\Browser\\browser.exe");
     reset();
     UpdateMenu(false, false, true, false);
@@ -1157,23 +1152,13 @@ int wmain() {
     check("launch directory survives current-file mutation during Shell call",
         launches.size() == 1 && launches[0].directory == L"C:\\Notes");
     reset();
-    current.value.clear();
+    Paths.CurrentFile.clear();
     RunAction();
-    check("empty initialized path provides an empty Shell directory",
-        launches.size() == 1 && !launches[0].nullDirectory && launches[0].directory.empty());
-    reset();
-    current.initialized = false;
-    RunAction();
-    check("lazy path provides a null Shell directory",
-        launches.size() == 1 && launches[0].nullDirectory);
-    reset();
-    Paths.CurrentFile = nullptr;
-    RunAction();
-    check("missing path provides a null Shell directory",
+    check("untitled document provides a null Shell directory",
         launches.size() == 1 && launches[0].nullDirectory);
 #if WEB_TEMPLATE_STD_DIRECTORY
     reset();
-    current.value = L"C:\\a-directory-long-enough-to-require-allocation\\file.txt";
+    Paths.CurrentFile = L"C:\\a-directory-long-enough-to-require-allocation\\file.txt";
     directoryAllocationFails = true;
     RunAction();
     check("directory allocation failure reports and does not launch",
@@ -1204,7 +1189,7 @@ int wmain() {
     check("second slot has independent file mode", !enabled[CMD_WEBACTION1] && enabled[CMD_WEBACTION2]
         && launches.size() == 2 && launches[1].arguments == L"\"file:///C:/Notes/readme.md\"");
     preview();
-    current.value.clear();
+    Paths.CurrentFile.clear();
     Settings.SaveBeforeRunningTools = true;
     UpdateMenu(true, false, false, false);
     RunAction();
@@ -1239,7 +1224,7 @@ int wmain() {
     StrgReset(arguments, L"--ignored-explicit-browser-arguments");
     StrgReset(first, L"https://example.test/?q=%s");
     StrgReset(second, L"${FILE_URL}");
-    current.value = L"C:\\Notes\\a b#100%.md";
+    Paths.CurrentFile = L"C:\\Notes\\a b#100%.md";
     Settings.SaveBeforeRunningTools = true;
     RunAction(CMD_WEBACTION2);
     check("second slot defaults to browser and ignores explicit-app arguments",
@@ -1248,7 +1233,7 @@ int wmain() {
         && launches[0].arguments.empty() && launches[0].className == defaultBrowserClass);
     preview();
     StrgReset(app, L"");
-    current.value.clear();
+    Paths.CurrentFile.clear();
     Settings.SaveBeforeRunningTools = true;
     UpdateMenu(true, false, false, false);
     RunAction();
@@ -1380,7 +1365,7 @@ int wmain() {
                              L"\\\\server\\share\\a b#100%.md", L"C:\\Notes\\%TEMP%.md",
                              L"C:\\Notes\\${FILE_URL}-${URL}.md" }) {
         preview();
-        current.value = path;
+        Paths.CurrentFile = path;
         RunAction();
         bool matches = false;
         if (launches.size() == 1 && launches[0].arguments.size() > 2) {
@@ -1388,11 +1373,11 @@ int wmain() {
             WCHAR decoded[INTERNET_MAX_URL_LENGTH]{};
             DWORD count = COUNTOF(decoded);
             matches = SUCCEEDED(PathCreateFromUrlW(url.c_str(), decoded, &count, 0))
-                && current.value == decoded;
-            if (current.value.find(L'#') != std::wstring::npos) {
+                && Paths.CurrentFile == decoded;
+            if (Paths.CurrentFile.find(L'#') != std::wstring::npos) {
                 matches = matches && url.find(L"%23") != std::wstring::npos;
             }
-            if (current.value.find(L'%') != std::wstring::npos) {
+            if (Paths.CurrentFile.find(L'%') != std::wstring::npos) {
                 matches = matches && url.find(L"%25") != std::wstring::npos;
             }
         }
@@ -1412,7 +1397,7 @@ int wmain() {
         launches.size() == 1 && launches[0].file == L"https://example.test/?q=prefix%20/");
     preview();
     StrgReset(first, L"%NP3_WEBTEMPLATE_TEST%${FILE_URL}");
-    current.value = L"C:\\Notes\\%NP3_WEBTEMPLATE_TEST%.md";
+    Paths.CurrentFile = L"C:\\Notes\\%NP3_WEBTEMPLATE_TEST%.md";
     RunAction();
     check("environment expansion precedes literal URL insertion", launches.size() == 1
         && launches[0].arguments == L"\"prefix%20/file:///C:/Notes/%25NP3_WEBTEMPLATE_TEST%25.md\"");
@@ -1478,7 +1463,7 @@ int wmain() {
                              std::wstring(L"\\\\?\\UNC\\server\\share\\readme.md"),
                              std::wstring(L"C:\\") + std::wstring(INTERNET_MAX_URL_LENGTH, L'x') }) {
         preview();
-        current.value = path;
+        Paths.CurrentFile = path;
         RunAction();
         check("unsupported path fails without truncated launch", launches.empty() && reportedError != 0);
     }
@@ -1624,7 +1609,7 @@ int wmain() {
         enabled[CMD_WEBACTION3] && launches.size() == 1
         && launches[0].file == L"https://example.test/third/third" && saves == 0 && associationQueries == 0);
     reset();
-    current.value.clear();
+    Paths.CurrentFile.clear();
     Settings.SaveBeforeRunningTools = true;
     UpdateMenu(true, false, false, false);
     RunAction(CMD_WEBACTION3);
