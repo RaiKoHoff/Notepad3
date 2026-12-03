@@ -296,8 +296,8 @@ try {
 
     $dropFunctions = foreach ($signature in @(
         'static HPATHL _CopyPathText(', 'static HPATHL _CopyStartupPath(', 'static bool _GetDropSnapshotDir(',
-        'static bool _PathHasPrefixW(', 'static DWORD _IsEphemeralPath(',
-        'static HPATHL _BuildSnapshotPath(', 'static bool _IsDropSnapshotPath(',
+        'static bool _PathHasPrefixW(', 'static bool _HasLocalAppDataPrefix(', 'static DWORD _IsEphemeralPath(',
+        'static bool _BuildSnapshotPath(', 'static bool _IsDropSnapshotPath(',
         'static bool _RegisterDropSnapshot(', 'static void _CleanupDropSnapshots(',
         'LRESULT MsgDropFiles('
     )) {
@@ -319,11 +319,11 @@ try {
     if ($dropStateStart -lt 0 -or $dropStateEnd -lt 0) { throw 'Missing drop preparation state' }
     Set-Content -LiteralPath (Join-Path $temp 'DropPaths.inc') -Encoding utf8 -Value @(
         '#define DROP_SNAPSHOT_SUBDIR L"Notepad3\\drops"',
-        ($dropFunctions[0..5] -join "`n"),
+        ($dropFunctions[0..6] -join "`n"),
         'static std::vector<std::wstring> s_dropSnapshots;',
-        ($dropFunctions[6..8] -join "`n"),
+        ($dropFunctions[7..9] -join "`n"),
         $source.Substring($dropStateStart, $dropStateEnd - $dropStateStart),
-        $dropFunctions[9]
+        $dropFunctions[10]
     )
     & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl $nativeFlags /std:c++20 /EHsc `"$PSScriptRoot\TestDropPaths.cpp`" PathLib.obj DynStrg.obj /Fe:TestDropPaths.exe /link /OPT:REF /NODEFAULTLIB:user32-stub.lib /NODEFAULTLIB:uxtheme-stub.lib shell32.lib shlwapi.lib ole32.lib uuid.lib user32.lib advapi32.lib gdi32.lib"
     if ($LASTEXITCODE -ne 0) { throw 'Drop path test build failed' }

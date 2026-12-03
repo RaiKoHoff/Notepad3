@@ -11,7 +11,7 @@
 
 #pragma comment(lib, "shell32.lib")
 
-// Exercise the production Path_CreateDirectoryEx and its three result-checking callers
+// Exercise the production Path_CreateDirectoryExPath and its three result-checking callers
 // (extracted from the sources) against the real file system. Only the PathLib/string
 // handle layer and UI hooks are stubbed; SHCreateDirectoryExW is forwarded to the real
 // API unless a raw Win32 status is injected for failures that cannot be reproduced reliably.
@@ -75,17 +75,23 @@ static bool Path_Append(HPATHL p, LPCWSTR s) {
     p->value += s;
     return true;
 }
+static bool Path_AppendText(std::wstring& path, LPCWSTR more) {
+    TestPath p{ path };
+    Path_Append(&p, more);
+    path = p.value;
+    return true;
+}
 static void Path_RemoveFileSpec(HPATHL p) {
     size_t const pos = p->value.find_last_of(L'\\');
     p->value.resize(pos == std::wstring::npos ? 0 : pos);
 }
-static LPCWSTR Path_FindFileName(const HPATHL p) {
-    size_t const pos = p->value.find_last_of(L'\\');
-    return p->value.c_str() + (pos == std::wstring::npos ? 0 : pos + 1);
+static LPCWSTR Path_FindFileNamePath(LPCWSTR path) {
+    LPCWSTR const separator = wcsrchr(path, L'\\');
+    return separator ? separator + 1 : path;
 }
 static void PrependLongPathPrefix(HPATHL) {}
-[[maybe_unused]] static bool Path_IsExistingDirectory(const HPATHL p) {
-    DWORD const attr = GetFileAttributesW(p->value.c_str());
+static DWORD Path_GetFileAttributesPath(LPCWSTR path) { return GetFileAttributesW(path); }
+static bool IsExistingDirectory(DWORD attr) {
     return (attr != INVALID_FILE_ATTRIBUTES) && (attr & FILE_ATTRIBUTE_DIRECTORY);
 }
 static bool Path_IsExistingFile(const HPATHL p) {
@@ -112,7 +118,7 @@ static void InfoBoxLastError(LPCWSTR message, DWORD error) {
     StringCchCopyW(g_reportedMessage, ARRAYSIZE(g_reportedMessage), message);
 }
 static bool CanAccessPath(LPCWSTR, DWORD) { return true; }
-static bool _GetDropSnapshotDir(HPATHL out) { out->value = g_snapshotDir; return true; }
+static bool _GetDropSnapshotDir(std::wstring& directory) { directory = g_snapshotDir; return true; }
 
 static HANDLE WINAPI TestWrapperCreateFileW(LPCWSTR, DWORD, DWORD, LPSECURITY_ATTRIBUTES, DWORD, DWORD, HANDLE) {
     SetLastError(g_wrapperError);
@@ -179,11 +185,10 @@ int wmain()
     HRESULT const hrExists = HRESULT_FROM_WIN32(ERROR_ALREADY_EXISTS);
     HRESULT const hrFileExists = HRESULT_FROM_WIN32(ERROR_FILE_EXISTS);
 
-    // ---- Path_CreateDirectoryEx contract ----
+    // ---- Path_CreateDirectoryExPath contract ----
     auto create = [&](const std::wstring& path, int inject = -1) {
         g_inject = inject;
-        TestPath p{ path };
-        HRESULT const hr = Path_CreateDirectoryEx(&p);
+        HRESULT const hr = Path_CreateDirectoryExPath(path.c_str());
         g_inject = -1;
         return hr;
     };
@@ -223,12 +228,10 @@ int wmain()
     auto snapshot = [&](const std::wstring& dir, int inject = -1) {
         g_snapshotDir = dir;
         g_inject = inject;
-        TestPath orig{ L"C:\\x\\orig.txt" };
-        HPATHL const snap = _BuildSnapshotPath(&orig, 0);
+        std::wstring snap;
+        bool const ok = _BuildSnapshotPath(L"C:\\x\\orig.txt", 0, snap);
         g_inject = -1;
-        bool const ok = (snap != nullptr);
-        Path_Release(snap);
-        return ok;
+        return ok && snap.find(L"orig.txt") != std::wstring::npos;
     };
     check("snapshot: new directory accepted", snapshot((root / L"snap-new").wstring()));
     check("snapshot: existing directory accepted", snapshot(existingDir.wstring()));

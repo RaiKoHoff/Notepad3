@@ -387,6 +387,42 @@ bool TestRelativePathText() {
     return true;
 }
 #endif
+#if HAS_APPEND_TEXT
+bool TestAppendText() {
+    struct { LPCWSTR base; LPCWSTR more; LPCWSTR result; } const cases[] = {
+        { L"C:\\base", L"child\\..\\file", L"C:\\base\\file" },
+        { L"C:\\base\\", L"child", L"C:\\base\\child" },
+        { L"C:\\base", L"\\child", L"C:\\base\\child" },
+        { L"", L"child", L"child" },
+        { L"C:\\base\\..", L"", L"C:\\base\\.." },
+        { L"C:\\base", nullptr, L"C:\\base" },
+        { L"\\\\server\\share\\folder", L"..\\file", L"\\\\server\\share\\file" }
+    };
+    for (const auto& c : cases) {
+        std::wstring text(c.base);
+        if (!Path_AppendText(text, c.more) || text != c.result) { return false; }
+    }
+    std::wstring const source = L"C:\\long-fixture-directory\\long-fixture-name";
+    for (int heapFault = 0; heapFault < 2; ++heapFault) {
+        bool reachedEnd = false;
+        for (int failure = 1; failure <= 32 && !reachedEnd; ++failure) {
+            std::wstring text = source;
+            if (heapFault) { TestFailHeap(failure); }
+            else { TestFailNew(failure); }
+            bool complete = false;
+            try { complete = Path_AppendText(text, L"child"); }
+            catch (const std::bad_alloc&) {}
+            bool const consumed = heapFault ? TestHeapFailed() : TestNewFailed();
+            if (heapFault) { TestFailHeap(0); }
+            else { TestFailNew(0); }
+            if (consumed ? (complete || text != source) : (!complete || text != source + L"\\child")) { return false; }
+            reachedEnd = !consumed;
+        }
+        if (!reachedEnd) { return false; }
+    }
+    return true;
+}
+#endif
 LPVOID WINAPI TestHeapAlloc(HANDLE heap, DWORD flags, SIZE_T size) {
     if (failHeapAt && --failHeapAt == 0) { return nullptr; }
     return HeapAlloc(heap, flags, size);

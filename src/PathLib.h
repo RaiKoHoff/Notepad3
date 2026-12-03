@@ -47,6 +47,10 @@ bool Path_GetAppDirectoryText(std::wstring& output);
 bool Path_GetCurrentDirectoryText(std::wstring& output);
 bool Path_CreateFavLnkPath(LPCWSTR linkName, LPCWSTR target, LPCWSTR directory);
 DWORD Path_BrowseDirectoryText(HWND owner, LPCWSTR title, std::wstring& directory);
+// Joins and canonicalizes as Path_Append does; leaves path unchanged on failure. Assignment can throw.
+bool Path_AppendText(std::wstring& path, LPCWSTR more);
+HANDLE Path_FindFirstFilePath(LPCWSTR path, LPWIN32_FIND_DATAW findData);
+HRESULT Path_CreateDirectoryExPath(LPCWSTR path);
 bool Path_GetFileAttributesExPath(LPCWSTR path, GET_FILEEX_INFO_LEVELS level, LPVOID info);
 DWORD Path_GetFileAttributesPath(LPCWSTR path);
 bool Path_SetFileAttributesPath(LPCWSTR path, DWORD attributes);

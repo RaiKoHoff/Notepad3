@@ -24,13 +24,16 @@ function Get-Function([string]$path, [string]$signature) {
 }
 
 try {
-    Set-Content (Join-Path $temp 'PathLibCreateDirectory.inc') (Get-Function $PathLibSource 'HRESULT PTHAPI Path_CreateDirectoryEx(') -Encoding ascii
+    Set-Content (Join-Path $temp 'PathLibCreateDirectory.inc') @(
+        (Get-Function $PathLibSource 'extern "C++" HRESULT Path_CreateDirectoryExPath('),
+        (Get-Function $PathLibSource 'HRESULT PTHAPI Path_CreateDirectoryEx(')
+    ) -Encoding ascii
     Set-Content (Join-Path $temp 'PathLibCreateFile.inc') (Get-Function $PathLibSource 'extern "C++" HANDLE Path_CreateFilePath(') -Encoding ascii
     Set-Content (Join-Path $temp 'PathLibMoveFile.inc') (Get-Function $PathLibSource 'bool PTHAPI Path_MoveFileEx(') -Encoding ascii
     Set-Content (Join-Path $temp 'ReportIniFileError.inc') (Get-Function (Join-Path $root 'src\Config\Config.cpp') 'static void _ReportIniFileError(') -Encoding ascii
     Set-Content (Join-Path $temp 'CreateIniFile.inc') (Get-Function (Join-Path $root 'src\Config\Config.cpp') 'static bool _CreateIniFilePath(') -Encoding ascii
     $notepad3 = Join-Path $root 'src\Notepad3.cpp'
-    Set-Content (Join-Path $temp 'BuildSnapshotPath.inc') (Get-Function $notepad3 'static HPATHL _BuildSnapshotPath(') -Encoding ascii
+    Set-Content (Join-Path $temp 'BuildSnapshotPath.inc') (Get-Function $notepad3 'static bool _BuildSnapshotPath(') -Encoding ascii
     $recreate = [regex]::Match((Get-Content $notepad3 -Raw), 'HRESULT const hr = Path_CreateDirectoryEx\(hdir_path\);\s+bDirCreated = [^;]+;')
     if (!$recreate.Success) { throw 'Missing directory-recreation caller in Notepad3.cpp' }
     Set-Content (Join-Path $temp 'RecreateDirectory.inc') $recreate.Value -Encoding ascii

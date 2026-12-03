@@ -4366,7 +4366,7 @@ LRESULT MsgDrawItem(HWND hwnd, WPARAM wParam, LPARAM lParam)
 //
 #define DROP_SNAPSHOT_SUBDIR L"Notepad3\\drops"
 
-static bool _GetDropSnapshotDir(HPATHL hpth_out)
+static bool _GetDropSnapshotDir(std::wstring& directory)
 {
     WCHAR wchTemp[MAX_PATH_EXPLICIT] = { L'\0' };
     DWORD const len = GetTempPathW(COUNTOF(wchTemp), wchTemp);
@@ -4375,13 +4375,17 @@ static bool _GetDropSnapshotDir(HPATHL hpth_out)
         else if (!GetLastError()) { SetLastError(ERROR_GEN_FAILURE); }
         return false;
     }
-    if (!hpth_out || Path_Reset(hpth_out, wchTemp) <= 0 ||
-        !Path_Get(hpth_out) || wcscmp(Path_Get(hpth_out), wchTemp) != 0 ||
-        !Path_Append(hpth_out, DROP_SNAPSHOT_SUBDIR)) {
-        SetLastError(ERROR_OUTOFMEMORY);
-        return false;
+    try {
+        std::wstring text(wchTemp);
+        if (Path_AppendText(text, DROP_SNAPSHOT_SUBDIR)) {
+            directory.swap(text);
+            return true;
+        }
     }
-    return true;
+    catch (const std::bad_alloc&) {}
+    catch (const std::length_error&) {}
+    SetLastError(ERROR_OUTOFMEMORY);
+    return false;
 }
 
 static bool _PathHasPrefixW(LPCWSTR p, LPCWSTR pfx)
@@ -4414,10 +4418,26 @@ static bool _PathHasPrefixW(LPCWSTR p, LPCWSTR pfx)
     return (p[pfxLen] == L'\\') || (p[pfxLen] == L'/');
 }
 
-static DWORD _IsEphemeralPath(const HPATHL hpth, bool* ephemeral)
+// Prefix-checks path against localAppData\more; false when preparing the candidate fails.
+static bool _HasLocalAppDataPrefix(LPCWSTR path, LPCWSTR localAppData, LPCWSTR more, bool* ephemeral)
+{
+    try {
+        std::wstring candidate(localAppData);
+        if (!Path_AppendText(candidate, more)) {
+            return false;
+        }
+        *ephemeral = _PathHasPrefixW(path, candidate.c_str());
+        return true;
+    }
+    catch (const std::bad_alloc&) {}
+    catch (const std::length_error&) {}
+    return false;
+}
+
+static DWORD _IsEphemeralPath(LPCWSTR path, bool* ephemeral)
 {
     *ephemeral = false;
-    if (Path_IsEmpty(hpth)) {
+    if (StrIsEmpty(path)) {
         return ERROR_INVALID_PARAMETER;
     }
 
@@ -4426,7 +4446,7 @@ static DWORD _IsEphemeralPath(const HPATHL hpth, bool* ephemeral)
     if (!length || length >= COUNTOF(wchTemp)) {
         return length ? ERROR_INSUFFICIENT_BUFFER : (GetLastError() ? GetLastError() : ERROR_GEN_FAILURE);
     }
-    if (_PathHasPrefixW(Path_Get(hpth), wchTemp)) {
+    if (_PathHasPrefixW(path, wchTemp)) {
         *ephemeral = true;
         return ERROR_SUCCESS;
     }
@@ -4438,24 +4458,12 @@ static DWORD _IsEphemeralPath(const HPATHL hpth, bool* ephemeral)
     DWORD error = ERROR_SUCCESS;
     bool failed = false;
     if (Path_GetKnownFolderChecked(FOLDERID_LocalAppData, hLocalAppData, &failed)) {
-        HPATHL hCandidate = Path_Copy(hLocalAppData);
-        if (!hCandidate || !Path_Get(hCandidate) || wcscmp(Path_Get(hCandidate), Path_Get(hLocalAppData)) != 0 ||
-            !Path_Append(hCandidate, L"Temp")) {
+        LPCWSTR const localAppData = Path_Get(hLocalAppData);
+        if (!localAppData ||
+            !_HasLocalAppDataPrefix(path, localAppData, L"Temp", ephemeral) ||
+            (!*ephemeral && !_HasLocalAppDataPrefix(path, localAppData, L"Microsoft\\Windows\\INetCache", ephemeral))) {
+            *ephemeral = false;
             error = ERROR_OUTOFMEMORY;
-        } else if (_PathHasPrefixW(Path_Get(hpth), Path_Get(hCandidate))) {
-            *ephemeral = true;
-        }
-        Path_Release(hCandidate);
-
-        if (!error && !*ephemeral) {
-            hCandidate = Path_Copy(hLocalAppData);
-            if (!hCandidate || !Path_Get(hCandidate) || wcscmp(Path_Get(hCandidate), Path_Get(hLocalAppData)) != 0 ||
-                !Path_Append(hCandidate, L"Microsoft\\Windows\\INetCache")) {
-                error = ERROR_OUTOFMEMORY;
-            } else if (_PathHasPrefixW(Path_Get(hpth), Path_Get(hCandidate))) {
-                *ephemeral = true;
-            }
-            Path_Release(hCandidate);
         }
     } else if (failed) {
         error = ERROR_OUTOFMEMORY;
@@ -4464,39 +4472,35 @@ static DWORD _IsEphemeralPath(const HPATHL hpth, bool* ephemeral)
     return error;
 }
 
-static HPATHL _BuildSnapshotPath(const HPATHL orig, UINT idx)
+static bool _BuildSnapshotPath(LPCWSTR orig, UINT idx, std::wstring& snapshot)
 {
-    HPATHL hDir = Path_Allocate(NULL);
-    if (!hDir || !_GetDropSnapshotDir(hDir)) {
-        DWORD const error = hDir && GetLastError() ? GetLastError() : ERROR_OUTOFMEMORY;
-        Path_Release(hDir);
-        SetLastError(error);
-        return NULL;
+    std::wstring directory;
+    if (!_GetDropSnapshotDir(directory)) {
+        if (!GetLastError()) { SetLastError(ERROR_OUTOFMEMORY); }
+        return false;
     }
-    HRESULT const hr = Path_CreateDirectoryEx(hDir);
+    HRESULT const hr = Path_CreateDirectoryExPath(directory.c_str());
     if (FAILED(hr) && (hr != HRESULT_FROM_WIN32(ERROR_ALREADY_EXISTS))) {
-        Path_Release(hDir);
         SetLastError(HRESULT_CODE(hr));
-        return NULL;
+        return false;
     }
 
-    LPCWSTR const baseName = Path_FindFileName(orig);
+    LPCWSTR const baseName = Path_FindFileNamePath(orig);
     WCHAR wchLeaf[MAX_PATH_EXPLICIT];
     HRESULT const formatted = StringCchPrintfW(wchLeaf, COUNTOF(wchLeaf), L"np3drop-%lu-%llu-%u-%s",
                                                (unsigned long)GetCurrentProcessId(),
                                                (unsigned long long)GetTickCount64(), idx,
                                                (baseName && *baseName) ? baseName : L"untitled");
-
-    HPATHL hSnap = SUCCEEDED(formatted) ? Path_Copy(hDir) : NULL;
-    DWORD error = ERROR_SUCCESS;
-    if (!hSnap || !Path_Get(hSnap) || wcscmp(Path_Get(hSnap), Path_Get(hDir)) != 0 || !Path_Append(hSnap, wchLeaf)) {
-        Path_Release(hSnap);
-        hSnap = NULL;
-        error = FAILED(formatted) ? ERROR_INSUFFICIENT_BUFFER : ERROR_OUTOFMEMORY;
+    if (FAILED(formatted)) {
+        SetLastError(ERROR_INSUFFICIENT_BUFFER);
+        return false;
     }
-    Path_Release(hDir);
-    if (error) { SetLastError(error); }
-    return hSnap;
+    if (!Path_AppendText(directory, wchLeaf)) {
+        SetLastError(ERROR_OUTOFMEMORY);
+        return false;
+    }
+    snapshot.swap(directory);
+    return true;
 }
 
 static bool _IsProcessAlive(DWORD pid)
@@ -4516,20 +4520,27 @@ static bool _IsProcessAlive(DWORD pid)
 
 static void _PruneOldDropSnapshots(DWORD maxAgeSecs)
 {
-    HPATHL hDir = Path_Allocate(NULL);
-    if (!_GetDropSnapshotDir(hDir) || !Path_IsExistingDirectory(hDir)) {
-        Path_Release(hDir);
+    std::wstring directory;
+    std::wstring pattern;
+    try {
+        if (!_GetDropSnapshotDir(directory) || !IsExistingDirectory(Path_GetFileAttributesPath(directory.c_str()))) {
+            return;
+        }
+        pattern = directory;
+        if (!Path_AppendText(pattern, L"np3drop-*")) {
+            return;
+        }
+    }
+    catch (const std::bad_alloc&) {
+        return;
+    }
+    catch (const std::length_error&) {
         return;
     }
 
-    HPATHL hPattern = Path_Copy(hDir);
-    Path_Append(hPattern, L"np3drop-*");
-
     WIN32_FIND_DATAW fd = { 0 };
-    HANDLE const hFind = Path_FindFirstFile(hPattern, &fd);
-    Path_Release(hPattern);
+    HANDLE const hFind = Path_FindFirstFilePath(pattern.c_str(), &fd);
     if (hFind == INVALID_HANDLE_VALUE) {
-        Path_Release(hDir);
         return;
     }
 
@@ -4569,10 +4580,10 @@ static void _PruneOldDropSnapshots(DWORD maxAgeSecs)
         if (!stale) {
             continue;
         }
-        HPATHL hFile = Path_Copy(hDir);
-        Path_Append(hFile, fd.cFileName);
+        HPATHL const hFile = _CopyStartupPath(directory);
         // Never delete our own currently-loaded snapshot.
-        if (Path_StrgComparePathText(hFile, Paths.CurrentFile.c_str(), NULL, false) != 0 &&
+        if (hFile && Path_Append(hFile, fd.cFileName) &&
+            Path_StrgComparePathText(hFile, Paths.CurrentFile.c_str(), NULL, false) != 0 &&
             Path_StrgComparePathText(hFile, Paths.CurrentFile.c_str(), Paths.ModuleDirectory.c_str(), true) != 0) {
             Path_DeleteFile(hFile);
         }
@@ -4580,7 +4591,6 @@ static void _PruneOldDropSnapshots(DWORD maxAgeSecs)
     } while (FindNextFileW(hFind, &fd));
 
     FindClose(hFind);
-    Path_Release(hDir);
 }
 
 
@@ -4604,17 +4614,12 @@ static bool _IsDropSnapshotPath(LPCWSTR path, bool* failed)
     if (StrIsEmpty(path)) {
         return false;
     }
-    HPATHL hDir = Path_Allocate(NULL);
-    bool   result = false;
-    if (hDir && _GetDropSnapshotDir(hDir)) {
-        result = _PathHasPrefixW(path, Path_Get(hDir));
-    } else if (failed) {
-        *failed = true;
+    std::wstring directory;
+    if (_GetDropSnapshotDir(directory)) {
+        return _PathHasPrefixW(path, directory.c_str());
     }
-    DWORD const error = hDir ? GetLastError() : ERROR_OUTOFMEMORY;
-    Path_Release(hDir);
-    if (failed && *failed) { SetLastError(error); }
-    return result;
+    if (failed) { *failed = true; }
+    return false;
 }
 
 static bool _RegisterDropSnapshot(LPCWSTR path)
@@ -4719,14 +4724,6 @@ struct DropEntry {
     DWORD error = ERROR_SUCCESS;
 };
 
-struct DropPath {
-    HPATHL value;
-    explicit DropPath(HPATHL path) : value(path) {}
-    ~DropPath() { Path_Release(value); }
-    DropPath(const DropPath&) = delete;
-    DropPath& operator=(const DropPath&) = delete;
-};
-
 static DWORD _PrepareDropEntry(HDROP drop, UINT index, DropEntry& entry)
 {
     try {
@@ -4738,20 +4735,18 @@ static DWORD _PrepareDropEntry(HDROP drop, UINT index, DropEntry& entry)
         if (copied != length || entry.orig[length] != L'\0') { return ERROR_INVALID_DATA; }
         entry.orig.resize(length);
 
-        DropPath const original(_CopyStartupPath(entry.orig));
-        if (!original.value) { return ERROR_OUTOFMEMORY; }
-        DWORD const attrs = Path_GetFileAttributes(original.value);
+        DWORD const attrs = Path_GetFileAttributesPath(entry.orig.c_str());
         if (attrs == INVALID_FILE_ATTRIBUTES) { return ERROR_SUCCESS; }
         entry.isDir = (attrs & FILE_ATTRIBUTE_DIRECTORY) != 0;
         if (!entry.isDir) {
             bool ephemeral = false;
-            DWORD const error = _IsEphemeralPath(original.value, &ephemeral);
+            DWORD const error = _IsEphemeralPath(entry.orig.c_str(), &ephemeral);
             if (error) { return error; }
             if (ephemeral) {
-                DropPath const snapshot(_BuildSnapshotPath(original.value, index));
-                if (!snapshot.value) { return GetLastError() ? GetLastError() : ERROR_GEN_FAILURE; }
-                entry.eff.assign(Path_Get(snapshot.value));
-                if (!CopyFileW(Path_Get(original.value), Path_Get(snapshot.value), TRUE)) {
+                if (!_BuildSnapshotPath(entry.orig.c_str(), index, entry.eff)) {
+                    return GetLastError() ? GetLastError() : ERROR_GEN_FAILURE;
+                }
+                if (!CopyFileW(entry.orig.c_str(), entry.eff.c_str(), TRUE)) {
                     DWORD const copyFailure = GetLastError();
                     return copyFailure ? copyFailure : ERROR_GEN_FAILURE;
                 }

@@ -80,13 +80,12 @@ static bool TestKnownFolder(REFKNOWNFOLDERID, HPATHL path, bool* failed)
     *failed = false;
     return Path_Reset(path, L"C:\\Users\\Me\\AppData\\Local") > 0;
 }
-static DWORD TestAttributes(HPATHL path)
+static DWORD TestAttributesPath(LPCWSTR text)
 {
-    LPCWSTR const text = Path_Get(path);
     if (wcsstr(text, L"missing")) { return INVALID_FILE_ATTRIBUTES; }
     return wcsstr(text, L"folder-drop") ? FILE_ATTRIBUTE_DIRECTORY : FILE_ATTRIBUTE_NORMAL;
 }
-static HRESULT TestCreateDirectory(HPATHL) { return S_OK; }
+static HRESULT TestCreateDirectory(LPCWSTR) { return S_OK; }
 static BOOL TestCopyFile(LPCWSTR source, LPCWSTR destination, BOOL failIfExists)
 {
     copiedSource = source;
@@ -114,7 +113,6 @@ static void _PruneOldDropSnapshots(DWORD) {}
 static void InstallFileWatching(bool enable) { enable ? ++watcherOn : ++watcherOff; }
 static bool IsFileChangedFlagSet() { return false; }
 static bool IsFileDeletedFlagSet() { return false; }
-static DWORD TestAttributesPath(LPCWSTR) { return FILE_ATTRIBUTE_NORMAL; }
 static void SetFileObservationData(bool, void*) {}
 static LRESULT _OnDropOneFile(HWND, HPATHL, WININFO*) { ++opened; return 0; }
 enum class InstanceLookupResult { NotFound, Found, Failed };
@@ -128,8 +126,7 @@ static void UpdateToolbar_Now(HWND) {}
 #define DragFinish TestDragFinish
 #define GetTempPathW TestGetTempPath
 #define Path_GetKnownFolderChecked TestKnownFolder
-#define Path_GetFileAttributes TestAttributes
-#define Path_CreateDirectoryEx TestCreateDirectory
+#define Path_CreateDirectoryExPath TestCreateDirectory
 #define CopyFileW TestCopyFile
 #define Path_DeleteFile TestDeleteFile
 #define Path_StrgComparePathText TestCompare

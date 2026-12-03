@@ -881,6 +881,18 @@ bool PTHAPI Path_Append(HPATHL hpth_in_out, LPCWSTR more)
     if (!hpth_in_out) { return false; }
     return !more || !*more || _PathAppendChecked(hpth_in_out, more);
 }
+
+extern "C++" bool Path_AppendText(std::wstring& path, LPCWSTR more)
+{
+    if (!more || !*more) { return true; }
+    OwnedPath const joined(Path_Allocate(path.c_str()));
+    if (!joined || !PathGet(joined.get()) || wcscmp(PathGet(joined.get()), path.c_str()) != 0 ||
+        !_PathAppendChecked(joined.get(), more)) {
+        return false;
+    }
+    path.assign(PathGet(joined.get()));
+    return true;
+}
 // ----------------------------------------------------------------------------
 
 
@@ -1962,20 +1974,25 @@ bool PTHAPI Path_MoveFileEx(LPCWSTR lpszSource, const HPATHL hpth_dest, DWORD dw
 // ----------------------------------------------------------------------------
 
 
-HANDLE PTHAPI Path_FindFirstFile(const HPATHL hpth, LPWIN32_FIND_DATAW lpFindData)
+extern "C++" HANDLE Path_FindFirstFilePath(LPCWSTR path, LPWIN32_FIND_DATAW lpFindData)
 {
-    HPATHL hxpth = Path_Allocate(PathGet(hpth));
+    HPATHL hxpth = Path_Allocate(path);
     PrependLongPathPrefix(hxpth);
     HANDLE const hFind = FindFirstFileW(PathGet(hxpth), lpFindData);
     Path_Release(hxpth);
     return hFind;
 }
+
+HANDLE PTHAPI Path_FindFirstFile(const HPATHL hpth, LPWIN32_FIND_DATAW lpFindData)
+{
+    return Path_FindFirstFilePath(PathGet(hpth), lpFindData);
+}
 // ----------------------------------------------------------------------------
 
 
-HRESULT PTHAPI Path_CreateDirectoryEx(const HPATHL hpth)
+extern "C++" HRESULT Path_CreateDirectoryExPath(LPCWSTR path)
 {
-    HPATHL hxpth = Path_Allocate(PathGet(hpth));
+    HPATHL hxpth = Path_Allocate(path);
     PrependLongPathPrefix(hxpth);
     // SHCreateDirectoryExW returns a raw Win32 error code (not an HRESULT).
     DWORD const dwStatus = (DWORD)SHCreateDirectoryExW(NULL, PathGet(hxpth), NULL);
@@ -1986,9 +2003,14 @@ HRESULT PTHAPI Path_CreateDirectoryEx(const HPATHL hpth)
     }
     if ((dwStatus == ERROR_ALREADY_EXISTS) || (dwStatus == ERROR_FILE_EXISTS)) {
         // the same status is reported for an existing file: only a directory is "already exists"
-        return HRESULT_FROM_WIN32(Path_IsExistingDirectory(hpth) ? ERROR_ALREADY_EXISTS : ERROR_FILE_EXISTS);
+        return HRESULT_FROM_WIN32(IsExistingDirectory(Path_GetFileAttributesPath(path)) ? ERROR_ALREADY_EXISTS : ERROR_FILE_EXISTS);
     }
     return HRESULT_FROM_WIN32(dwStatus);
+}
+
+HRESULT PTHAPI Path_CreateDirectoryEx(const HPATHL hpth)
+{
+    return Path_CreateDirectoryExPath(PathGet(hpth));
 }
 // ----------------------------------------------------------------------------
 
