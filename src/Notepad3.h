@@ -133,10 +133,11 @@ extern int g_flagMatchText;
 
 bool ConsistentIndentationCheck(EditFileIOStatus* status);
 
-bool FileLoad(const HPATHL hfile_pth, const FileLoadFlags fLoadFlags, const DocPos curPos, const DocLn visLn);
+// With FLF_Reload, path must be NULL: the current file is read after the save prompt.
+bool FileLoad(LPCWSTR path, const FileLoadFlags fLoadFlags, const DocPos curPos, const DocLn visLn);
 bool FileSave(FileSaveFlags fSaveFlags);
-bool FileRevert(const HPATHL hfile_pth, bool bIgnoreCmdLnEnc);
-bool FileIO(bool fLoad, const HPATHL hfile_pth, EditFileIOStatus* status,
+bool FileRevert(bool bIgnoreCmdLnEnc);
+bool FileIO(bool fLoad, LPCWSTR path, EditFileIOStatus* status,
             FileLoadFlags fLoadFlags, FileSaveFlags fSaveFlags, bool bSetSavePoint);
 
 void CALLBACK PasteBoardTimerProc(HWND hwnd, UINT uMsg, UINT_PTR idEvent, DWORD dwTime);

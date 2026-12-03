@@ -250,9 +250,9 @@ static bool OpenFileDlg(HWND, HPATHL input, HPATHL output) {
     if (favoriteBrowseResult && input == output) { AsPath(output)->text = L"C:\\chosen.txt"; }
     return favoriteBrowseResult;
 }
-static void FileLoad(HPATHL path, FileLoadFlags, int, int) {
+static void FileLoad(LPCWSTR path, FileLoadFlags, int, int) {
     ++favoriteLoads;
-    loadedFavorite = AsPath(path)->text;
+    loadedFavorite = path ? path : L"";
 }
 static void RunFavoriteCommand(HWND hwnd) {
     switch (IDM_FILE_OPENFAV) {

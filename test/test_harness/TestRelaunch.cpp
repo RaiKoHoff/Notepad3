@@ -99,9 +99,9 @@ static int Encoding_GetCurrent() { return 0; }
 static int Encoding_GetNameW(int, LPWSTR output, size_t capacity) {
     return SUCCEEDED(StringCchCopyW(output, capacity, L"UTF-8")) ? 5 : 0;
 }
-static bool FileIO(bool, HPATHL path, EditFileIOStatus*, FileLoadFlags, FileSaveFlags, bool) {
+static bool FileIO(bool, LPCWSTR path, EditFileIOStatus*, FileLoadFlags, FileSaveFlags, bool) {
     ++snapshotSaves;
-    snapshotPath = Path_Get(path) ? Path_Get(path) : L"";
+    snapshotPath = path ? path : L"";
     if (!snapshotSaveSuccess) { Globals.dwLastError = ERROR_WRITE_FAULT; }
     return snapshotSaveSuccess;
 }

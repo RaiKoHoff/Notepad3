@@ -32,8 +32,8 @@ static HPATHL Path_Allocate(LPCWSTR text) {
 static LPCWSTR Path_Get(HPATHL path) { return path && !path->missingBuffer ? path->text.c_str() : nullptr; }
 static void Path_Release(HPATHL path) { if (path) { --livePaths; delete path; } }
 static DWORD InfoBoxLastError(LPCWSTR, DWORD error) { if (error == ERROR_OUTOFMEMORY) { ++errors; } return error; }
-static bool FileLoad(HPATHL path, FileLoadFlags flags, int, int) {
-    ++loads; loaded = Path_Get(path); loadFlags = flags; return true;
+static bool FileLoad(LPCWSTR path, FileLoadFlags flags, int, int) {
+    ++loads; loaded = path ? path : L""; loadFlags = flags; return true;
 }
 
 #include "RecentFileCommand.inc"

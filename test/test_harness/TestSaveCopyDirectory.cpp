@@ -1,5 +1,6 @@
 #include <windows.h>
 #include <shellapi.h>
+#include <cassert>
 #include <cstdio>
 #include <cstdlib>
 #include <cwchar>
@@ -157,6 +158,36 @@ static BOOL TestNotifyIcon(DWORD, NOTIFYICONDATAW* data)
 #undef SetClipboardText
 #undef IsWindow
 #undef Shell_NotifyIcon
+
+static int editLoads;
+static int editSaves;
+static std::wstring editPath;
+static int openDialogs;
+static LPCWSTR openDialogChoice;
+[[maybe_unused]] static bool EditLoadFile(HWND, HPATHL path, EditFileIOStatus*, FileLoadFlags, bool)
+{
+    ++editLoads;
+    editPath = Path_Get(path);
+    return true;
+}
+[[maybe_unused]] static bool EditSaveFile(HWND, HPATHL path, EditFileIOStatus*, FileSaveFlags, bool)
+{
+    ++editSaves;
+    editPath = Path_Get(path);
+    return true;
+}
+[[maybe_unused]] static void UpdateDocumentReadOnlyState() {}
+[[maybe_unused]] static bool MRU_FindPath(LPMRULIST, LPCWSTR, int*) { return false; }
+[[maybe_unused]] static bool IsFileVarLogFile() { return false; }
+[[maybe_unused]] static DocPos SciCall_GetCurrentPos() { return 0; }
+[[maybe_unused]] static DocPos SciCall_GetAnchor() { return 0; }
+[[maybe_unused]] static void EditGetBookmarkList(HWND, LPWSTR, int) {}
+[[maybe_unused]] static bool OpenFileDlg(HWND, HPATHL, HPATHL output)
+{
+    ++openDialogs;
+    return openDialogChoice && Path_Reset(output, openDialogChoice) > 0;
+}
+#include "FileLoadPath.inc"
 
 static int failures;
 #define CHECK(expr) do { if (!(expr)) { std::fprintf(stderr, "line %d: %s\n", __LINE__, #expr); ++failures; } } while (0)
@@ -524,6 +555,56 @@ int main()
     Path_Empty(Paths.CurrentFile, false);
     CHECK(_SetDefaultDirectoryFromFile(overrideDirectory, Path_Get(Paths.CurrentFile)) == ERROR_INVALID_DATA);
     CHECK(overrideDirectory == L"previous");
+#endif
+
+#if STANDARD_FILE_LOAD_TEXT
+    EditFileIOStatus status = {};
+    CHECK(FileIO(true, L"C:\\work\\loaded.txt", &status, FLF_None, FSF_None, true));
+    CHECK(editLoads == 1 && editPath == L"C:\\work\\loaded.txt");
+    CHECK(FileIO(false, L"C:\\work\\saved.txt", &status, FLF_None, FSF_None, true));
+    CHECK(editSaves == 1 && editPath == L"C:\\work\\saved.txt");
+    // A path that cannot be copied fails before any file I/O; the caller's load or save error reports it.
+    for (int failAt = 1; failAt <= 2; ++failAt) {
+        int const logsBefore = logs;
+        errors = 0;
+        Globals.dwLastError = ERROR_SUCCESS;
+        failHeapAfter = failAt;
+        CHECK(!FileIO(false, L"C:\\work\\saved.txt", &status, FLF_None, FSF_None, true));
+        CHECK(!failHeapAfter && editSaves == 1 && errors == 0 && logs == logsBefore + 1);
+        CHECK(Globals.dwLastError == ERROR_OUTOFMEMORY);
+    }
+    CHECK(!FileIO(true, nullptr, &status, FLF_None, FSF_None, true) && editLoads == 1);
+
+    HPATHL loadPath = nullptr;
+    CHECK(Path_Reset(Paths.CurrentFile, L"C:\\work\\document.txt") > 0);
+    saves = 0;
+    saveResult = true;
+    clearFileAfterSave = false;
+    savedFile = L"C:\\saved\\renamed.txt";
+    CHECK(TestLoadPath(nullptr, FLF_Reload, &loadPath));
+    CHECK(saves == 1 && loadPath && wcscmp(Path_Get(loadPath), L"C:\\saved\\renamed.txt") == 0);
+    Path_Release(loadPath);
+    loadPath = nullptr;
+    savedFile = nullptr;
+    CHECK(!TestLoadPath(L"C:\\other.txt", static_cast<FileLoadFlags>(FLF_Reload | FLF_DontSave), &loadPath));
+    CHECK(!loadPath && saves == 1);
+    CHECK(TestLoadPath(L"C:\\work\\next.txt", FLF_DontSave, &loadPath));
+    CHECK(loadPath && wcscmp(Path_Get(loadPath), L"C:\\work\\next.txt") == 0 && openDialogs == 0);
+    Path_Release(loadPath);
+    loadPath = nullptr;
+    openDialogChoice = L"C:\\work\\chosen.txt";
+    CHECK(TestLoadPath(nullptr, FLF_DontSave, &loadPath));
+    CHECK(openDialogs == 1 && loadPath && wcscmp(Path_Get(loadPath), L"C:\\work\\chosen.txt") == 0);
+    Path_Release(loadPath);
+    loadPath = nullptr;
+    openDialogChoice = nullptr;
+    saveResult = false;
+    CHECK(!TestLoadPath(L"C:\\work\\next.txt", FLF_None, &loadPath) && saves == 2 && !loadPath);
+    saveResult = true;
+    errors = 0;
+    failHeap = true;
+    CHECK(!TestLoadPath(L"C:\\work\\next.txt", FLF_DontSave, &loadPath));
+    CHECK(!failHeap && !loadPath && errors == 1 && reportedError == ERROR_OUTOFMEMORY);
 #endif
 
     Path_Release(file);

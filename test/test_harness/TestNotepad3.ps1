@@ -91,7 +91,7 @@ try {
         $source.Substring($start, $body + $end.Index + 1 - $start)
     }
     $startupPathHelpers = if ($standardStartup) {
-        foreach ($signature in @('static HPATHL _CopyStartupPath(', 'static DWORD _StoreStartupPath(', 'static DWORD _PrepareStartupArgument(', 'static DWORD _PrepareElevatedStartupPath(', 'static DWORD _PrepareIniFileArgument(', 'static LPnp3params _AllocateStartupParams(')) {
+        foreach ($signature in @('static HPATHL _CopyPathText(', 'static HPATHL _CopyStartupPath(', 'static DWORD _StoreStartupPath(', 'static DWORD _PrepareStartupArgument(', 'static DWORD _PrepareElevatedStartupPath(', 'static DWORD _PrepareIniFileArgument(', 'static LPnp3params _AllocateStartupParams(')) {
             $start = $source.IndexOf($signature, [StringComparison]::Ordinal)
             if ($start -lt 0) { throw "Missing $signature" }
             $body = $source.IndexOf('{', $start)
@@ -295,7 +295,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "Instance lookup tests failed: $LASTEXITCODE" }
 
     $dropFunctions = foreach ($signature in @(
-        'static HPATHL _CopyStartupPath(', 'static bool _GetDropSnapshotDir(',
+        'static HPATHL _CopyPathText(', 'static HPATHL _CopyStartupPath(', 'static bool _GetDropSnapshotDir(',
         'static bool _PathHasPrefixW(', 'static DWORD _IsEphemeralPath(',
         'static HPATHL _BuildSnapshotPath(', 'static bool _IsDropSnapshotPath(',
         'static bool _RegisterDropSnapshot(', 'static void _CleanupDropSnapshots(',
@@ -319,11 +319,11 @@ try {
     if ($dropStateStart -lt 0 -or $dropStateEnd -lt 0) { throw 'Missing drop preparation state' }
     Set-Content -LiteralPath (Join-Path $temp 'DropPaths.inc') -Encoding utf8 -Value @(
         '#define DROP_SNAPSHOT_SUBDIR L"Notepad3\\drops"',
-        ($dropFunctions[0..4] -join "`n"),
+        ($dropFunctions[0..5] -join "`n"),
         'static std::vector<std::wstring> s_dropSnapshots;',
-        ($dropFunctions[5..7] -join "`n"),
+        ($dropFunctions[6..8] -join "`n"),
         $source.Substring($dropStateStart, $dropStateEnd - $dropStateStart),
-        $dropFunctions[8]
+        $dropFunctions[9]
     )
     & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl $nativeFlags /std:c++20 /EHsc `"$PSScriptRoot\TestDropPaths.cpp`" PathLib.obj DynStrg.obj /Fe:TestDropPaths.exe /link /OPT:REF /NODEFAULTLIB:user32-stub.lib /NODEFAULTLIB:uxtheme-stub.lib shell32.lib shlwapi.lib ole32.lib uuid.lib user32.lib advapi32.lib gdi32.lib"
     if ($LASTEXITCODE -ne 0) { throw 'Drop path test build failed' }
@@ -382,6 +382,31 @@ try {
         'StringCchCopyW(savePrompt, COUNTOF(savePrompt), wchFileName); return true;',
         '}'
     )
+    $fileLoadStart = $source.IndexOf('bool FileLoad(LPCWSTR path,', [StringComparison]::Ordinal)
+    $fileLoadText = if ($fileLoadStart -ge 0) {
+        $functions = foreach ($signature in @('static HPATHL _CopyPathText(', 'bool FileIO(bool fLoad, LPCWSTR path,')) {
+            $start = $source.IndexOf($signature, [StringComparison]::Ordinal)
+            if ($start -lt 0) { throw "Missing $signature" }
+            $body = $source.IndexOf('{', $start)
+            $end = [regex]::Match($source.Substring($body), '(?m)^}')
+            if (!$end.Success) { throw "Missing end of $signature" }
+            $source.Substring($start, $body + $end.Index + 1 - $start)
+        }
+        # Fragments stay in production order: the path is read only after the save prompt.
+        $fragments = foreach ($range in @(
+            @('    if (bReloadFile && path) {', '    EditFileIOStatus fioStatus'),
+            @('    if (!(fLoadFlags & FLF_DontSave)) {', '    EditBookmarkResetNavigation();'),
+            @('    // Read only after the save prompt', '    Path_NormalizeExText(hopen_file'))) {
+            $start = $source.IndexOf($range[0], $fileLoadStart, [StringComparison]::Ordinal)
+            $end = if ($start -ge 0) { $source.IndexOf($range[1], $start, [StringComparison]::Ordinal) } else { -1 }
+            if ($start -lt 0 -or $end -lt 0) { throw "Missing FileLoad fragment $($range[0])" }
+            $source.Substring($start, $end - $start)
+        }
+        @('#define STANDARD_FILE_LOAD_TEXT 1') + $functions + @(
+            'static bool TestLoadPath(LPCWSTR path, FileLoadFlags fLoadFlags, HPATHL* result) {',
+            'bool const bReloadFile = (fLoadFlags & FLF_Reload);') + $fragments + @('*result = hopen_file; return true;', '}')
+    } else { @('#define STANDARD_FILE_LOAD_TEXT 0') }
+    Set-Content -LiteralPath (Join-Path $temp 'FileLoadPath.inc') -Encoding utf8 -Value $fileLoadText
     $editSource = Get-Content -LiteralPath (Join-Path $root 'src\Edit.cpp') -Raw
     $atomic = [regex]::Match($editSource, '(?ms)^static bool _PrepareAtomicSaveTemporaryFile\(.*?^\}')
     if (!$atomic.Success) { throw 'Missing atomic save directory preparation' }
@@ -432,8 +457,9 @@ try {
     }
 
     if ($source.Contains('FileMRUDlg(hwnd, filePath)')) {
-        $copyStart = $source.IndexOf('static HPATHL _CopyStartupPath(', [StringComparison]::Ordinal)
-        $copyBody = $source.IndexOf('{', $copyStart)
+        # _CopyPathText directly precedes _CopyStartupPath; take both.
+        $copyStart = $source.IndexOf('static HPATHL _CopyPathText(', [StringComparison]::Ordinal)
+        $copyBody = $source.IndexOf('{', $source.IndexOf('static HPATHL _CopyStartupPath(', [StringComparison]::Ordinal))
         $copyEnd = [regex]::Match($source.Substring($copyBody), '(?m)^}')
         $recentStart = $source.IndexOf('    case IDM_FILE_RECENT:', [StringComparison]::Ordinal)
         $recentEnd = $source.IndexOf('    case IDM_FILE_EXIT:', $recentStart, [StringComparison]::Ordinal)
