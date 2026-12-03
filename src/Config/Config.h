@@ -101,16 +101,16 @@ bool IniClearAllSections(LPCWSTR lpPrefix, bool bRemoveEmpty);
 
 //==== MRU Functions ==========================================================
 
-void AddFilePathToRecentDocs(const HPATHL hpthFile);
+void AddFilePathToRecentDocs(LPCWSTR path);
 //void ClearDestinationsOnRecentDocs();
 
 LPMRULIST MRU_Create(LPCWSTR pszRegKey, int iFlags, int iSize);
 bool      MRU_Destroy(LPMRULIST pmru);
 bool      MRU_Add(LPMRULIST pmru, LPCWSTR pszNew, cpi_enc_t iEnc, DocPos iPos, DocPos iSelAnc, LPCWSTR pszBookMarks);
-bool      MRU_FindPath(LPMRULIST pmru, const HPATHL hpth, int* iIndex);
-bool      MRU_AddPath(LPMRULIST pmru, const HPATHL hpth, bool bRelativePath, bool bUnexpandMyDocs, cpi_enc_t iEnc, DocPos iPos, DocPos iSelAnc, LPCWSTR pszBookMarks);
+bool      MRU_FindPath(LPMRULIST pmru, LPCWSTR path, int* iIndex);
+bool      MRU_AddPath(LPMRULIST pmru, LPCWSTR path, bool bRelativePath, bool bUnexpandMyDocs, cpi_enc_t iEnc, DocPos iPos, DocPos iSelAnc, LPCWSTR pszBookMarks);
 #ifdef __cplusplus
-extern "C++" bool MRU_AddPathChecked(LPMRULIST pmru, const HPATHL hpth, bool bRelativePath, bool bUnexpandMyDocs, cpi_enc_t iEnc, DocPos iPos, DocPos iSelAnc, LPCWSTR pszBookMarks, bool* alreadyInList);
+extern "C++" bool MRU_AddPathChecked(LPMRULIST pmru, LPCWSTR path, bool bRelativePath, bool bUnexpandMyDocs, cpi_enc_t iEnc, DocPos iPos, DocPos iSelAnc, LPCWSTR pszBookMarks, bool* alreadyInList);
 #endif
 bool      MRU_Delete(LPMRULIST pmru, int iIndex);
 bool      MRU_Empty(LPMRULIST pmru, bool bExceptLeast, bool bDelete);

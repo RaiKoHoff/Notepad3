@@ -186,7 +186,7 @@ static void TestPathRelease(HPATHL path) {
 #define Path_AbsoluteFromAppChecked TestPathAbsolute
 #define Path_Release TestPathRelease
 
-static bool MRU_FindPath(LPMRULIST, HPATHL, int* item) { *item = currentRow; return currentRow >= 0; }
+static bool MRU_FindPath(LPMRULIST, LPCWSTR, int* item) { *item = currentRow; return currentRow >= 0; }
 static bool MRU_Delete(LPMRULIST, int item) { deleted = item; return true; }
 static bool IsYesOkay(INT_PTR answer) { return LOWORD(answer) == IDOK || LOWORD(answer) == IDYES; }
 static LONG InfoBoxLng(UINT, LPCWSTR, UINT) {

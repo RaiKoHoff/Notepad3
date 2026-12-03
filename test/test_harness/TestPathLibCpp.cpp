@@ -196,6 +196,13 @@ bool TestRawUNC(LPCWSTR path) { return Path_IsValidUNCPath(path); }
 LPCWSTR TestRawFileName(LPCWSTR path) { return Path_FindFileNamePath(path); }
 DWORD TestRawBasicAttributes(LPCWSTR path) { return Path_GetFileAttributesPath(path); }
 #endif
+#if defined(HAS_EXTENSION_TEXT) && HAS_EXTENSION_TEXT
+LPCWSTR TestRawExtension(LPCWSTR path) { return Path_FindExtensionPath(path); }
+int TestCompareRawText(HPATHL first, LPCWSTR second, LPCWSTR base, bool normalize)
+{
+    return Path_StrgComparePathText(first, second, base, normalize);
+}
+#endif
 #if defined(HAS_RAW_ATTRIBUTES) && HAS_RAW_ATTRIBUTES
 bool TestRawAttributes(LPCWSTR path, WIN32_FILE_ATTRIBUTE_DATA* data) {
     return Path_GetFileAttributesExPath(path, GetFileExInfoStandard, data);

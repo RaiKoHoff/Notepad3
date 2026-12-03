@@ -170,9 +170,12 @@ LPCWSTR Path_Get(HPATHL value) { return value && reinterpret_cast<TestPath*>(val
 bool Path_IsEmpty(HPATHL value) { return !Path_Get(value) || PathValue(value).empty(); }
 bool Path_IsNotEmpty(HPATHL value) { return !Path_IsEmpty(value); }
 size_t Path_GetLength(HPATHL value) { return PathValue(value).size(); }
-bool Path_IsExistingFile(HPATHL) {
+DWORD Path_GetFileAttributesPath(LPCWSTR) {
     if (bufferGrowthFails) { failNextNew = true; }
-    return fileExists;
+    return fileExists ? FILE_ATTRIBUTE_NORMAL : INVALID_FILE_ATTRIBUTES;
+}
+bool IsExistingFile(DWORD attributes) {
+    return attributes != INVALID_FILE_ATTRIBUTES && !(attributes & FILE_ATTRIBUTE_DIRECTORY);
 }
 HPATHL Path_Copy(HPATHL value) {
     LPCWSTR const text = Path_Get(value);

@@ -121,8 +121,18 @@ void MRU_Save(LPMRULIST list) { ++mergeSaves; CopyList(savedList, *list); }
 bool MRU_Destroy(LPMRULIST list) { Clear(*list); return true; }
 bool MRU_Add(LPMRULIST, LPCWSTR, cpi_enc_t, DocPos, DocPos, LPCWSTR) { return false; }
 
+static int recentDocs;
+static std::wstring recentPath;
+static void TestAddToRecentDocs(UINT, LPCVOID path)
+{
+    ++recentDocs;
+    recentPath = path ? static_cast<LPCWSTR>(path) : L"<null>";
+}
+
 #define StrDupW Duplicate
+#define SHAddToRecentDocs TestAddToRecentDocs
 #include "Persistence.inc"
+#undef SHAddToRecentDocs
 #undef StrDupW
 static void SaveDirectorySettings()
 {
@@ -313,28 +323,49 @@ int main()
     MRULIST list = {};
     list.iSize = 3;
     bool already = true;
-    CHECK(MRU_AddPathChecked(&list, path, false, false, 1, 10, 11, L"first", &already));
+    CHECK(MRU_AddPathChecked(&list, Path_Get(path), false, false, 1, 10, 11, L"first", &already));
     CHECK(!already && wcscmp(list.pszItems[0], L"D:\\app\\first.txt") == 0);
     CHECK(Path_Reset(path, L"D:\\app\\second.txt") > 0);
-    CHECK(MRU_AddPathChecked(&list, path, false, false, 2, 20, 21, L"second", &already));
+    CHECK(MRU_AddPathChecked(&list, Path_Get(path), false, false, 2, 20, 21, L"second", &already));
     CHECK(!already && wcscmp(list.pszBookMarks[1], L"first") == 0);
     CHECK(Path_Reset(path, L"D:\\app\\first.txt") > 0);
-    CHECK(MRU_AddPathChecked(&list, path, false, false, 3, 30, 31, list.pszBookMarks[1], &already));
+    CHECK(MRU_AddPathChecked(&list, Path_Get(path), false, false, 3, 30, 31, list.pszBookMarks[1], &already));
     CHECK(already && wcscmp(list.pszBookMarks[0], L"first") == 0);
     CHECK(wcscmp(list.pszItems[1], L"D:\\app\\second.txt") == 0);
     for (int fault = 1; fault <= 2; ++fault) {
         LPWSTR const oldItem = list.pszItems[0];
         LPWSTR const oldMarks = list.pszBookMarks[0];
         failDuplicate = fault;
-        CHECK(!MRU_AddPathChecked(&list, path, false, false, 4, 40, 41, oldMarks, &already));
+        CHECK(!MRU_AddPathChecked(&list, Path_Get(path), false, false, 4, 40, 41, oldMarks, &already));
         CHECK(failDuplicate == 0);
         CHECK(list.pszItems[0] == oldItem && list.pszBookMarks[0] == oldMarks);
         CHECK(list.iCaretPos[0] == 30 && wcscmp(list.pszItems[1], L"D:\\app\\second.txt") == 0);
     }
     TestFailHeap(1);
-    CHECK(!MRU_AddPathChecked(&list, path, false, false, 4, 40, 41, list.pszBookMarks[0], &already));
+    CHECK(!MRU_AddPathChecked(&list, Path_Get(path), false, false, 4, 40, 41, list.pszBookMarks[0], &already));
     CHECK(TestHeapFailed());
     CHECK(list.iCaretPos[0] == 30 && wcscmp(list.pszBookMarks[0], L"first") == 0);
+    int index = -1;
+    CHECK(!MRU_AddPathChecked(&list, NULL, false, false, 5, 50, 51, NULL, &already));
+    CHECK(!already && list.iCaretPos[0] == 30 && wcscmp(list.pszItems[0], L"D:\\app\\first.txt") == 0);
+    CHECK(!MRU_FindPath(&list, NULL, &index));
+    CHECK(MRU_FindPath(&list, L"D:\\app\\second.txt", &index) && index == 1);
+
+    Flags.ShellUseSystemMRU = true;
+    AddFilePathToRecentDocs(L"D:\\app\\sub\\..\\first.txt");
+    CHECK(recentDocs == 1 && recentPath == L"D:\\app\\first.txt");
+    AddFilePathToRecentDocs(L"");
+    AddFilePathToRecentDocs(NULL);
+    CHECK(recentDocs == 1);
+    // A null path would clear the user's whole recent-documents list.
+    for (int fault = 1; fault <= 2; ++fault) {
+        int const logs = diagnostics;
+        TestFailHeap(fault);
+        AddFilePathToRecentDocs(L"D:\\app\\first.txt");
+        CHECK(TestHeapFailed() && recentDocs == 1 && diagnostics == logs + 1);
+    }
+    TestFailHeap(0);
+    Flags.ShellUseSystemMRU = false;
 
     CopyList(diskList, list);
     list.iCaretPos[0] = 50;

@@ -91,46 +91,46 @@ int main()
     CHECK(path && sameCase && other && empty);
     if (!path || !sameCase || !other || !empty) { return 1; }
 
-    SetWindowTitle(nullptr, path, props, excerpt, false);
+    SetWindowTitle(nullptr, Path_Get(path), props, excerpt, false);
     CHECK(updates == 1 && wcsstr(title, L"some file.txt") != nullptr);
-    SetWindowTitle(nullptr, sameCase, props, excerpt, false);
+    SetWindowTitle(nullptr, Path_Get(sameCase), props, excerpt, false);
     CHECK(updates == 1);
-    SetWindowTitle(nullptr, other, props, excerpt, false);
+    SetWindowTitle(nullptr, Path_Get(other), props, excerpt, false);
     CHECK(updates == 2 && wcsstr(title, L"other.txt") != nullptr);
     props.iFormat = 1;
-    SetWindowTitle(nullptr, other, props, excerpt, false);
+    SetWindowTitle(nullptr, Path_Get(other), props, excerpt, false);
     CHECK(updates == 3 && wcsstr(title, L"other.txt [C:\\Elsewhere]") != nullptr);
-    SetWindowTitle(nullptr, path, props, excerpt, false);
-    SetWindowTitle(nullptr, sameCase, props, excerpt, true);
+    SetWindowTitle(nullptr, Path_Get(path), props, excerpt, false);
+    SetWindowTitle(nullptr, Path_Get(sameCase), props, excerpt, true);
     CHECK(wcsstr(title, L"some file.txt [C:\\Notes]") != nullptr);
 #if STANDARD_TITLE_DIRECTORY_VIEW
     failHeap = true;
-    SetWindowTitle(nullptr, sameCase, props, excerpt, true);
+    SetWindowTitle(nullptr, Path_Get(sameCase), props, excerpt, true);
     CHECK(failHeap && wcsstr(title, L"some file.txt [C:\\Notes]") != nullptr);
     failHeap = false;
 #endif
     int const priorUpdates = updates;
     props.iFormat = 2;
-    SetWindowTitle(nullptr, path, props, excerpt, false);
+    SetWindowTitle(nullptr, Path_Get(path), props, excerpt, false);
     CHECK(updates == priorUpdates + 1 && wcsstr(title, L"C:\\Notes\\some file.txt") != nullptr);
-    SetWindowTitle(nullptr, empty, props, excerpt, false);
+    SetWindowTitle(nullptr, Path_Get(empty), props, excerpt, false);
     CHECK(updates == priorUpdates + 2 && wcsstr(title, L"Untitled") != nullptr);
-    SetWindowTitle(nullptr, empty, props, excerpt, false);
+    SetWindowTitle(nullptr, Path_Get(empty), props, excerpt, false);
     CHECK(updates == priorUpdates + 3);
     s_bFreezeAppTitle = true;
-    SetWindowTitle(nullptr, path, props, excerpt, true);
+    SetWindowTitle(nullptr, Path_Get(path), props, excerpt, true);
     CHECK(updates == priorUpdates + 3);
     s_bFreezeAppTitle = false;
 
 #if STANDARD_TITLE_CACHE
-    SetWindowTitle(nullptr, path, props, excerpt, false);
+    SetWindowTitle(nullptr, Path_Get(path), props, excerpt, false);
     props.iFormat = 0;
-    SetWindowTitle(nullptr, path, props, excerpt, false);
+    SetWindowTitle(nullptr, Path_Get(path), props, excerpt, false);
     CHECK(wcsstr(title, L"some file.txt") != nullptr);
     StringCchCopyW(excerpt, COUNTOF(excerpt), L"Excerpt");
-    SetWindowTitle(nullptr, other, props, excerpt, false);
+    SetWindowTitle(nullptr, Path_Get(other), props, excerpt, false);
     excerpt[0] = L'\0';
-    SetWindowTitle(nullptr, other, props, excerpt, false);
+    SetWindowTitle(nullptr, Path_Get(other), props, excerpt, false);
     CHECK(wcsstr(title, L"other.txt") != nullptr);
 
     CleanupDlgResources();
@@ -138,27 +138,27 @@ int main()
     HPATHL shortPath = Path_Allocate(L"C:\\a");
     CHECK(shortPath != nullptr);
     if (!shortPath) { return 1; }
-    SetWindowTitle(nullptr, shortPath, props, excerpt, false);
+    SetWindowTitle(nullptr, Path_Get(shortPath), props, excerpt, false);
     const int beforeFailure = updates;
     failNew = true;
-    SetWindowTitle(nullptr, path, props, excerpt, false);
+    SetWindowTitle(nullptr, Path_Get(path), props, excerpt, false);
     CHECK(!failNew && diagnostics == 1 && updates == beforeFailure + 1);
     CHECK(wcsstr(title, L"some file.txt [C:\\Notes]") != nullptr);
-    SetWindowTitle(nullptr, shortPath, props, excerpt, false);
+    SetWindowTitle(nullptr, Path_Get(shortPath), props, excerpt, false);
     CHECK(updates == beforeFailure + 2 && wcsstr(title, L"a [C:\\]") != nullptr);
-    SetWindowTitle(nullptr, path, props, excerpt, false);
+    SetWindowTitle(nullptr, Path_Get(path), props, excerpt, false);
     CHECK(updates == beforeFailure + 3);
-    SetWindowTitle(nullptr, sameCase, props, excerpt, false);
+    SetWindowTitle(nullptr, Path_Get(sameCase), props, excerpt, false);
     CHECK(updates == beforeFailure + 3);
     Path_Release(shortPath);
 
     CleanupDlgResources();
     failLength = true;
-    SetWindowTitle(nullptr, other, props, excerpt, false);
+    SetWindowTitle(nullptr, Path_Get(other), props, excerpt, false);
     CHECK(!failLength && diagnostics == 2);
     CHECK(wcsstr(title, L"other.txt [C:\\Elsewhere]") != nullptr);
     const int beforeRetry = updates;
-    SetWindowTitle(nullptr, other, props, excerpt, false);
+    SetWindowTitle(nullptr, Path_Get(other), props, excerpt, false);
     CHECK(updates == beforeRetry + 1);
 
     struct DirectoryCase { LPCWSTR path; LPCWSTR directory; } const cases[] = {
@@ -179,7 +179,7 @@ int main()
         HPATHL const input = Path_Allocate(test.path);
         CHECK(input != nullptr);
         if (input) {
-            SetWindowTitle(nullptr, input, props, excerpt, true);
+            SetWindowTitle(nullptr, Path_Get(input), props, excerpt, true);
             std::wstring const expected = std::wstring(L" [") + test.directory + L"]";
             CHECK(wcsstr(title, expected.c_str()) != nullptr);
             Path_Release(input);
@@ -190,7 +190,7 @@ int main()
     HPATHL const longInput = Path_Allocate(longPath.c_str());
     CHECK(longInput != nullptr);
     if (longInput) {
-        SetWindowTitle(nullptr, longInput, props, excerpt, true);
+        SetWindowTitle(nullptr, Path_Get(longInput), props, excerpt, true);
         CHECK(wcslen(title) == COUNTOF(title) - 1 && title[COUNTOF(title) - 2] == L'x');
         Path_Release(longInput);
     }

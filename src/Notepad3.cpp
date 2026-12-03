@@ -394,8 +394,8 @@ static void _DelayClearCallTip(const LONG64 delay);
 static void _DelaySplitUndoTransaction(const LONG64 delay);
 static void _DelayUpdateVisibleIndicators(const LONG64 delay);
 static void _PruneOldDropSnapshots(DWORD maxAgeSecs);
-static bool _IsDropSnapshotPath(const HPATHL hpth, bool* failed = NULL);
-static bool _RegisterDropSnapshot(const HPATHL hpth);
+static bool _IsDropSnapshotPath(LPCWSTR path, bool* failed = NULL);
+static bool _RegisterDropSnapshot(LPCWSTR path);
 static void _CleanupDropSnapshots(bool dropAll);
 static LRESULT HandleFileWatchFailure(WPARAM wParam, LPARAM lParam);
 static void InstallFileWatchingImpl(bool install, bool resetFlags, const WIN32_FILE_ATTRIBUTE_DATA* baseline);
@@ -557,7 +557,7 @@ static void CALLBACK MQ_ExecuteNext(HWND hwnd, UINT uMsg, UINT_PTR idEvent, DWOR
 //
 static bool IsFileReadOnly()
 {
-    return (Path_IsNotEmpty(Paths.CurrentFile) ? IsReadOnly(Path_GetFileAttributes(Paths.CurrentFile)) : false);
+    return (Path_IsNotEmpty(Paths.CurrentFile) ? IsReadOnly(Path_GetFileAttributesPath(Path_Get(Paths.CurrentFile))) : false);
 }
 
 void UpdateDocumentReadOnlyState()
@@ -673,7 +673,7 @@ static inline void SetFileObservationData(bool resetFlags, const WIN32_FILE_ATTR
 static inline void ResetFileObservationData(const bool bResetEvt) {
     WIN32_FILE_ATTRIBUTE_DATA snapshot = {};
     bool const valid = Path_IsNotEmpty(Paths.CurrentFile) &&
-        Path_GetFileAttributesEx(Paths.CurrentFile, GetFileExInfoStandard, &snapshot);
+        Path_GetFileAttributesExPath(Path_Get(Paths.CurrentFile), GetFileExInfoStandard, &snapshot);
     SetFileObservationData(bResetEvt, valid ? &snapshot : NULL);
 }
 
@@ -2405,7 +2405,7 @@ HWND InitInstance(const HINSTANCE hInstance, int nCmdShow, bool bAutoLoadMostRec
                     ResetFileObservationData(true);
                     InstallFileWatching(true);
                     if (!s_flagLexerSpecified) {
-                        Style_SetLexerFromFile(Globals.hwndEdit, Paths.CurrentFile);
+                        Style_SetLexerFromFile(Globals.hwndEdit, Path_Get(Paths.CurrentFile));
                     }
 
                     // check for temp file and delete
@@ -2547,7 +2547,7 @@ HWND InitInstance(const HINSTANCE hInstance, int nCmdShow, bool bAutoLoadMostRec
     // check if a lexer was specified from the command line
     if (s_flagLexerSpecified) {
         if (s_lpSchemeArg) {
-            Style_SetLexerFromName(Globals.hwndEdit, Paths.CurrentFile, s_lpSchemeArg);
+            Style_SetLexerFromName(Globals.hwndEdit, Path_Get(Paths.CurrentFile), s_lpSchemeArg);
             LocalFree(s_lpSchemeArg);  // StrDup()
             s_lpSchemeArg = NULL;
         } else if ((s_iInitialLexer >= 0) && (s_iInitialLexer < Style_NumOfLexers())) {
@@ -2570,7 +2570,7 @@ HWND InitInstance(const HINSTANCE hInstance, int nCmdShow, bool bAutoLoadMostRec
         WCHAR szDisplayName[MAX_PATH_EXPLICIT];
 
         GetLngString(IDS_MUI_UNTITLED, szDisplayName, COUNTOF(szDisplayName));
-        Path_GetDisplayName(szDisplayName, COUNTOF(szDisplayName), Paths.CurrentFile, NULL, true);
+        Path_GetDisplayNamePath(szDisplayName, COUNTOF(szDisplayName), Path_Get(Paths.CurrentFile), NULL, true);
 
         GetLngString(IDS_MUI_PRINT_PAGENUM, tchPageFmt, COUNTOF(tchPageFmt));
 
@@ -2593,7 +2593,7 @@ HWND InitInstance(const HINSTANCE hInstance, int nCmdShow, bool bAutoLoadMostRec
     // If this instance was launched with a snapshot path as CLI argument
     // (i.e. spawned by a parent NP3 in MsgDropFiles), register it so we
     // own its cleanup on exit.
-    if (_IsDropSnapshotPath(Paths.CurrentFile) && !_RegisterDropSnapshot(Paths.CurrentFile)) {
+    if (_IsDropSnapshotPath(Path_Get(Paths.CurrentFile)) && !_RegisterDropSnapshot(Path_Get(Paths.CurrentFile))) {
         DiagLog(L"Drop snapshot registration failed at startup\n");
     }
 
@@ -4331,12 +4331,11 @@ static bool _GetDropSnapshotDir(HPATHL hpth_out)
     return true;
 }
 
-static bool _PathHasPrefixW(const HPATHL hpth, LPCWSTR pfx)
+static bool _PathHasPrefixW(LPCWSTR p, LPCWSTR pfx)
 {
     if (!pfx || !*pfx) {
         return false;
     }
-    LPCWSTR const p = Path_Get(hpth);
     if (!p) {
         return false;
     }
@@ -4374,7 +4373,7 @@ static DWORD _IsEphemeralPath(const HPATHL hpth, bool* ephemeral)
     if (!length || length >= COUNTOF(wchTemp)) {
         return length ? ERROR_INSUFFICIENT_BUFFER : (GetLastError() ? GetLastError() : ERROR_GEN_FAILURE);
     }
-    if (_PathHasPrefixW(hpth, wchTemp)) {
+    if (_PathHasPrefixW(Path_Get(hpth), wchTemp)) {
         *ephemeral = true;
         return ERROR_SUCCESS;
     }
@@ -4390,7 +4389,7 @@ static DWORD _IsEphemeralPath(const HPATHL hpth, bool* ephemeral)
         if (!hCandidate || !Path_Get(hCandidate) || wcscmp(Path_Get(hCandidate), Path_Get(hLocalAppData)) != 0 ||
             !Path_Append(hCandidate, L"Temp")) {
             error = ERROR_OUTOFMEMORY;
-        } else if (_PathHasPrefixW(hpth, Path_Get(hCandidate))) {
+        } else if (_PathHasPrefixW(Path_Get(hpth), Path_Get(hCandidate))) {
             *ephemeral = true;
         }
         Path_Release(hCandidate);
@@ -4400,7 +4399,7 @@ static DWORD _IsEphemeralPath(const HPATHL hpth, bool* ephemeral)
             if (!hCandidate || !Path_Get(hCandidate) || wcscmp(Path_Get(hCandidate), Path_Get(hLocalAppData)) != 0 ||
                 !Path_Append(hCandidate, L"Microsoft\\Windows\\INetCache")) {
                 error = ERROR_OUTOFMEMORY;
-            } else if (_PathHasPrefixW(hpth, Path_Get(hCandidate))) {
+            } else if (_PathHasPrefixW(Path_Get(hpth), Path_Get(hCandidate))) {
                 *ephemeral = true;
             }
             Path_Release(hCandidate);
@@ -4520,8 +4519,8 @@ static void _PruneOldDropSnapshots(DWORD maxAgeSecs)
         HPATHL hFile = Path_Copy(hDir);
         Path_Append(hFile, fd.cFileName);
         // Never delete our own currently-loaded snapshot.
-        if (Path_StrgComparePathText(hFile, Paths.CurrentFile, NULL, false) != 0 &&
-            Path_StrgComparePathText(hFile, Paths.CurrentFile, Paths.ModuleDirectory.c_str(), true) != 0) {
+        if (Path_StrgComparePathText(hFile, Path_Get(Paths.CurrentFile), NULL, false) != 0 &&
+            Path_StrgComparePathText(hFile, Path_Get(Paths.CurrentFile), Paths.ModuleDirectory.c_str(), true) != 0) {
             Path_DeleteFile(hFile);
         }
         Path_Release(hFile);
@@ -4546,16 +4545,16 @@ static void _PruneOldDropSnapshots(DWORD maxAgeSecs)
 //
 static std::vector<std::wstring> s_dropSnapshots;
 
-static bool _IsDropSnapshotPath(const HPATHL hpth, bool* failed)
+static bool _IsDropSnapshotPath(LPCWSTR path, bool* failed)
 {
     if (failed) { *failed = false; }
-    if (Path_IsEmpty(hpth)) {
+    if (StrIsEmpty(path)) {
         return false;
     }
     HPATHL hDir = Path_Allocate(NULL);
     bool   result = false;
     if (hDir && _GetDropSnapshotDir(hDir)) {
-        result = _PathHasPrefixW(hpth, Path_Get(hDir));
+        result = _PathHasPrefixW(path, Path_Get(hDir));
     } else if (failed) {
         *failed = true;
     }
@@ -4565,10 +4564,10 @@ static bool _IsDropSnapshotPath(const HPATHL hpth, bool* failed)
     return result;
 }
 
-static bool _RegisterDropSnapshot(const HPATHL hpth)
+static bool _RegisterDropSnapshot(LPCWSTR path)
 {
     bool failed = false;
-    if (!_IsDropSnapshotPath(hpth, &failed)) {
+    if (!_IsDropSnapshotPath(path, &failed)) {
         return !failed;
     }
     for (const std::wstring& text : s_dropSnapshots) {
@@ -4577,12 +4576,12 @@ static bool _RegisterDropSnapshot(const HPATHL hpth)
             SetLastError(ERROR_OUTOFMEMORY);
             return false;
         }
-        bool const same = Path_StrgComparePathText(registered, hpth, Paths.ModuleDirectory.c_str(), true) == 0;
+        bool const same = Path_StrgComparePathText(registered, path, Paths.ModuleDirectory.c_str(), true) == 0;
         Path_Release(registered);
         if (same) { return true; }
     }
     try {
-        s_dropSnapshots.emplace_back(Path_Get(hpth));
+        s_dropSnapshots.emplace_back(path);
         return true;
     }
     catch (const std::bad_alloc&) {
@@ -4612,8 +4611,8 @@ static void _CleanupDropSnapshots(bool dropAll)
         }
         bool const keep = !dropAll &&
                           Path_IsNotEmpty(Paths.CurrentFile) &&
-                          (Path_StrgComparePathText(path, Paths.CurrentFile, NULL, false) == 0 ||
-                           Path_StrgComparePathText(path, Paths.CurrentFile, Paths.ModuleDirectory.c_str(), true) == 0);
+                          (Path_StrgComparePathText(path, Path_Get(Paths.CurrentFile), NULL, false) == 0 ||
+                           Path_StrgComparePathText(path, Path_Get(Paths.CurrentFile), Paths.ModuleDirectory.c_str(), true) == 0);
         if (keep) {
             Path_Release(path);
             ++i;
@@ -4722,7 +4721,7 @@ static DWORD _PrepareDropEntry(HDROP drop, UINT index, DropEntry& entry)
 
 static bool _RegisterDropForDispatch(HPATHL path, bool created)
 {
-    if (_RegisterDropSnapshot(path)) { return true; }
+    if (_RegisterDropSnapshot(Path_Get(path))) { return true; }
     DWORD const error = GetLastError() ? GetLastError() : ERROR_GEN_FAILURE;
     if (created) { Path_DeleteFile(path); }
     InfoBoxLastError(L"Drop snapshot", error);
@@ -4789,7 +4788,7 @@ LRESULT MsgDropFiles(HWND hwnd, WPARAM wParam, LPARAM lParam)
 
     // Discard a clean, deleted document without rearming its save prompt.
     if (!bDirty && (IsFileChangedFlagSet() || IsFileDeletedFlagSet()) &&
-        Path_IsNotEmpty(Paths.CurrentFile) && !Path_IsExistingFile(Paths.CurrentFile)) {
+        Path_IsNotEmpty(Paths.CurrentFile) && !IsExistingFile(Path_GetFileAttributesPath(Path_Get(Paths.CurrentFile)))) {
         SetFileObservationData(true, NULL);
     }
 
@@ -4845,7 +4844,7 @@ LRESULT MsgDropFiles(HWND hwnd, WPARAM wParam, LPARAM lParam)
                     SetForegroundWindow(hwndSibling);
                 }
             } else {
-                bool const sameFile = (Path_StrgComparePathText(e->eff, Paths.CurrentFile,
+                bool const sameFile = (Path_StrgComparePathText(e->eff, Path_Get(Paths.CurrentFile),
                                                                  Paths.ModuleDirectory.c_str(), true) == 0);
                 bool const spawnThis = bForceNew || (i > 0);
                 if (spawnThis) {
@@ -4860,7 +4859,7 @@ LRESULT MsgDropFiles(HWND hwnd, WPARAM wParam, LPARAM lParam)
                     } else {
                         WININFO wi = GetMyWindowPlacement(hwnd, NULL,
                                                           offset * (spawned + 1), fullVis);
-                        if (DialogNewWindow(hwnd, sameFile, e->eff, &wi)) {
+                        if (DialogNewWindow(hwnd, sameFile, Path_Get(e->eff), &wi)) {
                             // The child registers its CLI-arg snapshot and owns cleanup.
                             spawned++;
                         } else {
@@ -5019,7 +5018,7 @@ LRESULT MsgCopyData(HWND hwnd, WPARAM wParam, LPARAM lParam)
                             WCHAR wchExt[32] = { L'\0' };
                             StringCchCopy(wchExt, COUNTOF(wchExt), L".");
                             StringCchCopyN(CharNextW(wchExt), 32, StrEnd(Path_Get(hfile_pth), 0) + 1, 31);
-                            Style_SetLexerFromName(Globals.hwndEdit, hfile_pth, wchExt);
+                            Style_SetLexerFromName(Globals.hwndEdit, Path_Get(hfile_pth), wchExt);
                         } else if (params->iInitialLexer >= 0 && params->iInitialLexer < Style_NumOfLexers()) {
                             Style_SetLexerFromID(Globals.hwndEdit, params->iInitialLexer);
                         }
@@ -5657,7 +5656,7 @@ static bool _PrepareWebTemplateImpl(LPCWSTR webTemplate, std::wstring& target,
     if (Settings.SaveBeforeRunningTools && !FileSave(FSF_Ask)) {
         return false;
     }
-    if (!Path_IsExistingFile(Paths.CurrentFile)) {
+    if (!IsExistingFile(Path_GetFileAttributesPath(Path_Get(Paths.CurrentFile)))) {
         InfoBoxLastError(Path_Get(Paths.CurrentFile), ERROR_FILE_NOT_FOUND);
         return false;
     }
@@ -5763,7 +5762,7 @@ static void _RunWebTemplateActionImpl(int iLoWParam)
     bool const hasDirectory = Path_Get(Paths.CurrentFile) != NULL;
     std::wstring directory;
     if (hasDirectory) {
-        directory.assign(Path_DirectoryView(Paths.CurrentFile));
+        directory.assign(Path_DirectoryViewText(Path_Get(Paths.CurrentFile)));
     }
 
     SHELLEXECUTEINFO sei = { sizeof(SHELLEXECUTEINFO) };
@@ -6466,15 +6465,15 @@ static bool _HandleFileCommands(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lPar
 
     case IDM_FILE_READONLY:
         if (Path_IsNotEmpty(Paths.CurrentFile)) {
-            DWORD dwFileAttributes = Path_GetFileAttributes(Paths.CurrentFile);
+            DWORD dwFileAttributes = Path_GetFileAttributesPath(Path_Get(Paths.CurrentFile));
             if (IsReadOnly(dwFileAttributes)) {
                 dwFileAttributes = (dwFileAttributes & ~FILE_ATTRIBUTE_READONLY);
             } else {
                 dwFileAttributes |= FILE_ATTRIBUTE_READONLY;
             }
             WCHAR szDisplayName[MAX_PATH_EXPLICIT] = { L'\0' };
-            if (!Path_SetFileAttributes(Paths.CurrentFile, dwFileAttributes)) {
-                Path_GetDisplayName(szDisplayName, COUNTOF(szDisplayName), Paths.CurrentFile, NULL, false);
+            if (!Path_SetFileAttributesPath(Path_Get(Paths.CurrentFile), dwFileAttributes)) {
+                Path_GetDisplayNamePath(szDisplayName, COUNTOF(szDisplayName), Path_Get(Paths.CurrentFile), NULL, false);
                 InfoBoxLng(MB_ICONWARNING, NULL, IDS_MUI_READONLY_MODIFY, szDisplayName);
             } else {
                 Flags.bDocViewOnlyFromFileAttr = IsFileReadOnly();
@@ -6543,7 +6542,10 @@ static bool _HandleFileCommands(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lPar
 
     case IDM_FILE_NEWWINDOW2: {
         SaveAllSettings(false);
-        DialogNewWindow(hwnd, (Paths.CurrentFile != NULL), Paths.CurrentFile, NULL);
+        // Save before reading the path: Save As swaps the current-file buffer.
+        if (FileSave(FSF_Ask)) {
+            DialogNewWindow(hwnd, false, Path_Get(Paths.CurrentFile), NULL);
+        }
     }
     break;
 
@@ -6562,7 +6564,7 @@ static bool _HandleFileCommands(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lPar
             std::wstring directory;
             if (currentFile) {
                 file.assign(currentFile);
-                directory.assign(Path_DirectoryView(Paths.CurrentFile));
+                directory.assign(Path_DirectoryViewText(Path_Get(Paths.CurrentFile)));
             }
 
             SHELLEXECUTEINFO sei = { sizeof(SHELLEXECUTEINFO) };
@@ -6650,7 +6652,7 @@ static bool _HandleFileCommands(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lPar
         WCHAR szDisplayName[MAX_PATH_EXPLICIT];
 
         GetLngString(IDS_MUI_UNTITLED, szDisplayName, COUNTOF(szDisplayName));
-        Path_GetDisplayName(szDisplayName, COUNTOF(szDisplayName), Paths.CurrentFile, NULL, false);
+        Path_GetDisplayNamePath(szDisplayName, COUNTOF(szDisplayName), Path_Get(Paths.CurrentFile), NULL, false);
 
         GetLngString(IDS_MUI_PRINT_PAGENUM,tchPageFmt,COUNTOF(tchPageFmt));
 
@@ -6685,7 +6687,7 @@ static bool _HandleFileCommands(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lPar
         WCHAR tchDescription[128] = { L'\0' };
         GetLngString(IDS_MUI_LINKDESCRIPTION, tchDescription, COUNTOF(tchDescription));
 
-        if (!Path_CreateDeskLnk(Paths.CurrentFile, tchDescription)) {
+        if (!Path_CreateDeskLnk(Path_Get(Paths.CurrentFile), tchDescription)) {
             InfoBoxLng(MB_ICONWARNING, NULL, IDS_MUI_ERR_CREATELINK);
         }
     }
@@ -6727,7 +6729,7 @@ static bool _HandleFileCommands(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lPar
 
     case IDM_FILE_ADDTOFAV:
         if (Path_IsNotEmpty(Paths.CurrentFile)) {
-            AddToFavDlg(hwnd, Paths.CurrentFile);
+            AddToFavDlg(hwnd, Path_Get(Paths.CurrentFile));
         }
         break;
 
@@ -7321,7 +7323,7 @@ void EditOpenFileFromSelection(HWND hwnd)
 static void _CopyCurrentDirectory(HWND hwnd)
 {
     try {
-        std::wstring const directory(Path_DirectoryView(Paths.CurrentFile));
+        std::wstring const directory(Path_DirectoryViewText(Path_Get(Paths.CurrentFile)));
         SetClipboardText(hwnd, directory.c_str(), directory.size());
     }
     catch (const std::bad_alloc&) {
@@ -7598,7 +7600,7 @@ static bool _HandleEditLineManipulation(HWND hwnd, UINT umsg, WPARAM wParam, LPA
     case IDM_EDIT_INSERT_PATHNAME: {
         if (Path_IsNotEmpty(Paths.CurrentFile)) {
             if (iLoWParam == IDM_EDIT_INSERT_FILENAME) {
-                LPCWSTR const filename = Path_FindFileName(Paths.CurrentFile);
+                LPCWSTR const filename = Path_FindFileNamePath(Path_Get(Paths.CurrentFile));
                 SetClipboardText(hwnd, filename, StringCchLen(filename, 0));
             }
             else if (iLoWParam == IDM_EDIT_INSERT_DIRNAME) {
@@ -7965,12 +7967,11 @@ static bool _HandleEditFind(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam)
 }
 
 
-static DWORD _SetDefaultDirectoryFromFile(std::wstring& target, HPATHL file)
+static DWORD _SetDefaultDirectoryFromFile(std::wstring& target, LPCWSTR source)
 {
-    LPCWSTR const source = Path_Get(file);
     if (!source || !*source) { return ERROR_INVALID_DATA; }
     try {
-        std::wstring value(Path_DirectoryView(file));
+        std::wstring value(Path_DirectoryViewText(source));
         target.swap(value);
         return ERROR_SUCCESS;
     }
@@ -8152,7 +8153,7 @@ static bool _HandleViewAndSettingsCommands(HWND hwnd, UINT umsg, WPARAM wParam, 
 
     case IDM_SET_DEFAULTDIR:
         if (IsCmdEnabled(hwnd, IDM_SET_DEFAULTDIR)) {
-            DWORD const error = _SetDefaultDirectoryFromFile(Settings.DefaultDirectoryOverride, Paths.CurrentFile);
+            DWORD const error = _SetDefaultDirectoryFromFile(Settings.DefaultDirectoryOverride, Path_Get(Paths.CurrentFile));
             if (error != ERROR_SUCCESS) { InfoBoxLastError(L"DefaultDirectoryOverride", error); }
         }
         break;
@@ -10316,7 +10317,7 @@ bool HandleHotSpotURLClicked(const DocPos position, const HYPERLINK_OPS operatio
                             directoryPresent = true;
                         }
                         if (directory.empty() && Path_IsNotEmpty(Paths.CurrentFile)) {
-                            directory.assign(Path_DirectoryView(Paths.CurrentFile));
+                            directory.assign(Path_DirectoryViewText(Path_Get(Paths.CurrentFile)));
                             directoryPresent = true;
                         }
 
@@ -12141,7 +12142,7 @@ static void _UpdateTitlebarDelayed(const HWND hwnd)
         props.bFileReadOnly = IsFileReadOnly();
         props.bViewOnly = Settings.DocViewOnlyMode || Flags.bDocViewOnlyFromFileAttr;
 
-        SetWindowTitle(Globals.hwndMain, Paths.CurrentFile, props, s_wchTitleExcerpt, false);
+        SetWindowTitle(Globals.hwndMain, Path_Get(Paths.CurrentFile), props, s_wchTitleExcerpt, false);
     }
 }
 
@@ -13146,7 +13147,7 @@ bool FileIO(bool fLoad, const HPATHL hfile_pth, EditFileIOStatus* status,
     }
     else {
         int idx = 0;
-        if (MRU_FindPath(Globals.pFileMRU, hfile_pth, &idx)) {
+        if (MRU_FindPath(Globals.pFileMRU, Path_Get(hfile_pth), &idx)) {
             bool const bSkipCaretMRU = !Settings.PreserveCaretPos || IsFileVarLogFile();
             Globals.pFileMRU->iEncoding[idx] = status->iEncoding;
             Globals.pFileMRU->iCaretPos[idx] = bSkipCaretMRU ? -1 : SciCall_GetCurrentPos();
@@ -13305,7 +13306,7 @@ bool FileLoad(const HPATHL hfile_pth, const FileLoadFlags fLoadFlags, const DocP
 
     Path_NormalizeExText(hopen_file, Paths.WorkingDirectory.c_str(), true, Flags.bSearchPathIfRelative);
 
-    if (!bReloadFile && Path_StrgComparePathText(hopen_file, Paths.CurrentFile, Paths.WorkingDirectory.c_str(), true) == 0) {
+    if (!bReloadFile && Path_StrgComparePathText(hopen_file, Path_Get(Paths.CurrentFile), Paths.WorkingDirectory.c_str(), true) == 0) {
         Path_Release(hopen_file);
         return false;
     }
@@ -13385,7 +13386,7 @@ bool FileLoad(const HPATHL hfile_pth, const FileLoadFlags fLoadFlags, const DocP
     }
     else {
         int idx = 0;
-        if (!bReloadFile && MRU_FindPath(Globals.pFileMRU, hopen_file, &idx)) {
+        if (!bReloadFile && MRU_FindPath(Globals.pFileMRU, Path_Get(hopen_file), &idx)) {
             fioStatus.iEncoding = Globals.pFileMRU->iEncoding[idx];
             if (Encoding_IsValid(fioStatus.iEncoding)) {
                 Encoding_SrcWeak(fioStatus.iEncoding);
@@ -13422,7 +13423,7 @@ bool FileLoad(const HPATHL hfile_pth, const FileLoadFlags fLoadFlags, const DocP
         }
 
         if (!s_flagLexerSpecified) { // flagLexerSpecified will be cleared
-            bUnknownLexer = !Style_SetLexerFromFile(Globals.hwndEdit, Paths.CurrentFile);
+            bUnknownLexer = !Style_SetLexerFromFile(Globals.hwndEdit, Path_Get(Paths.CurrentFile));
         }
         SciCall_SetEOLMode(fioStatus.iEOLMode);
         Encoding_Current(fioStatus.iEncoding); // load may change encoding
@@ -13431,17 +13432,17 @@ bool FileLoad(const HPATHL hfile_pth, const FileLoadFlags fLoadFlags, const DocP
         DocPos  iCaretPos = -1;
         DocPos  iAnchorPos = -1;
         LPCWSTR pszBookMarks = L"";
-        if (!bReloadFile && MRU_FindPath(Globals.pFileMRU, Paths.CurrentFile, &idx)) {
+        if (!bReloadFile && MRU_FindPath(Globals.pFileMRU, Path_Get(Paths.CurrentFile), &idx)) {
             iCaretPos = Globals.pFileMRU->iCaretPos[idx];
             iAnchorPos = Globals.pFileMRU->iSelAnchPos[idx];
             pszBookMarks = Globals.pFileMRU->pszBookMarks[idx];
         }
         if (!(Flags.bDoRelaunchElevated || s_IsThisAnElevatedRelaunch)) {
-            if (MRU_AddPathChecked(Globals.pFileMRU, Paths.CurrentFile, Flags.RelativeFileMRU, Flags.PortableMyDocs,
+            if (MRU_AddPathChecked(Globals.pFileMRU, Path_Get(Paths.CurrentFile), Flags.RelativeFileMRU, Flags.PortableMyDocs,
                                    fioStatus.iEncoding, iCaretPos, iAnchorPos, pszBookMarks, NULL)) {
                 pszBookMarks = Globals.pFileMRU->pszBookMarks[0];
             }
-            AddFilePathToRecentDocs(Paths.CurrentFile);
+            AddFilePathToRecentDocs(Path_Get(Paths.CurrentFile));
         }
 
         EditSetBookmarkList(Globals.hwndEdit, pszBookMarks);
@@ -13498,7 +13499,7 @@ bool FileLoad(const HPATHL hfile_pth, const FileLoadFlags fLoadFlags, const DocP
 
         bool const bCheckEOL = bCheckFile && !fioStatus.bMaybeBinary && Globals.bDocHasInconsistentEOLs && Settings.WarnInconsistEOLs;
 
-        if (bCheckEOL && !Style_MaybeBinaryFile(Globals.hwndEdit, Paths.CurrentFile)) {
+        if (bCheckEOL && !Style_MaybeBinaryFile(Globals.hwndEdit, Path_Get(Paths.CurrentFile))) {
             if (WarnLineEndingDlg(Globals.hwndMain, &fioStatus)) {
                 UndoTransActionBegin();
                 SciCall_ConvertEOLs(fioStatus.iEOLMode);
@@ -13513,7 +13514,7 @@ bool FileLoad(const HPATHL hfile_pth, const FileLoadFlags fLoadFlags, const DocP
 
         bool const bCheckIndent = bCheckFile && !fioStatus.bMaybeBinary && !Flags.bHugeFileLoadState && Settings.WarnInconsistentIndents;
 
-        if (bCheckIndent && !Style_MaybeBinaryFile(Globals.hwndEdit, Paths.CurrentFile)) {
+        if (bCheckIndent && !Style_MaybeBinaryFile(Globals.hwndEdit, Path_Get(Paths.CurrentFile))) {
             EditIndentationStatistic(Globals.hwndEdit, &fioStatus);
             ConsistentIndentationCheck(&fioStatus);
         }
@@ -13665,7 +13666,7 @@ bool DoElevatedRelaunch(EditFileIOStatus* pFioStatus, bool bAutoSaveOnRelaunch)
                 return ERROR_INVALID_NAME;
             }
             snapshotName.resize(dot);
-            snapshotName += Path_IsNotEmpty(Paths.CurrentFile) ? Path_FindExtension(Paths.CurrentFile) : L".txt";
+            snapshotName += Path_IsNotEmpty(Paths.CurrentFile) ? Path_FindExtensionPath(Path_Get(Paths.CurrentFile)) : L".txt";
             snapshot = Path_Allocate(NULL);
             if (!snapshot || Path_Reset(snapshot, snapshotName.c_str()) <= 0 ||
                 wcscmp(Path_Get(snapshot), snapshotName.c_str()) != 0) {
@@ -13701,7 +13702,7 @@ bool DoElevatedRelaunch(EditFileIOStatus* pFioStatus, bool bAutoSaveOnRelaunch)
             args += L"/" RELAUNCH_ELEVATED_BUF_ARG L"\"";
             args += snapshotName;
             args += L"\" ";
-            if (Path_IsNotEmpty(Paths.CurrentFile) && !StrStrI(args.c_str(), Path_FindFileName(Paths.CurrentFile))) {
+            if (Path_IsNotEmpty(Paths.CurrentFile) && !StrStrI(args.c_str(), Path_FindFileNamePath(Path_Get(Paths.CurrentFile)))) {
                 args += L" \"";
                 args += Path_Get(Paths.CurrentFile);
                 args += L"\"";
@@ -13741,7 +13742,7 @@ bool DoElevatedRelaunch(EditFileIOStatus* pFioStatus, bool bAutoSaveOnRelaunch)
 static void _MRU_UpdateSession()
 {
     int idx = 0;
-    if (MRU_FindPath(Globals.pFileMRU, Paths.CurrentFile, &idx)) {
+    if (MRU_FindPath(Globals.pFileMRU, Path_Get(Paths.CurrentFile), &idx)) {
         bool const bSkipCaretMRU = !Settings.PreserveCaretPos || IsFileVarLogFile();
         Globals.pFileMRU->iEncoding[idx] = Encoding_GetCurrent();
         Globals.pFileMRU->iCaretPos[idx] = bSkipCaretMRU ? -1 : SciCall_GetCurrentPos();
@@ -13765,7 +13766,7 @@ static void _MRU_AddSession()
     const DocPos iAnchorPos = bIsLogFile ? -1 : (Sci_IsMultiOrRectangleSelection() ? -1 : SciCall_GetAnchor());
     WCHAR        wchBookMarks[MRU_BMRK_SIZE] = { L'\0' };
     EditGetBookmarkList(Globals.hwndEdit, wchBookMarks, COUNTOF(wchBookMarks));
-    MRU_AddPath(Globals.pFileMRU, Paths.CurrentFile, Flags.RelativeFileMRU, Flags.PortableMyDocs, iCurrEnc, iCaretPos, iAnchorPos, wchBookMarks);
+    MRU_AddPath(Globals.pFileMRU, Path_Get(Paths.CurrentFile), Flags.RelativeFileMRU, Flags.PortableMyDocs, iCurrEnc, iCaretPos, iAnchorPos, wchBookMarks);
 }
 
 // ----------------------------------------------------------------------------
@@ -13778,7 +13779,7 @@ static void _PrepareSaveDialogDirectory(std::wstring& directory, const std::wstr
     if (saveCopy && !lastCopyDirectory.empty()) {
         directory = lastCopyDirectory;
     } else {
-        directory.assign(Path_DirectoryView(Paths.CurrentFile));
+        directory.assign(Path_DirectoryViewText(Path_Get(Paths.CurrentFile)));
     }
 }
 
@@ -13856,7 +13857,7 @@ bool FileSave(FileSaveFlags fSaveFlags)
         if (Path_IsNotEmpty(Paths.CurrentFile)) {
             // Format as "<filename>\n=>\n<dir>" for readability
             try {
-                std::wstring const directory(Path_DirectoryView(Paths.CurrentFile));
+                std::wstring const directory(Path_DirectoryViewText(Path_Get(Paths.CurrentFile)));
                 WCHAR wchFileOnly[MAX_PATH_EXPLICIT] = { L'\0' };
                 WCHAR wchDirDisplay[MAX_PATH_EXPLICIT] = { L'\0' };
                 if (!Path_GetDisplayNamePathChecked(wchFileOnly, COUNTOF(wchFileOnly), Path_Get(Paths.CurrentFile), NULL, true) ||
@@ -13916,7 +13917,7 @@ bool FileSave(FileSaveFlags fSaveFlags)
         std::wstring directory;
         try {
             _PrepareSaveDialogDirectory(directory, lastSaveCopyDir, (fSaveFlags & FSF_SaveCopy) != 0);
-            LPCWSTR const fileName = Path_FindFileName(Paths.CurrentFile);
+            LPCWSTR const fileName = Path_FindFileNamePath(Path_Get(Paths.CurrentFile));
             filePath.assign(fileName ? fileName : L"");
         }
         catch (const std::bad_alloc&) {
@@ -13957,7 +13958,7 @@ bool FileSave(FileSaveFlags fSaveFlags)
                     if (!s_flagKeepTitleExcerpt) {
                         StringCchCopy(s_wchTitleExcerpt, COUNTOF(s_wchTitleExcerpt), L"");
                     }
-                    Style_SetLexerFromFile(Globals.hwndEdit, Paths.CurrentFile);
+                    Style_SetLexerFromFile(Globals.hwndEdit, Path_Get(Paths.CurrentFile));
                 } else {
                     _RememberSaveCopyDirectory(lastSaveCopyDir, hfile_pth);
                 }
@@ -13978,7 +13979,7 @@ bool FileSave(FileSaveFlags fSaveFlags)
         if (!(fSaveFlags & FSF_SaveCopy)) { ResetFileObservationData(true); }
         if (!(fSaveFlags & FSF_SaveCopy) && !Flags.bDoRelaunchElevated) {
             _MRU_AddSession();
-            AddFilePathToRecentDocs(Paths.CurrentFile);
+            AddFilePathToRecentDocs(Path_Get(Paths.CurrentFile));
             // Install watching of the current file
             if ((fSaveFlags & FSF_SaveAs) && Settings.ResetFileWatching) {
                 _ResetFileWatchingMode();
@@ -13998,7 +13999,8 @@ bool FileSave(FileSaveFlags fSaveFlags)
             LONG const answer = InfoBoxLng(typ, Constants.SuppressKey.ReloadExSavedCfg, IDS_MUI_RELOADSETTINGS, tch);
             if (IsYesOkay(answer)) {
                 ///~SaveAllSettings(true); ~ already saved (CurrentFile)
-                if (DialogNewWindow(Globals.hwndMain, true, Paths.CurrentFile, NULL)) {
+                // Save before reading the path: Save As swaps the current-file buffer.
+                if (FileSave(FSF_Ask) && DialogNewWindow(Globals.hwndMain, false, Path_Get(Paths.CurrentFile), NULL)) {
                     CloseApplication();
                 }
             }
@@ -14036,7 +14038,7 @@ bool FileSave(FileSaveFlags fSaveFlags)
                         if (!(fSaveFlags & FSF_SaveCopy)) { ResetFileObservationData(true); }
                         if (!(fSaveFlags & FSF_SaveCopy) && !Flags.bDoRelaunchElevated) {
                             _MRU_AddSession();
-                            AddFilePathToRecentDocs(Paths.CurrentFile);
+                            AddFilePathToRecentDocs(Path_Get(Paths.CurrentFile));
                             InstallFileWatching(true);
                         } else {
                             _MRU_UpdateSession();
@@ -14612,7 +14614,7 @@ void SetNotifyIconTitle(HWND hwnd)
         StringCchPrintf(tchTitle,COUNTOF(tchTitle),tchFormat,s_wchTitleExcerpt);
     }
     else if (Path_IsNotEmpty(Paths.CurrentFile)) {
-        StringCchCopy(tchTitle, COUNTOF(tchTitle), Path_FindFileName(Paths.CurrentFile));
+        StringCchCopy(tchTitle, COUNTOF(tchTitle), Path_FindFileNamePath(Path_Get(Paths.CurrentFile)));
     } else {
         GetLngString(IDS_MUI_UNTITLED, tchTitle, COUNTOF(tchTitle) - 4);
     }
@@ -15012,7 +15014,7 @@ LRESULT MsgFileChangeNotify(HWND hwnd, WPARAM wParam, LPARAM lParam)
 
     DocPos const iCurPos = SciCall_GetCurrentPos();
 
-    if (Path_IsExistingFile(Paths.CurrentFile)) {
+    if (IsExistingFile(Path_GetFileAttributesPath(Path_Get(Paths.CurrentFile)))) {
 
         bool bRevertFile = IsSaveNeeded();
 
@@ -15146,7 +15148,7 @@ static void CALLBACK LogRotateTimerProc(HWND hwnd, UINT uMsg, UINT_PTR idEvent, 
     UNREFERENCED_PARAMETER(uMsg);
     UNREFERENCED_PARAMETER(hwnd);
 
-    if (Path_IsExistingFile(Paths.CurrentFile)) {
+    if (IsExistingFile(Path_GetFileAttributesPath(Path_Get(Paths.CurrentFile)))) {
         // File reappeared (log rotation complete) — resume monitoring
         KillTimer(Globals.hwndMain, ID_LOGROTATETIMER);
         FileWatching.LogRotateRetryCount = 0;
@@ -15172,7 +15174,7 @@ static void CALLBACK AtomicSaveTimerProc(HWND hwnd, UINT uMsg, UINT_PTR idEvent,
 
     KillTimer(Globals.hwndMain, ID_ATOMICSAVETIMER); // one-shot
 
-    if (Path_IsExistingFile(Paths.CurrentFile)) {
+    if (IsExistingFile(Path_GetFileAttributesPath(Path_Get(Paths.CurrentFile)))) {
         // File was restored (atomic save) — re-process as modification
         ResetFileObservationData(true);
         PostMessage(Globals.hwndMain, WM_FILECHANGEDNOTIFY, 0, 0);
@@ -15363,7 +15365,7 @@ static void InstallFileWatchingImpl(bool install, bool resetFlags, const WIN32_F
                     (UINT)FileWatching.FileCheckInterval, WatchTimerProc) != 0;
             }
         }
-        else if (bExclusiveLock && Path_IsExistingFile(Paths.CurrentFile)) {
+        else if (bExclusiveLock && IsExistingFile(Path_GetFileAttributesPath(Path_Get(Paths.CurrentFile)))) {
 
             assert(!IS_VALID_HANDLE(_hCurrFileHandle) && "CurrFileHandle not properly closed!");
 
@@ -15373,7 +15375,7 @@ static void InstallFileWatchingImpl(bool install, bool resetFlags, const WIN32_F
             }
 
             if (!IsFileReadOnly()) {
-                _hCurrFileHandle = Path_CreateFile(Paths.CurrentFile,
+                _hCurrFileHandle = Path_CreateFilePath(Path_Get(Paths.CurrentFile),
                     GENERIC_READ | GENERIC_WRITE,
                     FILE_SHARE_READ, // 0 => NO FILE_SHARE_RW
                     NULL,
@@ -15388,7 +15390,7 @@ static void InstallFileWatchingImpl(bool install, bool resetFlags, const WIN32_F
                     WCHAR wchDisplayName[MAX_PATH_EXPLICIT];
 
                     GetLngString(IDS_MUI_UNTITLED, wchDisplayName, COUNTOF(wchDisplayName));
-                    Path_GetDisplayName(wchDisplayName, COUNTOF(wchDisplayName), Paths.CurrentFile, NULL, false);
+                    Path_GetDisplayNamePath(wchDisplayName, COUNTOF(wchDisplayName), Path_Get(Paths.CurrentFile), NULL, false);
 
                     InfoBoxLng(MB_ICONERROR, NULL, IDS_MUI_FILELOCK_ERROR, wchDisplayName);
 

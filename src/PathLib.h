@@ -45,16 +45,19 @@ bool Path_GetModuleFilePathText(std::wstring& output);
 bool Path_GetAppDirectoryText(std::wstring& output);
 // Shares the current-directory cache; leaves output unchanged on initialization failure. Copying can throw.
 bool Path_GetCurrentDirectoryText(std::wstring& output);
-bool Path_CreateFavLnkPath(LPCWSTR linkName, const HPATHL target, LPCWSTR directory);
+bool Path_CreateFavLnkPath(LPCWSTR linkName, LPCWSTR target, LPCWSTR directory);
 DWORD Path_BrowseDirectoryText(HWND owner, LPCWSTR title, std::wstring& directory);
 bool Path_GetFileAttributesExPath(LPCWSTR path, GET_FILEEX_INFO_LEVELS level, LPVOID info);
 DWORD Path_GetFileAttributesPath(LPCWSTR path);
 bool Path_SetFileAttributesPath(LPCWSTR path, DWORD attributes);
+HANDLE Path_CreateFilePath(LPCWSTR path, DWORD access, DWORD share, LPSECURITY_ATTRIBUTES sa,
+                           DWORD creation, DWORD flagsAndAttributes, HANDLE templateFile);
 bool Path_IsValidUNCPath(LPCWSTR path);
 bool Path_IsRelativePath(LPCWSTR path);
 // Uses the legacy startup drive-root predicate, not general Windows path validation.
 bool Path_IsRootRelativePath(LPCWSTR path);
 LPCWSTR Path_FindFileNamePath(LPCWSTR path);
+LPCWSTR Path_FindExtensionPath(LPCWSTR path);
 // Views are invalidated by mutation or release of their source and may not be NUL-terminated.
 std::wstring_view Path_DirectoryViewText(LPCWSTR path);
 std::wstring_view Path_DirectoryView(HPATHL path);
@@ -187,7 +190,7 @@ bool PTHAPI            Path_IsLnkFile(const HPATHL hpth);
 bool PTHAPI            Path_IsLnkToDirectory(const HPATHL hlnk_pth, HPATHL hpth_out);
 bool PTHAPI            Path_IsDirectoryWritable(const HPATHL hpth);
 bool PTHAPI            Path_CreateFavLnk(LPCWSTR lpszLinkName, const HPATHL hTargetPth, const HPATHL hDirPth);
-bool PTHAPI            Path_CreateDeskLnk(const HPATHL hDocumentPath, LPCWSTR pszDescription);
+bool PTHAPI            Path_CreateDeskLnk(LPCWSTR pszDocumentPath, LPCWSTR pszDescription);
 bool PTHAPI            Path_BrowseDirectory(HWND hwndParent, LPCWSTR lpszTitle, HPATHL hpth_in_out, const HPATHL hbase, bool bNewDialogStyle);
 bool PTHAPI            Path_CanonicalizeEx(HPATHL hpth_in_out, const HPATHL hdir_rel_base);
 size_t PTHAPI          Path_NormalizeEx(HPATHL hpth_in_out, const HPATHL hpth_wrkdir, bool bRealPath, bool bSearchPathIfRelative);

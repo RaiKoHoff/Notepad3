@@ -1022,17 +1022,19 @@ bool PTHAPI Path_IsValidUNC(const HPATHL hpth)
 // ----------------------------------------------------------------------------
 
 
-static int _StrgComparePathNormalized(const HPATHL hpth1, const HPATHL hpth2)
+static int _ComparePathTextOrdinal(LPCWSTR first, int firstLength, LPCWSTR second, int secondLength)
 {
-    if (Path_IsEmpty(hpth1)) { return -1; }
-    if (Path_IsEmpty(hpth2)) { return +1; }
+    if (StrIsEmptyW(first)) { return -1; }
+    if (StrIsEmptyW(second)) { return +1; }
 
     // use locale-independent ordinal comparison (matches NTFS case mapping)
-    int const result = CompareStringOrdinal(
-        Path_Get(hpth1), (int)Path_GetLength(hpth1),
-        Path_Get(hpth2), (int)Path_GetLength(hpth2),
-        TRUE);
-    return result - CSTR_EQUAL;
+    return CompareStringOrdinal(first, firstLength, second, secondLength, TRUE) - CSTR_EQUAL;
+}
+
+static int _StrgComparePathNormalized(const HPATHL hpth1, const HPATHL hpth2)
+{
+    return _ComparePathTextOrdinal(Path_Get(hpth1), (int)Path_GetLength(hpth1),
+                                   Path_Get(hpth2), (int)Path_GetLength(hpth2));
 }
 // ----------------------------------------------------------------------------
 
@@ -1082,6 +1084,10 @@ extern "C++" int Path_StrgComparePathText(HPATHL first, HPATHL second, LPCWSTR b
 
 extern "C++" int Path_StrgComparePathText(HPATHL first, LPCWSTR second, LPCWSTR base, bool normalize)
 {
+    if (!normalize) {
+        // Allocation-free, so an exact match survives low memory.
+        return _ComparePathTextOrdinal(Path_Get(first), (int)Path_GetLength(first), second, -1);
+    }
     HPATHL const copy = Path_Allocate(second ? second : L"");
     int const cmp = _PathStrgComparePath(first, copy, NULL, base, normalize);
     Path_Release(copy);
@@ -1685,6 +1691,14 @@ LPCWSTR PTHAPI Path_FindExtension(const HPATHL hpth)
     StrgSanitize(hstr);
     return pdot ? pdot : &StrgGet(hstr)[StrgGetLength(hstr)];
 }
+
+extern "C++" LPCWSTR Path_FindExtensionPath(LPCWSTR path)
+{
+    LPCWSTR const pfile = Path_FindFileNamePath(path);
+    if (!pfile) { return NULL; }
+    LPCWSTR const pdot = wcsrchr(pfile, L'.');
+    return pdot ? pdot : pfile + wcslen(pfile);
+}
 // ----------------------------------------------------------------------------
 
 
@@ -1887,11 +1901,11 @@ bool PTHAPI Path_GetFileAttributesEx(const HPATHL hpth, GET_FILEEX_INFO_LEVELS l
 // ----------------------------------------------------------------------------
 
 
-HANDLE PTHAPI Path_CreateFile(const HPATHL hpth, DWORD dwAccess, DWORD dwShare,
-                              LPSECURITY_ATTRIBUTES lpSA, DWORD dwCreation,
-                              DWORD dwFlagsAndAttrs, HANDLE hTemplate)
+extern "C++" HANDLE Path_CreateFilePath(LPCWSTR path, DWORD dwAccess, DWORD dwShare,
+                                        LPSECURITY_ATTRIBUTES lpSA, DWORD dwCreation,
+                                        DWORD dwFlagsAndAttrs, HANDLE hTemplate)
 {
-    HPATHL hxpth = Path_Allocate(PathGet(hpth));
+    HPATHL hxpth = Path_Allocate(path);
     PrependLongPathPrefix(hxpth);
     HANDLE const hFile = CreateFileW(PathGet(hxpth), dwAccess, dwShare,
                                      lpSA, dwCreation, dwFlagsAndAttrs, hTemplate);
@@ -1899,6 +1913,13 @@ HANDLE PTHAPI Path_CreateFile(const HPATHL hpth, DWORD dwAccess, DWORD dwShare,
     Path_Release(hxpth);
     SetLastError(error);
     return hFile;
+}
+
+HANDLE PTHAPI Path_CreateFile(const HPATHL hpth, DWORD dwAccess, DWORD dwShare,
+                              LPSECURITY_ATTRIBUTES lpSA, DWORD dwCreation,
+                              DWORD dwFlagsAndAttrs, HANDLE hTemplate)
+{
+    return Path_CreateFilePath(PathGet(hpth), dwAccess, dwShare, lpSA, dwCreation, dwFlagsAndAttrs, hTemplate);
 }
 // ----------------------------------------------------------------------------
 
@@ -2374,10 +2395,10 @@ bool PTHAPI Path_CreateFavLnk(LPCWSTR lpszLinkName, const HPATHL hTargetPth, con
     if (StrIsEmptyW(lpszLinkName)) { return true; }
     if (!hDirPth) { return false; }
     LPCWSTR const directory = Path_Get(hDirPth);
-    return Path_CreateFavLnkPath(lpszLinkName, hTargetPth, directory ? directory : L"");
+    return Path_CreateFavLnkPath(lpszLinkName, Path_Get(hTargetPth), directory ? directory : L"");
 }
 
-extern "C++" bool Path_CreateFavLnkPath(LPCWSTR lpszLinkName, const HPATHL hTargetPth, LPCWSTR directory)
+extern "C++" bool Path_CreateFavLnkPath(LPCWSTR lpszLinkName, LPCWSTR target, LPCWSTR directory)
 {
     if (StrIsEmptyW(lpszLinkName)) {
         return true;
@@ -2385,7 +2406,7 @@ extern "C++" bool Path_CreateFavLnkPath(LPCWSTR lpszLinkName, const HPATHL hTarg
 
     bool bSucceeded = false;
 
-    if (!directory || !Path_Get(hTargetPth)) {
+    if (!directory || !target) {
         return false;
     }
     OwnedPath const hlnk_pth(Path_Allocate(directory));
@@ -2412,7 +2433,7 @@ extern "C++" bool Path_CreateFavLnkPath(LPCWSTR lpszLinkName, const HPATHL hTarg
             {
                 /*MultiByteToWideChar(CP_ACP,MB_PRECOMPOSED,tchLnkFileName,-1,wsz,MAX_PATH_EXPLICIT);*/
 
-                if (SUCCEEDED(psl->lpVtbl->SetPath(psl, Path_Get(hTargetPth))) &&
+                if (SUCCEEDED(psl->lpVtbl->SetPath(psl, target)) &&
                     SUCCEEDED(ppf->lpVtbl->Save(ppf, Path_Get(hlnk_pth.get()), true))) {
                     bSucceeded = true;
                 }
@@ -2432,9 +2453,9 @@ extern "C++" bool Path_CreateFavLnkPath(LPCWSTR lpszLinkName, const HPATHL hTarg
 //
 //  Modified to create a desktop link to Notepad3
 //
-bool PTHAPI Path_CreateDeskLnk(const HPATHL hDocumentPath, LPCWSTR pszDescription)
+bool PTHAPI Path_CreateDeskLnk(LPCWSTR pszDocumentPath, LPCWSTR pszDescription)
 {
-    if (Path_IsEmpty(hDocumentPath)) {
+    if (StrIsEmptyW(pszDocumentPath)) {
         return true;
     }
 
@@ -2449,7 +2470,7 @@ bool PTHAPI Path_CreateDeskLnk(const HPATHL hDocumentPath, LPCWSTR pszDescriptio
     try {
         std::wstring lnkfile(PATHLONG_MAX_CCH + 1, L'\xffff'); // Detect missing Shell termination.
         BOOL fMustCopy = FALSE;
-        if (SHGetNewLinkInfoW(Path_Get(hDocumentPath), Path_Get(hdsk_pth), lnkfile.data(), &fMustCopy, SHGNLI_PREFIXNAME) &&
+        if (SHGetNewLinkInfoW(pszDocumentPath, Path_Get(hdsk_pth), lnkfile.data(), &fMustCopy, SHGNLI_PREFIXNAME) &&
             lnkfile.find(L'\0') != std::wstring::npos) {
 
             IShellLink* psl = NULL;
@@ -2458,7 +2479,7 @@ bool PTHAPI Path_CreateDeskLnk(const HPATHL hDocumentPath, LPCWSTR pszDescriptio
                     IID_IShellLink, (void**)&psl))) {
 
                 try {
-                    LPCWSTR const document = Path_Get(hDocumentPath);
+                    LPCWSTR const document = pszDocumentPath;
                     std::wstring args = L"-n ";
                     bool const quote = document[0] != L'"';
                     if (quote) { args += L'"'; }

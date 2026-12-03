@@ -49,7 +49,7 @@ static bool failModuleLookup;
 static bool failModuleSnapshot;
 static bool changeModuleDuringPlacement;
 static std::wstring moduleText = L"C:\\Program Files\\Notepad3.exe";
-static HPATHL failOnPath;
+static LPCWSTR failOnText;
 static DWORD reportedError;
 static int reportedErrors;
 static LPCWSTR reportedContext;
@@ -79,10 +79,13 @@ void Path_Release(HPATHL path) {
     if (path) { ++releasedPaths; delete AsPath(path); }
 }
 LPCWSTR Path_Get(HPATHL path) {
-    if (path && path == failOnPath) { failNextNew = true; }
     return path ? AsPath(path)->text.c_str() : nullptr;
 }
 bool Path_IsNotEmpty(HPATHL path) { return path && !AsPath(path)->text.empty(); }
+bool StrIsNotEmpty(LPCWSTR text) {
+    if (text && text == failOnText) { failNextNew = true; }
+    return text && *text;
+}
 void Path_GetModuleFilePath(HPATHL path) {
     AsPath(path)->text = L"C:\\Program Files\\Notepad3.exe";
     if (injectArgumentFailure) { failNextNew = true; }
@@ -318,7 +321,7 @@ int main()
     StringCchCopyW(Settings2.AppUserModelID, COUNTOF(Settings2.AppUserModelID), L"NP3.Test");
     saveResult = true;
 
-    CHECK(DialogNewWindow(nullptr, false, filePath, nullptr));
+    CHECK(DialogNewWindow(nullptr, false, file.text.c_str(), nullptr));
     CHECK(launches == 1 && saves == 0);
     CHECK(launchedFile == L"C:\\Program Files\\Notepad3.exe");
     CHECK(launchedArguments == L"-appid=\"NP3.Test\" -sysmru=\"0\" -f \"C:\\Settings Folder\\Notepad3.ini\" -n -pos 10,20,800,600,96,0,110 \"C:\\Notes\\some file.txt\"");
@@ -329,7 +332,7 @@ int main()
 #if NEW_WINDOW_MODULE_TEXT
     launches = reportedErrors = 0;
     changeModuleDuringPlacement = true;
-    CHECK(DialogNewWindow(nullptr, false, filePath, nullptr));
+    CHECK(DialogNewWindow(nullptr, false, file.text.c_str(), nullptr));
     changeModuleDuringPlacement = false;
     CHECK(launches == 1 && launchedFile == L"C:\\Program Files\\Notepad3.exe");
     moduleText = L"C:\\Program Files\\Notepad3.exe";
@@ -368,16 +371,16 @@ int main()
 
     launches = reportedErrors = 0;
     file.text = L"C:\\Notes\\a-long-filename-that-requires-reallocation.txt";
-    failOnPath = filePath;
-    CHECK(!DialogNewWindow(nullptr, false, filePath, nullptr));
-    failOnPath = nullptr;
+    failOnText = file.text.c_str();
+    CHECK(!DialogNewWindow(nullptr, false, file.text.c_str(), nullptr));
+    failOnText = nullptr;
     CHECK(launches == 0 && !failNextNew && reportedErrors == 1 && reportedError == ERROR_OUTOFMEMORY);
     CHECK(allocatedPaths == releasedPaths);
 
     launches = reportedErrors = 0;
     Paths.IniFile = L"\"already quoted.ini\"";
     file.text = L"\"already quoted.txt\"";
-    CHECK(DialogNewWindow(nullptr, false, filePath, nullptr));
+    CHECK(DialogNewWindow(nullptr, false, file.text.c_str(), nullptr));
     CHECK(launches == 1 && launchedArguments ==
         L"-appid=\"NP3.Test\" -sysmru=\"0\" -f \"already quoted.ini\" -n \"already quoted.txt\"");
     CHECK(allocatedPaths == releasedPaths);
@@ -394,7 +397,7 @@ int main()
 
     launches = saves = 0;
     saveResult = false;
-    CHECK(!DialogNewWindow(nullptr, true, filePath, nullptr));
+    CHECK(!DialogNewWindow(nullptr, true, file.text.c_str(), nullptr));
     CHECK(launches == 0 && saves == 1 && allocatedPaths == releasedPaths);
 
     launches = saves = 0;

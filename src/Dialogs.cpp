@@ -1738,7 +1738,7 @@ CASE_WM_CTLCOLOR_SET:
                     bool const hasDirectory = Path_IsNotEmpty(Paths.CurrentFile);
                     std::wstring directory;
                     if (hasDirectory) {
-                        directory.assign(Path_DirectoryView(Paths.CurrentFile));
+                        directory.assign(Path_DirectoryViewText(Path_Get(Paths.CurrentFile)));
                         if (directory.size() == 2 && directory[1] == L':') {
                             directory.push_back(L'\\');
                         }
@@ -2439,10 +2439,23 @@ CASE_WM_CTLCOLOR_SET:
 //
 //  AddToFavDlg()
 //
-bool AddToFavDlg(HWND hwnd, const HPATHL hTargetPth)
+bool AddToFavDlg(HWND hwnd, LPCWSTR targetPath)
 {
+    // The modal dialog can dispatch messages that replace the caller's buffer.
+    std::wstring target;
+    try {
+        target.assign(targetPath ? targetPath : L"");
+    }
+    catch (const std::bad_alloc&) {
+        InfoBoxLastError(L"AddToFavDlg", ERROR_OUTOFMEMORY);
+        return false;
+    }
+    catch (const std::length_error&) {
+        InfoBoxLastError(L"AddToFavDlg", ERROR_INSUFFICIENT_BUFFER);
+        return false;
+    }
     WCHAR szDisplayName[INTERNET_MAX_URL_LENGTH] = { L'\0' };
-    Path_GetDisplayName(szDisplayName, COUNTOF(szDisplayName), hTargetPth, NULL, true);
+    Path_GetDisplayNamePath(szDisplayName, COUNTOF(szDisplayName), target.c_str(), NULL, true);
 
     INT_PTR const iResult = ThemedDialogBoxParam(
         Globals.hLngResContainer,
@@ -2452,7 +2465,7 @@ bool AddToFavDlg(HWND hwnd, const HPATHL hTargetPth)
 
     if (IsYesOkay(iResult)) {
         StringCchCat(szDisplayName, COUNTOF(szDisplayName), L".lnk");
-        if (!Path_CreateFavLnkPath(szDisplayName, hTargetPth, Settings.FavoritesDir.c_str())) {
+        if (!Path_CreateFavLnkPath(szDisplayName, target.c_str(), Settings.FavoritesDir.c_str())) {
             InfoBoxLng(MB_ICONWARNING,NULL,IDS_MUI_FAV_FAILURE);
             return false;
         }
@@ -2811,7 +2824,7 @@ static bool _FileMRU_HandleContextCmd(HWND hwnd, HWND hwndLV, UINT idCmd)
                 }
                 // don't remove myself
                 int iCur = 0;
-                if (!MRU_FindPath(Globals.pFileMRU, Paths.CurrentFile, &iCur)) {
+                if (!MRU_FindPath(Globals.pFileMRU, Path_Get(Paths.CurrentFile), &iCur)) {
                     iCur = -1;
                 }
                 if (iCur != item) {
@@ -2971,7 +2984,7 @@ static void _FileMRU_HandleSelection(HWND hwnd, HWND hwndLV, UINT command)
     }
     if (!Path_IsExistingFile(path) || command == IDC_REMOVE) {
         int current = 0;
-        if (!MRU_FindPath(Globals.pFileMRU, Paths.CurrentFile, &current)) { current = -1; }
+        if (!MRU_FindPath(Globals.pFileMRU, Path_Get(Paths.CurrentFile), &current)) { current = -1; }
         LONG const answer = IsYesOkay(command) ? InfoBoxLng(MB_YESNO | MB_ICONWARNING, NULL, IDS_MUI_ERR_MRUDLG)
                             : ((current == item) ? IDNO : IDYES);
         if (data->closed || data->generation != generation) {
@@ -3208,7 +3221,7 @@ CASE_WM_CTLCOLOR_SET:
                     DialogEnableControl(hwnd, IDOK, (cnt > 0));
                     // can't discard current file (its myself)
                     int cur = 0;
-                    if (!MRU_FindPath(Globals.pFileMRU, Paths.CurrentFile, &cur)) {
+                    if (!MRU_FindPath(Globals.pFileMRU, Path_Get(Paths.CurrentFile), &cur)) {
                         cur = -1;
                     }
                     int const item = ListView_GetNextItem(hwndLV, -1, LVNI_ALL | LVNI_SELECTED);
@@ -5501,7 +5514,7 @@ void RestorePrevScreenPos(HWND hwnd)
 //
 //  DialogNewWindow()
 //
-static bool _PrepareNewWindowArguments(HWND hwnd, const HPATHL hFilePath, WININFO* wi, std::wstring& result)
+static bool _PrepareNewWindowArguments(HWND hwnd, LPCWSTR filePath, WININFO* wi, std::wstring& result)
 {
     try {
         WCHAR wch[SMALL_BUFFER + 32] = { L'\0' }; // fits -appid="<AppUserModelID>"
@@ -5530,9 +5543,9 @@ static bool _PrepareNewWindowArguments(HWND hwnd, const HPATHL hFilePath, WININF
             parameters += wch;
         }
 
-        if (Path_IsNotEmpty(hFilePath)) {
+        if (StrIsNotEmpty(filePath)) {
             parameters += L" ";
-            appendQuotedPath(Path_Get(hFilePath));
+            appendQuotedPath(filePath);
         }
         result.swap(parameters);
         return true;
@@ -5547,7 +5560,7 @@ static bool _PrepareNewWindowArguments(HWND hwnd, const HPATHL hFilePath, WININF
     }
 }
 
-bool DialogNewWindow(HWND hwnd, bool bSaveBeforeOpen, const HPATHL hFilePath, WININFO* wi)
+bool DialogNewWindow(HWND hwnd, bool bSaveBeforeOpen, LPCWSTR filePath, WININFO* wi)
 {
     if (bSaveBeforeOpen && !FileSave(FSF_Ask)) {
         return false;
@@ -5560,7 +5573,7 @@ bool DialogNewWindow(HWND hwnd, bool bSaveBeforeOpen, const HPATHL hFilePath, WI
             return false;
         }
         std::wstring parameters;
-        if (_PrepareNewWindowArguments(hwnd, hFilePath, wi, parameters)) {
+        if (_PrepareNewWindowArguments(hwnd, filePath, wi, parameters)) {
             SHELLEXECUTEINFO sei = { sizeof(SHELLEXECUTEINFO) };
             sei.fMask = SEE_MASK_NOASYNC | SEE_MASK_NOZONECHECKS;
             sei.hwnd = hwnd;
@@ -6056,7 +6069,7 @@ void DialogGrepWin(HWND hwnd, LPCWSTR searchPattern)
         if (optionsReady && Path_Get(hGrepWinIniPath)) {
             bool const iniExists = Path_IsExistingFile(hGrepWinIniPath);
             std::wstring_view const searchDir = Path_IsNotEmpty(Paths.CurrentFile)
-                ? Path_DirectoryView(Paths.CurrentFile) : std::wstring_view(Paths.WorkingDirectory.c_str());
+                ? Path_DirectoryViewText(Path_Get(Paths.CurrentFile)) : std::wstring_view(Paths.WorkingDirectory.c_str());
             prepared = _PrepareGrepWinArguments(bIsPortableApps, iniExists, options.c_str(),
                 searchPattern, Path_Get(hGrepWinIniPath), searchDir, params);
         }
@@ -6201,7 +6214,7 @@ static std::wstring s_wchCachedFilePath;
 
 // ----------------------------------------------------------------------------
 
-void SetWindowTitle(HWND hwnd, const HPATHL pthFilePath, const TITLEPROPS_T properties, LPCWSTR lpszExcerpt, bool forceRedraw)
+void SetWindowTitle(HWND hwnd, LPCWSTR filePath, const TITLEPROPS_T properties, LPCWSTR lpszExcerpt, bool forceRedraw)
 {
     static TITLEPROPS_T s_properties = { 0 };
     static WCHAR        s_compTitleExcerpt[MIDSZ_BUFFER] = { L'\0' };
@@ -6209,6 +6222,7 @@ void SetWindowTitle(HWND hwnd, const HPATHL pthFilePath, const TITLEPROPS_T prop
 
     bool bExcerptChanged = false;
     bool bFilePathChanged = false;
+    size_t const filePathLength = filePath ? wcslen(filePath) : 0;
 
     if (s_bFreezeAppTitle) {
         return;
@@ -6247,9 +6261,9 @@ void SetWindowTitle(HWND hwnd, const HPATHL pthFilePath, const TITLEPROPS_T prop
         }
     }
     // assuming path is normalized (for speed)
-    if (s_wchCachedFilePath.empty() || Path_IsEmpty(pthFilePath) ||
+    if (s_wchCachedFilePath.empty() || filePathLength == 0 ||
         CompareStringOrdinal(s_wchCachedFilePath.c_str(), static_cast<int>(s_wchCachedFilePath.size()),
-            Path_Get(pthFilePath), static_cast<int>(Path_GetLength(pthFilePath)), TRUE) != CSTR_EQUAL) {
+            filePath, static_cast<int>(filePathLength), TRUE) != CSTR_EQUAL) {
         forceRedraw = true;
         bFilePathChanged = true;
     }
@@ -6269,8 +6283,8 @@ void SetWindowTitle(HWND hwnd, const HPATHL pthFilePath, const TITLEPROPS_T prop
     }
     if (bFilePathChanged) {
         try {
-            if (Path_IsNotEmpty(pthFilePath)) {
-                s_wchCachedFilePath.assign(Path_Get(pthFilePath), Path_GetLength(pthFilePath));
+            if (filePathLength > 0) {
+                s_wchCachedFilePath.assign(filePath, filePathLength);
             }
             else {
                 s_wchCachedFilePath.clear();
@@ -6348,23 +6362,23 @@ void SetWindowTitle(HWND hwnd, const HPATHL pthFilePath, const TITLEPROPS_T prop
         StringCchPrintf(szExcrptQuot, COUNTOF(szExcrptQuot), szExcrptFmt, szExcrpt);
         StringCchCat(szTitle, COUNTOF(szTitle), szExcrptQuot);
     }
-    else if (Path_IsNotEmpty(pthFilePath)) {
+    else if (filePathLength > 0) {
 
         if (properties.iFormat < 2) {
             if (bRebuildDisplayName) {
-                Path_GetDisplayName(s_wchCachedDisplayName, COUNTOF(s_wchCachedDisplayName), pthFilePath, s_szUntitled, true);
+                Path_GetDisplayNamePath(s_wchCachedDisplayName, COUNTOF(s_wchCachedDisplayName), filePath, s_szUntitled, true);
             }
             StringCchCat(szTitle, COUNTOF(szTitle), s_wchCachedDisplayName);
             if (properties.iFormat == 1) {
                 std::wstring_view const directory = Path_DirectoryViewText(
-                    s_wchCachedFilePath.empty() ? Path_Get(pthFilePath) : s_wchCachedFilePath.c_str());
+                    s_wchCachedFilePath.empty() ? filePath : s_wchCachedFilePath.c_str());
                 StringCchCat(szTitle, COUNTOF(szTitle), L" [");
                 StringCchCatNW(szTitle, COUNTOF(szTitle), directory.data(), directory.size());
                 StringCchCat(szTitle, COUNTOF(szTitle), L"]");
             }
         }
         else {
-            StringCchCat(szTitle, COUNTOF(szTitle), Path_Get(pthFilePath));
+            StringCchCat(szTitle, COUNTOF(szTitle), filePath);
         }
     }
     else {

@@ -108,10 +108,10 @@ int main()
     path = Path_Allocate(L"C:\\target\\file.txt");
     CHECK(path != nullptr);
     TestSetShellMode(1);
-    CHECK(Path_CreateFavLnkPath(L"sample", path, L"C:\\favorites"));
+    CHECK(Path_CreateFavLnkPath(L"sample", Path_Get(path), L"C:\\favorites"));
     CHECK(TestShellSaves() == 1 && wcscmp(TestShellSavePath(), L"C:\\favorites\\sample.lnk") == 0);
     TestSetShellMode(5);
-    CHECK(!Path_CreateFavLnkPath(L"sample", path, L"C:\\favorites") && TestShellSaves() == 0);
+    CHECK(!Path_CreateFavLnkPath(L"sample", Path_Get(path), L"C:\\favorites") && TestShellSaves() == 0);
     TestSetShellMode(0);
     Path_Release(path);
 

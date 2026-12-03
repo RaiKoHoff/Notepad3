@@ -489,40 +489,40 @@ int main()
 
 #if HAS_DEFAULT_DIRECTORY_HELPER
     std::wstring overrideDirectory = L"previous";
-    CHECK(_SetDefaultDirectoryFromFile(overrideDirectory, Paths.CurrentFile) == ERROR_SUCCESS);
+    CHECK(_SetDefaultDirectoryFromFile(overrideDirectory, Path_Get(Paths.CurrentFile)) == ERROR_SUCCESS);
     CHECK(overrideDirectory == L"C:\\work");
     CHECK(Path_Reset(Paths.CurrentFile, L"C:\\file.txt") > 0);
-    CHECK(_SetDefaultDirectoryFromFile(overrideDirectory, Paths.CurrentFile) == ERROR_SUCCESS);
+    CHECK(_SetDefaultDirectoryFromFile(overrideDirectory, Path_Get(Paths.CurrentFile)) == ERROR_SUCCESS);
     CHECK(overrideDirectory == L"C:\\");
     CHECK(Path_Reset(Paths.CurrentFile, L"folder\\/file.txt") > 0);
-    CHECK(_SetDefaultDirectoryFromFile(overrideDirectory, Paths.CurrentFile) == ERROR_SUCCESS);
+    CHECK(_SetDefaultDirectoryFromFile(overrideDirectory, Path_Get(Paths.CurrentFile)) == ERROR_SUCCESS);
     CHECK(overrideDirectory == L"folder\\");
     CHECK(Path_Reset(Paths.CurrentFile, L"\\file.txt") > 0);
-    CHECK(_SetDefaultDirectoryFromFile(overrideDirectory, Paths.CurrentFile) == ERROR_SUCCESS);
+    CHECK(_SetDefaultDirectoryFromFile(overrideDirectory, Path_Get(Paths.CurrentFile)) == ERROR_SUCCESS);
     CHECK(overrideDirectory.empty());
     CHECK(Path_Reset(Paths.CurrentFile, L"C:\\work\\document.txt") > 0);
     overrideDirectory = L"previous";
     failHeap = true;
 #if STANDARD_DIRECTORY_CACHE
-    CHECK(_SetDefaultDirectoryFromFile(overrideDirectory, Paths.CurrentFile) == ERROR_SUCCESS);
+    CHECK(_SetDefaultDirectoryFromFile(overrideDirectory, Path_Get(Paths.CurrentFile)) == ERROR_SUCCESS);
     CHECK(failHeap && overrideDirectory == L"C:\\work");
     failHeap = false;
     overrideDirectory = L"previous";
 #else
-    CHECK(_SetDefaultDirectoryFromFile(overrideDirectory, Paths.CurrentFile) == ERROR_OUTOFMEMORY);
+    CHECK(_SetDefaultDirectoryFromFile(overrideDirectory, Path_Get(Paths.CurrentFile)) == ERROR_OUTOFMEMORY);
     CHECK(!failHeap && overrideDirectory == L"previous");
 #endif
     Path_Reset(Paths.CurrentFile, longFile.c_str());
     failNew = true;
-    CHECK(_SetDefaultDirectoryFromFile(overrideDirectory, Paths.CurrentFile) == ERROR_OUTOFMEMORY);
+    CHECK(_SetDefaultDirectoryFromFile(overrideDirectory, Path_Get(Paths.CurrentFile)) == ERROR_OUTOFMEMORY);
     CHECK(!failNew && overrideDirectory == L"previous");
     failLength = true;
-    CHECK(_SetDefaultDirectoryFromFile(overrideDirectory, Paths.CurrentFile) == ERROR_INSUFFICIENT_BUFFER);
+    CHECK(_SetDefaultDirectoryFromFile(overrideDirectory, Path_Get(Paths.CurrentFile)) == ERROR_INSUFFICIENT_BUFFER);
     CHECK(!failLength && overrideDirectory == L"previous");
     CHECK(_SetDefaultDirectoryFromFile(overrideDirectory, nullptr) == ERROR_INVALID_DATA);
     CHECK(overrideDirectory == L"previous");
     Path_Empty(Paths.CurrentFile, false);
-    CHECK(_SetDefaultDirectoryFromFile(overrideDirectory, Paths.CurrentFile) == ERROR_INVALID_DATA);
+    CHECK(_SetDefaultDirectoryFromFile(overrideDirectory, Path_Get(Paths.CurrentFile)) == ERROR_INVALID_DATA);
     CHECK(overrideDirectory == L"previous");
 #endif
 

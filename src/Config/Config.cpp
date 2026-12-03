@@ -916,12 +916,18 @@ bool IniFileIterateSection(LPCWSTR iniPath, LPCWSTR lpSectionName, IterSectionFu
 //
 //  AddFilePathToRecentDocs()
 //
-extern "C" void AddFilePathToRecentDocs(const HPATHL hpthFile)
+extern "C" void AddFilePathToRecentDocs(LPCWSTR path)
 {
-    if (Path_IsEmpty(hpthFile)) {
+    if (StrIsEmpty(path)) {
         return;
     }
-    HPATHL const hpth = Path_Copy(hpthFile);
+    HPATHL const hpth = Path_Allocate(path);
+    // SHAddToRecentDocs(NULL) clears the user's whole recent-documents list.
+    if (!Path_Get(hpth)) {
+        Path_Release(hpth);
+        DiagLog(L"Recent documents: path allocation failed\n");
+        return;
+    }
     Path_CanonicalizeEx(hpth, NULL);
 
     if (Flags.ShellUseSystemMRU) {
@@ -2993,16 +2999,15 @@ bool MRU_Add(LPMRULIST pmru, LPCWSTR pszNew, cpi_enc_t iEnc, DocPos iPos, DocPos
 }
 
 
-static bool _MRU_FindPathChecked(LPMRULIST pmru, const HPATHL hpth, int* iIndex, bool* found)
+static bool _MRU_FindPathChecked(LPMRULIST pmru, LPCWSTR path, int* iIndex, bool* found)
 {
     *iIndex = 0;
     *found = false;
     if (!pmru) { return true; }
-    if (!hpth) { return false; }
-    LPCWSTR const text = Path_Get(hpth) ? Path_Get(hpth) : L"";
-    HPATHL const hcpy = Path_Allocate(text);
+    if (!path) { return false; }
+    HPATHL const hcpy = Path_Allocate(path);
     HPATHL const hcmp = Path_Allocate(NULL);
-    bool complete = hcpy && hcmp && Path_Get(hcpy) && wcscmp(Path_Get(hcpy), text) == 0 &&
+    bool complete = hcpy && hcmp && Path_Get(hcpy) && wcscmp(Path_Get(hcpy), path) == 0 &&
         Path_AbsoluteFromAppChecked(hcpy, true);
     if (complete) {
         int i = 0;
@@ -3027,17 +3032,16 @@ static bool _MRU_FindPathChecked(LPMRULIST pmru, const HPATHL hpth, int* iIndex,
     return complete;
 }
 
-bool MRU_FindPath(LPMRULIST pmru, const HPATHL hpth, int* iIndex)
+bool MRU_FindPath(LPMRULIST pmru, LPCWSTR path, int* iIndex)
 {
     bool found = false;
-    return _MRU_FindPathChecked(pmru, hpth, iIndex, &found) && found;
+    return _MRU_FindPathChecked(pmru, path, iIndex, &found) && found;
 }
 
 
-static bool _MRU_StorePath(LPMRULIST pmru, int i, const HPATHL hpth, bool bRelativePath, bool bUnexpandMyDocs,
+static bool _MRU_StorePath(LPMRULIST pmru, int i, LPCWSTR text, bool bRelativePath, bool bUnexpandMyDocs,
                           cpi_enc_t iEnc, DocPos iPos, DocPos iSelAnc, LPCWSTR pszBookMarks)
 {
-    LPCWSTR const text = Path_Get(hpth) ? Path_Get(hpth) : L"";
     LPWSTR newItem = NULL;
     if (bRelativePath) {
         HPATHL const hpth_cpy = Path_Allocate(text);
@@ -3082,26 +3086,26 @@ static bool _MRU_StorePath(LPMRULIST pmru, int i, const HPATHL hpth, bool bRelat
     return true;
 }
 
-extern "C++" bool MRU_AddPathChecked(LPMRULIST pmru, const HPATHL hpth, bool bRelativePath, bool bUnexpandMyDocs,
+extern "C++" bool MRU_AddPathChecked(LPMRULIST pmru, LPCWSTR path, bool bRelativePath, bool bUnexpandMyDocs,
                  cpi_enc_t iEnc, DocPos iPos, DocPos iSelAnc, LPCWSTR pszBookMarks, bool* alreadyInList)
 {
     if (alreadyInList) { *alreadyInList = false; }
     int index = 0;
     bool found = false;
     if (!pmru || pmru->iSize <= 0 ||
-        !_MRU_FindPathChecked(pmru, hpth, &index, &found) ||
-        !_MRU_StorePath(pmru, index, hpth, bRelativePath, bUnexpandMyDocs, iEnc, iPos, iSelAnc, pszBookMarks)) {
+        !_MRU_FindPathChecked(pmru, path, &index, &found) ||
+        !_MRU_StorePath(pmru, index, path, bRelativePath, bUnexpandMyDocs, iEnc, iPos, iSelAnc, pszBookMarks)) {
         return false;
     }
     if (alreadyInList) { *alreadyInList = found; }
     return true;
 }
 
-bool MRU_AddPath(LPMRULIST pmru, const HPATHL hpth, bool bRelativePath, bool bUnexpandMyDocs,
+bool MRU_AddPath(LPMRULIST pmru, LPCWSTR path, bool bRelativePath, bool bUnexpandMyDocs,
                  cpi_enc_t iEnc, DocPos iPos, DocPos iSelAnc, LPCWSTR pszBookMarks)
 {
     bool alreadyInList = false;
-    return MRU_AddPathChecked(pmru, hpth, bRelativePath, bUnexpandMyDocs,
+    return MRU_AddPathChecked(pmru, path, bRelativePath, bUnexpandMyDocs,
         iEnc, iPos, iSelAnc, pszBookMarks, &alreadyInList) && alreadyInList;
 }
 
@@ -3360,13 +3364,13 @@ bool MRU_MergeSave(LPMRULIST pmru, bool bAddFiles, bool bRelativePath, bool bUne
 
                         int  idxInBase  = 0;
                         bool bInBase = false;
-                        if (!_MRU_FindPathChecked(pmruBase, hpth, &idxInBase, &bInBase)) { continue; }
+                        if (!_MRU_FindPathChecked(pmruBase, Path_Get(hpth), &idxInBase, &bInBase)) { continue; }
 
                         // Preserve metadata from the INI if this session did not visit the file.
                         bool const useBase = bInBase && !pmru->bDirty[i];
                         LPMRULIST const props = useBase ? pmruBase : pmru;
                         int const slot = useBase ? idxInBase : i;
-                        _MRU_StorePath(pmruBase, idxInBase, hpth, bRelativePath, bUnexpandMyDocs,
+                        _MRU_StorePath(pmruBase, idxInBase, Path_Get(hpth), bRelativePath, bUnexpandMyDocs,
                                        props->iEncoding[slot], props->iCaretPos[slot],
                                        props->iSelAnchPos[slot], props->pszBookMarks[slot]);
                     }

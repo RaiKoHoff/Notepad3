@@ -55,7 +55,7 @@ bool OpenWithDlg(HWND hwnd,LPCWSTR lpstrFile);
 #ifdef __cplusplus
 extern "C++" bool FavoritesDlg(HWND hwnd, std::wstring& path);
 #endif
-bool AddToFavDlg(HWND hwnd, HPATHL hTargetPth);
+bool AddToFavDlg(HWND hwnd, LPCWSTR targetPath);
 #ifdef __cplusplus
 extern "C++" bool FileMRUDlg(HWND hwnd, std::wstring& filePath);
 #endif
@@ -83,7 +83,7 @@ WINDOWPLACEMENT WindowPlacementFromInfo(HWND hwnd, const WININFO* pWinInfo, SCRE
 void            SnapToWinInfoPos(HWND hwnd, const WININFO winInfo, SCREEN_MODE mode, UINT nCmdShow);
 void            RestorePrevScreenPos(HWND hwnd);
 
-bool DialogNewWindow(HWND hwnd, bool bSaveBeforeOpen, const HPATHL hFilePath, WININFO* wi);
+bool DialogNewWindow(HWND hwnd, bool bSaveBeforeOpen, LPCWSTR filePath, WININFO* wi);
 void DialogFileBrowse(HWND hwnd);
 void DialogGrepWin(HWND hwnd, LPCWSTR searchPattern);
 void DialogAdminExe(HWND hwnd,bool);
@@ -115,7 +115,7 @@ typedef struct TITLEPROPS_T {
     bool bViewOnly;
 } TITLEPROPS_T;
 
-void SetWindowTitle(HWND hwnd, const HPATHL pthFilePath, TITLEPROPS_T properties, LPCWSTR lpszExcerpt, bool forceRedraw);
+void SetWindowTitle(HWND hwnd, LPCWSTR filePath, TITLEPROPS_T properties, LPCWSTR lpszExcerpt, bool forceRedraw);
 
 void SetAdditionalTitleInfo(LPCWSTR lpszAddTitleInfo);
 void AppendAdditionalTitleInfo(LPCWSTR lpszAddTitleInfo);

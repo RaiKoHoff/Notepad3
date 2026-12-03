@@ -73,6 +73,10 @@ LPCWSTR TestRawFileName(LPCWSTR path);
 DWORD TestRawBasicAttributes(LPCWSTR path);
 void TestSetBasicAttributeMode(int mode);
 #endif
+#if HAS_EXTENSION_TEXT
+LPCWSTR TestRawExtension(LPCWSTR path);
+int TestCompareRawText(HPATHL first, LPCWSTR second, LPCWSTR base, bool normalize);
+#endif
 
 static int failures;
 #define CHECK(expr) do { if (!(expr)) { fprintf(stderr, "line %d: %s\n", __LINE__, #expr); ++failures; } } while (0)
@@ -731,6 +735,19 @@ int main(void)
     CHECK(retriedExtension && retriedExtension == Path_Get(failedName));
     Path_Release(failedName);
     CHECK(Path_FindFileName(NULL) == NULL && Path_FindExtension(NULL) == NULL);
+#if HAS_EXTENSION_TEXT
+    CHECK(TestRawExtension(NULL) == NULL);
+    LPCWSTR const rawExtensionCases[] = {
+        L"", L"name", L"name.txt", L"archive.tar.gz", L".hidden", L"C:\\dir.name\\file",
+        L"C:\\dir\\file.txt", L"C:/dir/file.md", L"\\\\server\\share.ext", L"\\\\?\\C:\\dir\\file.log",
+    };
+    for (size_t i = 0; i < ARRAYSIZE(rawExtensionCases); ++i) {
+        CHECK(Path_Reset(other, rawExtensionCases[i]) > 0);
+        LPCWSTR const rawExtension = TestRawExtension(rawExtensionCases[i]);
+        CHECK(rawExtension && wcscmp(rawExtension, Path_FindExtension(other)) == 0);
+        CHECK(rawExtension && rawExtension - rawExtensionCases[i] == Path_FindExtension(other) - Path_Get(other));
+    }
+#endif
 
     TestSetShellMode(1);
     CHECK(Path_Reset(path, L"C:\\shortcut.lnk") > 0);
@@ -921,6 +938,23 @@ int main(void)
     CHECK(Path_Reset(path, L"one\\..\\two.txt") > 0);
     CHECK(Path_Reset(empty, expected) > 0);
     CHECK(TestCompareText(path, empty, base, true) == Path_StrgComparePath(path, empty, other, true));
+#if HAS_EXTENSION_TEXT
+    CHECK(TestCompareRawText(path, Path_Get(empty), base, true) == Path_StrgComparePath(path, empty, other, true));
+    CHECK(Path_Reset(empty, L"") > 0);
+    LPCWSTR const exactCases[] = { L"C:\\Work\\File.txt", L"c:\\work\\file.TXT", L"C:\\Work\\Other.txt", L"" };
+    for (size_t i = 0; i < ARRAYSIZE(exactCases); ++i) {
+        CHECK(Path_Reset(other, exactCases[i]) > 0);
+        CHECK(Path_Reset(path, L"C:\\Work\\File.txt") > 0);
+        CHECK(TestCompareRawText(path, exactCases[i], NULL, false) == Path_StrgComparePath(path, other, NULL, false));
+        CHECK(TestCompareRawText(empty, exactCases[i], NULL, false) == Path_StrgComparePath(empty, other, NULL, false));
+        CHECK(TestCompareRawText(path, NULL, NULL, false) > 0);
+    }
+    // An exact match must not allocate, so it survives allocation failure.
+    TestFailHeap(1);
+    CHECK(TestCompareRawText(path, L"c:\\work\\file.TXT", NULL, false) == 0);
+    CHECK(!TestHeapFailed());
+    TestFailHeap(0);
+#endif
     CHECK(Path_Reset(empty, L"") > 0);
     CHECK(Path_Reset(path, L"%TEMP%\\subdir\\..\\item.txt") > 0);
     CHECK(Path_Reset(other, Path_Get(path)) > 0);

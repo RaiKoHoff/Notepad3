@@ -95,10 +95,10 @@ static BOOL TestCopyFile(LPCWSTR source, LPCWSTR destination, BOOL failIfExists)
     return TRUE;
 }
 static bool TestDeleteFile(HPATHL path) { deleted.emplace_back(Path_Get(path)); return true; }
-static int TestCompare(HPATHL a, HPATHL b, LPCWSTR, bool normalize)
+static int TestCompare(HPATHL a, LPCWSTR b, LPCWSTR, bool normalize)
 {
     if (normalize && failNormalizedCompare) { return -1; }
-    return CompareStringOrdinal(Path_Get(a), -1, Path_Get(b), -1, TRUE) - CSTR_EQUAL;
+    return CompareStringOrdinal(Path_Get(a), -1, b, -1, TRUE) - CSTR_EQUAL;
 }
 static void TestReport(LPCWSTR, DWORD error)
 {
@@ -113,14 +113,14 @@ static void _PruneOldDropSnapshots(DWORD) {}
 static void InstallFileWatching(bool enable) { enable ? ++watcherOn : ++watcherOff; }
 static bool IsFileChangedFlagSet() { return false; }
 static bool IsFileDeletedFlagSet() { return false; }
-static bool TestExistingFile(HPATHL) { return true; }
+static DWORD TestAttributesPath(LPCWSTR) { return FILE_ATTRIBUTE_NORMAL; }
 static void SetFileObservationData(bool, void*) {}
 static LRESULT _OnDropOneFile(HWND, HPATHL, WININFO*) { ++opened; return 0; }
 enum class InstanceLookupResult { NotFound, Found, Failed };
 static InstanceLookupResult FindOtherInstance(HWND*, HPATHL) { return InstanceLookupResult::NotFound; }
 static BOOL TestForeground(HWND) { ++foreground; return TRUE; }
 static WININFO GetMyWindowPlacement(HWND, MONITORINFO*, int, bool) { return {}; }
-static bool DialogNewWindow(HWND, bool, HPATHL, WININFO*) { ++launched; return true; }
+static bool DialogNewWindow(HWND, bool, LPCWSTR, WININFO*) { ++launched; return true; }
 static void UpdateToolbar_Now(HWND) {}
 
 #define DragQueryFileW TestDragQueryFile
@@ -135,7 +135,7 @@ static void UpdateToolbar_Now(HWND) {}
 #define InfoBoxLastError TestReport
 #define InfoBoxLng TestInfoBox
 #define IsKeyDown TestIsKeyDown
-#define Path_IsExistingFile TestExistingFile
+#define Path_GetFileAttributesPath TestAttributesPath
 #define SetForegroundWindow TestForeground
 #define IDS_MUI_DROP_NO_FILE 1
 #define IDS_MUI_DROP_CAP_EXCEEDED 2
@@ -184,7 +184,7 @@ int main()
 
     HPATHL current = _CopyStartupPath(snapshot.eff);
     Paths.CurrentFile = current;
-    CHECK(_RegisterDropSnapshot(current) && _RegisterDropSnapshot(current) && s_dropSnapshots.size() == 1);
+    CHECK(_RegisterDropSnapshot(Path_Get(current)) && _RegisterDropSnapshot(Path_Get(current)) && s_dropSnapshots.size() == 1);
     failNormalizedCompare = true;
     _CleanupDropSnapshots(false);
     CHECK(deleted.empty() && s_dropSnapshots.size() == 1);

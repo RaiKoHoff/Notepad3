@@ -3165,14 +3165,15 @@ bool Style_HasLexerForExt(const HPATHL hpath)
 //
 //  Style_SetLexerFromFile()
 //
-bool Style_SetLexerFromFile(HWND hwnd, const HPATHL hpath)
+bool Style_SetLexerFromFile(HWND hwnd, LPCWSTR path)
 {
     if (Flags.bHugeFileLoadState) {
         Style_SetDefaultLexer(hwnd);
         return true;
     }
+    if (!path) { path = L""; }
 
-    LPCWSTR    lpszExt = Path_FindExtension(hpath);
+    LPCWSTR    lpszExt = Path_FindExtensionPath(path);
     bool       bFound = false;
     PEDITLEXER pLexNew = NULL;
     PEDITLEXER pLexSniffed = NULL;
@@ -3213,10 +3214,10 @@ bool Style_SetLexerFromFile(HWND hwnd, const HPATHL hpath)
         }
     }
 
-    LPCWSTR lpszFileName = Path_FindFileName(hpath);
+    LPCWSTR lpszFileName = Path_FindFileNamePath(path);
 
     // check for filename wildcard / literal-filename match
-    if (!bFound && s_bAutoSelect && Path_IsNotEmpty(hpath)) {
+    if (!bFound && s_bAutoSelect && StrIsNotEmpty(path)) {
         pLexSniffed = Style_WildcardMatchLexer(lpszFileName);
         if (pLexSniffed) {
             pLexNew = pLexSniffed;
@@ -3224,7 +3225,7 @@ bool Style_SetLexerFromFile(HWND hwnd, const HPATHL hpath)
         }
     }
 
-    if (!bFound && s_bAutoSelect && (Path_IsNotEmpty(hpath) && *lpszExt)) {
+    if (!bFound && s_bAutoSelect && (StrIsNotEmpty(path) && *lpszExt)) {
         if (*lpszExt == L'.') {
             ++lpszExt;
         }
@@ -3291,7 +3292,7 @@ bool Style_SetLexerFromFile(HWND hwnd, const HPATHL hpath)
 //
 //  Style_MaybeBinaryFile()
 //
-bool Style_MaybeBinaryFile(HWND hwnd, const HPATHL hpath)
+bool Style_MaybeBinaryFile(HWND hwnd, LPCWSTR path)
 {
     UNREFERENCED_PARAMETER(hwnd);
 #if 0
@@ -3328,7 +3329,7 @@ bool Style_MaybeBinaryFile(HWND hwnd, const HPATHL hpath)
 
     WCHAR lpszExt[32] = { L'\0' };
     StringCchCopyW(lpszExt, COUNTOF(lpszExt), L"|");
-    StringCchCopyW(lpszExt, COUNTOF(lpszExt), Path_FindExtension(hpath));
+    StringCchCopyW(lpszExt, COUNTOF(lpszExt), Path_FindExtensionPath(path ? path : L""));
     StringCchCat(lpszExt, COUNTOF(lpszExt), L"|");
 
     size_t const len = StringCchLen(lpszExt, COUNTOF(lpszExt));
@@ -3346,7 +3347,7 @@ bool Style_MaybeBinaryFile(HWND hwnd, const HPATHL hpath)
 //
 //  Style_SetLexerFromName()
 //
-void Style_SetLexerFromName(HWND hwnd, const HPATHL hpath, LPCWSTR lpszName)
+void Style_SetLexerFromName(HWND hwnd, LPCWSTR path, LPCWSTR lpszName)
 {
     PEDITLEXER pLexNew = Style_MatchLexer(lpszName, false);
     if (pLexNew) {
@@ -3356,7 +3357,7 @@ void Style_SetLexerFromName(HWND hwnd, const HPATHL hpath, LPCWSTR lpszName)
         if (pLexNew) {
             Style_SetLexer(hwnd, pLexNew);
         } else {
-            Style_SetLexerFromFile(hwnd, hpath);
+            Style_SetLexerFromFile(hwnd, path);
         }
     }
 }
@@ -3527,7 +3528,7 @@ bool Style_GetFileFilterStr(LPWSTR lpszFilter, int cchFilter, LPWSTR lpszDefExt,
 {
     ZeroMemory(lpszFilter, cchFilter * sizeof(WCHAR));
 
-    LPCWSTR curExt = Path_FindExtension(Paths.CurrentFile);
+    LPCWSTR curExt = Path_FindExtensionPath(Path_Get(Paths.CurrentFile));
     if (StrIsNotEmpty(curExt)) {
         curExt += 1;
     }

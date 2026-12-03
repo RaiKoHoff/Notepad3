@@ -126,13 +126,13 @@ static void TestWrapperPathRelease(HPATHL path) {
     Path_Release(path);
     SetLastError(ERROR_INVALID_HANDLE);
 }
-#define Path_CreateFile TestPathCreateFileWrapper
+#define Path_CreateFilePath TestPathCreateFileWrapper
 #define CreateFileW TestWrapperCreateFileW
 #define Path_Release TestWrapperPathRelease
 #include "PathLibCreateFile.inc"
 #undef Path_Release
 #undef CreateFileW
-#undef Path_CreateFile
+#undef Path_CreateFilePath
 
 #define Path_MoveFileEx TestPathMoveFileExWrapper
 #define MoveFileExW TestWrapperMoveFileExW
@@ -203,17 +203,17 @@ int wmain()
     check("injected ALREADY_EXISTS on a file", create(conflictFile.wstring(), ERROR_ALREADY_EXISTS) == hrFileExists);
 
     TestPath wrapperPath{ L"C:\\test.ini" };
-    HANDLE const failedFile = TestPathCreateFileWrapper(&wrapperPath, GENERIC_READ, 0, nullptr, OPEN_EXISTING, 0, nullptr);
-    check("Path_CreateFile preserves open error across temporary path cleanup",
+    HANDLE const failedFile = TestPathCreateFileWrapper(L"C:\\test.ini", GENERIC_READ, 0, nullptr, OPEN_EXISTING, 0, nullptr);
+    check("Path_CreateFilePath preserves open error across temporary path cleanup",
           failedFile == INVALID_HANDLE_VALUE && GetLastError() == ERROR_ACCESS_DENIED);
     g_wrapperFile = reinterpret_cast<HANDLE>(1);
     g_wrapperError = ERROR_ALREADY_EXISTS;
-    HANDLE const existingFile = TestPathCreateFileWrapper(&wrapperPath, GENERIC_READ, 0, nullptr, OPEN_ALWAYS, 0, nullptr);
-    check("Path_CreateFile preserves existing-file success status",
+    HANDLE const existingFile = TestPathCreateFileWrapper(L"C:\\test.ini", GENERIC_READ, 0, nullptr, OPEN_ALWAYS, 0, nullptr);
+    check("Path_CreateFilePath preserves existing-file success status",
           existingFile == g_wrapperFile && GetLastError() == ERROR_ALREADY_EXISTS);
     g_wrapperError = ERROR_SUCCESS;
-    HANDLE const newFile = TestPathCreateFileWrapper(&wrapperPath, GENERIC_READ, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
-    check("Path_CreateFile preserves new-file success status",
+    HANDLE const newFile = TestPathCreateFileWrapper(L"C:\\test.ini", GENERIC_READ, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
+    check("Path_CreateFilePath preserves new-file success status",
           newFile == g_wrapperFile && GetLastError() == ERROR_SUCCESS);
     bool const moved = TestPathMoveFileExWrapper(L"C:\\source.ini", &wrapperPath, 0);
     check("Path_MoveFileEx preserves move error across temporary path cleanup",

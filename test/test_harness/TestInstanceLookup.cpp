@@ -109,7 +109,7 @@ static LRESULT _OnDropOneFile(HWND, HPATHL, WININFO*) { ++openedDrops; return 0;
 static BOOL TestSetForegroundWindow(HWND) { ++focusedWindows; return TRUE; }
 static LONG InfoBoxLng(UINT, LPCWSTR, UINT, ...) { return 0; }
 static WININFO GetMyWindowPlacement(HWND, MONITORINFO*, int, bool) { return {}; }
-static bool DialogNewWindow(HWND, bool, HPATHL, WININFO*) { ++launchedDrops; return true; }
+static bool DialogNewWindow(HWND, bool, LPCWSTR, WININFO*) { ++launchedDrops; return true; }
 #undef SetForegroundWindow
 #define SetForegroundWindow TestSetForegroundWindow
 #ifndef IDS_MUI_DROP_CAP_EXCEEDED
