@@ -994,29 +994,35 @@ static DWORD _StoreStartupPath(std::wstring& destination, HPATHL path)
 
 static DWORD _PrepareStartupArgument(LPCWSTR text)
 {
-    if (!text) { return ERROR_OUTOFMEMORY; }
-    if (Path_IsRootRelativePath(text)) {
-        DWORD error = ERROR_SUCCESS;
-        HPATHL const root = Path_Allocate(Paths.WorkingDirectory.c_str());
-        if (!root || !Path_Get(root) ||
-            wcscmp(Path_Get(root), Paths.WorkingDirectory.c_str()) != 0) {
-            error = ERROR_OUTOFMEMORY;
-        }
-        else if (!Path_StripToRoot(root)) {
-            error = ERROR_PATH_NOT_FOUND;
-        }
-        else if (!Path_Append(root, text)) {
-            error = ERROR_OUTOFMEMORY;
+    assert(text);
+    try {
+        std::wstring value;
+        if (Path_IsRootRelativePath(text)) {
+            std::wstring_view const root = Path_RootViewText(Paths.WorkingDirectory.c_str());
+            if (root.empty()) { return ERROR_PATH_NOT_FOUND; }
+            value.assign(root);
+            if (!Path_AppendText(value, text)) { return ERROR_OUTOFMEMORY; }
         }
         else {
-            error = _StoreStartupPath(s_argFilePath, root);
+            value.assign(text);
         }
-        Path_Release(root);
-        return error;
-    }
-    try {
-        std::wstring value(text);
         s_argFilePath.swap(value);
+        return ERROR_SUCCESS;
+    }
+    catch (const std::bad_alloc&) { return ERROR_OUTOFMEMORY; }
+    catch (const std::length_error&) { return ERROR_INSUFFICIENT_BUFFER; }
+}
+
+// Stores text normalized against base; destination stays unchanged on failure.
+static DWORD _NormalizeStartupPath(std::wstring& destination, LPCWSTR text, LPCWSTR base, bool searchPathIfRelative)
+{
+    assert(text && base);
+    try {
+        std::wstring path(text);
+        if (!Path_NormalizeText(path, base, true, searchPathIfRelative) || (*text && path.empty())) {
+            return ERROR_OUTOFMEMORY;
+        }
+        destination.swap(path);
         return ERROR_SUCCESS;
     }
     catch (const std::bad_alloc&) { return ERROR_OUTOFMEMORY; }
@@ -1025,28 +1031,12 @@ static DWORD _PrepareStartupArgument(LPCWSTR text)
 
 static DWORD _PrepareElevatedStartupPath(LPCWSTR text)
 {
-    HPATHL const path = Path_Allocate(text);
-    if (!path || !Path_Get(path) || wcscmp(Path_Get(path), text) != 0) {
-        Path_Release(path);
-        return ERROR_OUTOFMEMORY;
-    }
-    Path_NormalizeExText(path, Paths.ModuleDirectory.c_str(), true, Flags.bSearchPathIfRelative);
-    DWORD const error = (*text && Path_IsEmpty(path)) ? ERROR_OUTOFMEMORY : _StoreStartupPath(s_relaunchElevatedFile, path);
-    Path_Release(path);
-    return error;
+    return _NormalizeStartupPath(s_relaunchElevatedFile, text, Paths.ModuleDirectory.c_str(), Flags.bSearchPathIfRelative);
 }
 
 static DWORD _PrepareIniFileArgument(LPCWSTR text)
 {
-    HPATHL const path = Path_Allocate(text);
-    if (!path || !Path_Get(path) || wcscmp(Path_Get(path), text) != 0) {
-        Path_Release(path);
-        return ERROR_OUTOFMEMORY;
-    }
-    Path_NormalizeExText(path, Paths.ModuleDirectory.c_str(), true, false);
-    DWORD const error = (*text && Path_IsEmpty(path)) ? ERROR_OUTOFMEMORY : _StoreStartupPath(Paths.IniFile, path);
-    Path_Release(path);
-    return error;
+    return _NormalizeStartupPath(Paths.IniFile, text, Paths.ModuleDirectory.c_str(), false);
 }
 
 static LPnp3params _AllocateStartupParams(size_t size, bool report)
@@ -11586,24 +11576,19 @@ DWORD ParseCommandLine()
 
             error = _PrepareStartupArgument(lp3);
 
-            HPATHL pthAddFile = error == ERROR_SUCCESS ? Path_Allocate(NULL) : NULL;
-            if (error == ERROR_SUCCESS && !pthAddFile) { error = ERROR_OUTOFMEMORY; }
+            std::wstring normalized;
             while (error == ERROR_SUCCESS && (s_cFileList < FILE_LIST_SIZE) && ExtractFirstArgument(lp3, lpFileBuf, lp3, (int)len)) {
-                if (Path_Reset(pthAddFile, lpFileBuf) <= 0 || !Path_Get(pthAddFile) ||
-                    wcscmp(Path_Get(pthAddFile), lpFileBuf) != 0) {
-                    error = ERROR_OUTOFMEMORY;
-                    break;
+                error = _NormalizeStartupPath(normalized, lpFileBuf, Paths.WorkingDirectory.c_str(), true);
+                if (error != ERROR_SUCCESS) { break; }
+                try {
+                    std::wstring quoted;
+                    Path_AppendQuotedSpaces(quoted, normalized, false);
+                    s_fileList[s_cFileList].swap(quoted);
+                    ++s_cFileList;
                 }
-                Path_NormalizeExText(pthAddFile, Paths.WorkingDirectory.c_str(), true, true);
-                if (!Path_Get(pthAddFile) || (*lpFileBuf && Path_IsEmpty(pthAddFile)) ||
-                    (wcschr(Path_Get(pthAddFile), L' ') && !Path_QuoteSpaces(pthAddFile, false))) {
-                    error = ERROR_OUTOFMEMORY;
-                    break;
-                }
-                error = _StoreStartupPath(s_fileList[s_cFileList], pthAddFile);
-                if (error == ERROR_SUCCESS) { ++s_cFileList; }
+                catch (const std::bad_alloc&) { error = ERROR_OUTOFMEMORY; }
+                catch (const std::length_error&) { error = ERROR_INSUFFICIENT_BUFFER; }
             }
-            Path_Release(pthAddFile);
             bContinue = false;
         }
         // Continue with next argument
@@ -12008,7 +11993,6 @@ bool CheckAutoLoadMostRecent()
     // Add most recent from file history
     if (Settings.AutoLoadMRUFile && !Globals.CmdLnFlag_SingleFileInstance && s_argFilePath.empty()) {
         if (MRU_Count(Globals.pFileMRU) > 0) {
-            HPATHL path = NULL;
             try {
                 std::wstring buffer(PATHLONG_MAX_CCH + 1, L'\0');
                 int length = -1;
@@ -12020,20 +12004,15 @@ bool CheckAutoLoadMostRecent()
                 }
                 if (length >= 0) {
                     buffer.resize((size_t)length);
-                    path = _CopyStartupPath(buffer);
-                    if (path) {
-                        Path_UnQuoteSpaces(path);
-                        if (Path_AbsoluteFromAppChecked(path, true) &&
-                            _StoreStartupPath(s_argFilePath, path) == ERROR_SUCCESS) {
-                            Path_Release(path);
-                            return true;
-                        }
+                    std::wstring path(Path_UnQuoteSpacesView(buffer));
+                    if (Path_AbsoluteFromAppText(path, true)) {
+                        s_argFilePath.swap(path);
+                        return true;
                     }
                 }
             }
             catch (const std::bad_alloc&) {}
             catch (const std::length_error&) {}
-            Path_Release(path);
             DiagLog(L"Startup: unable to prepare recent file path\n");
         }
     }

@@ -74,8 +74,12 @@ LPCWSTR Path_FindExtensionPath(LPCWSTR path);
 // Views are invalidated by mutation or release of their source and may not be NUL-terminated.
 std::wstring_view Path_DirectoryViewText(LPCWSTR path);
 std::wstring_view Path_DirectoryView(HPATHL path);
+// The root Path_StripToRoot keeps; empty when the path has none.
+std::wstring_view Path_RootViewText(LPCWSTR path);
 // Uses Path_QuoteSpaces rules, not command-line escaping. Source must not refer to output; allocation can throw.
 void Path_AppendQuotedSpaces(std::wstring& output, std::wstring_view source, bool force);
+// The part of path that Path_UnQuoteSpaces keeps.
+std::wstring_view Path_UnQuoteSpacesView(std::wstring_view path);
 // Reports invalid output or allocation failure; truncation retains legacy behavior.
 bool Path_GetDisplayNamePathChecked(LPWSTR display, DWORD capacity, LPCWSTR path, LPCWSTR replacement, bool stripPath);
 void Path_GetDisplayNamePath(LPWSTR display, DWORD capacity, LPCWSTR path, LPCWSTR replacement, bool stripPath);

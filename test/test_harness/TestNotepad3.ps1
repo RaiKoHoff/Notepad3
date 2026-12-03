@@ -91,7 +91,7 @@ try {
         $source.Substring($start, $body + $end.Index + 1 - $start)
     }
     $startupPathHelpers = if ($standardStartup) {
-        foreach ($signature in @('static HPATHL _CopyPathText(', 'static HPATHL _CopyStartupPath(', 'static DWORD _StoreStartupPath(', 'static DWORD _PrepareStartupArgument(', 'static DWORD _PrepareElevatedStartupPath(', 'static DWORD _PrepareIniFileArgument(', 'static LPnp3params _AllocateStartupParams(')) {
+        foreach ($signature in @('static HPATHL _CopyPathText(', 'static HPATHL _CopyStartupPath(', 'static DWORD _StoreStartupPath(', 'static DWORD _PrepareStartupArgument(', 'static DWORD _NormalizeStartupPath(', 'static DWORD _PrepareElevatedStartupPath(', 'static DWORD _PrepareIniFileArgument(', 'static LPnp3params _AllocateStartupParams(')) {
             $start = $source.IndexOf($signature, [StringComparison]::Ordinal)
             if ($start -lt 0) { throw "Missing $signature" }
             $body = $source.IndexOf('{', $start)

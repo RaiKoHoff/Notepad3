@@ -366,7 +366,6 @@ int main()
     Globals.CmdLnFlag_SingleFileInstance = 0;
 
     s_argFilePath = L"previous";
-    CHECK(_PrepareStartupArgument(nullptr) == ERROR_OUTOFMEMORY && s_argFilePath == L"previous");
 #if STARTUP_ARGUMENT_TEXT
     failNew = true;
     CHECK(_PrepareStartupArgument(L"C:\\long path\\file.txt") == ERROR_OUTOFMEMORY && !failNew);

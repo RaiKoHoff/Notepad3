@@ -1151,6 +1151,14 @@ extern "C++" std::wstring_view Path_DirectoryViewText(LPCWSTR text)
     return _PathTrimDirectory(original);
 }
 
+extern "C++" std::wstring_view Path_RootViewText(LPCWSTR text)
+{
+    if (!text || !*text) { return {}; }
+    LPCWSTR const root_end = _Path_SkipRootText(text, wcslen(text));
+    if (!root_end || root_end == text) { return {}; }
+    return std::wstring_view(text, static_cast<size_t>(root_end - text));
+}
+
 extern "C++" std::wstring_view Path_DirectoryView(HPATHL path)
 {
     return Path_DirectoryViewText(Path_Get(path));
@@ -1791,6 +1799,17 @@ bool PTHAPI Path_QuoteSpaces(HPATHL hpth_in_out, bool bForceQuotes)
 // ----------------------------------------------------------------------------
 
 
+extern "C++" std::wstring_view Path_UnQuoteSpacesView(std::wstring_view path)
+{
+    while (!path.empty() && (_PathTrimSpace(path.front()) || path.front() == L'"')) {
+        path.remove_prefix(1);
+    }
+    while (!path.empty() && (_PathTrimSpace(path.back()) || path.back() == L'"')) {
+        path.remove_suffix(1);
+    }
+    return path;
+}
+
 void PTHAPI Path_UnQuoteSpaces(HPATHL hpth_in_out)
 {
     HSTRINGW hstr_io = ToHStrgW(hpth_in_out);
@@ -1798,13 +1817,7 @@ void PTHAPI Path_UnQuoteSpaces(HPATHL hpth_in_out)
         return;
 
     std::wstring_view const original(StrgGet(hstr_io));
-    std::wstring_view result = original;
-    while (!result.empty() && (_PathTrimSpace(result.front()) || result.front() == L'"')) {
-        result.remove_prefix(1);
-    }
-    while (!result.empty() && (_PathTrimSpace(result.back()) || result.back() == L'"')) {
-        result.remove_suffix(1);
-    }
+    std::wstring_view const result = Path_UnQuoteSpacesView(original);
     size_t const leading = (size_t)(result.data() - original.data());
     StrgDelete(hstr_io, 0, leading);
     StrgDelete(hstr_io, result.size(), original.size() - leading - result.size());
@@ -2035,20 +2048,14 @@ HRESULT PTHAPI Path_CreateDirectoryEx(const HPATHL hpth)
 bool PTHAPI Path_StripToRoot(HPATHL hpth_in_out)
 {
     HSTRINGW hstr_io = ToHStrgW(hpth_in_out);
-    if (!hstr_io || StrgIsEmpty(hstr_io))
+    if (!hstr_io)
         return false;
 
-    LPCWSTR const root_end = _Path_SkipRoot(hpth_in_out);
-    LPCWSTR const path_start = StrgGet(hstr_io);
-    if (!root_end || !path_start || root_end == path_start)
+    size_t const root_len = Path_RootViewText(StrgGet(hstr_io)).size();
+    if (root_len == 0)
         return false;
-
-    size_t const root_len = (size_t)(root_end - path_start);
-    if (root_len > 0 && root_len <= StrgGetLength(hstr_io)) {
-        StrgDelete(hstr_io, root_len, StrgGetLength(hstr_io) - root_len);
-        return true;
-    }
-    return false;
+    StrgDelete(hstr_io, root_len, StrgGetLength(hstr_io) - root_len);
+    return true;
 }
 // ----------------------------------------------------------------------------
 
