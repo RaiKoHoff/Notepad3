@@ -3131,10 +3131,10 @@ PEDITLEXER Style_WildcardMatchLexer(LPCWSTR lpszFileName)
 //
 //  Style_HasLexerForExt()
 //
-bool Style_HasLexerForExt(const HPATHL hpath)
+bool Style_HasLexerForExt(LPCWSTR path)
 {
     bool bFound = false;
-    LPCWSTR lpszExt = Path_FindExtension(hpath);
+    LPCWSTR lpszExt = Path_FindExtensionPath(path);
     if (StrIsNotEmpty(lpszExt)) {
         if (*lpszExt == L'.') {
             ++lpszExt;
@@ -3143,8 +3143,8 @@ bool Style_HasLexerForExt(const HPATHL hpath)
             bFound = true;
         }
     }
-    if (!bFound && Path_IsNotEmpty(hpath)) {
-        bFound = (Style_WildcardMatchLexer(Path_FindFileName(hpath)) != NULL);
+    if (!bFound && StrIsNotEmpty(path)) {
+        bFound = (Style_WildcardMatchLexer(Path_FindFileNamePath(path)) != NULL);
     }
     return bFound;
 }

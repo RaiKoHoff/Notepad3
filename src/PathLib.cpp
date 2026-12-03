@@ -1947,21 +1947,25 @@ bool PTHAPI Path_DeleteFile(const HPATHL hpth)
 // ----------------------------------------------------------------------------
 
 
-bool PTHAPI Path_ReplaceFile(const HPATHL hpth_replaced, LPCWSTR lpszReplacementFile)
+extern "C++" bool Path_ReplaceFilePath(LPCWSTR replaced, LPCWSTR lpszReplacementFile)
 {
-    HPATHL hxpth = Path_Allocate(PathGet(hpth_replaced));
+    HPATHL hxpth = Path_Allocate(replaced);
     PrependLongPathPrefix(hxpth);
     bool const res = ReplaceFileW(PathGet(hxpth), lpszReplacementFile, NULL,
                                   REPLACEFILE_IGNORE_MERGE_ERRORS, NULL, NULL);
     Path_Release(hxpth);
     return res;
 }
+bool PTHAPI Path_ReplaceFile(const HPATHL hpth_replaced, LPCWSTR lpszReplacementFile)
+{
+    return Path_ReplaceFilePath(PathGet(hpth_replaced), lpszReplacementFile);
+}
 // ----------------------------------------------------------------------------
 
 
-bool PTHAPI Path_MoveFileEx(LPCWSTR lpszSource, const HPATHL hpth_dest, DWORD dwFlags)
+extern "C++" bool Path_MoveFileExPath(LPCWSTR lpszSource, LPCWSTR destination, DWORD dwFlags)
 {
-    HPATHL hxpth = Path_Allocate(PathGet(hpth_dest));
+    HPATHL hxpth = Path_Allocate(destination);
     PrependLongPathPrefix(hxpth);
     bool const res = MoveFileExW(lpszSource, PathGet(hxpth), dwFlags);
     DWORD const error = res ? ERROR_SUCCESS : GetLastError();
@@ -1970,6 +1974,10 @@ bool PTHAPI Path_MoveFileEx(LPCWSTR lpszSource, const HPATHL hpth_dest, DWORD dw
         SetLastError(error);
     }
     return res;
+}
+bool PTHAPI Path_MoveFileEx(LPCWSTR lpszSource, const HPATHL hpth_dest, DWORD dwFlags)
+{
+    return Path_MoveFileExPath(lpszSource, PathGet(hpth_dest), dwFlags);
 }
 // ----------------------------------------------------------------------------
 

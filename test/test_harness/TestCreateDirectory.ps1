@@ -29,7 +29,10 @@ try {
         (Get-Function $PathLibSource 'HRESULT PTHAPI Path_CreateDirectoryEx(')
     ) -Encoding ascii
     Set-Content (Join-Path $temp 'PathLibCreateFile.inc') (Get-Function $PathLibSource 'extern "C++" HANDLE Path_CreateFilePath(') -Encoding ascii
-    Set-Content (Join-Path $temp 'PathLibMoveFile.inc') (Get-Function $PathLibSource 'bool PTHAPI Path_MoveFileEx(') -Encoding ascii
+    Set-Content (Join-Path $temp 'PathLibMoveFile.inc') @(
+        (Get-Function $PathLibSource 'extern "C++" bool Path_MoveFileExPath('),
+        (Get-Function $PathLibSource 'bool PTHAPI Path_MoveFileEx(')
+    ) -Encoding ascii
     Set-Content (Join-Path $temp 'ReportIniFileError.inc') (Get-Function (Join-Path $root 'src\Config\Config.cpp') 'static void _ReportIniFileError(') -Encoding ascii
     Set-Content (Join-Path $temp 'CreateIniFile.inc') (Get-Function (Join-Path $root 'src\Config\Config.cpp') 'static bool _CreateIniFilePath(') -Encoding ascii
     $notepad3 = Join-Path $root 'src\Notepad3.cpp'

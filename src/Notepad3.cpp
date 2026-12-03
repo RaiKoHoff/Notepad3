@@ -13165,24 +13165,18 @@ bool FileIO(bool fLoad, LPCWSTR path, EditFileIOStatus* status,
         Globals.dwLastError = ERROR_INVALID_PARAMETER;
         return false;
     }
-    HPATHL const hfile_pth = _CopyPathText(path);
-    if (!hfile_pth) {
-        DiagLog(L"FileIO: path allocation failed\n");
-        Globals.dwLastError = ERROR_OUTOFMEMORY; // reported by the caller's load or save error
-        return false;
-    }
     bool bSuccess = false;
 
     if (fLoad) {
-        bSuccess = EditLoadFile(Globals.hwndEdit, hfile_pth, status, fLoadFlags, bSetSavePoint);
+        bSuccess = EditLoadFile(Globals.hwndEdit, path, status, fLoadFlags, bSetSavePoint);
         if (bSuccess) {
-            Flags.bDocViewOnlyFromFileAttr = IsReadOnly(Path_GetFileAttributes(hfile_pth));
+            Flags.bDocViewOnlyFromFileAttr = IsReadOnly(Path_GetFileAttributesPath(path));
         }
         UpdateDocumentReadOnlyState();
     }
     else {
         int idx = 0;
-        if (MRU_FindPath(Globals.pFileMRU, Path_Get(hfile_pth), &idx)) {
+        if (MRU_FindPath(Globals.pFileMRU, path, &idx)) {
             bool const bSkipCaretMRU = !Settings.PreserveCaretPos || IsFileVarLogFile();
             Globals.pFileMRU->iEncoding[idx] = status->iEncoding;
             Globals.pFileMRU->iCaretPos[idx] = bSkipCaretMRU ? -1 : SciCall_GetCurrentPos();
@@ -13196,9 +13190,8 @@ bool FileIO(bool fLoad, LPCWSTR path, EditFileIOStatus* status,
             }
             Globals.pFileMRU->pszBookMarks[idx] = StrDup(wchBookMarks);
         }
-        bSuccess = EditSaveFile(Globals.hwndEdit, hfile_pth, status, fSaveFlags, Flags.bPreserveFileModTime);
+        bSuccess = EditSaveFile(Globals.hwndEdit, path, status, fSaveFlags, Flags.bPreserveFileModTime);
     }
-    Path_Release(hfile_pth);
     return bSuccess;
 }
 

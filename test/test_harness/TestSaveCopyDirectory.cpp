@@ -164,16 +164,16 @@ static int editSaves;
 static std::wstring editPath;
 static int openDialogs;
 static LPCWSTR openDialogChoice;
-[[maybe_unused]] static bool EditLoadFile(HWND, HPATHL path, EditFileIOStatus*, FileLoadFlags, bool)
+[[maybe_unused]] static bool EditLoadFile(HWND, LPCWSTR path, EditFileIOStatus*, FileLoadFlags, bool)
 {
     ++editLoads;
-    editPath = Path_Get(path);
+    editPath = path;
     return true;
 }
-[[maybe_unused]] static bool EditSaveFile(HWND, HPATHL path, EditFileIOStatus*, FileSaveFlags, bool)
+[[maybe_unused]] static bool EditSaveFile(HWND, LPCWSTR path, EditFileIOStatus*, FileSaveFlags, bool)
 {
     ++editSaves;
-    editPath = Path_Get(path);
+    editPath = path;
     return true;
 }
 [[maybe_unused]] static void UpdateDocumentReadOnlyState() {}
@@ -568,15 +568,12 @@ int main()
     CHECK(editLoads == 1 && editPath == L"C:\\work\\loaded.txt");
     CHECK(FileIO(false, L"C:\\work\\saved.txt", &status, FLF_None, FSF_None, true));
     CHECK(editSaves == 1 && editPath == L"C:\\work\\saved.txt");
-    // A path that cannot be copied fails before any file I/O; the caller's load or save error reports it.
-    for (int failAt = 1; failAt <= 2; ++failAt) {
-        int const logsBefore = logs;
-        errors = 0;
-        Globals.dwLastError = ERROR_SUCCESS;
-        failHeapAfter = failAt;
-        CHECK(!FileIO(false, L"C:\\work\\saved.txt", &status, FLF_None, FSF_None, true));
-        CHECK(!failHeapAfter && editSaves == 1 && errors == 0 && logs == logsBefore + 1);
-        CHECK(Globals.dwLastError == ERROR_OUTOFMEMORY);
+    {
+        // FileIO hands the text through without allocating a path.
+        failHeap = true;
+        CHECK(FileIO(false, L"C:\\work\\saved.txt", &status, FLF_None, FSF_None, true));
+        CHECK(failHeap && editSaves == 2);
+        failHeap = false;
     }
     {
         // A NULL path is a caller error, not an allocation failure.

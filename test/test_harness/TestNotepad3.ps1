@@ -425,7 +425,8 @@ try {
     Set-Content -LiteralPath (Join-Path $temp 'AtomicDirectory.inc') -Encoding utf8 -Value @(
         '#define STANDARD_ATOMIC_DIRECTORY 1',
         $atomic.Value,
-        'static bool TestAtomicDirectory(HPATHL hfile_pth) {',
+        'static bool TestAtomicDirectory(HPATHL target) {',
+        'LPCWSTR const path = Path_Get(target);',
         'WCHAR wchTempFile[MAX_PATH_EXPLICIT + 1] = {}; bool bUseTempFile = false;',
         $editSource.Substring($atomicStart, $atomicEnd.Index),
         'return bUseTempFile;',

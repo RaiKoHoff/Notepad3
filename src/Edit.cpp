@@ -1042,11 +1042,11 @@ void EditIndentationStatistic(HWND hwnd, EditFileIOStatus* const status)
 //
 //  EditLoadFile()::StatDisplLoadFile()
 //
-static inline WCHAR* StatDisplLoadFile(const HPATHL hfile_pth)
+static inline WCHAR* StatDisplLoadFile(LPCWSTR path)
 {
     static WCHAR wchMsg[128];
     WCHAR        wchFName[64];
-    Path_GetDisplayName(wchFName, COUNTOF(wchFName), hfile_pth, L"...", true);
+    Path_GetDisplayNamePath(wchFName, COUNTOF(wchFName), path, L"...", true);
     FormatLngStringW(wchMsg, COUNTOF(wchMsg), IDS_MUI_LOADFILE, wchFName);
     return wchMsg;
 }
@@ -1106,12 +1106,13 @@ static bool ConvertToSciCPAndSetText(
 //
 bool EditLoadFile(
     HWND hwnd,
-    const HPATHL hfile_pth,
+    LPCWSTR path,
     EditFileIOStatus* const status,
     FileLoadFlags fLoadFlags,
     bool bClearUndoHistory)
 {
-    if (!status) {
+    if (!path || !status) {
+        assert("EditLoadFile: path and status must be non-null (FileIO checks the path)" && false);
         return false;
     }
     status->iEncoding = Settings.DefaultEncoding;
@@ -1128,7 +1129,7 @@ bool EditLoadFile(
 
     BeginWaitCursor(false, L"");  // structural only: opens LimitNotifyEvents() block
 
-    HANDLE const hFile = Path_CreateFile(hfile_pth,
+    HANDLE const hFile = Path_CreateFilePath(path,
                                     GENERIC_READ,
                                     FILE_SHARE_READ | FILE_SHARE_WRITE,
                                     NULL,
@@ -1210,13 +1211,13 @@ bool EditLoadFile(
         SciCall_SetCursor(SC_CURSORWAIT);
         SciCall_SetVScrollbar(false);
         SciCall_SetHScrollbar(false);
-        StatusSetText(Globals.hwndStatus, STATUS_HELP, StatDisplLoadFile(hfile_pth));
+        StatusSetText(Globals.hwndStatus, STATUS_HELP, StatDisplLoadFile(path));
     }
 
     // check for unknown file/extension
     status->bUnknownExt = false;
-    if (!Style_HasLexerForExt(hfile_pth)) {
-        if (!IsYesOkay(InfoBoxLng(MB_YESNO, Constants.SuppressKey.MsgFileUnknownExt, IDS_MUI_WARN_UNKNOWN_EXT, Path_FindFileName(hfile_pth)))) {
+    if (!Style_HasLexerForExt(path)) {
+        if (!IsYesOkay(InfoBoxLng(MB_YESNO, Constants.SuppressKey.MsgFileUnknownExt, IDS_MUI_WARN_UNKNOWN_EXT, Path_FindFileNamePath(path)))) {
             CloseHandle(hFile);
             Encoding_Forced(CPI_NONE);
             status->bUnknownExt = true;
@@ -1293,7 +1294,7 @@ bool EditLoadFile(
 
     // --------------------------------------------------------------------------
 
-    ENC_DET_T const encDetection = Encoding_DetectEncoding(hfile_pth, lpData, cbData,
+    ENC_DET_T const encDetection = Encoding_DetectEncoding(path, lpData, cbData,
         Settings.UseDefaultForFileEncoding ? Settings.DefaultEncoding : CPI_ANSI_DEFAULT,
         (fLoadFlags & FLF_SkipUnicodeDetect), (fLoadFlags & FLF_SkipANSICPDetection), (fLoadFlags & FLF_ForceEncDetection));
 
@@ -1537,10 +1538,10 @@ observe:
 //
 //  EditSaveFile()
 //
-static bool _PrepareAtomicSaveTemporaryFile(HPATHL file, LPWSTR tempFile)
+static bool _PrepareAtomicSaveTemporaryFile(LPCWSTR file, LPWSTR tempFile)
 {
     try {
-        std::wstring const directory(Path_DirectoryView(file));
+        std::wstring const directory(Path_DirectoryViewText(file));
         return !directory.empty() && GetTempFileNameW(directory.c_str(), L"NP3", 0, tempFile);
     }
     catch (const std::bad_alloc&) {
@@ -1554,19 +1555,20 @@ static bool _PrepareAtomicSaveTemporaryFile(HPATHL file, LPWSTR tempFile)
 
 bool EditSaveFile(
     HWND hwnd,
-    const HPATHL hfile_pth,
+    LPCWSTR path,
     EditFileIOStatus * const status,
     FileSaveFlags fSaveFlags,
     bool bPreserveTimeStamp)
 {
-    if (!status) {
+    if (!path || !status) {
+        assert("EditSaveFile: path and status must be non-null (FileIO checks the path)" && false);
         return false;
     }
     bool bWriteSuccess = false;
     status->bCancelDataLoss = false;
 
     WCHAR wchFName[64];
-    Path_GetDisplayName(wchFName, COUNTOF(wchFName), hfile_pth, L"...", true);
+    Path_GetDisplayNamePath(wchFName, COUNTOF(wchFName), path, L"...", true);
     WCHAR wchMsg[128];
     FormatLngStringW(wchMsg, COUNTOF(wchMsg), IDS_MUI_SAVEFILE, wchFName);
 
@@ -1602,7 +1604,7 @@ bool EditSaveFile(
 
     if (bAtomicSave) {
         // Briefly open original file read-only to capture modification time
-        HANDLE hOrig = Path_CreateFile(hfile_pth,
+        HANDLE hOrig = Path_CreateFilePath(path,
                                     GENERIC_READ,
                                     FILE_SHARE_READ | FILE_SHARE_WRITE,
                                     NULL, OPEN_EXISTING,
@@ -1614,7 +1616,7 @@ bool EditSaveFile(
         // If file doesn't exist yet (new file), that's OK — no modTime to capture
 
         // Create temp file in same directory as target (ensures same-volume rename)
-        bUseTempFile = _PrepareAtomicSaveTemporaryFile(hfile_pth, wchTempFile);
+        bUseTempFile = _PrepareAtomicSaveTemporaryFile(path, wchTempFile);
     }
 
     ///~ FlushFileBuffers() in WriteFileXL() provides the durability guarantee
@@ -1640,7 +1642,7 @@ bool EditSaveFile(
 
     if (!bUseTempFile) {
         // Direct write to target file (original behavior / fallback)
-        hFile = Path_CreateFile(hfile_pth,
+        hFile = Path_CreateFilePath(path,
                             GENERIC_READ | GENERIC_WRITE,
                             FILE_SHARE_READ | FILE_SHARE_WRITE,
                             NULL, OPEN_ALWAYS,
@@ -1649,10 +1651,10 @@ bool EditSaveFile(
 
         // failure could be due to missing attributes (2k/XP)
         if (!IS_VALID_HANDLE(hFile)) {
-            DWORD dwSpecialAttributes = Path_GetFileAttributes(hfile_pth);
+            DWORD dwSpecialAttributes = Path_GetFileAttributesPath(path);
             if (dwSpecialAttributes != INVALID_FILE_ATTRIBUTES) {
                 dwSpecialAttributes &= (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM);
-                hFile = Path_CreateFile(hfile_pth,
+                hFile = Path_CreateFilePath(path,
                                     GENERIC_READ | GENERIC_WRITE,
                                     FILE_SHARE_READ | FILE_SHARE_WRITE,
                                     NULL, OPEN_ALWAYS,
@@ -1841,14 +1843,14 @@ bool EditSaveFile(
             bool bReplaced = false;
 
             // Try ReplaceFileW first — preserves ACLs, alternate data streams, creation time
-            DWORD const dwOrigAttribs = Path_GetFileAttributes(hfile_pth);
+            DWORD const dwOrigAttribs = Path_GetFileAttributesPath(path);
             if (dwOrigAttribs != INVALID_FILE_ATTRIBUTES) {
-                bReplaced = Path_ReplaceFile(hfile_pth, wchTempFile);
+                bReplaced = Path_ReplaceFilePath(path, wchTempFile);
             }
 
             if (!bReplaced) {
                 // Fallback: MoveFileExW (works for new files or when ReplaceFileW is unsupported)
-                bReplaced = Path_MoveFileEx(wchTempFile, hfile_pth,
+                bReplaced = Path_MoveFileExPath(wchTempFile, path,
                                              MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
             }
 

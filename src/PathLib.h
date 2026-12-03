@@ -51,6 +51,9 @@ DWORD Path_BrowseDirectoryText(HWND owner, LPCWSTR title, std::wstring& director
 bool Path_AppendText(std::wstring& path, LPCWSTR more);
 HANDLE Path_FindFirstFilePath(LPCWSTR path, LPWIN32_FIND_DATAW findData);
 HRESULT Path_CreateDirectoryExPath(LPCWSTR path);
+// Prefixes only the replaced (destination) path, as Path_ReplaceFile and Path_MoveFileEx do.
+bool Path_ReplaceFilePath(LPCWSTR replaced, LPCWSTR replacement);
+bool Path_MoveFileExPath(LPCWSTR source, LPCWSTR destination, DWORD flags);
 bool Path_GetFileAttributesExPath(LPCWSTR path, GET_FILEEX_INFO_LEVELS level, LPVOID info);
 DWORD Path_GetFileAttributesPath(LPCWSTR path);
 bool Path_SetFileAttributesPath(LPCWSTR path, DWORD attributes);

@@ -1228,7 +1228,7 @@ static char* _BuildAnalysisSample(const char* lpData, size_t cbData, size_t* pcb
 
 // ============================================================================
 
-extern "C" ENC_DET_T Encoding_DetectEncoding(const HPATHL hpath,
+extern "C" ENC_DET_T Encoding_DetectEncoding(LPCWSTR path,
                                              const char* lpData, const size_t cbData,
                                              cpi_enc_t iAnalyzeHint,
                                              bool bSkipUTFDetection,
@@ -1247,7 +1247,7 @@ extern "C" ENC_DET_T Encoding_DetectEncoding(const HPATHL hpath,
 
     // --- 1st check for force encodings ---
 
-    LPCWSTR    lpszExt = Path_FindExtension(hpath);
+    LPCWSTR    lpszExt = Path_FindExtensionPath(path);
     bool const bNfoDizDetected = (lpszExt && ((StringCchCompareXI(lpszExt, L".nfo") == 0) || (StringCchCompareXI(lpszExt, L".diz") == 0)));
 
     encDetRes.forcedEncoding = (Settings.LoadNFOasOEM && bNfoDizDetected) ? Globals.DOSEncoding : Encoding_Forced(CPI_GET);

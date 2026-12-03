@@ -35,14 +35,14 @@ Shell's [`StrRetToBufW`](https://learn.microsoft.com/en-us/windows/win32/api/shl
 | `Path_DeleteFile` | `DeleteFileW` |
 | `Path_GetFileAttributes[Ex]` / `Path_GetFileAttributes[Ex]Path` | `GetFileAttributes[Ex]W` |
 | `Path_SetFileAttributes` / `Path_SetFileAttributesPath` | `SetFileAttributesW` |
-| `Path_ReplaceFile` | `ReplaceFileW` |
-| `Path_MoveFileEx` | `MoveFileExW` |
+| `Path_ReplaceFile` / `Path_ReplaceFilePath` | `ReplaceFileW` |
+| `Path_MoveFileEx` / `Path_MoveFileExPath` | `MoveFileExW` |
 | `Path_FindFirstFile` / `Path_FindFirstFilePath` | `FindFirstFileW` |
 | `Path_CreateDirectoryEx` / `Path_CreateDirectoryExPath` | `SHCreateDirectoryExW` |
 | `Path_IsExistingFile` / `Path_IsExistingDirectory` | `GetFileAttributesW` plus a type check |
 
 - `Path_CreateFile()` (through `Path_CreateFilePath()`) preserves the `CreateFileW` last-error value across temporary-path cleanup, including the success status used by `CREATE_ALWAYS` and `OPEN_ALWAYS` to distinguish an existing file from a newly created one ([`CreateFileW`](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew)). `Path_MoveFileEx()` similarly preserves the `MoveFileExW` error on failure. Capture these values before subsequent operations; injected-cleanup cases in `test\test_harness\TestCreateDirectory.cpp` cover both boundaries.
-- `Path_ReplaceFile()` prefixes only the replaced path; its replacement string is passed through. `Path_MoveFileEx()` prefixes only the destination; its source string is passed through. These wrappers do not make both arguments long-path safe.
+- `Path_ReplaceFile[Path]()` prefixes only the replaced path; its replacement string is passed through. `Path_MoveFileEx[Path]()` prefixes only the destination; its source string is passed through. These wrappers do not make both arguments long-path safe.
 - Compare nonempty paths with `Path_StrgComparePath()` (`src\PathLib.cpp`): it normalizes only when `bNormalize` is true, then uses locale-independent, case-insensitive `CompareStringOrdinal`. Empty inputs are special: an empty first path returns `-1`, otherwise an empty second path returns `+1`; two empty paths do not compare equal. For raw wide strings, prefer `CompareStringOrdinal(s1, -1, s2, -1, TRUE)` to retain ordinal rather than locale-dependent comparison.
 - `Path_IsLnkFile` checks the extension and calls `Path_GetLnkPath` to validate it; false cannot distinguish an invalid link from a Shell or allocation failure. A successful validation does not guarantee a subsequent target extraction succeeds ([`Path_IsLnkFile`](../../src/PathLib.cpp), [`Path_GetLnkPath`](../../src/PathLib.cpp); inspected at `5eea2346ad81937ef66cf75e885a72a2a4b2308c`, with mocked Shell and allocation cases in `test\test_harness\TestPathBrowse.cpp` on x86/x64 in the current worktree).
 - `Path_QuoteSpaces` returning false is not a general failure signal: it also returns false when quoting is not forced and no space is present ([`Path_QuoteSpaces`](../../src/PathLib.cpp); inspected at `5eea2346ad81937ef66cf75e885a72a2a4b2308c`, with no-space and injected-failure cases in `test\test_harness\TestPathLib.c` on x86/x64).
