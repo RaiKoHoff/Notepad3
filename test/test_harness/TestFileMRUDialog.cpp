@@ -209,7 +209,7 @@ static void _GetParentDir(HPATHL) {}
 static int reveals, folderOpens, clipboardWrites;
 static DWORD revealError, folderError;
 static bool revealSuccess, failShellPreparation;
-static bool _ShellRevealInExplorer(HPATHL, DWORD* error) {
+static bool _ShellRevealInExplorer(LPCWSTR, DWORD* error) {
     ++reveals; *error = revealError; return revealSuccess;
 }
 static bool _ShellOpenFolderInExplorer(HWND, HPATHL, DWORD* error) {
@@ -252,7 +252,7 @@ static HINSTANCE TestShellExecute(HWND, LPCWSTR, LPCWSTR path, LPCWSTR, LPCWSTR,
 #undef SHOpenFolderAndSelectItems
 #undef ILFree
 #undef ShellExecuteW
-static DWORD TestPathForShell(HPATHL path, std::wstring& result) {
+static DWORD TestPathForShell(LPCWSTR path, std::wstring& result) {
     return failShellPreparation ? ERROR_OUTOFMEMORY : _PathForShell(path, result);
 }
 #define _PathForShell TestPathForShell
@@ -337,24 +337,24 @@ int main()
     HPATHL shellInput = Path_Allocate(L"\\\\?\\UNC\\server\\share\\file.txt");
 #if STANDARD_SHELL_PATH
     std::wstring shellResult = L"previous";
-    CHECK(_PathForShell(shellInput, shellResult) == ERROR_SUCCESS && shellResult == L"\\\\server\\share\\file.txt");
+    CHECK(_PathForShell(Path_Get(shellInput), shellResult) == ERROR_SUCCESS && shellResult == L"\\\\server\\share\\file.txt");
     Path_Release(shellInput);
     shellInput = Path_Allocate(L"\\\\?\\C:\\long-directory\\file.txt");
-    CHECK(_PathForShell(shellInput, shellResult) == ERROR_SUCCESS && shellResult == L"C:\\long-directory\\file.txt");
+    CHECK(_PathForShell(Path_Get(shellInput), shellResult) == ERROR_SUCCESS && shellResult == L"C:\\long-directory\\file.txt");
     Path_Release(shellInput);
     shellInput = Path_Allocate(L"C:\\long-directory\\file.txt");
     shellResult = L"previous";
     failNew = 1;
-    CHECK(_PathForShell(shellInput, shellResult) == ERROR_OUTOFMEMORY && !failNew);
+    CHECK(_PathForShell(Path_Get(shellInput), shellResult) == ERROR_OUTOFMEMORY && !failNew);
     CHECK(shellResult == L"previous");
     CHECK(_PathForShell(nullptr, shellResult) == ERROR_INVALID_PARAMETER);
     DWORD shellError = ERROR_SUCCESS;
     mutateOnParse = shellInput;
-    CHECK(RealShellReveal(shellInput, &shellError) && shellError == ERROR_SUCCESS);
+    CHECK(RealShellReveal(Path_Get(shellInput), &shellError) && shellError == ERROR_SUCCESS);
     CHECK(shellArgument == L"C:\\long-directory\\file.txt" && selectCalls == 1 && freeCalls == 1);
     mutateOnParse = nullptr;
     parseSuccess = false;
-    CHECK(!RealShellReveal(shellInput, &shellError) && shellError == ERROR_SUCCESS);
+    CHECK(!RealShellReveal(Path_Get(shellInput), &shellError) && shellError == ERROR_SUCCESS);
     parseSuccess = true;
     CHECK(RealShellOpenFolder(nullptr, shellInput, &shellError) && shellError == ERROR_SUCCESS);
     CHECK(shellCalls == 1 && shellArgument == L"changed");
@@ -363,11 +363,11 @@ int main()
     CHECK(!RealShellOpenFolder(nullptr, shellInput, &shellError) && shellError == ERROR_OUTOFMEMORY && !failNew);
     CHECK(shellCalls == 1);
     failNew = 1;
-    CHECK(!RealShellReveal(shellInput, &shellError) && shellError == ERROR_OUTOFMEMORY && !failNew);
+    CHECK(!RealShellReveal(Path_Get(shellInput), &shellError) && shellError == ERROR_OUTOFMEMORY && !failNew);
     CHECK(parseCalls == 2);
     int const beforePublicError = errors;
     failNew = 1;
-    CHECK(!RealShellRevealPublic(shellInput) && errors == beforePublicError + 1 && lastError == ERROR_OUTOFMEMORY);
+    CHECK(!RealShellRevealPublic(Path_Get(shellInput)) && errors == beforePublicError + 1 && lastError == ERROR_OUTOFMEMORY);
 #else
     WCHAR shellBuffer[PATHLONG_MAX_CCH]{};
     CHECK(wcscmp(_PathForShell(shellInput, shellBuffer, ARRAYSIZE(shellBuffer)),
@@ -378,7 +378,7 @@ int main()
     longShellPath.resize(PATHLONG_MAX_CCH + 10, L'x');
     shellInput = Path_Allocate(longShellPath.c_str());
 #if STANDARD_SHELL_PATH
-    CHECK(_PathForShell(shellInput, shellResult) == ERROR_SUCCESS);
+    CHECK(_PathForShell(Path_Get(shellInput), shellResult) == ERROR_SUCCESS);
     CHECK(shellResult == longShellPath.substr(4));
 #else
     LPCWSTR const prepared = _PathForShell(shellInput, shellBuffer, ARRAYSIZE(shellBuffer));

@@ -1731,10 +1731,10 @@ bool Path_CanonicalizeWithDocAnchor(HPATHL hpth)
 //      NEVER against Paths.ModuleDirectory.
 //    - Probe filesystem; set *isDir true for an existing directory.
 //
-//  Returns true iff the resolved path exists. hpthOut is always populated
+//  Returns true iff the resolved path exists. output is always populated
 //  with the best-effort resolution (caller may inspect on false).
 //
-bool ResolveSelectionToPath(LPCWSTR token, HPATHL hpthOut, bool* isDir)
+static bool _ResolveSelectionToPath(LPCWSTR token, HPATHL hpthOut, bool* isDir)
 {
     if (isDir) {
         *isDir = false;
@@ -1801,6 +1801,40 @@ bool ResolveSelectionToPath(LPCWSTR token, HPATHL hpthOut, bool* isDir)
         return true;
     }
     return false;
+}
+
+extern "C++" bool ResolveSelectionToPath(LPCWSTR token, std::wstring& output, bool* isDir)
+{
+    output.clear();
+    HPATHL const hpth = Path_Allocate(NULL);
+    if (!hpth) {
+        if (isDir) {
+            *isDir = false;
+        }
+        InfoBoxLastError(L"ResolveSelectionToPath", ERROR_OUTOFMEMORY);
+        return false;
+    }
+    bool const exists = _ResolveSelectionToPath(token, hpth, isDir);
+    LPCWSTR const resolved = Path_Get(hpth);
+    bool copied = true;
+    try {
+        output.assign(resolved ? resolved : L"");
+    }
+    catch (const std::bad_alloc&) {
+        copied = false;
+    }
+    catch (const std::length_error&) {
+        copied = false;
+    }
+    Path_Release(hpth);
+    if (!copied) {
+        if (isDir) {
+            *isDir = false;
+        }
+        InfoBoxLastError(L"ResolveSelectionToPath", ERROR_OUTOFMEMORY);
+        return false;
+    }
+    return exists;
 }
 
 

@@ -25,7 +25,7 @@ try {
     $workerBuild = if ($BackgroundWorker) { "cl /c $flags /std:c++20 /EHsc `"$PSScriptRoot\TestBackgroundWorker.cpp`" /Fo:TestBackgroundWorker.obj && " } else { '' }
     $workerObject = if ($BackgroundWorker) { 'TestBackgroundWorker.obj' } else { '' }
     $notepadSource = Get-Content -LiteralPath (Join-Path $root 'src\Notepad3.cpp') -Raw
-    $definition = [regex]::Match($notepadSource, '(?m)^static HPATHL _ResolveSelectionForOpen\([^\r\n]*\)\r?\n\{')
+    $definition = [regex]::Match($notepadSource, '(?m)^static bool _ResolveSelectionForOpen\([^\r\n]*\)\r?\n\{')
     if (!$definition.Success) { throw 'Missing _ResolveSelectionForOpen' }
     $start = $definition.Index
     $body = $start + $definition.Length - 1

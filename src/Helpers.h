@@ -532,8 +532,8 @@ bool  SplitFilePathLineColNum(LPWSTR lpszPath, int *lineNum, int *colNum);
 
 #ifdef __cplusplus
 extern "C++" bool ExtractSelectionOrTokenAtCaret(std::wstring& token);
+extern "C++" bool ResolveSelectionToPath(LPCWSTR token, std::wstring& output, bool* isDir);
 #endif
-bool  ResolveSelectionToPath(LPCWSTR token, HPATHL hpthOut, bool *isDir);
 bool  Path_CanonicalizeWithDocAnchor(HPATHL hpth);
 
 bool StrLTrimI(LPWSTR pszSource,LPCWSTR pszTrimChars);

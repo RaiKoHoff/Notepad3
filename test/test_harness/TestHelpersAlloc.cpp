@@ -46,7 +46,16 @@ extern "C" bool TestHyperlinkPathPreparation(LPCWSTR szUnEscW, bool* prepared)
 
 extern "C" HPATHL TestResolveSelectionForOpen(int* line, bool* isDir)
 {
-    return _ResolveSelectionForOpen(line, isDir);
+    std::wstring path;
+    return _ResolveSelectionForOpen(path, line, isDir) ? Path_Allocate(path.c_str()) : NULL;
+}
+
+extern "C" bool TestResolveSelectionToPath(LPCWSTR token, HPATHL output, bool* isDir)
+{
+    std::wstring path;
+    bool const exists = ResolveSelectionToPath(token, path, isDir);
+    Path_Reset(output, path.c_str());
+    return exists;
 }
 
 extern "C" bool TestExtractSelection(WCHAR* output, size_t capacity)

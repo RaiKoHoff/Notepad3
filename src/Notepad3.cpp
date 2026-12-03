@@ -405,7 +405,7 @@ typedef struct _topmost_wnd_t {
     HWND    hwnd;
 } TOPMOST_WND_T;
 static BOOL CALLBACK _EnumTopmostWndProc(HWND hwnd, LPARAM lParam);
-static HPATHL _ResolveSelectionForOpen(int* lineNum, bool* isDir);
+static bool _ResolveSelectionForOpen(std::wstring& path, int* lineNum, bool* isDir);
 
 // ----------------------------------------------------------------------------
 
@@ -6438,28 +6438,25 @@ static bool _HandleFileCommands(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lPar
     case IDM_FILE_NEW: {
         int  lineNum = -1;
         bool isDir   = false;
-        HPATHL hsel  = _ResolveSelectionForOpen(&lineNum, &isDir);
+        std::wstring selected;
+        bool const hasSelection = _ResolveSelectionForOpen(selected, &lineNum, &isDir);
 
         FileLoadFlags fLoadFlags = FLF_New;
         fLoadFlags |= Settings.SkipUnicodeDetection ? FLF_SkipUnicodeDetect : FLF_None;
         fLoadFlags |= Settings.SkipANSICodePageDetection ? FLF_SkipANSICPDetection : FLF_None;
 
-        if (hsel && !isDir) {
+        if (hasSelection && !isDir) {
             FileLoadFlags const fLoad = fLoadFlags & ~FLF_New;
-            if (FileLoad(Path_Get(hsel), fLoad, 0, 0) && lineNum > 0) {
+            if (FileLoad(selected.c_str(), fLoad, 0, 0) && lineNum > 0) {
                 SciCall_PostMsg(SCI_GOTOLINE, (WPARAM)clampi(lineNum - 1, 0, INT_MAX), 0);
             }
         }
-        else if (hsel && isDir) {
+        else if (hasSelection && isDir) {
             FileLoadFlags const fLoad = fLoadFlags & ~FLF_New;
-            _OpenFileInDirectory(Path_Get(hsel), fLoad);
+            _OpenFileInDirectory(selected.c_str(), fLoad);
         }
         else {
             FileLoad(L"", fLoadFlags, 0, 0);
-        }
-
-        if (hsel) {
-            Path_Release(hsel);
         }
     } break;
 
@@ -6566,11 +6563,12 @@ static bool _HandleFileCommands(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lPar
     case IDM_FILE_NEWWINDOW: {
         int  lineNum = -1;
         bool isDir   = false;
-        HPATHL hsel  = _ResolveSelectionForOpen(&lineNum, &isDir);
+        std::wstring selected;
+        bool const hasSelection = _ResolveSelectionForOpen(selected, &lineNum, &isDir);
 
         SaveAllSettings(false);
 
-        if (hsel) {
+        if (hasSelection) {
             WCHAR wchParams[64];
             LPCWSTR const baseFlag = Flags.bSingleFileInstance ? L"/ns" : L"/n";
             if (!isDir && lineNum > 0) {
@@ -6579,8 +6577,7 @@ static bool _HandleFileCommands(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lPar
             else {
                 StringCchCopy(wchParams, COUNTOF(wchParams), baseFlag);
             }
-            LaunchNewInstance(Globals.hwndMain, wchParams, Path_Get(hsel));
-            Path_Release(hsel);
+            LaunchNewInstance(Globals.hwndMain, wchParams, selected.c_str());
         }
         else {
             DialogNewWindow(hwnd, false, NULL, NULL);
@@ -7252,33 +7249,23 @@ static bool _HandleEditBasicCommands(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM
 //
 //  Shared preamble for the EditOpen*FromSelection commands:
 //     extract token at selection/caret -> strip line/col suffix -> resolve.
-//  Returns a freshly-allocated HPATHL on success (caller must Path_Release),
-//  or NULL when no token or no resolvable path was found.
+//  Returns true with the path of an existing file or directory, false when
+//  no token or no resolvable path was found.
 //  *lineNum / *isDir are output-only; either may be NULL.
 //
-static HPATHL _ResolveSelectionForOpen(int* lineNum, bool* isDir)
+static bool _ResolveSelectionForOpen(std::wstring& path, int* lineNum, bool* isDir)
 {
     if (lineNum) {
         *lineNum = -1;
     }
     std::wstring token;
     if (!ExtractSelectionOrTokenAtCaret(token) || token.empty()) {
-        return NULL;
+        return false;
     }
 
     SplitFilePathLineColNum(token.data(), lineNum, NULL);
 
-    HPATHL hpth = Path_Allocate(NULL);
-    if (!hpth) {
-        InfoBoxLastError(L"ExtractSelectionOrTokenAtCaret", ERROR_OUTOFMEMORY);
-        return NULL;
-    }
-    bool const ok = ResolveSelectionToPath(token.c_str(), hpth, isDir);
-    if (!ok) {
-        Path_Release(hpth);
-        return NULL;
-    }
-    return hpth;
+    return ResolveSelectionToPath(token.c_str(), path, isDir);
 }
 
 
@@ -7294,14 +7281,13 @@ static HPATHL _ResolveSelectionForOpen(int* lineNum, bool* isDir)
 //
 void EditOpenContainingFolderFromSelection(void)
 {
-    HPATHL hpth = _ResolveSelectionForOpen(NULL, NULL);
-    if (!hpth) {
+    std::wstring path;
+    if (!_ResolveSelectionForOpen(path, NULL, NULL)) {
         MessageBeep(MB_ICONHAND);
         return;
     }
 
-    ShellRevealInExplorer(hpth);
-    Path_Release(hpth);
+    ShellRevealInExplorer(path.c_str());
 }
 
 
@@ -7319,8 +7305,8 @@ void EditOpenFileFromSelection(HWND hwnd)
 
     int  lineNum = -1;
     bool isDir = false;
-    HPATHL hpth = _ResolveSelectionForOpen(&lineNum, &isDir);
-    if (!hpth) {
+    std::wstring path;
+    if (!_ResolveSelectionForOpen(path, &lineNum, &isDir)) {
         MessageBeep(MB_ICONHAND);
         return;
     }
@@ -7333,7 +7319,7 @@ void EditOpenFileFromSelection(HWND hwnd)
     bool success = false;
     if (!isDir) {
         if (bReuseWindow) {
-            success = FileLoad(Path_Get(hpth), fLoadFlags, 0, 0);
+            success = FileLoad(path.c_str(), fLoadFlags, 0, 0);
             if (success && lineNum > 0) {
                 int const ln = clampi(lineNum - 1, 0, INT_MAX);
                 SciCall_PostMsg(SCI_GOTOLINE, (WPARAM)ln, 0);
@@ -7343,25 +7329,24 @@ void EditOpenFileFromSelection(HWND hwnd)
             WCHAR wchParams[64];
             StringCchPrintf(wchParams, COUNTOF(wchParams), L"%s /g %i",
                             Flags.bSingleFileInstance ? L"/ns" : L"/n", clampi(lineNum, 0, INT_MAX));
-            success = LaunchNewInstance(Globals.hwndMain, wchParams, Path_Get(hpth));
+            success = LaunchNewInstance(Globals.hwndMain, wchParams, path.c_str());
         }
     }
     else {
         if (bReuseWindow) {
-            success = _OpenFileInDirectory(Path_Get(hpth), fLoadFlags);
+            success = _OpenFileInDirectory(path.c_str(), fLoadFlags);
         }
         else {
             WCHAR wchParams[64];
             StringCchPrintf(wchParams, COUNTOF(wchParams), L"%s",
                             Flags.bSingleFileInstance ? L"/ns" : L"/n");
-            success = LaunchNewInstance(Globals.hwndMain, wchParams, Path_Get(hpth));
+            success = LaunchNewInstance(Globals.hwndMain, wchParams, path.c_str());
         }
     }
 
     if (!success) {
         MessageBeep(MB_ICONHAND);
     }
-    Path_Release(hpth);
 }
 
 

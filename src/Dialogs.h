@@ -59,7 +59,7 @@ bool AddToFavDlg(HWND hwnd, LPCWSTR targetPath);
 #ifdef __cplusplus
 extern "C++" bool FileMRUDlg(HWND hwnd, std::wstring& filePath);
 #endif
-bool ShellRevealInExplorer(const HPATHL hpth);
+bool ShellRevealInExplorer(LPCWSTR path);
 bool ChangeNotifyDlg(HWND hwnd);
 bool ColumnWrapDlg(HWND hwnd,UINT uidDlg,UINT * iNumber);
 bool WordWrapSettingsDlg(HWND hwnd,UINT uidDlg,int * iNumber);

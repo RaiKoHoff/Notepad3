@@ -19,6 +19,8 @@ int TestBackgroundWorker(void);
 #endif
 bool TestExtractSelection(WCHAR* output, size_t capacity);
 HPATHL TestResolveSelectionForOpen(int* line, bool* isDir);
+bool TestResolveSelectionToPath(LPCWSTR token, HPATHL output, bool* isDir);
+#define ResolveSelectionToPath TestResolveSelectionToPath
 bool TestDirectoryView(HPATHL path, LPCWSTR expected);
 bool TestHyperlinkPathPreparation(LPCWSTR path, bool* prepared);
 
@@ -375,8 +377,6 @@ int main(void)
     CHECK(!isDir && Path_IsNotEmpty(resolved));
     isDir = true;
     CHECK(!ResolveSelectionToPath(L"", resolved, &isDir) && !isDir && Path_IsEmpty(resolved));
-    isDir = true;
-    CHECK(!ResolveSelectionToPath(exePath, NULL, &isDir) && !isDir);
     Path_Reset(resolved, L"previous output");
     isDir = true;
     TestFailNextNew();
