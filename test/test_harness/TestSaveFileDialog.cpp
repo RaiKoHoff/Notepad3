@@ -2,6 +2,7 @@
 #include <windows.h>
 #include <shlobj.h>
 #include <shobjidl.h>
+#include <cassert>
 #include <cstdio>
 #include <cstdlib>
 #include <new>
@@ -167,9 +168,8 @@ int main()
     openDialogVtbl.GetResult = OpenGetResult;
     itemVtbl.Release = ItemRelease;
     itemVtbl.GetDisplayName = GetDisplayName;
-    HPATHL path = nullptr;
 #if HAS_HANDLE_SAVE_DIALOG
-    path = Path_Allocate(L"C:\\old\\file.txt");
+    HPATHL path = Path_Allocate(L"C:\\old\\file.txt");
     CHECK(path != nullptr);
     CHECK(FileSaveDlg(nullptr, path, L"C:\\initial", nullptr, nullptr, 0));
     CHECK(wcscmp(Path_Get(path), expectedPath) == 0);
@@ -241,77 +241,31 @@ int main()
     CHECK(appPath == L"file.txt" && errors == 2 && !failHeapAfter);
 #endif
 
+    showMode = 0;
     errors = 0;
-    path = Path_Allocate(L"C:\\old\\file.txt");
-    CHECK(path && FileOpenDlg(nullptr, path, L"C:\\initial", nullptr, nullptr, 0));
-    CHECK(wcscmp(Path_Get(path), expectedPath) == 0);
-    CHECK(wcscmp(capturedFile, L"file.txt") == 0 && wcscmp(initialDirectory, L"C:\\initial") == 0);
-    CHECK(Path_Reset(path, L"C:\\directory") > 0);
+    std::wstring openPath = L"file.txt";
+    CHECK(OpenFileDlg(nullptr, openPath, L"C:\\directory"));
+    CHECK(openPath == expectedPath && wcscmp(resolvedDirectory, L"C:\\directory") == 0);
+    CHECK(wcscmp(capturedFile, L"file.txt") == 0 && wcscmp(initialDirectory, L"C:\\directory") == 0);
+    openPath.clear();
+    capturedFile[0] = L'\0';
+    CHECK(OpenFileDlg(nullptr, openPath, L""));
+    CHECK(openPath == expectedPath && resolvedDirectory[0] == L'\0' && capturedFile[0] == L'\0');
+    CHECK(wcscmp(initialDirectory, L"C:\\fallback") == 0);
+    openPath = L"file.txt";
     showMode = 1;
-    CHECK(!OpenFileDlg(nullptr, path, path));
-    CHECK(Path_IsEmpty(path) && wcscmp(resolvedDirectory, L"C:\\directory") == 0 && errors == 0);
-    CHECK(Path_Reset(path, L"old") > 0);
-    CHECK(!FileOpenDlg(nullptr, path, nullptr, nullptr, nullptr, 0));
-    CHECK(wcscmp(Path_Get(path), L"old") == 0 && errors == 0);
-    Path_Release(path);
-    path = Path_Allocate(L"old");
+    CHECK(!OpenFileDlg(nullptr, openPath, L"C:\\directory"));
+    CHECK(openPath == L"file.txt" && errors == 0);
     showMode = 0;
-    injectCopyFailure = true;
-#if STANDARD_OPEN_DIALOG_TEXT
-    CHECK(!FileOpenDlg(nullptr, path, nullptr, nullptr, nullptr, 0));
-    CHECK(wcscmp(Path_Get(path), L"old") == 0 && errors == 1 && reportedError == ERROR_OUTOFMEMORY);
-#else
-    CHECK(FileOpenDlg(nullptr, path, nullptr, nullptr, nullptr, 0));
-    CHECK(wcscmp(Path_Get(path), expectedPath) != 0 && errors == 0);
-#endif
-    failHeap = failRealloc = injectCopyFailure = false;
-#if STANDARD_OPEN_DIALOG_TEXT
-    showMode = 2;
-    CHECK(!FileOpenDlg(nullptr, path, nullptr, nullptr, nullptr, 0));
-    CHECK(wcscmp(Path_Get(path), L"old") == 0 && errors == 2 && !failNew);
-    showMode = 0;
-    injectCopyFailure = true;
-    failHeapAfter = 2;
-    CHECK(!FileOpenDlg(nullptr, path, nullptr, nullptr, nullptr, 0));
-    CHECK(wcscmp(Path_Get(path), L"old") == 0 && errors == 3 && !failHeapAfter);
-    failHeap = failRealloc = injectCopyFailure = false;
-    for (showMode = 3; showMode <= 5; ++showMode) {
-        CHECK(!FileOpenDlg(nullptr, path, nullptr, nullptr, nullptr, 0));
-        CHECK(wcscmp(Path_Get(path), L"old") == 0 && errors == showMode + 1);
-        CHECK(reportedError == static_cast<DWORD>(showMode == 4 ? ERROR_GEN_FAILURE : ERROR_OUTOFMEMORY));
-    }
-    showMode = 0;
-    CHECK(Path_Reset(path, L"C:\\directory") > 0);
-    CHECK(OpenFileDlg(nullptr, path, path));
-    CHECK(wcscmp(Path_Get(path), expectedPath) == 0 && wcscmp(resolvedDirectory, L"C:\\directory") == 0);
-    CHECK(Path_Reset(path, L"C:\\directory") > 0);
-    injectCopyFailure = true;
-    CHECK(!OpenFileDlg(nullptr, path, path));
-    CHECK(Path_IsEmpty(path) && errors == 7 && reportedError == ERROR_OUTOFMEMORY);
-    failHeap = failRealloc = injectCopyFailure = false;
-    CHECK(Path_Reset(path, L"C:\\directory") > 0);
-    failHeapAfter = 1;
-    CHECK(!OpenFileDlg(nullptr, path, path));
-    CHECK(wcscmp(Path_Get(path), L"C:\\directory") == 0 && errors == 8 && !failHeapAfter);
-    failHeapAfter = 2;
-    CHECK(!OpenFileDlg(nullptr, path, path));
-    CHECK(wcscmp(Path_Get(path), L"C:\\directory") == 0 && errors == 9 && !failHeapAfter);
-    showMode = 1;
-    CHECK(Path_Reset(path, L"file.txt") > 0);
-    CHECK(!OpenFileDlg(nullptr, path, nullptr));
-    CHECK(wcscmp(Path_Get(path), L"file.txt") == 0 && errors == 9);
-    showMode = 0;
-#endif
-#if STANDARD_OPEN_DIRECTORY_ERROR
+    failHeap = true;
+    CHECK(!OpenFileDlg(nullptr, openPath, L"C:\\directory"));
+    CHECK(openPath == L"file.txt" && errors == 1 && reportedError == ERROR_OUTOFMEMORY && !failHeap);
     int const previousShows = openShows;
-    int const previousErrors = errors;
     resolveError = ERROR_INSUFFICIENT_BUFFER;
-    CHECK(!OpenFileDlg(nullptr, path, nullptr));
-    CHECK(wcscmp(Path_Get(path), L"file.txt") == 0 && openShows == previousShows);
-    CHECK(errors == previousErrors + 1 && reportedError == ERROR_INSUFFICIENT_BUFFER);
+    CHECK(!OpenFileDlg(nullptr, openPath, L""));
+    CHECK(openPath == L"file.txt" && openShows == previousShows);
+    CHECK(errors == 2 && reportedError == ERROR_INSUFFICIENT_BUFFER);
     resolveError = ERROR_SUCCESS;
-#endif
-    Path_Release(path);
 #if HAS_TEXT_FILE_DIALOGS
     for (bool save : { false, true }) {
         std::wstring empty;

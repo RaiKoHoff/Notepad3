@@ -386,7 +386,7 @@ try {
     $fileLoadText = if ($fileLoadStart -ge 0) {
         $functions = foreach ($signature in @('static bool _ReservePathText(', 'static void _SetCurrentFile(',
                                               'static HPATHL _CopyPathText(', 'bool FileIO(bool fLoad, LPCWSTR path,',
-                                              'bool FileLoad(LPCWSTR path,', 'bool FileReload(')) {
+                                              'static bool _OpenFileDlgPath(', 'bool FileLoad(LPCWSTR path,', 'bool FileReload(')) {
             $start = $source.IndexOf($signature, [StringComparison]::Ordinal)
             if ($start -lt 0) { throw "Missing $signature" }
             $body = $source.IndexOf('{', $start)
@@ -404,7 +404,7 @@ try {
             $source.Substring($start, $end - $start)
         }
         # The public FileLoad/FileReload wrappers call a _FileLoad that records the prepared path.
-        @('#define STANDARD_FILE_LOAD_TEXT 1') + $functions[0..3] + @(
+        @('#define STANDARD_FILE_LOAD_TEXT 1') + $functions[0..4] + @(
             'static bool TestLoadPath(LPCWSTR path, FileLoadFlags fLoadFlags, HPATHL* result) {',
             'bool const bReloadFile = (fLoadFlags & FLF_Reload);') + $fragments + @('*result = hopen_file; return true;', '}',
             'static std::wstring testLoadedPath;',
@@ -412,7 +412,7 @@ try {
             'static bool _FileLoad(LPCWSTR path, const FileLoadFlags fLoadFlags, const DocPos, const DocLn, std::wstring& loadedPath) {',
             'testReservedCapacity = loadedPath.capacity();',
             'HPATHL loaded = nullptr; bool const ok = TestLoadPath(path, fLoadFlags, &loaded);',
-            'testLoadedPath = (ok && loaded) ? Path_Get(loaded) : L""; Path_Release(loaded); return ok; }') + $functions[4..5]
+            'testLoadedPath = (ok && loaded) ? Path_Get(loaded) : L""; Path_Release(loaded); return ok; }') + $functions[5..6]
     } else { @('#define STANDARD_FILE_LOAD_TEXT 0') }
     Set-Content -LiteralPath (Join-Path $temp 'FileLoadPath.inc') -Encoding utf8 -Value $fileLoadText
     $editSource = Get-Content -LiteralPath (Join-Path $root 'src\Edit.cpp') -Raw

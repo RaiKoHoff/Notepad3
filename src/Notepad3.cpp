@@ -397,6 +397,7 @@ static void _PruneOldDropSnapshots(DWORD maxAgeSecs);
 static bool _IsDropSnapshotPath(LPCWSTR path, bool* failed = NULL);
 static bool _RegisterDropSnapshot(LPCWSTR path);
 static void _CleanupDropSnapshots(bool dropAll);
+static bool _OpenFileInDirectory(LPCWSTR directory, FileLoadFlags fLoadFlags);
 static LRESULT HandleFileWatchFailure(WPARAM wParam, LPARAM lParam);
 static void InstallFileWatchingImpl(bool install, bool resetFlags, const WIN32_FILE_ATTRIBUTE_DATA* baseline);
 typedef struct _topmost_wnd_t {
@@ -2450,9 +2451,7 @@ HWND InitInstance(const HINSTANCE hInstance, int nCmdShow, bool bAutoLoadMostRec
         Path_CanonicalizeExText(hfile_pth, Paths.WorkingDirectory.c_str());
 
         if (!s_IsThisAnElevatedRelaunch && Path_IsExistingDirectory(hfile_pth)) {
-            if (OpenFileDlg(Globals.hwndMain, hfile_pth, hfile_pth)) {
-                bOpened = FileLoad(Path_Get(hfile_pth), fLoadFlags, 0, 0);
-            }
+            bOpened = _OpenFileInDirectory(Path_Get(hfile_pth), fLoadFlags);
         } else {
             bOpened = _LoadStartupFile(hfile_pth, elevatedPath, fLoadFlags);
             if (bOpened) {
@@ -4700,9 +4699,7 @@ static LRESULT _OnDropOneFile(HWND hwnd, HPATHL hFilePath, WININFO* wi)
     fLoadFlags |= Settings.SkipANSICodePageDetection ? FLF_SkipANSICPDetection : FLF_None;
 
     if (Path_IsExistingDirectory(hFilePath)) {
-        if (OpenFileDlg(Globals.hwndMain, hFilePath, hFilePath)) {
-            FileLoad(Path_Get(hFilePath), fLoadFlags, 0, 0);
-        }
+        _OpenFileInDirectory(Path_Get(hFilePath), fLoadFlags);
     }
     else if (Path_IsExistingFile(hFilePath)) {
         FileLoad(Path_Get(hFilePath), fLoadFlags, 0, 0);
@@ -5037,9 +5034,7 @@ LRESULT MsgCopyData(HWND hwnd, WPARAM wParam, LPARAM lParam)
                 fLoadFlags |= Settings.SkipANSICodePageDetection ? FLF_SkipANSICPDetection : FLF_None;
 
                 if (Path_IsExistingDirectory(hfile_pth)) {
-                    if (OpenFileDlg(Globals.hwndMain, hfile_pth, hfile_pth)) {
-                        bOpened = FileLoad(Path_Get(hfile_pth), fLoadFlags, 0, 0);
-                    }
+                    bOpened = _OpenFileInDirectory(Path_Get(hfile_pth), fLoadFlags);
                 } else {
                     bOpened = FileLoad(Path_Get(hfile_pth), fLoadFlags, 0, 0);
                 }
@@ -6457,9 +6452,7 @@ static bool _HandleFileCommands(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lPar
         }
         else if (hsel && isDir) {
             FileLoadFlags const fLoad = fLoadFlags & ~FLF_New;
-            if (OpenFileDlg(Globals.hwndMain, hsel, hsel)) {
-                FileLoad(Path_Get(hsel), fLoad, 0, 0);
-            }
+            _OpenFileInDirectory(Path_Get(hsel), fLoad);
         }
         else {
             FileLoad(L"", fLoadFlags, 0, 0);
@@ -6770,9 +6763,7 @@ static bool _HandleFileCommands(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lPar
                 fLoadFlags |= Settings.SkipUnicodeDetection ? FLF_SkipUnicodeDetect : FLF_None;
                 fLoadFlags |= Settings.SkipANSICodePageDetection ? FLF_SkipANSICPDetection : FLF_None;
                 if (Path_IsExistingDirectory(hfile_pth)) {
-                    if (OpenFileDlg(Globals.hwndMain, hfile_pth, hfile_pth)) {
-                        FileLoad(Path_Get(hfile_pth), fLoadFlags, 0, 0);
-                    }
+                    _OpenFileInDirectory(Path_Get(hfile_pth), fLoadFlags);
                 }
                 else {
                     FileLoad(Path_Get(hfile_pth), fLoadFlags, 0, 0);
@@ -7357,9 +7348,7 @@ void EditOpenFileFromSelection(HWND hwnd)
     }
     else {
         if (bReuseWindow) {
-            if (OpenFileDlg(Globals.hwndMain, hpth, hpth)) {
-                success = FileLoad(Path_Get(hpth), fLoadFlags, 0, 0);
-            }
+            success = _OpenFileInDirectory(Path_Get(hpth), fLoadFlags);
         }
         else {
             WCHAR wchParams[64];
@@ -10318,9 +10307,7 @@ bool HandleHotSpotURLClicked(const DocPos position, const HYPERLINK_OPS operatio
                 }
                 else if (Path_IsExistingDirectory(hfile_pth)) {
                     if (bReuseWindow) {
-                        if (OpenFileDlg(Globals.hwndMain, hfile_pth, hfile_pth)) {
-                            success = FileLoad(Path_Get(hfile_pth), fLoadFlags, 0, 0);
-                        }
+                        success = _OpenFileInDirectory(Path_Get(hfile_pth), fLoadFlags);
                     } else {
                         WCHAR wchParams[64];
                         StringCchPrintf(wchParams, COUNTOF(wchParams), L"%s", Flags.bSingleFileInstance ? L"/ns" : L"/n");
@@ -13289,6 +13276,30 @@ static inline void _ResetFileWatchingMode() {
     FileWatching.FileWatchingMode = Settings.FileWatchingMode;
 }
 
+// Shows the Open dialog in its default directory and stores the selection in path.
+static bool _OpenFileDlgPath(HPATHL path)
+{
+    std::wstring file;
+    if (!OpenFileDlg(Globals.hwndMain, file, L"")) {
+        return false;
+    }
+    HPATHL const selected = _CopyPathText(file.c_str());
+    if (!selected) {
+        InfoBoxLastError(L"OpenFileDlg", ERROR_OUTOFMEMORY);
+        return false;
+    }
+    Path_Swap(path, selected);
+    Path_Release(selected);
+    return true;
+}
+
+// Shows the Open dialog in directory and loads the selected file.
+static bool _OpenFileInDirectory(LPCWSTR directory, FileLoadFlags fLoadFlags)
+{
+    std::wstring file;
+    return OpenFileDlg(Globals.hwndMain, file, directory) && FileLoad(file.c_str(), fLoadFlags, 0, 0);
+}
+
 // A reload ignores path and reads Paths.CurrentFile after the save prompt.
 // loadedPath is reserved by _ReservePathText; _FileLoad's __try guards rule out owning it (C2712).
 static bool _FileLoad(LPCWSTR path, const FileLoadFlags fLoadFlags, const DocPos curPos, const DocLn visLn,
@@ -13373,7 +13384,7 @@ static bool _FileLoad(LPCWSTR path, const FileLoadFlags fLoadFlags, const DocPos
     }
 
     if (Path_IsEmpty(hopen_file)) {
-        if (!OpenFileDlg(Globals.hwndMain, hopen_file, hopen_file)) {
+        if (!_OpenFileDlgPath(hopen_file)) {
             Path_Release(hopen_file);
             return false;
         }

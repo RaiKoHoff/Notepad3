@@ -182,10 +182,12 @@ static LPCWSTR openDialogChoice;
 [[maybe_unused]] static DocPos SciCall_GetCurrentPos() { return 0; }
 [[maybe_unused]] static DocPos SciCall_GetAnchor() { return 0; }
 [[maybe_unused]] static void EditGetBookmarkList(HWND, LPWSTR, int) {}
-[[maybe_unused]] static bool OpenFileDlg(HWND, HPATHL, HPATHL output)
+[[maybe_unused]] static bool OpenFileDlg(HWND, std::wstring& output, LPCWSTR initialDir)
 {
     ++openDialogs;
-    return openDialogChoice && Path_Reset(output, openDialogChoice) > 0;
+    if (!openDialogChoice || *initialDir) { return false; }
+    output = openDialogChoice;
+    return true;
 }
 DEFINE_ENUM_FLAG_OPERATORS(FileLoadFlags) // as in Notepad3.cpp
 #include "FileLoadPath.inc"
@@ -609,6 +611,10 @@ int main()
     openDialogChoice = L"C:\\work\\chosen.txt";
     CHECK(FileLoad(L"", FLF_DontSave, 0, 0));
     CHECK(openDialogs == 2 && testLoadedPath == L"C:\\work\\chosen.txt");
+    errors = 0;
+    failHeapAfter = 3; // after the empty load path's handle and buffer: the selection's copy
+    CHECK(!FileLoad(L"", FLF_DontSave, 0, 0));
+    CHECK(openDialogs == 3 && errors == 1 && reportedError == ERROR_OUTOFMEMORY && !failHeapAfter);
     openDialogChoice = nullptr;
     saveResult = false;
     CHECK(!FileLoad(L"C:\\work\\next.txt", FLF_None, 0, 0) && saves == 2);

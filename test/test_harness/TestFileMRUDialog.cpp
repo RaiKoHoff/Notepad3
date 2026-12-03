@@ -261,16 +261,14 @@ static bool TestClipboard(HWND, LPCWSTR, size_t) { ++clipboardWrites; return tru
 static bool TestClipboard(HWND, LPCWSTR, size_t) { return true; }
 #endif
 #define SetClipboardText TestClipboard
-static bool OpenFileDlg(HWND, HPATHL path, HPATHL) {
+static bool OpenFileDlg(HWND, std::wstring& path, LPCWSTR) {
     if (reenterBrowse) {
         reenterBrowse = false;
         _FileMRU_UpdateView(nullptr, nullptr);
     }
-    bool const result = browseOK && Path_Reset(path, browseResult.c_str()) > 0;
-#if MRU_TEXT_RESULT
-    if (result && failPublication) { failPublication = false; failNew = 1; }
-#endif
-    return result;
+    if (!browseOK) { return false; }
+    path = browseResult;
+    return true;
 }
 #if MRU_TEXT_RESULT
 static bool TestPathIsExistingFile(HPATHL path) {
@@ -526,27 +524,6 @@ int main()
     deleted = -1;
     browseOK = true;
     browseResult = first;
-#if MRU_TEXT_RESULT
-    std::wstring const originalResult = resultPath;
-    resultPath = L"old";
-    failPublication = true;
-#else
-    HPATHL const originalResult = resultPath;
-    resultPath = Path_Allocate(L"old");
-    data.output = resultPath;
-    failResultGrowth = true;
-#endif
-    CHECK(!_FileMRU_HandleContextCmd(nullptr, nullptr, IDC_MRU_BROWSE_RENAMED) && deleted == -1);
-#if MRU_TEXT_RESULT
-    CHECK(resultPath == L"old" && !failPublication && !failNew);
-    resultPath = originalResult;
-#else
-    CHECK(wcscmp(Path_Get(resultPath), L"old") == 0);
-    failResultGrowth = false;
-    Path_Release(resultPath);
-    resultPath = originalResult;
-    data.output = resultPath;
-#endif
     reenterBrowse = true;
     CHECK(!_FileMRU_HandleContextCmd(nullptr, nullptr, IDC_MRU_BROWSE_RENAMED) && deleted == -1);
     failPathCopy = true;

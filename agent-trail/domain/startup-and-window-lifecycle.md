@@ -22,4 +22,4 @@ The runtime toggle is `IDM_EDIT_TOGGLE_PASTEBOARD`; `/B` enables Pasteboard Mode
 
 ## Startup with a directory argument
 
-- A directory passed as the startup path opens the file dialog rooted in that directory (`Notepad3.cpp` startup path handling). `OpenFileDlg()` may receive the same `HPATHL` as both output and initial-directory input; it must copy the initial directory before clearing the output path (`Dialogs.cpp`).
+- A directory passed as the startup path opens the file dialog rooted in that directory (`_OpenFileInDirectory()` in `Notepad3.cpp`).

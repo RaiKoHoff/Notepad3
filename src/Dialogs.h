@@ -328,15 +328,12 @@ HWND    CreateThemedDialogParam(HINSTANCE hInstance, LPCTSTR lpTemplate, HWND hW
 void    CleanupDlgResources();
 
 //bool GetFolderDlg(HWND hwnd, HPATHL hdir_pth_io, const HPATHL hinidir_pth);
-bool OpenFileDlg(HWND hwnd, HPATHL hfile_pth_io, const HPATHL hinidir_pth);
 #ifdef __cplusplus
+// filePath: initial file name in, selection out; initialDir: non-null, "" selects a default.
+extern "C++" bool OpenFileDlg(HWND hwnd, std::wstring& filePath, LPCWSTR initialDir);
 extern "C++" bool SaveFileDlg(HWND hwnd, std::wstring& filePath, const std::wstring& initialDir);
-#endif
 
 // General-purpose IFileDialog wrappers (FOS_ option flags)
-bool FileOpenDlg(HWND hwnd, HPATHL hfile_pth_io, LPCWSTR lpInitialDir,
-                 LPCWSTR lpFilter, LPCWSTR lpDefExt, DWORD dwFosOptions);
-#ifdef __cplusplus
 extern "C++" bool FileOpenDlg(HWND hwnd, std::wstring& filePath, LPCWSTR lpInitialDir,
                               LPCWSTR lpFilter, LPCWSTR lpDefExt, DWORD dwFosOptions);
 extern "C++" bool FileSaveDlg(HWND hwnd, std::wstring& filePath, LPCWSTR lpInitialDir,

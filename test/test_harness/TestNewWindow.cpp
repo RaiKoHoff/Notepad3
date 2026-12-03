@@ -245,14 +245,16 @@ static bool Path_GetLnkPath(HPATHL input, HPATHL output) {
     return favoriteResolveResult;
 }
 static bool Path_IsExistingDirectory(HPATHL) { return favoriteIsDirectory; }
-static bool OpenFileDlg(HWND, HPATHL input, HPATHL output) {
-    ++favoriteBrowseCalls;
-    if (favoriteBrowseResult && input == output) { AsPath(output)->text = L"C:\\chosen.txt"; }
-    return favoriteBrowseResult;
-}
+static std::wstring browsedFavorite;
 static void FileLoad(LPCWSTR path, FileLoadFlags, int, int) {
     ++favoriteLoads;
     loadedFavorite = path ? path : L"";
+}
+static bool _OpenFileInDirectory(LPCWSTR directory, FileLoadFlags flags) {
+    ++favoriteBrowseCalls;
+    browsedFavorite = directory;
+    if (favoriteBrowseResult) { FileLoad(L"C:\\chosen.txt", flags, 0, 0); }
+    return favoriteBrowseResult;
 }
 static void RunFavoriteCommand(HWND hwnd) {
     switch (IDM_FILE_OPENFAV) {
@@ -561,6 +563,7 @@ int main()
     favoriteBrowseResult = true;
     RunFavoriteCommand(nullptr);
     CHECK(favoriteBrowseCalls == 1 && favoriteLoads == 2 && loadedFavorite == L"C:\\chosen.txt");
+    CHECK(browsedFavorite == L"C:\\Favorites\\example.txt");
     favoriteBrowseResult = false;
     RunFavoriteCommand(nullptr);
     CHECK(favoriteBrowseCalls == 2 && favoriteLoads == 2);
