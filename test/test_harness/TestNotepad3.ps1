@@ -91,7 +91,7 @@ try {
         $source.Substring($start, $body + $end.Index + 1 - $start)
     }
     $startupPathHelpers = if ($standardStartup) {
-        foreach ($signature in @('static HPATHL _CopyStartupPath(', 'static DWORD _StoreStartupPath(', 'static DWORD _PrepareStartupArgument(', 'static DWORD _PrepareElevatedStartupPath(', 'static LPnp3params _AllocateStartupParams(')) {
+        foreach ($signature in @('static HPATHL _CopyStartupPath(', 'static DWORD _StoreStartupPath(', 'static DWORD _PrepareStartupArgument(', 'static DWORD _PrepareElevatedStartupPath(', 'static DWORD _PrepareIniFileArgument(', 'static LPnp3params _AllocateStartupParams(')) {
             $start = $source.IndexOf($signature, [StringComparison]::Ordinal)
             if ($start -lt 0) { throw "Missing $signature" }
             $body = $source.IndexOf('{', $start)
@@ -153,6 +153,11 @@ try {
         $reportEnd = [regex]::Match($source.Substring($reportBody), '(?m)^}')
         $earlyStart = $source.IndexOf('    DWORD const commandLineError = ParseCommandLine();', [StringComparison]::Ordinal)
         $earlyEnd = $source.IndexOf('    // Adapt window class name', $earlyStart, [StringComparison]::Ordinal)
+        $iniOptionStart = $source.IndexOf("        case L'F':", [StringComparison]::Ordinal)
+        $iniOptionEnd = $source.IndexOf('            break;', $iniOptionStart, [StringComparison]::Ordinal)
+        $iniStartupStart = $source.IndexOf('    DWORD iniError = FindIniFile(NULL);', [StringComparison]::Ordinal)
+        $iniStartupEnd = $source.IndexOf('    DWORD dwFileSize = 0UL;', $iniStartupStart, [StringComparison]::Ordinal)
+        if ($iniOptionStart -lt 0 -or $iniOptionEnd -lt 0 -or $iniStartupStart -lt 0 -or $iniStartupEnd -lt 0) { throw 'Missing INI startup caller' }
         $handoffFirst = $source.IndexOf('                LPnp3params params = _AllocateStartupParams(cb, bSetForground);', $lookupEnd, [StringComparison]::Ordinal)
         $handoffFirstEnd = $source.IndexOf('                params->flagChangeNotify', $handoffFirst, [StringComparison]::Ordinal)
         $handoffSecond = $source.IndexOf('                LPnp3params params = _AllocateStartupParams(cb, bSetForground);', $handoffFirstEnd, [StringComparison]::Ordinal)
@@ -169,6 +174,12 @@ try {
             'static DWORD TestElevatedOption(LPWSTR lp1) { if (false) {}',
             $source.Substring($optionStart, $optionEnd - $optionStart),
             'return ERROR_SUCCESS; }',
+            'static DWORD TestIniFileOption(LPWSTR lp1, LPWSTR lp2, size_t len) { switch (*CharUpper(lp1)) {',
+            $source.Substring($iniOptionStart, $iniOptionEnd - $iniOptionStart),
+            'break; } return ERROR_SUCCESS; }',
+            'static int TestIniStartup() {',
+            $source.Substring($iniStartupStart, $iniStartupEnd - $iniStartupStart),
+            'return 0; }',
             'static HWND TestStartupSnapshot(bool bAutoLoadMostRecent) {',
             $source.Substring($initStart, $initEnd - $initStart),
             'Path_Release(hfile_pth); Path_Release(elevatedPath); return reinterpret_cast<HWND>(1); }',

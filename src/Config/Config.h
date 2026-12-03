@@ -27,10 +27,6 @@ extern "C" {
 
 //==== Ini-File Handling =============================================
 
-bool FindIniFile();
-bool TestIniFile();
-bool CanAccessPath(const HPATHL hpth, DWORD genericAccessRights);
-bool CreateIniFile(const HPATHL hini_pth, DWORD* pdwFileSize_out);
 void LoadSettings();
 bool SaveWindowPositionSettings(bool bClearSettings);
 bool SaveAllSettings(bool bForceSaveSettings);
@@ -52,9 +48,7 @@ bool ResetTmpCache();
 
 // ----------------------------------------------------------------------------
 
-bool LoadIniFileCache(const HPATHL hpthIniFile);
 bool IsIniFileCached();
-bool SaveIniFileCache(const HPATHL hpthIniFile);
 bool ResetIniFileCache();
 
 size_t IniSectionGetString(LPCWSTR lpSectionName, LPCWSTR lpKeyName, LPCWSTR lpDefault,
@@ -105,36 +99,6 @@ bool IniClearAllSections(LPCWSTR lpPrefix, bool bRemoveEmpty);
 
 // ----------------------------------------------------------------------------
 
-// ==========================================
-// open file , get/set value, save(set) file
-// ==========================================
-
-size_t IniFileGetString(const HPATHL hpthIniFile, LPCWSTR lpSectionName, LPCWSTR lpKeyName, LPCWSTR lpDefault,
-                        LPWSTR lpReturnedString, size_t cchReturnedString);
-bool   IniFileSetString(const HPATHL hpthIniFile, LPCWSTR lpSectionName, LPCWSTR lpKeyName, LPCWSTR lpString);
-
-long IniFileGetLong(const HPATHL hpthIniFile, LPCWSTR lpSectionName, LPCWSTR lpKeyName, long lDefault);
-bool IniFileSetLong(const HPATHL hpthIniFile, LPCWSTR lpSectionName, LPCWSTR lpKeyName, long lValue);
-
-bool IniFileGetBool(const HPATHL hpthIniFile, LPCWSTR lpSectionName, LPCWSTR lpKeyName, bool bDefault);
-bool IniFileSetBool(const HPATHL hpthIniFile, LPCWSTR lpSectionName, LPCWSTR lpKeyName, bool bValue);
-
-//  IniFileDeleteValue():
-//
-//  lpSectionName   Section to delete key from, or if
-//                  a_pKey is NULL, the section to remove.
-//  lpKeyName       Key to remove from the section.Set to
-//                  NULL to remove the entire section.
-//  bRemoveEmpty    If the section is empty after this key has
-//                  been deleted, should the empty section be removed ?
-//
-bool IniFileDelete(const HPATHL hpthIniFile, LPCWSTR lpSectionName, LPCWSTR lpKeyName, bool bRemoveEmpty);
-
-//  IniFileIterateSection():
-//
-typedef void (CALLBACK* IterSectionFunc_t)(LPCWSTR key, LPCWSTR value);
-bool IniFileIterateSection(const HPATHL hpthIniFile, LPCWSTR lpSectionName, IterSectionFunc_t callBack);
-
 //==== MRU Functions ==========================================================
 
 void AddFilePathToRecentDocs(const HPATHL hpthFile);
@@ -162,6 +126,53 @@ extern const WCHAR* const g_CodeFontPrioList[10];
 extern const WCHAR* const g_TextFontPrioList[7];
 
 #ifdef __cplusplus
+}
+
+//==== Ini-File Handling (C++ linkage) ========================================
+
+// Explicit: some includers wrap their includes in extern "C".
+extern "C++" {
+
+// An empty or null INI path means "no settings file".
+// Return a Win32 error only when Paths.IniFile cannot be copied or stored; a missing file is not an error.
+DWORD FindIniFile(bool* found);
+DWORD TestIniFile(bool* present);
+bool CanAccessPath(LPCWSTR path, DWORD genericAccessRights);
+bool CreateIniFile(LPCWSTR iniPath, DWORD* pdwFileSize_out);
+
+bool LoadIniFileCache(LPCWSTR iniPath);
+bool SaveIniFileCache(LPCWSTR iniPath);
+
+// ==========================================
+// open file , get/set value, save(set) file
+// ==========================================
+
+size_t IniFileGetString(LPCWSTR iniPath, LPCWSTR lpSectionName, LPCWSTR lpKeyName, LPCWSTR lpDefault,
+                        LPWSTR lpReturnedString, size_t cchReturnedString);
+bool   IniFileSetString(LPCWSTR iniPath, LPCWSTR lpSectionName, LPCWSTR lpKeyName, LPCWSTR lpString);
+
+long IniFileGetLong(LPCWSTR iniPath, LPCWSTR lpSectionName, LPCWSTR lpKeyName, long lDefault);
+bool IniFileSetLong(LPCWSTR iniPath, LPCWSTR lpSectionName, LPCWSTR lpKeyName, long lValue);
+
+bool IniFileGetBool(LPCWSTR iniPath, LPCWSTR lpSectionName, LPCWSTR lpKeyName, bool bDefault);
+bool IniFileSetBool(LPCWSTR iniPath, LPCWSTR lpSectionName, LPCWSTR lpKeyName, bool bValue);
+
+//  IniFileDeleteValue():
+//
+//  lpSectionName   Section to delete key from, or if
+//                  a_pKey is NULL, the section to remove.
+//  lpKeyName       Key to remove from the section.Set to
+//                  NULL to remove the entire section.
+//  bRemoveEmpty    If the section is empty after this key has
+//                  been deleted, should the empty section be removed ?
+//
+bool IniFileDelete(LPCWSTR iniPath, LPCWSTR lpSectionName, LPCWSTR lpKeyName, bool bRemoveEmpty);
+
+//  IniFileIterateSection():
+//
+typedef void (CALLBACK* IterSectionFunc_t)(LPCWSTR key, LPCWSTR value);
+bool IniFileIterateSection(LPCWSTR iniPath, LPCWSTR lpSectionName, IterSectionFunc_t callBack);
+
 }
 #endif
 

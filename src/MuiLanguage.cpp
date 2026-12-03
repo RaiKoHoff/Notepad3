@@ -224,9 +224,9 @@ void SetMuiLanguage(const unsigned muiLngIndex) {
 
             if (Globals.bCanSaveIniFile && !Globals.bIniFileFromScratch) {
                 if (StrCmpIW(Settings2.PreferredLanguageLocaleName, Default_PreferredLanguageLocaleName) != 0) {
-                    IniFileSetString(Paths.IniFile, Constants.Settings2_Section, SettingName, Settings2.PreferredLanguageLocaleName);
+                    IniFileSetString(Paths.IniFile.c_str(), Constants.Settings2_Section, SettingName, Settings2.PreferredLanguageLocaleName);
                 } else {
-                    IniFileDelete(Paths.IniFile, Constants.Settings2_Section, SettingName, false);
+                    IniFileDelete(Paths.IniFile.c_str(), Constants.Settings2_Section, SettingName, false);
                 }
             }
         }
@@ -461,9 +461,9 @@ void LoadLanguageResources(LPCWSTR pLocaleName) {
         iLngIndex = iInternalLngIndex;
 
         InfoBoxLng(MB_ICONWARNING, Constants.SuppressKey.MsgPrefLanguageNotAvailable, IDS_WARN_PREF_LNG_NOT_AVAIL, pLocaleName);
-        int const noMsg = IniFileGetLong(Paths.IniFile, Constants.SectionSuppressedMessages, Constants.SuppressKey.MsgPrefLanguageNotAvailable, 0);
+        int const noMsg = IniFileGetLong(Paths.IniFile.c_str(), Constants.SectionSuppressedMessages, Constants.SuppressKey.MsgPrefLanguageNotAvailable, 0);
         if (noMsg && Globals.bCanSaveIniFile) {
-            IniFileSetString(Paths.IniFile, Constants.Settings2_Section, L"PreferredLanguageLocaleName", MUI_LanguageDLLs[iInternalLngIndex].LocaleName);
+            IniFileSetString(Paths.IniFile.c_str(), Constants.Settings2_Section, L"PreferredLanguageLocaleName", MUI_LanguageDLLs[iInternalLngIndex].LocaleName);
         }
     }
 
@@ -484,11 +484,11 @@ void LoadLanguageResources(LPCWSTR pLocaleName) {
     WCHAR tchDefaultStrg[MIDSZ_BUFFER] = { L'\0' };
 
     GetLngString(IDS_MUI_STATUSBAR_PREFIXES, tchDefaultStrg, COUNTOF(tchDefaultStrg));
-    IniFileGetString(Paths.IniFile, StatusBar_Section, L"SectionPrefixes", tchDefaultStrg, tchStatusBar, COUNTOF(tchStatusBar));
+    IniFileGetString(Paths.IniFile.c_str(), StatusBar_Section, L"SectionPrefixes", tchDefaultStrg, tchStatusBar, COUNTOF(tchStatusBar));
     ReadStrgsFromCSV(tchStatusBar, g_mxSBPrefix, STATUS_SECTOR_COUNT, MICRO_BUFFER, L"_PRFX_");
 
     GetLngString(IDS_MUI_STATUSBAR_POSTFIXES, tchDefaultStrg, COUNTOF(tchDefaultStrg));
-    IniFileGetString(Paths.IniFile, StatusBar_Section, L"SectionPostfixes", tchDefaultStrg, tchStatusBar, COUNTOF(tchStatusBar));
+    IniFileGetString(Paths.IniFile.c_str(), StatusBar_Section, L"SectionPostfixes", tchDefaultStrg, tchStatusBar, COUNTOF(tchStatusBar));
     ReadStrgsFromCSV(tchStatusBar, g_mxSBPostfix, STATUS_SECTOR_COUNT, MICRO_BUFFER, L"_POFX_");
 }
 

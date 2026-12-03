@@ -431,8 +431,8 @@ static bool _BuildThemesDirectoryPath(HPATHL hThemesDir_out)
     if (!hThemesDir_out) {
         return false;
     }
-    LPCWSTR const text = Path_IsNotEmpty(Paths.IniFile) ? Path_Get(Paths.IniFile) : Paths.IniFileDefault.c_str();
-    if (!text || !*text) {
+    LPCWSTR const text = !Paths.IniFile.empty() ? Paths.IniFile.c_str() : Paths.IniFileDefault.c_str();
+    if (!*text) {
         return false;
     }
     return Path_Reset(hThemesDir_out, text) > 0 && Path_Get(hThemesDir_out) &&
@@ -478,7 +478,7 @@ static void _FillThemesMenuTable()
     Theme_Files[0].rid = IDM_THEMES_STD_CFG;
     GetLngString(IDM_THEMES_STD_CFG, Theme_Files[0].szName, COUNTOF(Theme_Files[0].szName));
     try {
-        Theme_Files[0].styleFilePath = Path_IsNotEmpty(Paths.IniFile) ? Path_Get(Paths.IniFile) : L"";
+        Theme_Files[0].styleFilePath = Paths.IniFile;
     }
     catch (const std::bad_alloc&) {
         DiagLog(L"Themes: unable to prepare standard configuration path\n");
@@ -492,7 +492,7 @@ static void _FillThemesMenuTable()
 
     HPATHL hThemesDir = Path_Allocate(NULL);
     if (!hThemesDir || !_BuildThemesDirectoryPath(hThemesDir)) {
-        if (!hThemesDir || Path_IsNotEmpty(Paths.IniFile) || !Paths.IniFileDefault.empty()) {
+        if (!hThemesDir || !Paths.IniFile.empty() || !Paths.IniFileDefault.empty()) {
             DiagLog(L"Themes: unable to prepare themes directory\n");
         }
         Path_Release(hThemesDir);
@@ -655,9 +655,16 @@ bool Style_DynamicThemesMenuCmd(int cmd)
     if (Settings.SaveSettings) {
         if (Globals.uCurrentThemeIndex == 0) {
             if (!Flags.bSettingsFileSoftLocked) {
-                Globals.bCanSaveIniFile = CreateIniFile(Paths.IniFile, NULL);
+                Globals.bCanSaveIniFile = CreateIniFile(Paths.IniFile.c_str(), NULL);
                 if (Globals.bCanSaveIniFile) {
-                    Style_ExportToFile(Paths.IniFile, false);
+                    HPATHL const standard = _CopyThemePath(Paths.IniFile);
+                    if (!standard) {
+                        Path_Release(selected);
+                        InfoBoxLastError(L"Theme path", ERROR_OUTOFMEMORY);
+                        return false;
+                    }
+                    Style_ExportToFile(standard, false);
+                    Path_Release(standard);
                 }
             }
         } else if (!Theme_Files[Globals.uCurrentThemeIndex].styleFilePath.empty()) {
@@ -1228,9 +1235,9 @@ static void _ReadFromIniCache() {
 bool Style_ImportFromFile(const HPATHL hpath)
 {
     bool const bHaveFileResource = Path_IsNotEmpty(hpath);
-    bool const bIsStdIniFile = bHaveFileResource ? (Path_StrgComparePathText(hpath, Paths.IniFile, Paths.ModuleDirectory.c_str(), true) == 0) : false;
+    bool const bIsStdIniFile = bHaveFileResource ? (Path_StrgComparePathText(hpath, Paths.IniFile.c_str(), Paths.ModuleDirectory.c_str(), true) == 0) : false;
 
-    bool result = bIsStdIniFile ? OpenSettingsFile(__func__) : (bHaveFileResource ? LoadIniFileCache(hpath) : true);
+    bool result = bIsStdIniFile ? OpenSettingsFile(__func__) : (bHaveFileResource ? LoadIniFileCache(Path_Get(hpath)) : true);
     if (result) {
         _ReadFromIniCache();
         result = bIsStdIniFile ? !CloseSettingsFile(__func__, false) /* (!)import only */ : (bHaveFileResource ? ResetIniFileCache() : true);
@@ -1478,7 +1485,7 @@ static bool _Style_ExportToFile(const HPATHL hpath, bool bForceAll, bool* prepar
         return false;
     }
 
-    bool const bIsStdIniFile = (Path_StrgComparePathText(hpath, Paths.IniFile, Paths.ModuleDirectory.c_str(), true) == 0);
+    bool const bIsStdIniFile = (Path_StrgComparePathText(hpath, Paths.IniFile.c_str(), Paths.ModuleDirectory.c_str(), true) == 0);
 
     // special handling of standard .ini-file
     bool ok = false;
@@ -1508,10 +1515,10 @@ static bool _Style_ExportToFile(const HPATHL hpath, bool bForceAll, bool* prepar
                 }
             }
             ResetIniFileCache();
-            if (LoadIniFileCache(hpth_tmp)) {
+            if (LoadIniFileCache(Path_Get(hpth_tmp))) {
                 Style_ToIniSection(bForceAll);
                 Style_FileExtToIniSection(bForceAll);
-                ok = SaveIniFileCache(hpth_tmp);
+                ok = SaveIniFileCache(Path_Get(hpth_tmp));
                 ResetIniFileCache();
             }
         }

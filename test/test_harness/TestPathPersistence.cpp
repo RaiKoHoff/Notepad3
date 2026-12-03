@@ -42,7 +42,7 @@ static LPCWSTR settingValue;
 static LPCWSTR redirectValue;
 static struct { LPCWSTR Settings2_Section = L"Settings2"; } testConstants;
 #define Constants testConstants
-extern "C" size_t IniFileGetString(const HPATHL, LPCWSTR, LPCWSTR, LPCWSTR fallback, LPWSTR output, size_t capacity)
+size_t IniFileGetString(LPCWSTR, LPCWSTR, LPCWSTR, LPCWSTR fallback, LPWSTR output, size_t capacity)
 {
     StringCchCopyW(output, capacity, redirectValue ? redirectValue : fallback);
     return wcslen(output);

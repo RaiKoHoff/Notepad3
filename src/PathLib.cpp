@@ -1079,6 +1079,14 @@ extern "C++" int Path_StrgComparePathText(HPATHL first, HPATHL second, LPCWSTR b
 {
     return _PathStrgComparePath(first, second, NULL, base, normalize);
 }
+
+extern "C++" int Path_StrgComparePathText(HPATHL first, LPCWSTR second, LPCWSTR base, bool normalize)
+{
+    HPATHL const copy = Path_Allocate(second ? second : L"");
+    int const cmp = _PathStrgComparePath(first, copy, NULL, base, normalize);
+    Path_Release(copy);
+    return cmp;
+}
 // ----------------------------------------------------------------------------
 
 
@@ -1847,13 +1855,18 @@ DWORD PTHAPI Path_GetFileAttributes(const HPATHL hpth)
 // ----------------------------------------------------------------------------
 
 
-bool PTHAPI Path_SetFileAttributes(HPATHL hpth, DWORD dwAttributes)
+extern "C++" bool Path_SetFileAttributesPath(LPCWSTR path, DWORD dwAttributes)
 {
-    HPATHL hxpth = Path_Allocate(PathGet(hpth));
+    HPATHL hxpth = Path_Allocate(path);
     PrependLongPathPrefix(hxpth);
     bool const res = SetFileAttributesW(PathGet(hxpth), dwAttributes);
     Path_Release(hxpth);
     return res;
+}
+
+bool PTHAPI Path_SetFileAttributes(HPATHL hpth, DWORD dwAttributes)
+{
+    return Path_SetFileAttributesPath(PathGet(hpth), dwAttributes);
 }
 // ----------------------------------------------------------------------------
 

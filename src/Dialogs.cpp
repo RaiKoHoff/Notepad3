@@ -484,7 +484,7 @@ CASE_WM_CTLCOLOR_SET:
         case IDIGNORE:
         case IDCONTINUE:
             if (IsButtonChecked(hwnd, IDC_INFOBOXCHECK) && StrIsNotEmpty(lpMsgBox->lpstrSetting) && Globals.bCanSaveIniFile) {
-                IniFileSetLong(Paths.IniFile, Constants.SectionSuppressedMessages, lpMsgBox->lpstrSetting, LOWORD(wParam));
+                IniFileSetLong(Paths.IniFile.c_str(), Constants.SectionSuppressedMessages, lpMsgBox->lpstrSetting, LOWORD(wParam));
             }
             //[FallThrough] - buttons to be disabled
         case IDABORT:
@@ -523,7 +523,7 @@ CASE_WM_CTLCOLOR_SET:
 
 LONG InfoBoxLng(UINT uType, LPCWSTR lpstrSetting, UINT uidMsg, ...)
 {
-    int const iMode = StrIsEmpty(lpstrSetting) ? 0 : IniFileGetLong(Paths.IniFile, Constants.SectionSuppressedMessages, lpstrSetting, 0);
+    int const iMode = StrIsEmpty(lpstrSetting) ? 0 : IniFileGetLong(Paths.IniFile.c_str(), Constants.SectionSuppressedMessages, lpstrSetting, 0);
 
     if (Settings.DialogsLayoutRTL) {
         uType |= MB_RTLREADING;
@@ -549,7 +549,7 @@ LONG InfoBoxLng(UINT uType, LPCWSTR lpstrSetting, UINT uidMsg, ...)
 
     default:
         if (Globals.bCanSaveIniFile) {
-            IniFileDelete(Paths.IniFile, Constants.SectionSuppressedMessages, lpstrSetting, false);
+            IniFileDelete(Paths.IniFile.c_str(), Constants.SectionSuppressedMessages, lpstrSetting, false);
         }
         break;
     }
@@ -3470,7 +3470,7 @@ CASE_WM_CTLCOLOR_SET:
                     if (newFCIValue != Settings2.FileCheckInterval) {
                         FileWatching.FileCheckInterval = Settings2.FileCheckInterval = newFCIValue;
                         if (Globals.bCanSaveIniFile) {
-                            IniFileSetLong(Paths.IniFile, Constants.Settings2_Section, L"FileCheckInterval", (long)newFCIValue);
+                            IniFileSetLong(Paths.IniFile.c_str(), Constants.Settings2_Section, L"FileCheckInterval", (long)newFCIValue);
                         }
                     }
                 }
@@ -5507,8 +5507,7 @@ static bool _PrepareNewWindowArguments(HWND hwnd, const HPATHL hFilePath, WININF
         WCHAR wch[SMALL_BUFFER + 32] = { L'\0' }; // fits -appid="<AppUserModelID>"
         StringCchPrintf(wch, COUNTOF(wch), L"-appid=\"%s\"", Settings2.AppUserModelID);
         std::wstring parameters = wch;
-        auto const appendQuotedPath = [&parameters](HPATHL path) {
-            LPCWSTR const text = Path_Get(path);
+        auto const appendQuotedPath = [&parameters](LPCWSTR text) {
             bool const needsQuotes = text[0] != L'"';
             if (needsQuotes) { parameters += L'"'; }
             parameters += text;
@@ -5517,9 +5516,9 @@ static bool _PrepareNewWindowArguments(HWND hwnd, const HPATHL hFilePath, WININF
 
         StringCchPrintf(wch, COUNTOF(wch), L" -sysmru=\"%i\"", (Flags.ShellUseSystemMRU ? 1 : 0));
         parameters += wch;
-        if (Path_IsNotEmpty(Paths.IniFile)) {
+        if (!Paths.IniFile.empty()) {
             parameters += L" -f ";
-            appendQuotedPath(Paths.IniFile);
+            appendQuotedPath(Paths.IniFile.c_str());
         } else {
             parameters += L" -f0";
         }
@@ -5533,7 +5532,7 @@ static bool _PrepareNewWindowArguments(HWND hwnd, const HPATHL hFilePath, WININF
 
         if (Path_IsNotEmpty(hFilePath)) {
             parameters += L" ";
-            appendQuotedPath(hFilePath);
+            appendQuotedPath(Path_Get(hFilePath));
         }
         result.swap(parameters);
         return true;
@@ -5931,7 +5930,7 @@ void DialogGrepWin(HWND hwnd, LPCWSTR searchPattern)
         ResetIniFileCache();
 
         bool optionsReady = true;
-        if (CreateIniFile(hGrepWinIniPath, NULL) && LoadIniFileCache(hGrepWinIniPath)) {
+        if (CreateIniFile(Path_Get(hGrepWinIniPath), NULL) && LoadIniFileCache(Path_Get(hGrepWinIniPath))) {
 
             // =================================================================
             // preserve [global] user settings from last call
@@ -6047,7 +6046,7 @@ void DialogGrepWin(HWND hwnd, LPCWSTR searchPattern)
             int const iExpContent = IniSectionGetInt(exportSection, L"linecontent", 1);
             IniSectionSetInt(exportSection, L"linecontent", iExpContent);
 
-            SaveIniFileCache(hGrepWinIniPath);
+            SaveIniFileCache(Path_Get(hGrepWinIniPath));
             ResetIniFileCache();
         }
 

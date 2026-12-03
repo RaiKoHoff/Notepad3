@@ -996,6 +996,19 @@ static DWORD _PrepareElevatedStartupPath(LPCWSTR text)
     return error;
 }
 
+static DWORD _PrepareIniFileArgument(LPCWSTR text)
+{
+    HPATHL const path = Path_Allocate(text);
+    if (!path || !Path_Get(path) || wcscmp(Path_Get(path), text) != 0) {
+        Path_Release(path);
+        return ERROR_OUTOFMEMORY;
+    }
+    Path_NormalizeExText(path, Paths.ModuleDirectory.c_str(), true, false);
+    DWORD const error = (*text && Path_IsEmpty(path)) ? ERROR_OUTOFMEMORY : _StoreStartupPath(Paths.IniFile, path);
+    Path_Release(path);
+    return error;
+}
+
 static LPnp3params _AllocateStartupParams(size_t size, bool report)
 {
     LPnp3params const params = (LPnp3params)AllocMem(size, HEAP_ZERO_MEMORY);
@@ -1111,7 +1124,7 @@ static void _InitGlobals()
     FileWatching.MonitoringLog = false;
 
     Paths.CurrentFile = Path_Allocate(NULL);
-    Paths.IniFile = Path_Allocate(NULL);
+    Paths.IniFile.clear();
     Paths.IniFileDefault.clear();
 
     // --- dynamicly created globals ---
@@ -1254,7 +1267,7 @@ static void _CleanUpResources(const HWND hwnd, bool bIsInitialized)
 
     Path_Release(Paths.CurrentFile);
     std::wstring().swap(Paths.IniFileDefault);
-    Path_Release(Paths.IniFile);
+    std::wstring().swap(Paths.IniFile);
 
     FindReplaceRelease();
     ThemesItems_Release();
@@ -1482,14 +1495,22 @@ int WINAPI wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance, 
     }
 
     // INI File Handling
-    FindIniFile();
-    TestIniFile();
+    DWORD iniError = FindIniFile(NULL);
+    if (iniError == ERROR_SUCCESS) {
+        iniError = TestIniFile(NULL);
+    }
+    if (iniError != ERROR_SUCCESS) {
+        _ReportEarlyStartupError(iniError);
+        OleUninitialize();
+        CoUninitialize();
+        return 1;
+    }
     DWORD dwFileSize = 0UL;
-    Globals.bCanSaveIniFile = CreateIniFile(Paths.IniFile, &dwFileSize);
+    Globals.bCanSaveIniFile = CreateIniFile(Paths.IniFile.c_str(), &dwFileSize);
     Globals.bIniFileFromScratch = (dwFileSize == 0UL);
     if (Globals.bIniFileFromScratch && Globals.bCanSaveIniFile) {
         // Set at least Application Name Section
-        IniFileSetString(Paths.IniFile, _W(SAPPNAME), NULL, NULL);
+        IniFileSetString(Paths.IniFile.c_str(), _W(SAPPNAME), NULL, NULL);
     }
     LoadSettings();
 
@@ -1774,8 +1795,8 @@ static void _IniFileWriteDefaultWindowPosition(WININFO wi)
         GetSystemMetrics(SM_CXVIRTUALSCREEN), GetSystemMetrics(SM_CYVIRTUALSCREEN));
     StringCchPrintf(Settings2.DefaultWindowPosition, COUNTOF(Settings2.DefaultWindowPosition),
         WINDOWPOS_STRGFORMAT, wi.x, wi.y, wi.cx, wi.cy, wi.dpi, wi.max);
-    IniFileSetString(Paths.IniFile, Constants.Window_Section, tchScrnDim, Settings2.DefaultWindowPosition);
-    IniFileDelete(Paths.IniFile, Constants.Settings2_Section, DEF_WIN_POSITION_STRG, true);
+    IniFileSetString(Paths.IniFile.c_str(), Constants.Window_Section, tchScrnDim, Settings2.DefaultWindowPosition);
+    IniFileDelete(Paths.IniFile.c_str(), Constants.Settings2_Section, DEF_WIN_POSITION_STRG, true);
 }
 
 static WININFO _GetDefaultWinInfoByStrg(HWND hwnd, LPCWSTR strDefaultWinPos)
@@ -3527,12 +3548,12 @@ static void _UpdateToolbarBitmapVariant(HPATHL directory, LPCWSTR filename, std:
     }
     if (Path_IsExistingFile(candidate)) {
         if (_SetToolbarBitmapPath(target, candidate)) {
-            IniFileSetString(Paths.IniFile, L"Toolbar Images", key, target.c_str());
+            IniFileSetString(Paths.IniFile.c_str(), L"Toolbar Images", key, target.c_str());
         }
     }
     else {
         target.clear();
-        IniFileDelete(Paths.IniFile, L"Toolbar Images", key, false);
+        IniFileDelete(Paths.IniFile.c_str(), L"Toolbar Images", key, false);
     }
     Path_Release(candidate);
 }
@@ -3551,8 +3572,8 @@ bool SelectExternalToolBar(HWND hwnd)
     if (!FileOpenDlg(hwnd, filePath, NULL, wchFilter, L"bmp",
             FOS_FILEMUSTEXIST | FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR |
             FOS_DONTADDTORECENT | FOS_SHAREAWARE | FOS_NODEREFERENCELINKS)) {
-        IniFileDelete(Paths.IniFile, L"Toolbar Images", L"BitmapHot", false);
-        IniFileDelete(Paths.IniFile, L"Toolbar Images", L"BitmapDisabled", false);
+        IniFileDelete(Paths.IniFile.c_str(), L"Toolbar Images", L"BitmapHot", false);
+        IniFileDelete(Paths.IniFile.c_str(), L"Toolbar Images", L"BitmapDisabled", false);
         return false;
     }
 
@@ -3572,7 +3593,7 @@ bool SelectExternalToolBar(HWND hwnd)
         return false;
     }
     if (Globals.bCanSaveIniFile) {
-        IniFileSetString(Paths.IniFile, L"Toolbar Images", L"BitmapDefault", g_tchToolbarBitmap.c_str());
+        IniFileSetString(Paths.IniFile.c_str(), L"Toolbar Images", L"BitmapDefault", g_tchToolbarBitmap.c_str());
     }
 
     bool res = false;
@@ -3609,8 +3630,8 @@ bool SelectExternalToolBar(HWND hwnd)
         res = true;
 
     } else {
-        IniFileDelete(Paths.IniFile, L"Toolbar Images", L"BitmapHot", false);
-        IniFileDelete(Paths.IniFile, L"Toolbar Images", L"BitmapDisabled", false);
+        IniFileDelete(Paths.IniFile.c_str(), L"Toolbar Images", L"BitmapHot", false);
+        IniFileDelete(Paths.IniFile.c_str(), L"Toolbar Images", L"BitmapDisabled", false);
     }
 
     Path_Release(hfile_pth);
@@ -6460,7 +6481,7 @@ static bool _HandleFileCommands(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lPar
                 UpdateDocumentReadOnlyState();
             }
             if (Flags.bSettingsFileSoftLocked) {
-                Globals.bCanSaveIniFile = CanAccessPath(Paths.IniFile, GENERIC_WRITE);
+                Globals.bCanSaveIniFile = CanAccessPath(Paths.IniFile.c_str(), GENERIC_WRITE);
                 UpdateSaveSettingsCmds();
             }
             UpdateToolbar();
@@ -8552,9 +8573,9 @@ static bool _HandleViewAndSettingsCommands(HWND hwnd, UINT umsg, WPARAM wParam, 
             Flags.bReuseWindow = !Flags.bReuseWindow; // reverse
             if (Globals.bCanSaveIniFile) {
                 if (Flags.bReuseWindow != DefaultFlags.bReuseWindow) {
-                    IniFileSetBool(Paths.IniFile, Constants.Settings2_Section, L"ReuseWindow", Flags.bReuseWindow);
+                    IniFileSetBool(Paths.IniFile.c_str(), Constants.Settings2_Section, L"ReuseWindow", Flags.bReuseWindow);
                 } else {
-                    IniFileDelete(Paths.IniFile, Constants.Settings2_Section, L"ReuseWindow", false);
+                    IniFileDelete(Paths.IniFile.c_str(), Constants.Settings2_Section, L"ReuseWindow", false);
                 }
             }
         }
@@ -8566,9 +8587,9 @@ static bool _HandleViewAndSettingsCommands(HWND hwnd, UINT umsg, WPARAM wParam, 
             Flags.bSingleFileInstance = !Flags.bSingleFileInstance; // reverse
             if (Globals.bCanSaveIniFile) {
                 if (Flags.bSingleFileInstance != DefaultFlags.bSingleFileInstance) {
-                    IniFileSetBool(Paths.IniFile, Constants.Settings2_Section, L"SingleFileInstance", Flags.bSingleFileInstance);
+                    IniFileSetBool(Paths.IniFile.c_str(), Constants.Settings2_Section, L"SingleFileInstance", Flags.bSingleFileInstance);
                 } else {
-                    IniFileDelete(Paths.IniFile, Constants.Settings2_Section, L"SingleFileInstance", false);
+                    IniFileDelete(Paths.IniFile.c_str(), Constants.Settings2_Section, L"SingleFileInstance", false);
                 }
             }
         }
@@ -8770,9 +8791,9 @@ static bool _HandleViewAndSettingsCommands(HWND hwnd, UINT umsg, WPARAM wParam, 
             Settings.SaveSettings = !Settings.SaveSettings;
             if (Globals.bCanSaveIniFile) {
                 if (Settings.SaveSettings == Defaults.SaveSettings) {
-                    IniFileDelete(Paths.IniFile, Constants.Settings_Section, L"SaveSettings", false);
+                    IniFileDelete(Paths.IniFile.c_str(), Constants.Settings_Section, L"SaveSettings", false);
                 } else {
-                    IniFileSetBool(Paths.IniFile, Constants.Settings_Section, L"SaveSettings", Settings.SaveSettings);
+                    IniFileSetBool(Paths.IniFile.c_str(), Constants.Settings_Section, L"SaveSettings", Settings.SaveSettings);
                 }
             }
         }
@@ -9144,9 +9165,9 @@ static bool _HandleCmdCommands(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lPara
         Flags.NoFileVariables = !Flags.NoFileVariables;
         if (Globals.bCanSaveIniFile) {
             if (Flags.NoFileVariables != DefaultFlags.NoFileVariables) {
-                IniFileSetBool(Paths.IniFile, Constants.Settings2_Section, L"NoFileVariables", Flags.NoFileVariables);
+                IniFileSetBool(Paths.IniFile.c_str(), Constants.Settings2_Section, L"NoFileVariables", Flags.NoFileVariables);
             } else {
-                IniFileDelete(Paths.IniFile, Constants.Settings2_Section, L"NoFileVariables", false);
+                IniFileDelete(Paths.IniFile.c_str(), Constants.Settings2_Section, L"NoFileVariables", false);
             }
         }
         break;
@@ -9344,16 +9365,22 @@ static bool _HandleCmdCommands(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lPara
         WCHAR tchScrnDim[64] = { L'\0' };
         StringCchPrintf(tchScrnDim, COUNTOF(tchScrnDim), L"%ix%i " DEF_WIN_POSITION_STRG,
             GetSystemMetrics(SM_CXVIRTUALSCREEN), GetSystemMetrics(SM_CYVIRTUALSCREEN));
-        IniFileDelete(Paths.IniFile, Constants.Window_Section, tchScrnDim, true);
-        IniFileDelete(Paths.IniFile, Constants.Settings2_Section, DEF_WIN_POSITION_STRG, true);
+        IniFileDelete(Paths.IniFile.c_str(), Constants.Window_Section, tchScrnDim, true);
+        IniFileDelete(Paths.IniFile.c_str(), Constants.Settings2_Section, DEF_WIN_POSITION_STRG, true);
         break;
     }
 
     case CMD_OPENINIFILE:
-        if (Path_IsNotEmpty(Paths.IniFile)) {
+        if (!Paths.IniFile.empty()) {
+            HPATHL const hini_pth = _CopyStartupPath(Paths.IniFile);
+            if (!hini_pth) {
+                InfoBoxLastError(L"Open settings file", ERROR_OUTOFMEMORY);
+                break;
+            }
             SaveAllSettings(false);
             FileLoadFlags const fLoadFlags = FLF_SkipANSICPDetection;
-            FileLoad(Paths.IniFile, fLoadFlags, 0, 0);
+            FileLoad(hini_pth, fLoadFlags, 0, 0);
+            Path_Release(hini_pth);
         }
         break;
 
@@ -11667,13 +11694,14 @@ static DWORD ParseCmdLnOption(LPWSTR lp1, LPWSTR lp2, const size_t len)
 
         case L'F':
             if (*(lp1 + 1) == L'0' || *CharUpper(lp1 + 1) == L'O') {
-                Path_Reset(Paths.IniFile, L"*?");
+                try {
+                    Paths.IniFile.assign(L"*?");
+                }
+                catch (const std::bad_alloc&) { return ERROR_OUTOFMEMORY; }
             }
             else if (ExtractFirstArgument(lp2, lp1, lp2, (int)len)) {
-                WCHAR wchPath[INTERNET_MAX_URL_LENGTH];
-                StringCchCopyN(wchPath, COUNTOF(wchPath), lp1, len);
-                Path_Reset(Paths.IniFile, wchPath);
-                Path_NormalizeExText(Paths.IniFile, Paths.ModuleDirectory.c_str(), true, false);
+                DWORD const error = _PrepareIniFileArgument(lp1);
+                if (error != ERROR_SUCCESS) { return error; }
             }
             break;
 
@@ -12986,11 +13014,11 @@ void UpdateMargins(const bool bForce)
 void UpdateSaveSettingsCmds()
 {
     bool const bSoftLocked = Flags.bSettingsFileSoftLocked;
-    bool const bHaveIniFile = Path_IsNotEmpty(Paths.IniFile);
+    bool const bHaveIniFile = !Paths.IniFile.empty();
     bool const bHaveFallbackIniFile = !Paths.IniFileDefault.empty();
     bool const bCurrFileLocked = (FileWatching.FileWatchingMode == FWM_EXCLUSIVELOCK);
 
-    bool const bCanSav = Globals.bCanSaveIniFile = !(bSoftLocked && bCurrFileLocked) && CanAccessPath(Paths.IniFile, GENERIC_WRITE);
+    bool const bCanSav = Globals.bCanSaveIniFile = !(bSoftLocked && bCurrFileLocked) && CanAccessPath(Paths.IniFile.c_str(), GENERIC_WRITE);
 
     HMENU const hmenu = Globals.hMainMenu;
 
@@ -13428,7 +13456,7 @@ bool FileLoad(const HPATHL hfile_pth, const FileLoadFlags fLoadFlags, const DocP
         }
 
         // consistent settings file handling (if loaded in editor)
-        Flags.bSettingsFileSoftLocked = (Path_StrgComparePathText(Paths.CurrentFile, Paths.IniFile, Paths.WorkingDirectory.c_str(), true) == 0);
+        Flags.bSettingsFileSoftLocked = (Path_StrgComparePathText(Paths.CurrentFile, Paths.IniFile.c_str(), Paths.WorkingDirectory.c_str(), true) == 0);
 
         // the .LOG feature ... (initial open only)
         if (!bReloadFile && IsFileVarLogFile()) {
@@ -14489,8 +14517,8 @@ bool RelaunchElevated(LPCWSTR lpNewCmdLnArgs)
             StrCutIW(args.data(), L"/u ");
             StrCutIW(args.data(), L"-u ");
             args.resize(wcslen(args.c_str()));
-            if (!(StrStrIW(args.c_str(), L"/f ") || StrStrIW(args.c_str(), L"-f ") || Path_IsEmpty(Paths.IniFile))) {
-                args.insert(0, std::wstring(L"/f \"") + Path_Get(Paths.IniFile) + L"\" ");
+            if (!(StrStrIW(args.c_str(), L"/f ") || StrStrIW(args.c_str(), L"-f ") || Paths.IniFile.empty())) {
+                args.insert(0, L"/f \"" + Paths.IniFile + L"\" ");
             }
             if (args.size() > CMDLN_LENGTH_LIMIT) {
                 return ERROR_INSUFFICIENT_BUFFER;

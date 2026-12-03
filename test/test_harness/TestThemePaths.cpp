@@ -68,7 +68,7 @@ static BOOL TestFindNext(HANDLE, LPWIN32_FIND_DATAW data) {
 }
 static BOOL TestFindClose(HANDLE) { ++findClosed; return TRUE; }
 static void TestGetLngString(int, LPWSTR text, int capacity) { StringCchCopyW(text, capacity, L"Standard Config"); }
-static bool TestCreateIniFile(HPATHL, LPCWSTR) { return true; }
+static bool TestCreateIniFile(LPCWSTR, DWORD*) { return true; }
 static bool TestImport(HPATHL path) {
     ++imports;
     imported = path ? Path_Get(path) : L"factory";
@@ -90,7 +90,7 @@ static BOOL TestCheckMenu(HMENU, UINT, UINT, UINT, UINT) { return TRUE; }
 static void TestResetLexer(HWND) {}
 static void TestUpdateMargins(bool) {}
 static void TestUpdateUI(HWND) {}
-static int TestComparePaths(HPATHL, HPATHL, LPCWSTR, bool) { return 1; }
+static int TestComparePaths(HPATHL, LPCWSTR, LPCWSTR, bool) { return 1; }
 static size_t TestNormalizePath(HPATHL path, LPCWSTR, bool, bool) { return Path_GetLength(path); }
 static HANDLE TestCreateFile(HPATHL, DWORD, DWORD, LPSECURITY_ATTRIBUTES, DWORD disposition, DWORD, HANDLE) {
     creationDisposition = disposition;
@@ -100,8 +100,8 @@ static HANDLE TestCreateFile(HPATHL, DWORD, DWORD, LPSECURITY_ATTRIBUTES, DWORD 
 static BOOL TestCloseHandle(HANDLE) { return TRUE; }
 static bool TestOpenSettings(LPCSTR) { return true; }
 static bool TestCloseSettings(LPCSTR, bool) { return true; }
-static bool TestLoadCache(HPATHL) { return true; }
-static bool TestSaveCache(HPATHL) { return true; }
+static bool TestLoadCache(LPCWSTR) { return true; }
+static bool TestSaveCache(LPCWSTR) { return true; }
 static bool TestStyleToIni(bool) { return true; }
 static void TestFileExtToIni(bool) {}
 static int TestInfoBox(UINT, LPCWSTR, UINT) { return 0; }
@@ -142,7 +142,7 @@ static int failures;
 
 int main() {
     Globals.hndlProcessHeap = GetProcessHeap();
-    Paths.IniFile = Path_Allocate(L"C:\\App\\Notepad3.ini");
+    Paths.IniFile = L"C:\\App\\Notepad3.ini";
     Paths.IniFileDefault = L"C:\\Fallback\\Notepad3.ini";
     StringCchCopyW(Settings.CurrentThemeName, COUNTOF(Settings.CurrentThemeName), L"Second");
     _FillThemesMenuTable();
@@ -155,7 +155,7 @@ int main() {
     _FillThemesMenuTable();
     CHECK(ThemesItems_MaxIndex() == 1 && Theme_Files[2].styleFilePath.empty());
     CHECK(Globals.uCurrentThemeIndex == 0);
-    Path_Empty(Paths.IniFile, false);
+    Paths.IniFile.clear();
     _FillThemesMenuTable();
     CHECK(Theme_Files[0].styleFilePath.empty());
     CHECK(Theme_Files[1].styleFilePath == L"C:\\Fallback\\themes\\First.ini");
@@ -169,7 +169,7 @@ int main() {
     CHECK(diagnostics == beforeEmptyFallback && ThemesItems_MaxIndex() == 0);
     Paths.IniFileDefault = L"C:\\Fallback\\Notepad3.ini";
 
-    Path_Reset(Paths.IniFile, L"C:\\App\\Notepad3.ini");
+    Paths.IniFile = L"C:\\App\\Notepad3.ini";
     themeCount = 2;
     failSecondTheme = true;
     int const oldLogs = diagnostics;
@@ -221,6 +221,15 @@ int main() {
     fileExists = true;
     CHECK(Style_DynamicThemesMenuCmd(IDM_THEMES_STD_CFG - 1));
     CHECK(Globals.uCurrentThemeIndex == 0 && imported == L"factory");
+    int const beforeStandardFailure = errors;
+    int const beforeStandardExport = exports;
+    failHeapAt = 3;
+    CHECK(!Style_DynamicThemesMenuCmd(IDM_THEMES_STD_CFG + 1));
+    CHECK(!failHeapAt && errors == beforeStandardFailure + 1 && exports == beforeStandardExport);
+    CHECK(Globals.uCurrentThemeIndex == 0);
+    CHECK(Style_DynamicThemesMenuCmd(IDM_THEMES_STD_CFG + 1));
+    CHECK(exports == beforeStandardExport + 1 && exported == L"C:\\App\\Notepad3.ini");
+    CHECK(Globals.uCurrentThemeIndex == 1);
 
     HPATHL exportPath = Path_Allocate(L"C:\\App\\themes\\new.ini");
     fileExists = false;
@@ -234,7 +243,6 @@ int main() {
     Path_Release(exportPath);
 
     ThemesItems_Release();
-    Path_Release(Paths.IniFile);
     std::printf("Theme path checks: %d failures\n", failures);
     return failures ? 1 : 0;
 }

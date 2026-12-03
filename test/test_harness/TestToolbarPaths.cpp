@@ -35,7 +35,7 @@ static std::wstring selected = L"C:\\toolbar\\a_very_long_toolbar_bitmap_name.bm
 static std::wstring iniDefault, iniHot, iniDisabled;
 static std::wstring g_tchToolbarBitmap, g_tchToolbarBitmapHot, g_tchToolbarBitmapDisabled;
 static struct { bool bCanSaveIniFile = true; } Globals;
-static struct { HPATHL IniFile = nullptr; std::wstring ModuleDirectory; } Paths;
+static struct { std::wstring IniFile; std::wstring ModuleDirectory; } Paths;
 static struct { int ToolBarTheme = 0; } Settings;
 constexpr size_t CMDLN_LENGTH_LIMIT = 8192;
 constexpr size_t MIDSZ_BUFFER = 512;
@@ -115,8 +115,8 @@ static bool FileOpenDlg(HWND,
 #endif
     return true;
 }
-static void IniFileSetString(HPATHL, LPCWSTR, LPCWSTR, LPCWSTR) { ++writes; }
-static void IniFileDelete(HPATHL, LPCWSTR, LPCWSTR, bool) { ++deletes; }
+static void IniFileSetString(LPCWSTR, LPCWSTR, LPCWSTR, LPCWSTR) { ++writes; }
+static void IniFileDelete(LPCWSTR, LPCWSTR, LPCWSTR, bool) { ++deletes; }
 static void IniSectionDelete(LPCWSTR, LPCWSTR, bool) { ++deletes; }
 static HBITMAP _LoadToolbarBitmapFile(HPATHL) { return loadBitmap ? reinterpret_cast<HBITMAP>(1) : nullptr; }
 static HANDLE TestLoadImage(HINSTANCE, LPCWSTR, UINT, int, int, UINT) { return reinterpret_cast<HANDLE>(2); }

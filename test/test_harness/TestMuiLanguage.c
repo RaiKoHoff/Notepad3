@@ -18,8 +18,8 @@ CONSTANTS_T const Constants = { 0 };
 WCHAR Default_PreferredLanguageLocaleName[] = L"en-US";
 prefix_t g_mxSBPrefix[STATUS_SECTOR_COUNT];
 prefix_t g_mxSBPostfix[STATUS_SECTOR_COUNT];
-static int iniSets;
-static int iniDeletes;
+extern int iniSets;
+extern int iniDeletes;
 
 #define UNEXPECTED() do { fprintf(stderr, "Unexpected application stub: %s\n", __func__); abort(); } while (0)
 WCHAR* StrNextTokW(WCHAR* text, const WCHAR* tokens) { return wcspbrk(text, tokens); }
@@ -40,14 +40,6 @@ bool Has_UTF16_BOM(const char* buffer, size_t count)
     return count >= 2 && ((bytes[0] == 0xff && bytes[1] == 0xfe) || (bytes[0] == 0xfe && bytes[1] == 0xff));
 }
 cpi_enc_t Encoding_CountOf(void) { UNEXPECTED(); }
-size_t IniFileGetString(const HPATHL path, LPCWSTR section, LPCWSTR key, LPCWSTR def, LPWSTR result, size_t count)
-{ (void)path; (void)section; (void)key; (void)def; (void)result; (void)count; UNEXPECTED(); }
-bool IniFileSetString(const HPATHL path, LPCWSTR section, LPCWSTR key, LPCWSTR value)
-{ (void)path; (void)section; (void)key; (void)value; ++iniSets; return true; }
-long IniFileGetLong(const HPATHL path, LPCWSTR section, LPCWSTR key, long def)
-{ (void)path; (void)section; (void)key; (void)def; UNEXPECTED(); }
-bool IniFileDelete(const HPATHL path, LPCWSTR section, LPCWSTR key, bool removeEmpty)
-{ (void)path; (void)section; (void)key; (void)removeEmpty; ++iniDeletes; return true; }
 
 static int failures;
 #define CHECK(expr) do { if (!(expr)) { fprintf(stderr, "line %d: %s\n", __LINE__, #expr); ++failures; } } while (0)

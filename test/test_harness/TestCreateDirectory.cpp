@@ -111,7 +111,7 @@ static void InfoBoxLastError(LPCWSTR message, DWORD error) {
     g_reportedError = error ? error : GetLastError();
     StringCchCopyW(g_reportedMessage, ARRAYSIZE(g_reportedMessage), message);
 }
-static bool CanAccessPath(const HPATHL, DWORD) { return true; }
+static bool CanAccessPath(LPCWSTR, DWORD) { return true; }
 static bool _GetDropSnapshotDir(HPATHL out) { out->value = g_snapshotDir; return true; }
 
 static HANDLE WINAPI TestWrapperCreateFileW(LPCWSTR, DWORD, DWORD, LPSECURITY_ATTRIBUTES, DWORD, DWORD, HANDLE) {
@@ -236,14 +236,14 @@ int wmain()
     check("snapshot: path below a file rejected", !snapshot((conflictFile / L"sub").wstring()));
     check("snapshot: access denied rejected", !snapshot((root / L"snap-denied").wstring(), ERROR_ACCESS_DENIED));
 
-    // ---- caller: CreateIniFile (Config.cpp) ----
+    // ---- caller: _CreateIniFilePath (Config.cpp) ----
     auto iniFile = [&](const fs::path& dir, int inject = -1) {
         g_inject = inject;
         g_createFileCalls = 0;
         g_infoBoxCalls = 0;
         TestPath ini{ (dir / L"Notepad3.ini").wstring() };
         DWORD size = 123;
-        bool const ok = CreateIniFile(&ini, &size);
+        bool const ok = _CreateIniFilePath(&ini, &size);
         g_inject = -1;
         return std::make_tuple(ok, size);
     };
@@ -265,7 +265,7 @@ int wmain()
         g_infoBoxCalls = 0;
         g_reportedError = 0;
         g_failMessageAllocation = failAllocation;
-        bool const ok = CreateIniFile(&ini, &size);
+        bool const ok = _CreateIniFilePath(&ini, &size);
         g_openError = 0;
         g_failMessageAllocation = false;
         std::wstring const expected = failAllocation ? L"CreateIniFile" :

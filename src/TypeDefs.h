@@ -627,7 +627,7 @@ extern GLOBALS_T Globals;
 typedef struct PATHS_T {
     
     HPATHL CurrentFile;
-    HPATHL IniFile;
+    std::wstring IniFile;
     std::wstring IniFileDefault;
     std::wstring ModuleDirectory;
     std::wstring WorkingDirectory;

@@ -55,7 +55,7 @@ static BOOL WINAPI TestSetEnvironmentVariable(LPCWSTR name, LPCWSTR value)
 static bool TestExists(HPATHL) { return exists; }
 static bool TestCheck(HPATHL) { ++iniCheckCalls; return checkSuccess; }
 static void TestLoadRedirect(HPATHL) {}
-static size_t TestReadRedirect(HPATHL, LPCWSTR, LPCWSTR, LPCWSTR, LPWSTR output, size_t count)
+static size_t TestReadRedirect(LPCWSTR, LPCWSTR, LPCWSTR, LPCWSTR, LPWSTR output, size_t count)
 {
     LPCWSTR value = (redirectReads++ && secondRedirectValue) ? secondRedirectValue : redirectValue;
     StringCchCopyW(output, count, value);
@@ -65,18 +65,23 @@ static bool TestExpand(HPATHL) { return expandSuccess; }
 static bool TestRelative(HPATHL) { return relative; }
 static bool TestRelativeToApp(HPATHL, bool, bool, bool) { return relativeSuccess; }
 static bool TestCanonicalize(HPATHL, LPCWSTR) { return true; }
-static size_t TestNormalize(HPATHL path, LPCWSTR, bool, bool) { return Path_GetLength(path); }
-static bool TestCreateIni(HPATHL path, DWORD* size)
+static LPCWSTR normalizedValue;
+static size_t TestNormalize(HPATHL path, LPCWSTR, bool, bool)
+{
+    if (normalizedValue) { Path_Reset(path, normalizedValue); }
+    return Path_GetLength(path);
+}
+static bool TestCreateIni(LPCWSTR path, DWORD* size)
 {
     ++creates;
-    createdPath = Path_Get(path) ? Path_Get(path) : L"";
+    createdPath = path ? path : L"";
     if (failNewOnCreate) { failNewOnCreate = false; TestFailNew(1); }
     if (size) { *size = 0; }
     return createSuccess;
 }
-static DWORD TestAttributes(HPATHL) { return FILE_ATTRIBUTE_NORMAL; }
-static bool TestSetAttributes(HPATHL, DWORD) { return true; }
-static bool TestAccess(HPATHL, DWORD) { return true; }
+static DWORD TestAttributes(LPCWSTR) { return FILE_ATTRIBUTE_NORMAL; }
+static bool TestSetAttributes(LPCWSTR, DWORD) { return true; }
+static bool TestAccess(LPCWSTR, DWORD) { return true; }
 static bool TestSave(bool) { ++saves; return true; }
 static LONG TestMessage(UINT, LPCWSTR, UINT, ...) { ++warnings; return IDYES; }
 static bool TestYes(LONG answer) { return LOWORD(answer) == IDYES; }
@@ -92,8 +97,8 @@ static DWORD TestError(LPCWSTR, DWORD error) { ++errors; reportedError = error; 
 #define Path_CanonicalizeExText TestCanonicalize
 #define Path_NormalizeExText TestNormalize
 #define CreateIniFile TestCreateIni
-#define Path_GetFileAttributes TestAttributes
-#define Path_SetFileAttributes TestSetAttributes
+#define Path_GetFileAttributesPath TestAttributes
+#define Path_SetFileAttributesPath TestSetAttributes
 #define CanAccessPath TestAccess
 #define SaveAllSettings TestSave
 #define InfoBoxLng TestMessage
@@ -132,10 +137,11 @@ int main()
 {
     Paths.ModuleDirectory = L"C:\\App";
     createdPath.reserve(512);
-    Paths.IniFile = Path_Allocate(L"");
 #if !STANDARD_INI_FALLBACK
     Paths.IniFileDefault = Path_Allocate(L"");
 #endif
+    bool found = false;
+    bool present = false;
 
     TestSetCacheMode(1);
     HPATHL const appDirectory = Path_Allocate(NULL);
@@ -144,12 +150,12 @@ int main()
     CHECK(Path_IsNotEmpty(appDirectory));
     if (Path_Get(appDirectory)) { Paths.ModuleDirectory = Path_Get(appDirectory); }
     Path_Release(appDirectory);
-    CHECK(Path_Reset(Paths.IniFile, L"*?") > 0);
-    CHECK(!FindIniFile() && moduleEnvCalls == 1 && !moduleEnvNull);
+    Paths.IniFile = L"*?";
+    CHECK(FindIniFile(&found) == ERROR_SUCCESS && !found && moduleEnvCalls == 1 && !moduleEnvNull);
     CHECK(wcscmp(moduleEnvValue, L"D:\\first") == 0);
     for (int failure = 1; failure <= 2; ++failure) {
         TestFailHeap(failure);
-        CHECK(!FindIniFile());
+        CHECK(FindIniFile(&found) == ERROR_SUCCESS && !found);
 #if INI_MODULE_DIRECTORY_TEXT
         CHECK(!TestHeapFailed() && !moduleEnvNull && wcscmp(moduleEnvValue, L"D:\\first") == 0);
         TestFailHeap(0);
@@ -157,144 +163,165 @@ int main()
         CHECK(TestHeapFailed() && moduleEnvNull);
 #endif
     }
-    CHECK(moduleEnvCalls == 3 && wcscmp(Path_Get(Paths.IniFile), L"*?") == 0);
+    CHECK(moduleEnvCalls == 3 && Paths.IniFile == L"*?");
     CHECK(iniCheckCalls == 0);
-    CHECK(Path_Reset(Paths.IniFile, L"C:\\chosen.ini") > 0);
+    Paths.IniFile = L"C:\\chosen.ini";
     checkSuccess = true;
-    CHECK(FindIniFile() && iniCheckCalls == 1 && wcscmp(Path_Get(Paths.IniFile), L"C:\\chosen.ini") == 0);
+    CHECK(FindIniFile(&found) == ERROR_SUCCESS && found && iniCheckCalls == 1 && Paths.IniFile == L"C:\\chosen.ini");
     checkSuccess = false;
-    Path_Empty(Paths.IniFile, false);
-    CHECK(!FindIniFile() && iniCheckCalls == 3);
-    CHECK(wcscmp(Path_Get(Paths.IniFile), L"D:\\first\\Notepad3.ini") == 0);
+    Paths.IniFile.clear();
+    CHECK(FindIniFile(&found) == ERROR_SUCCESS && !found && iniCheckCalls == 3);
+    CHECK(Paths.IniFile == L"D:\\first\\Notepad3.ini");
     Path_GetAppDirectory(NULL);
     Path_GetModuleFilePath(NULL);
     TestSetCacheMode(0);
     Paths.ModuleDirectory = L"C:\\App";
 
-    SetFallback(L"C:\\old.ini");
-    Path_Reset(Paths.IniFile, L"*?");
-    CHECK(!TestIniFile() && Path_IsEmpty(Paths.IniFile) && !*GetFallback());
+    // The resolved path is published only after a complete copy-in and store.
+    checkSuccess = true;
+    normalizedValue = L"C:\\normalized\\Notepad3.ini";
+    for (int failure = 1; failure <= 2; ++failure) {
+        Paths.IniFile = std::wstring(L"C:\\a.ini");
+        TestFailHeap(failure);
+        CHECK(FindIniFile(&found) == ERROR_OUTOFMEMORY && TestHeapFailed() && !found && Paths.IniFile == L"C:\\a.ini");
+        TestFailHeap(failure);
+        CHECK(TestIniFile(&present) == ERROR_OUTOFMEMORY && TestHeapFailed() && !present && Paths.IniFile == L"C:\\a.ini");
+    }
+    Paths.IniFile = std::wstring(L"C:\\a.ini"); // drop capacity so storing must allocate
+    TestFailNew(1);
+    CHECK(FindIniFile(&found) == ERROR_OUTOFMEMORY && TestNewFailed() && !found && Paths.IniFile == L"C:\\a.ini");
+    TestFailLength();
+    CHECK(FindIniFile(&found) == ERROR_INSUFFICIENT_BUFFER && TestLengthFailed() && !found && Paths.IniFile == L"C:\\a.ini");
+    exists = true;
+    TestFailNew(1);
+    CHECK(TestIniFile(&present) == ERROR_OUTOFMEMORY && TestNewFailed() && !present && Paths.IniFile == L"C:\\a.ini");
+    CHECK(TestIniFile(&present) == ERROR_SUCCESS && present && Paths.IniFile == L"C:\\normalized\\Notepad3.ini");
+    Paths.IniFile = std::wstring(L"C:\\a.ini");
+    CHECK(FindIniFile(&found) == ERROR_SUCCESS && found && Paths.IniFile == L"C:\\normalized\\Notepad3.ini");
+    normalizedValue = nullptr;
+    checkSuccess = false;
 
-    Path_Reset(Paths.IniFile, L"C:\\missing.ini");
+    SetFallback(L"C:\\old.ini");
+    Paths.IniFile = L"*?";
+    CHECK(TestIniFile(&present) == ERROR_SUCCESS && !present && Paths.IniFile.empty() && !*GetFallback());
+
+    Paths.IniFile = L"C:\\missing.ini";
     exists = false;
-    CHECK(!TestIniFile() && Path_IsEmpty(Paths.IniFile));
+    CHECK(TestIniFile(&present) == ERROR_SUCCESS && !present && Paths.IniFile.empty());
     CHECK(wcscmp(GetFallback(), L"C:\\missing.ini") == 0);
 
-    Path_Reset(Paths.IniFile, L"C:\\admin.ini");
+    HPATHL const admin = Path_Allocate(L"C:\\admin.ini");
     exists = true;
     createSuccess = false;
     creates = 0;
-    CHECK(_HandleIniFileRedirect(L"Notepad3", L"Notepad3.ini", Paths.IniFile, 1));
+    CHECK(_HandleIniFileRedirect(L"Notepad3", L"Notepad3.ini", admin, 1));
     CHECK(creates == 1 && createdPath == redirectValue);
     CHECK(wcscmp(GetFallback(), redirectValue) == 0);
-    CHECK(wcscmp(Path_Get(Paths.IniFile), L"C:\\admin.ini") == 0);
+    CHECK(wcscmp(Path_Get(admin), L"C:\\admin.ini") == 0);
+    Paths.IniFile = L"C:\\admin.ini";
     Globals.bCanSaveIniFile = true;
     saves = 0;
     CmdSaveSettingsNow();
     CHECK(creates == 1 && saves == 1 && wcscmp(GetFallback(), redirectValue) == 0);
 
-    Path_Empty(Paths.IniFile, false);
+    Paths.IniFile.clear();
     createSuccess = false;
     CmdSaveSettingsNow();
-    CHECK(creates == 2 && Path_IsEmpty(Paths.IniFile) && wcscmp(GetFallback(), redirectValue) == 0);
+    CHECK(creates == 2 && Paths.IniFile.empty() && wcscmp(GetFallback(), redirectValue) == 0);
     createSuccess = true;
     CmdSaveSettingsNow();
     CHECK(creates == 3 && createdPath == redirectValue && !*GetFallback());
-    CHECK(wcscmp(Path_Get(Paths.IniFile), redirectValue) == 0 && Globals.bIniFileFromScratch);
+    CHECK(Paths.IniFile == redirectValue && Globals.bIniFileFromScratch);
 
 #if STANDARD_INI_FALLBACK
     SetFallback(L"C:\\previous\\fallback.ini");
-    Path_Reset(Paths.IniFile, L"C:\\long-missing-settings-directory\\Notepad3.ini");
+    Paths.IniFile = L"C:\\long-missing-settings-directory\\Notepad3.ini";
     exists = false;
     int const beforeMissingFailure = diagnostics;
     TestFailNew(1);
-    CHECK(!TestIniFile() && TestNewFailed());
-    CHECK(Path_IsEmpty(Paths.IniFile) && !*GetFallback() && diagnostics == beforeMissingFailure + 1);
+    CHECK(TestIniFile(&present) == ERROR_SUCCESS && !present && TestNewFailed());
+    CHECK(Paths.IniFile.empty() && !*GetFallback() && diagnostics == beforeMissingFailure + 1);
 
     SetFallback(L"C:\\previous\\fallback.ini");
-    Path_Reset(Paths.IniFile, L"C:\\admin.ini");
+    Path_Reset(admin, L"C:\\admin.ini");
     redirectValue = L"C:\\long-redirect-settings-directory\\Notepad3.ini";
     exists = true;
     createSuccess = false;
     int const beforeRedirectFailure = diagnostics;
     failNewOnCreate = true;
-    CHECK(_HandleIniFileRedirect(L"Notepad3", L"Notepad3.ini", Paths.IniFile, 1));
+    CHECK(_HandleIniFileRedirect(L"Notepad3", L"Notepad3.ini", admin, 1));
     CHECK(TestNewFailed() && !*GetFallback() && diagnostics == beforeRedirectFailure + 1);
-    CHECK(wcscmp(Path_Get(Paths.IniFile), L"C:\\admin.ini") == 0);
+    CHECK(wcscmp(Path_Get(admin), L"C:\\admin.ini") == 0);
 
     SetFallback(redirectValue);
-    Path_Empty(Paths.IniFile, false);
+    Paths.IniFile.clear();
     int const beforeCreates = creates;
     int const beforeErrors = errors;
-    for (int failure = 1; failure <= 2; ++failure) {
-        TestFailHeap(failure);
-        CmdSaveSettingsNow();
-        CHECK(TestHeapFailed() && creates == beforeCreates && errors == beforeErrors + failure);
-        CHECK(Path_IsEmpty(Paths.IniFile) && wcscmp(GetFallback(), redirectValue) == 0);
-    }
-    Path_Release(Paths.IniFile);
-    Paths.IniFile = nullptr;
+    TestFailNew(1);
     CmdSaveSettingsNow();
-    CHECK(reportedError == ERROR_INVALID_HANDLE && creates == beforeCreates);
-    CHECK(wcscmp(GetFallback(), redirectValue) == 0);
+    CHECK(TestNewFailed() && creates == beforeCreates && errors == beforeErrors + 1 && reportedError == ERROR_OUTOFMEMORY);
+    CHECK(Paths.IniFile.empty() && wcscmp(GetFallback(), redirectValue) == 0);
+    TestFailLength();
+    CmdSaveSettingsNow();
+    CHECK(TestLengthFailed() && creates == beforeCreates && errors == beforeErrors + 2 && reportedError == ERROR_INSUFFICIENT_BUFFER);
+    CHECK(Paths.IniFile.empty() && wcscmp(GetFallback(), redirectValue) == 0);
 #endif
 
-    Paths.IniFile = Paths.IniFile ? Paths.IniFile : Path_Allocate(L"");
-    Path_Reset(Paths.IniFile, L"C:\\admin.ini");
+    Path_Reset(admin, L"C:\\admin.ini");
     exists = true;
     createSuccess = false;
     std::wstring boundary(PATHLONG_MAX_CCH - 1, L'x');
     redirectValue = boundary.c_str();
     int const beforeBoundary = creates;
-    CHECK(_HandleIniFileRedirect(L"Notepad3", L"Notepad3.ini", Paths.IniFile, 1));
+    CHECK(_HandleIniFileRedirect(L"Notepad3", L"Notepad3.ini", admin, 1));
     CHECK(creates == beforeBoundary + 1 && createdPath == boundary);
     SetFallback(L"C:\\existing-fallback.ini");
     std::wstring oversized(PATHLONG_MAX_CCH, L'x');
     redirectValue = oversized.c_str();
     int const beforeOversized = creates;
     int const beforeOversizedDiagnostics = diagnostics;
-    bool const redirected = _HandleIniFileRedirect(L"Notepad3", L"Notepad3.ini", Paths.IniFile, 1);
+    bool const redirected = _HandleIniFileRedirect(L"Notepad3", L"Notepad3.ini", admin, 1);
     CHECK(!redirected && creates == beforeOversized);
     CHECK(diagnostics == beforeOversizedDiagnostics + 1);
     CHECK(wcscmp(GetFallback(), L"C:\\existing-fallback.ini") == 0);
-    CHECK(wcscmp(Path_Get(Paths.IniFile), L"C:\\admin.ini") == 0);
+    CHECK(wcscmp(Path_Get(admin), L"C:\\admin.ini") == 0);
 
     redirectValue = L"";
     int const beforeEmpty = diagnostics;
-    CHECK(!_HandleIniFileRedirect(L"Notepad3", L"Notepad3.ini", Paths.IniFile, 1));
+    CHECK(!_HandleIniFileRedirect(L"Notepad3", L"Notepad3.ini", admin, 1));
     CHECK(creates == beforeOversized && diagnostics == beforeEmpty);
 
     redirectValue = L"C:\\long-redirect-settings-directory\\Notepad3.ini";
     int const beforePreparation = creates;
     int const beforeDiagnostics = diagnostics;
     TestFailNew(1);
-    CHECK(!_HandleIniFileRedirect(L"Notepad3", L"Notepad3.ini", Paths.IniFile, 1) && TestNewFailed());
+    CHECK(!_HandleIniFileRedirect(L"Notepad3", L"Notepad3.ini", admin, 1) && TestNewFailed());
     TestFailLength();
-    CHECK(!_HandleIniFileRedirect(L"Notepad3", L"Notepad3.ini", Paths.IniFile, 1) && TestLengthFailed());
+    CHECK(!_HandleIniFileRedirect(L"Notepad3", L"Notepad3.ini", admin, 1) && TestLengthFailed());
     for (int failure = 1; failure <= 2; ++failure) {
         TestFailHeap(failure);
-        CHECK(!_HandleIniFileRedirect(L"Notepad3", L"Notepad3.ini", Paths.IniFile, 1) && TestHeapFailed());
+        CHECK(!_HandleIniFileRedirect(L"Notepad3", L"Notepad3.ini", admin, 1) && TestHeapFailed());
     }
     expandSuccess = false;
-    CHECK(!_HandleIniFileRedirect(L"Notepad3", L"Notepad3.ini", Paths.IniFile, 1));
+    CHECK(!_HandleIniFileRedirect(L"Notepad3", L"Notepad3.ini", admin, 1));
     expandSuccess = true;
     relative = true;
     relativeSuccess = false;
-    CHECK(!_HandleIniFileRedirect(L"Notepad3", L"Notepad3.ini", Paths.IniFile, 1));
+    CHECK(!_HandleIniFileRedirect(L"Notepad3", L"Notepad3.ini", admin, 1));
     relative = false;
     relativeSuccess = true;
     CHECK(creates == beforePreparation && diagnostics == beforeDiagnostics + 6);
-    CHECK(wcscmp(Path_Get(Paths.IniFile), L"C:\\admin.ini") == 0);
+    CHECK(wcscmp(Path_Get(admin), L"C:\\admin.ini") == 0);
     CHECK(wcscmp(GetFallback(), L"C:\\existing-fallback.ini") == 0);
 
     checkSuccess = true;
     redirectReads = 0;
     secondRedirectValue = oversized.c_str();
     int const beforeChain = diagnostics;
-    CHECK(_HandleIniFileRedirect(L"Notepad3", L"Notepad3.ini", Paths.IniFile, 2));
-    CHECK(wcscmp(Path_Get(Paths.IniFile), redirectValue) == 0);
+    CHECK(_HandleIniFileRedirect(L"Notepad3", L"Notepad3.ini", admin, 2));
+    CHECK(wcscmp(Path_Get(admin), redirectValue) == 0);
     CHECK(creates == beforePreparation && diagnostics == beforeChain + 1);
-    Path_Release(Paths.IniFile);
+    Path_Release(admin);
 #if !STANDARD_INI_FALLBACK
     Path_Release(Paths.IniFileDefault);
 #endif

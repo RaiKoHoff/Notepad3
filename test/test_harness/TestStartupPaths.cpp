@@ -120,7 +120,22 @@ static int WINAPI TestMessageBox(HWND, LPCWSTR message, LPCWSTR, UINT) {
 #define MessageBoxW TestMessageBox
 #define SAPPNAME "Notepad3"
 #define RELAUNCH_ELEVATED_BUF_ARG L"tmpfbuf="
+static DWORD findIniError;
+static DWORD testIniError;
+static int findIniCalls, testIniCalls, oleUninits, comUninits;
+static DWORD TestFindIniFile(bool*) { ++findIniCalls; return findIniError; }
+static DWORD TestTestIniFile(bool*) { ++testIniCalls; return testIniError; }
+static void TestOleUninitialize() { ++oleUninits; }
+static void TestCoUninitialize() { ++comUninits; }
+#define FindIniFile TestFindIniFile
+#define TestIniFile TestTestIniFile
+#define OleUninitialize TestOleUninitialize
+#define CoUninitialize TestCoUninitialize
 #include "StartupCallers.inc"
+#undef FindIniFile
+#undef TestIniFile
+#undef OleUninitialize
+#undef CoUninitialize
 static DWORD ParseCmdLnOption(LPWSTR option, LPWSTR, size_t) { return TestElevatedOption(option); }
 
 static bool failModuleLookup;
@@ -478,6 +493,50 @@ int main()
     CHECK(ParseCommandLine() == ERROR_SUCCESS && s_IsThisAnElevatedRelaunch);
     CHECK(s_relaunchElevatedFile == L"C:\\startup\\recovery.tmp");
     s_IsThisAnElevatedRelaunch = false;
+
+    {
+        size_t const len = 8192;
+        std::vector<WCHAR> option(len), rest(len);
+        std::wstring const longIni = L"C:\\" + std::wstring(4000, L'i') + L"\\Notepad3.ini";
+        std::wstring const quotedLongIni = L"\"" + longIni + L"\" file.txt";
+        auto const runIniOption = [&](LPCWSTR name, LPCWSTR arguments) {
+            StringCchCopyW(option.data(), len, name);
+            StringCchCopyW(rest.data(), len, arguments);
+            return TestIniFileOption(option.data(), rest.data(), len);
+        };
+        Paths.IniFile = L"previous.ini";
+        CHECK(runIniOption(L"f0", L"") == ERROR_SUCCESS && Paths.IniFile == L"*?");
+        CHECK(runIniOption(L"f", quotedLongIni.c_str()) == ERROR_SUCCESS && Paths.IniFile == L"\\\\?\\" + longIni);
+        CHECK(wcscmp(rest.data(), L"file.txt") == 0);
+        Paths.IniFile = L"previous.ini";
+        failHeapAt = 1;
+        CHECK(runIniOption(L"f", L"C:\\config\\Notepad3.ini") == ERROR_OUTOFMEMORY && !failHeapAt);
+        CHECK(Paths.IniFile == L"previous.ini");
+        int storeFailures = 0;
+        for (int failure = 1; failure <= 32; ++failure) {
+            Paths.IniFile = std::wstring(L"previous.ini"); // drop capacity so storing must allocate
+            failNewAt = failure;
+            DWORD const error = runIniOption(L"f", L"C:\\config\\Notepad3.ini");
+            failNewAt = 0;
+            CHECK(error == ERROR_SUCCESS || (error == ERROR_OUTOFMEMORY && Paths.IniFile == L"previous.ini"));
+            if (error == ERROR_OUTOFMEMORY) { ++storeFailures; }
+        }
+        CHECK(storeFailures > 0);
+        CHECK(runIniOption(L"f", L"C:\\config\\Notepad3.ini") == ERROR_SUCCESS && Paths.IniFile == L"C:\\config\\Notepad3.ini");
+
+        int const beforeMessages = earlyMessages;
+        findIniError = ERROR_OUTOFMEMORY;
+        CHECK(TestIniStartup() == 1 && findIniCalls == 1 && testIniCalls == 0);
+        CHECK(earlyMessages == beforeMessages + 1 && oleUninits == 1 && comUninits == 1);
+        findIniError = ERROR_SUCCESS;
+        testIniError = ERROR_INSUFFICIENT_BUFFER;
+        CHECK(TestIniStartup() == 1 && findIniCalls == 2 && testIniCalls == 1);
+        CHECK(earlyMessages == beforeMessages + 2 && oleUninits == 2 && comUninits == 2);
+        testIniError = ERROR_SUCCESS;
+        CHECK(TestIniStartup() == 0 && findIniCalls == 3 && testIniCalls == 2);
+        CHECK(earlyMessages == beforeMessages + 2 && oleUninits == 2);
+        Paths.IniFile.clear();
+    }
 
     s_argFilePath = L"C:\\startup\\file.txt";
     Flags.bSingleFileInstance = true;

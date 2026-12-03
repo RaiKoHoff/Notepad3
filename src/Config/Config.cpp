@@ -124,9 +124,9 @@ constexpr bool SI_Success(const SI_Error rc) noexcept
 // ============================================================================
 
 
-bool CanAccessPath(const HPATHL hpth, DWORD genericAccessRights)
+bool CanAccessPath(LPCWSTR path, DWORD genericAccessRights)
 {
-    if (Path_IsEmpty(hpth)) {
+    if (StrIsEmpty(path)) {
         return false;
     }
     DWORD                      length  = 0;
@@ -134,16 +134,16 @@ bool CanAccessPath(const HPATHL hpth, DWORD genericAccessRights)
 
     // check for read-only file attribute
     if (genericAccessRights & GENERIC_WRITE) {
-        if (IsReadOnly(Path_GetFileAttributes(hpth))) {
+        if (IsReadOnly(Path_GetFileAttributesPath(path))) {
             return false;
         }
     }
 
     bool bRet = false;
     // check security tokens
-    if (!::GetFileSecurityW(Path_Get(hpth), secInfo, NULL, 0, &length) && (ERROR_INSUFFICIENT_BUFFER == GetLastError())) {
+    if (!::GetFileSecurityW(path, secInfo, NULL, 0, &length) && (ERROR_INSUFFICIENT_BUFFER == GetLastError())) {
         auto const security = static_cast<PSECURITY_DESCRIPTOR>(AllocMem(length, HEAP_ZERO_MEMORY));
-        if (security && ::GetFileSecurityW(Path_Get(hpth), secInfo, security, length, &length)) {
+        if (security && ::GetFileSecurityW(path, secInfo, security, length, &length)) {
             HANDLE hToken = NULL;
             if (::OpenProcessToken(::GetCurrentProcess(), TOKEN_IMPERSONATE | TOKEN_QUERY | TOKEN_DUPLICATE | STANDARD_RIGHTS_READ, &hToken)) {
                 HANDLE hImpersonatedToken = NULL;
@@ -265,7 +265,7 @@ static unsigned long _HashIniPath(LPCWSTR path)
 
 extern "C" void InitIniFileSaveMutex(void)
 {
-    if (Path_IsEmpty(Paths.IniFile)) {
+    if (Paths.IniFile.empty()) {
         return;
     }
     if (IS_VALID_HANDLE(s_hMtxIniFileSave)) {
@@ -273,7 +273,7 @@ extern "C" void InitIniFileSaveMutex(void)
         s_hMtxIniFileSave = NULL;
     }
     WCHAR szMutexName[80];
-    unsigned long const hash = _HashIniPath(Path_Get(Paths.IniFile));
+    unsigned long const hash = _HashIniPath(Paths.IniFile.c_str());
     StringCchPrintfW(szMutexName, COUNTOF(szMutexName),
                      L"Local\\Notepad3_INI_%08lX", hash);
     s_hMtxIniFileSave = CreateMutexW(NULL, FALSE, szMutexName);
@@ -360,9 +360,9 @@ extern "C" bool ResetIniFileCache()
 }
 
 
-extern "C" bool LoadIniFileCache(const HPATHL hpthIniFile)
+bool LoadIniFileCache(LPCWSTR iniPath)
 {
-    if (Path_IsEmpty(hpthIniFile) || !Path_IsExistingFile(hpthIniFile)) {
+    if (StrIsEmpty(iniPath) || !IsExistingFile(Path_GetFileAttributesPath(iniPath))) {
         return false;
     }
 
@@ -370,7 +370,7 @@ extern "C" bool LoadIniFileCache(const HPATHL hpthIniFile)
     s_INI.SetMultiLine(s_bUseMultiLine);
 
     OVERLAPPED ovrLpd = { 0 };
-    HANDLE     hIniFile = AcquireReadFileLock(Path_Get(hpthIniFile), ovrLpd);
+    HANDLE     hIniFile = AcquireReadFileLock(iniPath, ovrLpd);
 
     if (!IS_VALID_HANDLE(hIniFile)) {
         return false;
@@ -390,14 +390,14 @@ extern "C" bool IsIniFileCached()
 }
 
 
-extern "C" bool SaveIniFileCache(const HPATHL hpthIniFile)
+bool SaveIniFileCache(LPCWSTR iniPath)
 {
-    if (!s_bIniFileCacheLoaded || Path_IsEmpty(hpthIniFile)) {
+    if (!s_bIniFileCacheLoaded || StrIsEmpty(iniPath)) {
         return false;
     }
 
     OVERLAPPED ovrLpd = { 0 };
-    HANDLE hIniFile = AcquireWriteFileLock(Path_Get(hpthIniFile), ovrLpd);
+    HANDLE hIniFile = AcquireWriteFileLock(iniPath, ovrLpd);
 
     if (!IS_VALID_HANDLE(hIniFile)) {
         return false;
@@ -438,13 +438,13 @@ static inline void pushStackHead(LPCSTR fctname)
 
 extern "C" bool OpenSettingsFile(LPCSTR fctname)
 {
-    if (Path_IsNotEmpty(Paths.IniFile)) {
+    if (!Paths.IniFile.empty()) {
 
-        Globals.bCanSaveIniFile = CreateIniFile(Paths.IniFile, NULL);
+        Globals.bCanSaveIniFile = CreateIniFile(Paths.IniFile.c_str(), NULL);
 
         if (!IsIniFileCached()) {
             ResetIniFileCache();
-            LoadIniFileCache(Paths.IniFile);
+            LoadIniFileCache(Paths.IniFile.c_str());
             s_bIFCReadOnly = true; 
         }
     } else {
@@ -491,7 +491,7 @@ extern "C" bool CloseSettingsFile(LPCSTR fctname, bool bSaveSettings)
         bool bSaved = false;
         if (STACK_EMPTY(s_pOpenStackHead)) {
             if (!s_bIFCReadOnly) {
-                bSaved = SaveIniFileCache(Paths.IniFile);
+                bSaved = SaveIniFileCache(Paths.IniFile.c_str());
             }
             ResetIniFileCache();
         }
@@ -678,10 +678,10 @@ extern "C" bool IniClearAllSections(LPCWSTR lpPrefix, bool bRemoveEmpty)
 // ============================================================================
 
 
-extern "C" size_t IniFileGetString(const HPATHL hpthIniFile, LPCWSTR lpSectionName, LPCWSTR lpKeyName, LPCWSTR lpDefault,
-                                   LPWSTR lpReturnedString, size_t cchReturnedString)
+size_t IniFileGetString(LPCWSTR iniPath, LPCWSTR lpSectionName, LPCWSTR lpKeyName, LPCWSTR lpDefault,
+                        LPWSTR lpReturnedString, size_t cchReturnedString)
 {
-    if (Path_IsEmpty(hpthIniFile)) {
+    if (StrIsEmpty(iniPath)) {
         StringCchCopy(lpReturnedString, cchReturnedString, lpDefault);
         return StringCchLen(lpReturnedString, cchReturnedString);
     }
@@ -689,7 +689,7 @@ extern "C" size_t IniFileGetString(const HPATHL hpthIniFile, LPCWSTR lpSectionNa
     CSimpleIni Ini(s_bIsUTF8, s_bUseMultiKey, s_bUseMultiLine);
 
     OVERLAPPED ovrLpd = { 0 };
-    HANDLE     hFile = AcquireReadFileLock(Path_Get(hpthIniFile), ovrLpd);
+    HANDLE     hFile = AcquireReadFileLock(iniPath, ovrLpd);
     if (!IS_VALID_HANDLE(hFile)) {
         StringCchCopy(lpReturnedString, cchReturnedString, lpDefault);
         return StringCchLen(lpReturnedString, cchReturnedString);
@@ -710,9 +710,9 @@ extern "C" size_t IniFileGetString(const HPATHL hpthIniFile, LPCWSTR lpSectionNa
 // ============================================================================
 
 
-extern "C" bool IniFileSetString(const HPATHL hpthIniFile, LPCWSTR lpSectionName, LPCWSTR lpKeyName, LPCWSTR lpString)
+bool IniFileSetString(LPCWSTR iniPath, LPCWSTR lpSectionName, LPCWSTR lpKeyName, LPCWSTR lpString)
 {
-    if (Path_IsEmpty(hpthIniFile)) {
+    if (StrIsEmpty(iniPath)) {
         return false;
     }
 
@@ -720,7 +720,7 @@ extern "C" bool IniFileSetString(const HPATHL hpthIniFile, LPCWSTR lpSectionName
     Ini.SetSpaces(s_bSetSpaces);
 
     OVERLAPPED ovrLpd = { 0 };
-    HANDLE     hFile = AcquireWriteFileLock(Path_Get(hpthIniFile), ovrLpd);
+    HANDLE     hFile = AcquireWriteFileLock(iniPath, ovrLpd);
     if (!IS_VALID_HANDLE(hFile)) {
         return false;
     }
@@ -740,16 +740,16 @@ extern "C" bool IniFileSetString(const HPATHL hpthIniFile, LPCWSTR lpSectionName
 // ============================================================================
 
 
-extern "C" long IniFileGetLong(const HPATHL hpthIniFile, LPCWSTR lpSectionName, LPCWSTR lpKeyName, long lDefault)
+long IniFileGetLong(LPCWSTR iniPath, LPCWSTR lpSectionName, LPCWSTR lpKeyName, long lDefault)
 {
-    if (Path_IsEmpty(hpthIniFile)) {
+    if (StrIsEmpty(iniPath)) {
         return lDefault;
     }
 
     CSimpleIni Ini(s_bIsUTF8, s_bUseMultiKey, s_bUseMultiLine);
 
     OVERLAPPED ovrLpd = { 0 };
-    HANDLE     hFile = AcquireReadFileLock(Path_Get(hpthIniFile), ovrLpd);
+    HANDLE     hFile = AcquireReadFileLock(iniPath, ovrLpd);
     if (!IS_VALID_HANDLE(hFile)) {
         return lDefault;
     }
@@ -768,9 +768,9 @@ extern "C" long IniFileGetLong(const HPATHL hpthIniFile, LPCWSTR lpSectionName, 
 // ============================================================================
 
 
-extern "C" bool IniFileSetLong(const HPATHL hpthIniFile, LPCWSTR lpSectionName, LPCWSTR lpKeyName, long lValue)
+bool IniFileSetLong(LPCWSTR iniPath, LPCWSTR lpSectionName, LPCWSTR lpKeyName, long lValue)
 {
-    if (Path_IsEmpty(hpthIniFile)) {
+    if (StrIsEmpty(iniPath)) {
         return false;
     }
 
@@ -778,7 +778,7 @@ extern "C" bool IniFileSetLong(const HPATHL hpthIniFile, LPCWSTR lpSectionName, 
     Ini.SetSpaces(s_bSetSpaces);
 
     OVERLAPPED ovrLpd = { 0 };
-    HANDLE     hFile = AcquireWriteFileLock(Path_Get(hpthIniFile), ovrLpd);
+    HANDLE     hFile = AcquireWriteFileLock(iniPath, ovrLpd);
     if (!IS_VALID_HANDLE(hFile)) {
         return false;
     }
@@ -795,16 +795,16 @@ extern "C" bool IniFileSetLong(const HPATHL hpthIniFile, LPCWSTR lpSectionName, 
 // ============================================================================
 
 
-extern "C" bool IniFileGetBool(const HPATHL hpthIniFile, LPCWSTR lpSectionName, LPCWSTR lpKeyName, bool bDefault)
+bool IniFileGetBool(LPCWSTR iniPath, LPCWSTR lpSectionName, LPCWSTR lpKeyName, bool bDefault)
 {
-    if (Path_IsEmpty(hpthIniFile)) {
+    if (StrIsEmpty(iniPath)) {
         return bDefault;
     }
 
     CSimpleIni Ini(s_bIsUTF8, s_bUseMultiKey, s_bUseMultiLine);
 
     OVERLAPPED ovrLpd = { 0 };
-    HANDLE     hFile = AcquireReadFileLock(Path_Get(hpthIniFile), ovrLpd);
+    HANDLE     hFile = AcquireReadFileLock(iniPath, ovrLpd);
     if (!IS_VALID_HANDLE(hFile)) {
         return bDefault;
     }
@@ -823,9 +823,9 @@ extern "C" bool IniFileGetBool(const HPATHL hpthIniFile, LPCWSTR lpSectionName, 
 // ============================================================================
 
 
-extern "C" bool IniFileSetBool(const HPATHL hpthIniFile, LPCWSTR lpSectionName, LPCWSTR lpKeyName, bool bValue)
+bool IniFileSetBool(LPCWSTR iniPath, LPCWSTR lpSectionName, LPCWSTR lpKeyName, bool bValue)
 {
-    if (Path_IsEmpty(hpthIniFile)) {
+    if (StrIsEmpty(iniPath)) {
         return false;
     }
 
@@ -833,7 +833,7 @@ extern "C" bool IniFileSetBool(const HPATHL hpthIniFile, LPCWSTR lpSectionName, 
     Ini.SetSpaces(s_bSetSpaces);
 
     OVERLAPPED ovrLpd = { 0 };
-    HANDLE     hFile = AcquireWriteFileLock(Path_Get(hpthIniFile), ovrLpd);
+    HANDLE     hFile = AcquireWriteFileLock(iniPath, ovrLpd);
     if (!IS_VALID_HANDLE(hFile)) {
         return false;
     }
@@ -850,9 +850,9 @@ extern "C" bool IniFileSetBool(const HPATHL hpthIniFile, LPCWSTR lpSectionName, 
 // ============================================================================
 
 
-extern "C" bool IniFileDelete(const HPATHL hpthIniFile, LPCWSTR lpSectionName, LPCWSTR lpKeyName, bool bRemoveEmpty)
+bool IniFileDelete(LPCWSTR iniPath, LPCWSTR lpSectionName, LPCWSTR lpKeyName, bool bRemoveEmpty)
 {
-    if (Path_IsEmpty(hpthIniFile)) {
+    if (StrIsEmpty(iniPath)) {
         return false;
     }
 
@@ -860,7 +860,7 @@ extern "C" bool IniFileDelete(const HPATHL hpthIniFile, LPCWSTR lpSectionName, L
     Ini.SetSpaces(s_bSetSpaces);
 
     OVERLAPPED ovrLpd = { 0 };
-    HANDLE     hFile = AcquireWriteFileLock(Path_Get(hpthIniFile), ovrLpd);
+    HANDLE     hFile = AcquireWriteFileLock(iniPath, ovrLpd);
     if (!IS_VALID_HANDLE(hFile)) {
         return false;
     }
@@ -877,16 +877,16 @@ extern "C" bool IniFileDelete(const HPATHL hpthIniFile, LPCWSTR lpSectionName, L
 // ============================================================================
 
 
-extern "C" bool IniFileIterateSection(const HPATHL hpthIniFile, LPCWSTR lpSectionName, IterSectionFunc_t callBack)
+bool IniFileIterateSection(LPCWSTR iniPath, LPCWSTR lpSectionName, IterSectionFunc_t callBack)
 {
-    if (Path_IsEmpty(hpthIniFile)) {
+    if (StrIsEmpty(iniPath)) {
         return false;
     }
 
     CSimpleIni Ini(s_bIsUTF8, s_bUseMultiKey, s_bUseMultiLine);
 
     OVERLAPPED ovrLpd = { 0 };
-    HANDLE     hFile = AcquireReadFileLock(Path_Get(hpthIniFile), ovrLpd);
+    HANDLE     hFile = AcquireReadFileLock(iniPath, ovrLpd);
     if (!IS_VALID_HANDLE(hFile)) {
         return false;
     }
@@ -1096,7 +1096,7 @@ static void _LoadRedirectDefaultDirectory(const HPATHL ini)
 {
     try {
         std::wstring buffer(PATHLONG_MAX_CCH + 1, L'\0');
-        size_t const length = IniFileGetString(ini, Constants.Settings2_Section, L"DefaultDirectory",
+        size_t const length = IniFileGetString(Path_Get(ini), Constants.Settings2_Section, L"DefaultDirectory",
                                                L"", buffer.data(), buffer.size());
         if (length >= PATHLONG_MAX_CCH) {
             DiagLog(L"Settings: unable to prepare DefaultDirectory\n");
@@ -1133,7 +1133,7 @@ static DWORD _ReadIniRedirect(HPATHL ini, LPCWSTR section, LPCWSTR key, std::wst
 {
     try {
         std::wstring buffer(PATHLONG_MAX_CCH + 1, L'\0');
-        size_t const length = IniFileGetString(ini, section, key, L"", buffer.data(), buffer.size());
+        size_t const length = IniFileGetString(Path_Get(ini), section, key, L"", buffer.data(), buffer.size());
         if (length >= PATHLONG_MAX_CCH) { return ERROR_INSUFFICIENT_BUFFER; }
         buffer.resize(length);
         value.swap(buffer);
@@ -1181,7 +1181,7 @@ static bool _HandleIniFileRedirect(LPCWSTR lpszSecName, LPCWSTR lpszKeyName, HPA
                     DiagLog(L"Settings: unable to prepare INI redirect\n");
                     break;
                 }
-                if (CreateIniFile(hredirect, NULL)) {
+                if (CreateIniFile(Path_Get(hredirect), NULL)) {
                     Path_Swap(hpth_in_out, hredirect);
                 } else {
                     // Creation failed — retain the target as a fallback.
@@ -1201,72 +1201,113 @@ static bool _HandleIniFileRedirect(LPCWSTR lpszSecName, LPCWSTR lpszKeyName, HPA
 // =============================================================================
 
 
-extern "C" bool FindIniFile()
+static HPATHL _CopyIniFile()
+{
+    HPATHL const path = Path_Allocate(Paths.IniFile.c_str());
+    if (!path || !Path_Get(path) || wcscmp(Path_Get(path), Paths.IniFile.c_str()) != 0) {
+        Path_Release(path);
+        return NULL;
+    }
+    return path;
+}
+
+// PathLib resolution is best-effort: a handle left without text stores an empty path.
+static DWORD _StoreIniFile(const HPATHL path)
+{
+    LPCWSTR const text = Path_Get(path);
+    try {
+        Paths.IniFile.assign(text ? text : L"");
+        return ERROR_SUCCESS;
+    }
+    catch (const std::bad_alloc&) { return ERROR_OUTOFMEMORY; }
+    catch (const std::length_error&) { return ERROR_INSUFFICIENT_BUFFER; }
+}
+
+DWORD FindIniFile(bool* found)
 {
     bool bFound = false;
+    if (found) { *found = false; }
 
     SetEnvironmentVariableW(NOTEPAD3_MODULE_DIR_ENV_VAR, Paths.ModuleDirectory.c_str());
 
-    if (Path_IsNotEmpty(Paths.IniFile)) {
-        if (wcscmp(Path_Get(Paths.IniFile), L"*?") == 0) {
-            return bFound;
-        }
-        Path_CanonicalizeExText(Paths.IniFile, Paths.ModuleDirectory.c_str());
-        bFound = _CheckAndSetIniFile(Paths.IniFile);
+    if (Paths.IniFile == L"*?") {
+        return ERROR_SUCCESS;
+    }
+    HPATHL const ini = _CopyIniFile();
+    if (!ini) {
+        return ERROR_OUTOFMEMORY;
+    }
+
+    if (Path_IsNotEmpty(ini)) {
+        Path_CanonicalizeExText(ini, Paths.ModuleDirectory.c_str());
+        bFound = _CheckAndSetIniFile(ini);
     } else {
         // Notepad3.ini
-        Path_GetModuleFilePath(Paths.IniFile);
-        Path_RenameExtension(Paths.IniFile, L".ini");
-        bFound = _CheckAndSetIniFile(Paths.IniFile);
+        Path_GetModuleFilePath(ini);
+        Path_RenameExtension(ini, L".ini");
+        bFound = _CheckAndSetIniFile(ini);
 
         if (!bFound) {
-            Path_GetAppDirectory(Paths.IniFile);
-            Path_Append(Paths.IniFile, _W(SAPPNAME) L".ini");
-            bFound = _CheckAndSetIniFile(Paths.IniFile);
+            Path_GetAppDirectory(ini);
+            Path_Append(ini, _W(SAPPNAME) L".ini");
+            bFound = _CheckAndSetIniFile(ini);
         }
 
         if (bFound) {
             // allow up to two redirections: administrator -> user -> custom
-            if (_HandleIniFileRedirect(_W(SAPPNAME), _W(SAPPNAME) L".ini", Paths.IniFile, 2)) {
-                bFound = _CheckAndSetIniFile(Paths.IniFile);
+            if (_HandleIniFileRedirect(_W(SAPPNAME), _W(SAPPNAME) L".ini", ini, 2)) {
+                bFound = _CheckAndSetIniFile(ini);
             }
 
         } else { // force default name
 
-            Path_GetModuleFilePath(Paths.IniFile);
-            Path_RenameExtension(Paths.IniFile, L".ini");
+            Path_GetModuleFilePath(ini);
+            Path_RenameExtension(ini, L".ini");
         }
     }
 
-    Path_NormalizeExText(Paths.IniFile, Paths.ModuleDirectory.c_str(), true, false);
+    Path_NormalizeExText(ini, Paths.ModuleDirectory.c_str(), true, false);
 
-    return bFound;
+    DWORD const error = _StoreIniFile(ini);
+    Path_Release(ini);
+    if (found) { *found = bFound && (error == ERROR_SUCCESS); }
+    return error;
 }
 // =============================================================================
 
 
-extern "C" bool TestIniFile()
+DWORD TestIniFile(bool* present)
 {
-    if (wcscmp(Path_Get(Paths.IniFile), L"*?") == 0) {
+    if (present) { *present = false; }
+
+    if (Paths.IniFile == L"*?") {
         Paths.IniFileDefault.clear();
-        Path_Empty(Paths.IniFile, false);
-        return false;
+        Paths.IniFile.clear();
+        return ERROR_SUCCESS;
+    }
+    HPATHL const ini = _CopyIniFile();
+    if (!ini) {
+        return ERROR_OUTOFMEMORY;
     }
 
-    Path_NormalizeExText(Paths.IniFile, Paths.ModuleDirectory.c_str(), true, false);
+    Path_NormalizeExText(ini, Paths.ModuleDirectory.c_str(), true, false);
 
-    if (!Path_IsExistingFile(Paths.IniFile)) {
-        _SetIniFileFallback(Paths.IniFile);
-        Path_Empty(Paths.IniFile, false);
-        return false;
+    DWORD error = ERROR_SUCCESS;
+    if (!Path_IsExistingFile(ini)) {
+        _SetIniFileFallback(ini);
+        Paths.IniFile.clear();
     }
-
-    return true;
+    else {
+        error = _StoreIniFile(ini);
+        if (present) { *present = (error == ERROR_SUCCESS); }
+    }
+    Path_Release(ini);
+    return error;
 }
 // =============================================================================
 
 
-extern "C" bool CreateIniFile(const HPATHL hini_pth, DWORD* pdwFileSize_out)
+static bool _CreateIniFilePath(const HPATHL hini_pth, DWORD* pdwFileSize_out)
 {
     if (Path_IsNotEmpty(hini_pth)) {
 
@@ -1321,9 +1362,26 @@ extern "C" bool CreateIniFile(const HPATHL hini_pth, DWORD* pdwFileSize_out)
             *pdwFileSize_out = dwFileSize;
         }
 
-        return CanAccessPath(hini_pth, GENERIC_WRITE);
+        return CanAccessPath(Path_Get(hini_pth), GENERIC_WRITE);
     }
     return false;
+}
+
+bool CreateIniFile(LPCWSTR iniPath, DWORD* pdwFileSize_out)
+{
+    if (StrIsEmpty(iniPath)) {
+        return false;
+    }
+    HPATHL const hini_pth = Path_Allocate(iniPath);
+    if (!hini_pth || !Path_Get(hini_pth) || wcscmp(Path_Get(hini_pth), iniPath) != 0) {
+        Path_Release(hini_pth);
+        DiagLog(L"Settings: unable to prepare INI path\n");
+        if (pdwFileSize_out) { *pdwFileSize_out = 0UL; }
+        return false;
+    }
+    bool const result = _CreateIniFilePath(hini_pth, pdwFileSize_out);
+    Path_Release(hini_pth);
+    return result;
 }
 // =============================================================================
 
@@ -1455,7 +1513,7 @@ void LoadSettings()
     // prerequisites - assume current version if SettingsVersion is not defined
     Globals.iCfgVersionRead = IniSectionGetInt(IniSecSettings, L"SettingsVersion", CFG_VER_CURRENT);
 
-    Defaults.SaveSettings = Path_IsNotEmpty(Paths.IniFile);
+    Defaults.SaveSettings = !Paths.IniFile.empty();
     Settings.SaveSettings = Defaults.SaveSettings && IniSectionGetBool(IniSecSettings, L"SaveSettings", Defaults.SaveSettings);
 
     // ---  first set "hard coded" .ini-Settings  ---
@@ -2779,28 +2837,26 @@ bool SaveAllSettings(bool bForceSaveSettings)
 void CmdSaveSettingsNow()
 {
     bool bCreateFailure = false;
-    if (Path_IsEmpty(Paths.IniFile)) {
+    if (Paths.IniFile.empty()) {
         if (!Paths.IniFileDefault.empty()) {
-            if (!Paths.IniFile) {
-                InfoBoxLastError(L"Save settings", ERROR_INVALID_HANDLE);
-                return;
+            try {
+                Paths.IniFile = Paths.IniFileDefault;
             }
-            HPATHL const fallback = Path_Allocate(Paths.IniFileDefault.c_str());
-            if (!fallback || !Path_Get(fallback) ||
-                wcscmp(Path_Get(fallback), Paths.IniFileDefault.c_str()) != 0) {
-                Path_Release(fallback);
+            catch (const std::bad_alloc&) {
                 InfoBoxLastError(L"Save settings", ERROR_OUTOFMEMORY);
                 return;
             }
-            Path_Swap(Paths.IniFile, fallback);
-            Path_Release(fallback);
+            catch (const std::length_error&) {
+                InfoBoxLastError(L"Save settings", ERROR_INSUFFICIENT_BUFFER);
+                return;
+            }
             DWORD dwFileSize        = 0UL;
-            Globals.bCanSaveIniFile = CreateIniFile(Paths.IniFile, &dwFileSize);
+            Globals.bCanSaveIniFile = CreateIniFile(Paths.IniFile.c_str(), &dwFileSize);
             if (Globals.bCanSaveIniFile) {
                 Globals.bIniFileFromScratch = (dwFileSize == 0UL);
                 Paths.IniFileDefault.clear();
             } else {
-                Path_Empty(Paths.IniFile, false);
+                Paths.IniFile.clear();
                 Globals.bCanSaveIniFile = false;
                 bCreateFailure          = true;
             }
@@ -2814,15 +2870,15 @@ void CmdSaveSettingsNow()
     }
     DWORD dwFileAttributes = 0;
     if (!Globals.bCanSaveIniFile) {
-        dwFileAttributes = Path_GetFileAttributes(Paths.IniFile);
+        dwFileAttributes = Path_GetFileAttributesPath(Paths.IniFile.c_str());
         if (dwFileAttributes == INVALID_FILE_ATTRIBUTES) {
             InfoBoxLng(MB_ICONWARNING, NULL, IDS_MUI_CREATEINI_FAIL);
             return;
         }
         if (dwFileAttributes & FILE_ATTRIBUTE_READONLY) {
             if (IsYesOkay(InfoBoxLng(MB_YESNO | MB_ICONWARNING, NULL, IDS_MUI_INIFILE_READONLY))) {
-                Path_SetFileAttributes(Paths.IniFile, FILE_ATTRIBUTE_NORMAL); // override read-only attrib
-                Globals.bCanSaveIniFile = CanAccessPath(Paths.IniFile, GENERIC_WRITE);
+                Path_SetFileAttributesPath(Paths.IniFile.c_str(), FILE_ATTRIBUTE_NORMAL); // override read-only attrib
+                Globals.bCanSaveIniFile = CanAccessPath(Paths.IniFile.c_str(), GENERIC_WRITE);
             }
         } else {
             dwFileAttributes = 0; // no need to change the file attributes
@@ -2831,9 +2887,9 @@ void CmdSaveSettingsNow()
     if (Globals.bCanSaveIniFile && SaveAllSettings(true)) {
         InfoBoxLng(MB_ICONINFORMATION, Constants.SuppressKey.MsgSaveSettingsInfo, IDS_MUI_SAVEDSETTINGS);
         if ((dwFileAttributes != 0) && (dwFileAttributes != INVALID_FILE_ATTRIBUTES)) {
-            Path_SetFileAttributes(Paths.IniFile, dwFileAttributes); // reset
+            Path_SetFileAttributesPath(Paths.IniFile.c_str(), dwFileAttributes); // reset
         }
-        Globals.bCanSaveIniFile = CanAccessPath(Paths.IniFile, GENERIC_WRITE);
+        Globals.bCanSaveIniFile = CanAccessPath(Paths.IniFile.c_str(), GENERIC_WRITE);
     } else {
         Globals.dwLastError = GetLastError();
         InfoBoxLng(MB_ICONWARNING, NULL, IDS_MUI_WRITEINI_FAIL);

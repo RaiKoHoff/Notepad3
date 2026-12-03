@@ -159,7 +159,7 @@ static int failures;
 int main() {
     Globals.hndlProcessHeap = GetProcessHeap();
     Flags.bDoRelaunchElevated = true;
-    Paths.IniFile = Path_Allocate(L"C:\\Config\\settings.ini");
+    Paths.IniFile = L"C:\\Config\\settings.ini";
     commandLine = L"\"C:\\Program Files\\Notepad3.exe\" /u /n \"file.txt\"";
     shellSuccess = true;
     CHECK(RelaunchElevated(nullptr));
@@ -212,8 +212,7 @@ int main() {
     CHECK(!RelaunchElevated(L"/x"));
     CHECK(!failHeapAt && GetLastError() == ERROR_GEN_FAILURE && launches == beforeFailures);
 #endif
-    Path_Release(Paths.IniFile);
-    Paths.IniFile = nullptr;
+    Paths.IniFile.clear();
     int const beforeEmpty = launches;
     CHECK(!RelaunchElevated(L"/u") && launches == beforeEmpty);
     std::wstring const limitArguments(CMDLN_LENGTH_LIMIT - 1, L'x');
@@ -227,7 +226,6 @@ int main() {
     s_bIsProcessElevated = true;
     int const previousLaunches = launches;
     CHECK(!RelaunchElevated(nullptr) && launches == previousLaunches);
-    Path_Release(Paths.IniFile);
     Path_GetModuleFilePath(nullptr);
     Paths.CurrentFile = Path_Allocate(L"C:\\Work\\document.txt");
     EditFileIOStatus status{};

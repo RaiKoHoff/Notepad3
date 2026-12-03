@@ -310,9 +310,8 @@ static int failures;
 int main()
 {
     Globals.hndlProcessHeap = GetProcessHeap();
-    TestPath ini{ L"C:\\Settings Folder\\Notepad3.ini" };
     TestPath file{ L"C:\\Notes\\some file.txt" };
-    Paths.IniFile = reinterpret_cast<HPATHL>(&ini);
+    Paths.IniFile = L"C:\\Settings Folder\\Notepad3.ini";
     Paths.WorkingDirectory = L"C:\\Work";
     HPATHL const filePath = reinterpret_cast<HPATHL>(&file);
     Paths.CurrentFile = filePath;
@@ -350,7 +349,7 @@ int main()
 #endif
     launches = saves = 0;
     Flags.bStickyWindowPosition = true;
-    ini.text.clear();
+    Paths.IniFile.clear();
     injectArgumentFailure = true;
     CHECK(!DialogNewWindow(nullptr, false, nullptr, nullptr));
     injectArgumentFailure = false;
@@ -376,7 +375,7 @@ int main()
     CHECK(allocatedPaths == releasedPaths);
 
     launches = reportedErrors = 0;
-    ini.text = L"\"already quoted.ini\"";
+    Paths.IniFile = L"\"already quoted.ini\"";
     file.text = L"\"already quoted.txt\"";
     CHECK(DialogNewWindow(nullptr, false, filePath, nullptr));
     CHECK(launches == 1 && launchedArguments ==
@@ -387,7 +386,7 @@ int main()
     Flags.bSingleFileInstance = true;
     Flags.bStickyWindowPosition = true;
     Flags.ShellUseSystemMRU = true;
-    ini.text.clear();
+    Paths.IniFile.clear();
     CHECK(DialogNewWindow(nullptr, true, nullptr, nullptr));
     CHECK(launches == 1 && saves == 1);
     CHECK(launchedArguments == L"-appid=\"NP3.Test\" -sysmru=\"1\" -f0 -ns");

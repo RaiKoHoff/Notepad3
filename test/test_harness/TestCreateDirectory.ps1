@@ -28,7 +28,7 @@ try {
     Set-Content (Join-Path $temp 'PathLibCreateFile.inc') (Get-Function $PathLibSource 'HANDLE PTHAPI Path_CreateFile(') -Encoding ascii
     Set-Content (Join-Path $temp 'PathLibMoveFile.inc') (Get-Function $PathLibSource 'bool PTHAPI Path_MoveFileEx(') -Encoding ascii
     Set-Content (Join-Path $temp 'ReportIniFileError.inc') (Get-Function (Join-Path $root 'src\Config\Config.cpp') 'static void _ReportIniFileError(') -Encoding ascii
-    Set-Content (Join-Path $temp 'CreateIniFile.inc') (Get-Function (Join-Path $root 'src\Config\Config.cpp') 'extern "C" bool CreateIniFile(') -Encoding ascii
+    Set-Content (Join-Path $temp 'CreateIniFile.inc') (Get-Function (Join-Path $root 'src\Config\Config.cpp') 'static bool _CreateIniFilePath(') -Encoding ascii
     $notepad3 = Join-Path $root 'src\Notepad3.cpp'
     Set-Content (Join-Path $temp 'BuildSnapshotPath.inc') (Get-Function $notepad3 'static HPATHL _BuildSnapshotPath(') -Encoding ascii
     $recreate = [regex]::Match((Get-Content $notepad3 -Raw), 'HRESULT const hr = Path_CreateDirectoryEx\(hdir_path\);\s+bDirCreated = [^;]+;')
