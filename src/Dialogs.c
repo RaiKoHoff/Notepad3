@@ -4809,7 +4809,7 @@ static INT_PTR CALLBACK AutoSaveBackupSettingsDlgProc(HWND hwnd, UINT umsg, WPAR
             options |= IsButtonChecked(hwnd, IDC_AUTOSAVE_SHUTDOWN) ? ASB_Shutdown : ASB_None;
 
             options |= IsButtonChecked(hwnd, IDC_AS_BACKUP_ENABLE) ? ASB_Backup : ASB_None;
-            options |= IsButtonChecked(hwnd, IDC_AS_BACKUP_SIDEBYSIDE) ? ASB_OnAutoSave : ASB_None;
+            options |= IsButtonChecked(hwnd, IDC_AS_BACKUP_AUTOSAVE) ? ASB_OnAutoSave : ASB_None; // fixed: was IDC_AS_BACKUP_SIDEBYSIDE (copy-paste bug)
             options |= IsButtonChecked(hwnd, IDC_AS_BACKUP_SIDEBYSIDE) ? ASB_SideBySide : ASB_None;
 
             Settings.AutoSaveOptions = options;
