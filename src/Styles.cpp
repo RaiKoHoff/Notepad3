@@ -441,17 +441,18 @@ static bool _BuildThemesDirectoryPath(HPATHL hThemesDir_out)
         Path_IsNotEmpty(hThemesDir_out);
 }
 
-static HPATHL _CopyThemePath(const std::wstring& text)
+static HPATHL _CopyThemePath(LPCWSTR text)
 {
-    HPATHL path = Path_Allocate(text.c_str());
-    if (!path || !Path_Get(path) || wcscmp(Path_Get(path), text.c_str()) != 0) {
+    HPATHL path = Path_Allocate(text);
+    if (!path || !Path_Get(path) || wcscmp(Path_Get(path), text) != 0) {
         Path_Release(path);
         return NULL;
     }
     return path;
 }
 
-static bool _Style_ExportToFile(const HPATHL hpath, bool bForceAll, bool* preparationFailed);
+static bool _Style_ImportFromFile(LPCWSTR path, bool* preparationFailed);
+static bool _Style_ExportToFile(LPCWSTR path, bool bForceAll, bool* preparationFailed);
 
 
 // Builds the themes directory path and best-effort creates it on disk so the
@@ -643,54 +644,35 @@ bool Style_DynamicThemesMenuCmd(int cmd)
         return true;
     }
 
-    HPATHL selected = NULL;
-    if (iThemeIdx >= 0 && !Theme_Files[iThemeIdx].styleFilePath.empty()) {
-        selected = _CopyThemePath(Theme_Files[iThemeIdx].styleFilePath);
-        if (!selected) {
+    if (Settings.SaveSettings) {
+        bool preparationFailed = false;
+        if (Globals.uCurrentThemeIndex == 0) {
+            if (!Flags.bSettingsFileSoftLocked) {
+                Globals.bCanSaveIniFile = CreateIniFile(Paths.IniFile.c_str(), NULL);
+                if (Globals.bCanSaveIniFile) {
+                    _Style_ExportToFile(Paths.IniFile.c_str(), false, &preparationFailed);
+                }
+            }
+        } else {
+            LPCWSTR const current = Theme_Files[Globals.uCurrentThemeIndex].styleFilePath.c_str();
+            if (*current && IsExistingFile(Path_GetFileAttributesPath(current))) {
+                _Style_ExportToFile(current, true, &preparationFailed);
+            }
+        }
+        if (preparationFailed) {
             InfoBoxLastError(L"Theme path", ERROR_OUTOFMEMORY);
             return false;
         }
     }
 
-    if (Settings.SaveSettings) {
-        if (Globals.uCurrentThemeIndex == 0) {
-            if (!Flags.bSettingsFileSoftLocked) {
-                Globals.bCanSaveIniFile = CreateIniFile(Paths.IniFile.c_str(), NULL);
-                if (Globals.bCanSaveIniFile) {
-                    HPATHL const standard = _CopyThemePath(Paths.IniFile);
-                    if (!standard) {
-                        Path_Release(selected);
-                        InfoBoxLastError(L"Theme path", ERROR_OUTOFMEMORY);
-                        return false;
-                    }
-                    Style_ExportToFile(standard, false);
-                    Path_Release(standard);
-                }
-            }
-        } else if (!Theme_Files[Globals.uCurrentThemeIndex].styleFilePath.empty()) {
-            HPATHL const current = _CopyThemePath(Theme_Files[Globals.uCurrentThemeIndex].styleFilePath);
-            if (!current) {
-                Path_Release(selected);
-                InfoBoxLastError(L"Theme path", ERROR_OUTOFMEMORY);
-                return false;
-            }
-            bool preparationFailed = false;
-            if (Path_IsExistingFile(current)) {
-                _Style_ExportToFile(current, true, &preparationFailed);
-            }
-            Path_Release(current);
-            if (preparationFailed) {
-                Path_Release(selected);
-                InfoBoxLastError(L"Theme path", ERROR_OUTOFMEMORY);
-                return false;
-            }
-        }
-    }
-
     ResetIniFileCache();
+    LPCWSTR const selected = iThemeIdx >= 0 ? Theme_Files[iThemeIdx].styleFilePath.c_str() : L"";
+    bool preparationFailed = false;
     bool const result = iThemeIdx < 0 ? Style_ImportTheme(iThemeIdx) :
-        (selected && Path_IsExistingFile(selected) && Style_ImportFromFile(selected));
-    Path_Release(selected);
+        (*selected && IsExistingFile(Path_GetFileAttributesPath(selected)) && _Style_ImportFromFile(selected, &preparationFailed));
+    if (preparationFailed) {
+        InfoBoxLastError(L"Theme path", ERROR_OUTOFMEMORY);
+    }
 
     if (result) {
 
@@ -839,11 +821,9 @@ bool Style_Import(HWND hwnd)
     if (FileOpenDlg(hwnd, filePath, lpInitDir, filter.c_str(), L"ini",
             FOS_FILEMUSTEXIST | FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR |
             FOS_DONTADDTORECENT | FOS_SHAREAWARE)) {
-        HPATHL const selected = _CopyThemePath(filePath);
-        if (selected) {
-            result = Style_ImportFromFile(selected);
-            Path_Release(selected);
-        } else {
+        bool preparationFailed = false;
+        result = _Style_ImportFromFile(filePath.c_str(), &preparationFailed);
+        if (preparationFailed) {
             InfoBoxLastError(L"Style_Import", ERROR_OUTOFMEMORY);
         }
     }
@@ -1232,12 +1212,32 @@ static void _ReadFromIniCache() {
 //
 //  Style_ImportFromFile()
 //
-bool Style_ImportFromFile(const HPATHL hpath)
+bool Style_ImportFromFile(LPCWSTR path)
 {
-    bool const bHaveFileResource = Path_IsNotEmpty(hpath);
-    bool const bIsStdIniFile = bHaveFileResource ? (Path_StrgComparePathText(hpath, Paths.IniFile.c_str(), Paths.ModuleDirectory.c_str(), true) == 0) : false;
+    return _Style_ImportFromFile(path, NULL);
+}
 
-    bool result = bIsStdIniFile ? OpenSettingsFile(__func__) : (bHaveFileResource ? LoadIniFileCache(Path_Get(hpath)) : true);
+static bool _Style_ImportFromFile(LPCWSTR path, bool* preparationFailed)
+{
+    if (preparationFailed) { *preparationFailed = false; }
+    if (!path) {
+        assert("Style_ImportFromFile: path must be non-null" && false);
+        return false;
+    }
+    bool const bHaveFileResource = (*path != L'\0');
+    bool bIsStdIniFile = false;
+    if (bHaveFileResource) {
+        HPATHL const hpath = _CopyThemePath(path);
+        if (!hpath) {
+            if (preparationFailed) { *preparationFailed = true; }
+            DiagLog(L"Themes: unable to prepare theme import path\n");
+            return false;
+        }
+        bIsStdIniFile = (Path_StrgComparePathText(hpath, Paths.IniFile.c_str(), Paths.ModuleDirectory.c_str(), true) == 0);
+        Path_Release(hpath);
+    }
+
+    bool result = bIsStdIniFile ? OpenSettingsFile(__func__) : (bHaveFileResource ? LoadIniFileCache(path) : true);
     if (result) {
         _ReadFromIniCache();
         result = bIsStdIniFile ? !CloseSettingsFile(__func__, false) /* (!)import only */ : (bHaveFileResource ? ResetIniFileCache() : true);
@@ -1254,17 +1254,11 @@ bool Style_ImportTheme(const int iThemeIdx) {
 
     switch (iThemeIdx) {
     case -1:
-        return Style_ImportFromFile(NULL);
+        return Style_ImportFromFile(L"");
     default:
         if ((iThemeIdx >= 0) && (iThemeIdx < (int)ThemeItems_CountOf()) && !Theme_Files[iThemeIdx].styleFilePath.empty()) {
-            HPATHL const path = _CopyThemePath(Theme_Files[iThemeIdx].styleFilePath);
-            if (!path) {
-                DiagLog(L"Themes: unable to prepare theme import path\n");
-                return false;
-            }
-            bool const result = Path_IsExistingFile(path) && Style_ImportFromFile(path);
-            Path_Release(path);
-            return result;
+            LPCWSTR const path = Theme_Files[iThemeIdx].styleFilePath.c_str();
+            return IsExistingFile(Path_GetFileAttributesPath(path)) && Style_ImportFromFile(path);
         }
         break;
     }
@@ -1279,14 +1273,7 @@ bool Style_ImportTheme(const int iThemeIdx) {
 void Style_SaveSettings(bool bForceSaveSettings)
 {
     if (Settings.SaveSettings || bForceSaveSettings) {
-        const std::wstring& text = Theme_Files[Globals.uCurrentThemeIndex].styleFilePath;
-        HPATHL const path = text.empty() ? NULL : _CopyThemePath(text);
-        if (!text.empty() && !path) {
-            DiagLog(L"Themes: unable to prepare theme save path\n");
-            return;
-        }
-        Style_ExportToFile(path, false);
-        Path_Release(path);
+        Style_ExportToFile(Theme_Files[Globals.uCurrentThemeIndex].styleFilePath.c_str(), false);
     }
 }
 
@@ -1311,15 +1298,12 @@ bool Style_Export(HWND hwnd)
     if (FileSaveDlg(hwnd, filePath, lpInitDir, filter.c_str(), L"ini",
             FOS_OVERWRITEPROMPT | FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR |
             FOS_DONTADDTORECENT | FOS_SHAREAWARE)) {
-        HPATHL const selected = _CopyThemePath(filePath);
-        if (selected) {
-            result = Style_ExportToFile(selected, true);
-            if (!result) {
-                InfoBoxLng(MB_ICONERROR, NULL, IDS_MUI_EXPORT_FAIL, Path_FindFileName(selected));
-            }
-            Path_Release(selected);
-        } else {
+        bool preparationFailed = false;
+        result = _Style_ExportToFile(filePath.c_str(), true, &preparationFailed);
+        if (preparationFailed) {
             InfoBoxLastError(L"Style_Export", ERROR_OUTOFMEMORY);
+        } else if (!result) {
+            InfoBoxLng(MB_ICONERROR, NULL, IDS_MUI_EXPORT_FAIL, Path_FindFileNamePath(filePath.c_str()));
         }
     }
 
@@ -1470,22 +1454,32 @@ bool Style_ToIniSection(bool bForceAll)
 //
 //  Style_ExportToFile()
 //
-bool Style_ExportToFile(const HPATHL hpath, bool bForceAll)
+bool Style_ExportToFile(LPCWSTR path, bool bForceAll)
 {
-    return _Style_ExportToFile(hpath, bForceAll, NULL);
+    return _Style_ExportToFile(path, bForceAll, NULL);
 }
 
-static bool _Style_ExportToFile(const HPATHL hpath, bool bForceAll, bool* preparationFailed)
+static bool _Style_ExportToFile(LPCWSTR path, bool bForceAll, bool* preparationFailed)
 {
     if (preparationFailed) { *preparationFailed = false; }
-    if (Path_IsEmpty(hpath)) {
+    if (!path) {
+        assert("Style_ExportToFile: path must be non-null" && false);
+        return false;
+    }
+    if (!*path) {
         if (Globals.uCurrentThemeIndex != 0) {
             InfoBoxLng(MB_ICONWARNING, NULL, IDS_MUI_SETTINGSNOTSAVED);
         }
         return false;
     }
 
-    bool const bIsStdIniFile = (Path_StrgComparePathText(hpath, Paths.IniFile.c_str(), Paths.ModuleDirectory.c_str(), true) == 0);
+    HPATHL hpth_tmp = _CopyThemePath(path);
+    if (!hpth_tmp) {
+        if (preparationFailed) { *preparationFailed = true; }
+        DiagLog(L"Themes: unable to prepare theme export path\n");
+        return false;
+    }
+    bool const bIsStdIniFile = (Path_StrgComparePathText(hpth_tmp, Paths.IniFile.c_str(), Paths.ModuleDirectory.c_str(), true) == 0);
 
     // special handling of standard .ini-file
     bool ok = false;
@@ -1496,14 +1490,6 @@ static bool _Style_ExportToFile(const HPATHL hpath, bool bForceAll, bool* prepar
             ok = CloseSettingsFile(__func__, true);
         }
     } else {
-        HPATHL hpth_tmp = Path_Copy(hpath);
-        if (!hpth_tmp || !Path_Get(hpth_tmp) || !Path_Get(hpath) ||
-            wcscmp(Path_Get(hpth_tmp), Path_Get(hpath)) != 0) {
-            Path_Release(hpth_tmp);
-            if (preparationFailed) { *preparationFailed = true; }
-            DiagLog(L"Themes: unable to prepare theme export path\n");
-            return false;
-        }
         Path_NormalizeExText(hpth_tmp, Paths.WorkingDirectory.c_str(), true, false);
         if (Path_IsNotEmpty(hpth_tmp)) {
             if (!Path_IsExistingFile(hpth_tmp)) {
@@ -1522,8 +1508,8 @@ static bool _Style_ExportToFile(const HPATHL hpath, bool bForceAll, bool* prepar
                 ResetIniFileCache();
             }
         }
-        Path_Release(hpth_tmp);
     }
+    Path_Release(hpth_tmp);
     return ok;
 }
 

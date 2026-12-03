@@ -96,12 +96,17 @@ try {
             if (!$end.Success) { throw "Missing end of $signature" }
             $source.Substring($start, $body + $end.Index + 1 - $start)
         }
-        $exportStart = $source.IndexOf('static bool _Style_ExportToFile(const HPATHL hpath, bool bForceAll, bool* preparationFailed)', $source.IndexOf('bool Style_ExportToFile(', [StringComparison]::Ordinal), [StringComparison]::Ordinal)
+        $importStart = $source.IndexOf('static bool _Style_ImportFromFile(LPCWSTR path, bool* preparationFailed)', $source.IndexOf('bool Style_ImportFromFile(', [StringComparison]::Ordinal), [StringComparison]::Ordinal)
+        $importBody = $source.IndexOf('{', $importStart)
+        $importEnd = [regex]::Match($source.Substring($importBody), '(?m)^}')
+        if ($importStart -lt 0 -or !$importEnd.Success) { throw 'Missing theme file import' }
+        $importFunction = $source.Substring($importStart, $importBody + $importEnd.Index + 1 - $importStart).Replace('static bool _Style_ImportFromFile(', 'static bool TestRealImport(')
+        $exportStart = $source.IndexOf('static bool _Style_ExportToFile(LPCWSTR path, bool bForceAll, bool* preparationFailed)', $source.IndexOf('bool Style_ExportToFile(', [StringComparison]::Ordinal), [StringComparison]::Ordinal)
         $exportBody = $source.IndexOf('{', $exportStart)
         $exportEnd = [regex]::Match($source.Substring($exportBody), '(?m)^}')
         if ($exportStart -lt 0 -or !$exportEnd.Success) { throw 'Missing theme file export' }
         $exportFunction = $source.Substring($exportStart, $exportBody + $exportEnd.Index + 1 - $exportStart).Replace('static bool _Style_ExportToFile(', 'static bool TestRealExport(')
-        Set-Content -LiteralPath (Join-Path $temp 'ThemePaths.inc') -Encoding utf8 -Value ($table + "`n" + ($pathFunctions -join "`n") + "`n" + $exportFunction)
+        Set-Content -LiteralPath (Join-Path $temp 'ThemePaths.inc') -Encoding utf8 -Value ($table + "`n" + ($pathFunctions -join "`n") + "`n" + $importFunction + "`n" + $exportFunction)
         & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl /c $themeFlags /std:c++20 /EHa `"$root\src\PathLib.cpp`" /Fo:PathLib.obj && cl /c $themeFlags /std:c++20 /EHa /FI`"$PSScriptRoot\TestDynStrgFaults.h`" `"$root\src\DynStrg.cpp`" /Fo:DynStrgFaults.obj && cl $themeFlags /std:c++20 /EHsc `"$PSScriptRoot\TestThemePaths.cpp`" PathLib.obj DynStrgFaults.obj /Fe:TestThemePaths.exe /link /OPT:REF shell32.lib shlwapi.lib pathcch.lib ole32.lib uuid.lib user32.lib"
         if ($LASTEXITCODE -ne 0) { throw 'Theme path test build failed' }
         & (Join-Path $temp 'TestThemePaths.exe')

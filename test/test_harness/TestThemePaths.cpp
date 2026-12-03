@@ -1,6 +1,7 @@
 #include <windows.h>
 #include <shlwapi.h>
 #include <pathcch.h>
+#include <cassert>
 #include <cstdio>
 #include <cstdlib>
 #include <cwchar>
@@ -27,6 +28,8 @@ static bool directoryExists = true;
 static bool fileExists = true;
 static bool failSecondTheme;
 static bool failExportPreparation;
+static bool failImportPreparation;
+static int cacheReads;
 static int themeCount = 2;
 static std::wstring imported, exported;
 static DWORD creationDisposition;
@@ -53,6 +56,7 @@ extern "C" void DiagLog(const wchar_t*, ...) { ++diagnostics; }
 
 static bool TestDirectoryExists(HPATHL) { return directoryExists; }
 static bool TestFileExists(HPATHL) { return fileExists; }
+static DWORD TestFileAttributes(LPCWSTR) { return fileExists ? FILE_ATTRIBUTE_NORMAL : INVALID_FILE_ATTRIBUTES; }
 static HANDLE TestFindFirst(HPATHL, LPWIN32_FIND_DATAW data) {
     findPosition = 0;
     if (!themeCount) { return INVALID_HANDLE_VALUE; }
@@ -69,17 +73,21 @@ static BOOL TestFindNext(HANDLE, LPWIN32_FIND_DATAW data) {
 static BOOL TestFindClose(HANDLE) { ++findClosed; return TRUE; }
 static void TestGetLngString(int, LPWSTR text, int capacity) { StringCchCopyW(text, capacity, L"Standard Config"); }
 static bool TestCreateIniFile(LPCWSTR, DWORD*) { return true; }
-static bool TestImport(HPATHL path) {
+static bool TestImport(LPCWSTR path) {
     ++imports;
-    imported = path ? Path_Get(path) : L"factory";
+    imported = *path ? path : L"factory";
     return true;
 }
-static bool TestExport(HPATHL path, bool) {
+static bool TestImportChecked(LPCWSTR path, bool* preparationFailed) {
+    *preparationFailed = failImportPreparation;
+    return failImportPreparation ? false : TestImport(path);
+}
+static bool TestExport(LPCWSTR path, bool) {
     ++exports;
-    exported = path ? Path_Get(path) : L"";
+    exported = path;
     return true;
 }
-static bool TestExportChecked(HPATHL path, bool force, bool* preparationFailed) {
+static bool TestExportChecked(LPCWSTR path, bool force, bool* preparationFailed) {
     *preparationFailed = failExportPreparation;
     return failExportPreparation ? false : TestExport(path, force);
 }
@@ -105,15 +113,18 @@ static bool TestSaveCache(LPCWSTR) { return true; }
 static bool TestStyleToIni(bool) { return true; }
 static void TestFileExtToIni(bool) {}
 static int TestInfoBox(UINT, LPCWSTR, UINT) { return 0; }
+static void _ReadFromIniCache() { ++cacheReads; }
 
 #define Path_IsExistingDirectory TestDirectoryExists
 #define Path_IsExistingFile TestFileExists
+#define Path_GetFileAttributesPath TestFileAttributes
 #define Path_FindFirstFile TestFindFirst
 #define FindNextFileW TestFindNext
 #define FindClose TestFindClose
 #define GetLngString TestGetLngString
 #define CreateIniFile TestCreateIniFile
 #define Style_ImportFromFile TestImport
+#define _Style_ImportFromFile TestImportChecked
 #define Style_ExportToFile TestExport
 #define _Style_ExportToFile TestExportChecked
 #define ResetIniFileCache TestResetCache
@@ -190,30 +201,23 @@ int main() {
 
     Settings.SaveSettings = true;
     Globals.uCurrentThemeIndex = 1;
-    failHeapAt = 1;
-    CHECK(!Style_DynamicThemesMenuCmd(IDM_THEMES_STD_CFG + 2));
-    CHECK(!failHeapAt && errors == 1 && resets == 0 && imports == 0 && exports == 0);
-    failHeapAt = 3;
-    CHECK(!Style_DynamicThemesMenuCmd(IDM_THEMES_STD_CFG + 2));
-    CHECK(!failHeapAt && errors == 2 && resets == 0 && imports == 0 && exports == 0);
-    CHECK(Globals.uCurrentThemeIndex == 1);
     failExportPreparation = true;
     CHECK(!Style_DynamicThemesMenuCmd(IDM_THEMES_STD_CFG + 2));
-    CHECK(errors == 3 && resets == 0 && imports == 0 && exports == 0 && Globals.uCurrentThemeIndex == 1);
+    CHECK(errors == 1 && resets == 0 && imports == 0 && exports == 0 && Globals.uCurrentThemeIndex == 1);
     failExportPreparation = false;
+    failImportPreparation = true;
+    CHECK(!Style_DynamicThemesMenuCmd(IDM_THEMES_STD_CFG + 2));
+    CHECK(errors == 2 && resets == 1 && imports == 0 && exports == 1 && Globals.uCurrentThemeIndex == 1);
+    failImportPreparation = false;
     CHECK(Style_DynamicThemesMenuCmd(IDM_THEMES_STD_CFG + 2));
     CHECK(imported == L"C:\\App\\themes\\Second.ini" && exported == L"C:\\App\\themes\\First.ini");
-    CHECK(Globals.uCurrentThemeIndex == 2 && resets == 1);
+    CHECK(Globals.uCurrentThemeIndex == 2 && resets == 2);
 
     int const oldExports = exports;
-    int const oldDiagnostics = diagnostics;
-    failHeapAt = 1;
+    exported.clear();
     Style_SaveSettings(false);
-    CHECK(!failHeapAt && exports == oldExports && diagnostics == oldDiagnostics + 1);
-    int const beforeImportFailure = diagnostics;
-    failHeapAt = 1;
-    CHECK(!Style_ImportTheme(1));
-    CHECK(!failHeapAt && diagnostics == beforeImportFailure + 1);
+    CHECK(exports == oldExports + 1 && exported == L"C:\\App\\themes\\Second.ini");
+    CHECK(Style_ImportTheme(1) && imported == L"C:\\App\\themes\\First.ini");
     CHECK(Style_ImportTheme(-1) && imported == L"factory");
     fileExists = false;
     int const oldImports = imports;
@@ -223,15 +227,16 @@ int main() {
     CHECK(Globals.uCurrentThemeIndex == 0 && imported == L"factory");
     int const beforeStandardFailure = errors;
     int const beforeStandardExport = exports;
-    failHeapAt = 3;
+    failExportPreparation = true;
     CHECK(!Style_DynamicThemesMenuCmd(IDM_THEMES_STD_CFG + 1));
-    CHECK(!failHeapAt && errors == beforeStandardFailure + 1 && exports == beforeStandardExport);
+    CHECK(errors == beforeStandardFailure + 1 && exports == beforeStandardExport);
+    failExportPreparation = false;
     CHECK(Globals.uCurrentThemeIndex == 0);
     CHECK(Style_DynamicThemesMenuCmd(IDM_THEMES_STD_CFG + 1));
     CHECK(exports == beforeStandardExport + 1 && exported == L"C:\\App\\Notepad3.ini");
     CHECK(Globals.uCurrentThemeIndex == 1);
 
-    HPATHL exportPath = Path_Allocate(L"C:\\App\\themes\\new.ini");
+    LPCWSTR const exportPath = L"C:\\App\\themes\\new.ini";
     fileExists = false;
     bool preparationFailed = true;
     CHECK(TestRealExport(exportPath, false, &preparationFailed) && !preparationFailed);
@@ -240,7 +245,16 @@ int main() {
     failHeapAt = 1;
     CHECK(!TestRealExport(exportPath, false, &preparationFailed));
     CHECK(preparationFailed && !failHeapAt && diagnostics == beforeExportFailure + 1);
-    Path_Release(exportPath);
+    creationDisposition = 0;
+    CHECK(!TestRealExport(L"", false, &preparationFailed) && !preparationFailed && creationDisposition == 0);
+
+    preparationFailed = true;
+    CHECK(TestRealImport(L"", &preparationFailed) && !preparationFailed && cacheReads == 1);
+    CHECK(TestRealImport(exportPath, &preparationFailed) && !preparationFailed && cacheReads == 2);
+    int const beforeImportFailure = diagnostics;
+    failHeapAt = 1;
+    CHECK(!TestRealImport(exportPath, &preparationFailed));
+    CHECK(preparationFailed && !failHeapAt && diagnostics == beforeImportFailure + 1 && cacheReads == 2);
 
     ThemesItems_Release();
     std::printf("Theme path checks: %d failures\n", failures);

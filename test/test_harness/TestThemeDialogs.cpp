@@ -46,15 +46,10 @@ static void Path_Release(HPATHL) { ++pathsReleased; }
 static LPCWSTR Path_Get(HPATHL path) { return reinterpret_cast<FakePath*>(path)->text; }
 #if !TEXT_THEME_DIALOG
 static void Path_Sanitize(HPATHL) {}
-#else
-static HPATHL _CopyThemePath(const std::wstring& text) {
-    if (failPathCopy) { return nullptr; }
-    HPATHL path = Path_Allocate(nullptr);
-    wcscpy_s(reinterpret_cast<FakePath*>(path)->text, text.c_str());
-    return path;
-}
-#endif
 static LPCWSTR Path_FindFileName(HPATHL) { return L"theme.ini"; }
+#else
+static LPCWSTR Path_FindFileNamePath(LPCWSTR) { return L"theme.ini"; }
+#endif
 static bool _EnsureThemesDirectory(HPATHL path) {
     wcscpy_s(reinterpret_cast<FakePath*>(path)->text, L"C:\\Themes");
     return themesExist;
@@ -113,24 +108,31 @@ static bool FileSaveDlg(HWND,
 #endif
     return dialogResult;
 }
-static bool Style_ImportFromFile(HPATHL path) {
 #if TEXT_THEME_DIALOG
-    wcscpy_s(operationPath, Path_Get(path));
-#else
-    (void)path;
-#endif
+static bool _Style_ImportFromFile(LPCWSTR path, bool* preparationFailed) {
+    *preparationFailed = failPathCopy;
+    if (failPathCopy) { return false; }
+    wcscpy_s(operationPath, path);
     ++imports;
     return operationResult;
 }
-static bool Style_ExportToFile(HPATHL path, bool) {
-#if TEXT_THEME_DIALOG
-    wcscpy_s(operationPath, Path_Get(path));
-#else
-    (void)path;
-#endif
+static bool _Style_ExportToFile(LPCWSTR path, bool, bool* preparationFailed) {
+    *preparationFailed = failPathCopy;
+    if (failPathCopy) { return false; }
+    wcscpy_s(operationPath, path);
     ++exports;
     return operationResult;
 }
+#else
+static bool Style_ImportFromFile(HPATHL) {
+    ++imports;
+    return operationResult;
+}
+static bool Style_ExportToFile(HPATHL, bool) {
+    ++exports;
+    return operationResult;
+}
+#endif
 DWORD InfoBoxLastError(LPCWSTR, DWORD error) { ++errors; reportedError = error; return error; }
 static int InfoBoxLng(UINT, LPCWSTR, int, ...) { ++errors; return 0; }
 #include "ThemeDialogs.inc"

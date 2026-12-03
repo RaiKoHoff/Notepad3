@@ -42,13 +42,13 @@ void   Style_InitFileExtensions();
 void   Style_Prerequisites();
 bool   Style_Import(HWND hwnd);
 bool   Style_ImportTheme(const int iThemeIdx);  // -1 => Factory Reset
-bool   Style_ImportFromFile(const HPATHL hpath);
+bool   Style_ImportFromFile(LPCWSTR path);  // non-null; "" => no file
 void   Style_SaveSettings(bool bForceSaveSettings);
 bool   Style_Export(HWND hwnd);
 void   Style_FileExtToIniSection(bool bForceAll);
 void   Style_CanonicalSectionToIniCache();
 bool   Style_ToIniSection(bool bForceAll);
-bool   Style_ExportToFile(const HPATHL hpath, bool bForceAll);
+bool   Style_ExportToFile(LPCWSTR path, bool bForceAll);  // non-null; "" => warn, nothing saved
 
 unsigned ThemeItems_CountOf();
 void     ThemesItems_Init();
