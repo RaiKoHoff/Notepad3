@@ -549,6 +549,12 @@ Enable `#` as a line-comment character in MySQL-dialect SQL. Set to `0` to disab
 
 When `true` (default), `Save` writes to a temporary file alongside the target and then atomically replaces the original via `ReplaceFileW`. This preserves the original file's ACLs, alternate data streams, and attributes on failure (nothing is lost if the write is interrupted). Set to `false` to write in-place, which is faster on very large files but offers no rollback if the write fails mid-way. During Windows session end (`WM_ENDSESSION`) the atomic path is bypassed regardless of this setting.
 
+#### `AutoSaveRecovery=true`
+
+> Based on Notepad3 (RaiKoHoff/Notepad3, BSD 3-Clause) - added as part of a local autosave/recovery patch; not part of upstream Notepad3.
+
+When `true` (default), unsaved content is periodically written as a silent recovery snapshot to `%TEMP%\Notepad3Recovery\<name>_<pid>.np3recovery` (interval: the existing `AutoSaveInterval`, default 60 s). The snapshot never overwrites your original file: for untitled documents it replaces the previous behaviour where a periodic autosave would have opened a modal *Save As* dialog, and for named documents it is used whenever periodic autosave-to-file is not enabled. The snapshot is deleted automatically once the document is saved, discarded, or closed cleanly; if Notepad3 crashes or is killed, the next start offers to load the leftover snapshot. Set to `false` to disable recovery snapshots completely.
+
 #### `ExitOnESCSkipLevel=2`
 
 Controls ESC key behavior:

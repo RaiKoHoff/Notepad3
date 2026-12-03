@@ -470,7 +470,7 @@ typedef enum AutoSaveBackupOptions {
     ASB_OnAutoSave = 1 << 4,
     ASB_SideBySide = 1 << 5,
 
-    ASB_Default = ASB_None // ASB_Suspend | ASB_Shutdown | ASB_SideBySide,
+    ASB_Default = ASB_Periodic // auto-save on by default (user request); recovery snapshots are on via Settings2.AutoSaveRecovery
 
 } AutoSaveBackupOptions;
 
@@ -837,6 +837,7 @@ typedef struct SETTINGS2_T {
     bool    SubWrappedLineSelectOnMarginClick;
     bool    LexerSQLNumberSignAsComment;
     bool    AtomicFileSave;
+    bool    AutoSaveRecovery; // recovery snapshots for unsaved docs (see AutoSaveRecovery* in Notepad3.c)
     bool    DiscardOnClosingUntitledPasteBoard;
     int     ExitOnESCSkipLevel;
     int     ZoomTooltipTimeout;

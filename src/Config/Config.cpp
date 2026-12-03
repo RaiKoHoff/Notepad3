@@ -1500,6 +1500,9 @@ void LoadSettings()
 
     Settings2.AtomicFileSave = IniSectionGetBool(IniSecSettings2, L"AtomicFileSave", true);
 
+    // Recovery snapshots (default: on) - writes unsaved content to %TEMP% only, never overwrites the original file.
+    Settings2.AutoSaveRecovery = IniSectionGetBool(IniSecSettings2, L"AutoSaveRecovery", true);
+
     Settings2.ExitOnESCSkipLevel = clampi(IniSectionGetInt(IniSecSettings2, L"ExitOnESCSkipLevel", Default_ExitOnESCSkipLevel), 0, 2);
 
     Settings2.ZoomTooltipTimeout = clampi(IniSectionGetInt(IniSecSettings2, L"ZoomTooltipTimeout", 3200), 0, 10000);
