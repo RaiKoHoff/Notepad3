@@ -1689,7 +1689,9 @@ extern "C++" bool ExtractSelectionOrTokenAtCaret(std::wstring& token)
 //  Safe to call for both relative and absolute paths — Path_CanonicalizeEx
 //  only joins the anchor when the path IS relative.
 //
-bool Path_CanonicalizeWithDocAnchor(HPATHL hpth)
+extern "C++" {
+template <typename Canonicalize>
+static bool _CanonicalizeWithDocAnchor(Canonicalize canonicalize)
 {
     try {
         std::wstring anchor;
@@ -1700,7 +1702,7 @@ bool Path_CanonicalizeWithDocAnchor(HPATHL hpth)
             }
         }
         LPCWSTR const base = anchor.empty() ? Paths.WorkingDirectory.c_str() : anchor.c_str();
-        if (Path_CanonicalizeExText(hpth, base)) {
+        if (canonicalize(base)) {
             return true;
         }
     }
@@ -1714,6 +1716,17 @@ bool Path_CanonicalizeWithDocAnchor(HPATHL hpth)
     }
     InfoBoxLastError(L"Path_CanonicalizeWithDocAnchor", ERROR_INVALID_DATA);
     return false;
+}
+}
+
+bool Path_CanonicalizeWithDocAnchor(HPATHL hpth)
+{
+    return _CanonicalizeWithDocAnchor([hpth](LPCWSTR base) { return Path_CanonicalizeExText(hpth, base); });
+}
+
+extern "C++" bool Path_CanonicalizeWithDocAnchorText(std::wstring& path)
+{
+    return _CanonicalizeWithDocAnchor([&path](LPCWSTR base) { return Path_CanonicalizeText(path, base); });
 }
 
 
@@ -1734,15 +1747,12 @@ bool Path_CanonicalizeWithDocAnchor(HPATHL hpth)
 //  Returns true iff the resolved path exists. output is always populated
 //  with the best-effort resolution (caller may inspect on false).
 //
-static bool _ResolveSelectionToPath(LPCWSTR token, HPATHL hpthOut, bool* isDir)
+extern "C++" bool ResolveSelectionToPath(LPCWSTR token, std::wstring& output, bool* isDir)
 {
     if (isDir) {
         *isDir = false;
     }
-    if (!hpthOut) {
-        return false;
-    }
-    Path_Empty(hpthOut, true);
+    output.clear();
     if (StrIsEmpty(token)) {
         return false;
     }
@@ -1771,12 +1781,7 @@ static bool _ResolveSelectionToPath(LPCWSTR token, HPATHL hpthOut, bool* isDir)
             }
         }
 
-        // Path_CanonicalizeEx expands environment variables and strips quotes.
-        if (Path_Reset(hpthOut, text.c_str()) <= 0 || Path_GetLength(hpthOut) != text.size()) {
-            Path_Empty(hpthOut, false);
-            InfoBoxLastError(L"ResolveSelectionToPath", ERROR_OUTOFMEMORY);
-            return false;
-        }
+        output.swap(text);
     }
     catch (const std::bad_alloc&) {
         InfoBoxLastError(L"ResolveSelectionToPath", ERROR_OUTOFMEMORY);
@@ -1787,54 +1792,22 @@ static bool _ResolveSelectionToPath(LPCWSTR token, HPATHL hpthOut, bool* isDir)
         return false;
     }
 
-    if (!Path_CanonicalizeWithDocAnchor(hpthOut)) {
+    // Path_CanonicalizeEx expands environment variables and strips quotes.
+    if (!Path_CanonicalizeWithDocAnchorText(output)) {
         return false;
     }
 
-    if (Path_IsExistingFile(hpthOut)) {
+    DWORD const attributes = Path_GetFileAttributesPath(output.c_str());
+    if (IsExistingFile(attributes)) {
         return true;
     }
-    if (Path_IsExistingDirectory(hpthOut)) {
+    if (IsExistingDirectory(attributes)) {
         if (isDir) {
             *isDir = true;
         }
         return true;
     }
     return false;
-}
-
-extern "C++" bool ResolveSelectionToPath(LPCWSTR token, std::wstring& output, bool* isDir)
-{
-    output.clear();
-    HPATHL const hpth = Path_Allocate(NULL);
-    if (!hpth) {
-        if (isDir) {
-            *isDir = false;
-        }
-        InfoBoxLastError(L"ResolveSelectionToPath", ERROR_OUTOFMEMORY);
-        return false;
-    }
-    bool const exists = _ResolveSelectionToPath(token, hpth, isDir);
-    LPCWSTR const resolved = Path_Get(hpth);
-    bool copied = true;
-    try {
-        output.assign(resolved ? resolved : L"");
-    }
-    catch (const std::bad_alloc&) {
-        copied = false;
-    }
-    catch (const std::length_error&) {
-        copied = false;
-    }
-    Path_Release(hpth);
-    if (!copied) {
-        if (isDir) {
-            *isDir = false;
-        }
-        InfoBoxLastError(L"ResolveSelectionToPath", ERROR_OUTOFMEMORY);
-        return false;
-    }
-    return exists;
 }
 
 

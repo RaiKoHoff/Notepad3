@@ -13,6 +13,8 @@
 *                                                                             *
 *******************************************************************************/
 
+#include <stdexcept>
+
 extern "C" {
 
 #include "Helpers.h"
@@ -319,10 +321,14 @@ static bool _CheckLanguageDLL(unsigned lng)
 #endif
     WCHAR wchRelPath[SMALL_BUFFER] = { L'\0' };
     StringCchPrintf(wchRelPath, COUNTOF(wchRelPath), L"lng/%s/np3lng.dll.mui", MUI_LanguageDLLs[lng].LocaleName);
-    HPATHL hpth = Path_Allocate(wchRelPath);
-    Path_AbsoluteFromApp(hpth, false);
-    bool const bAvail = Path_IsExistingFile(hpth);
-    Path_Release(hpth);
+    bool bAvail = false;
+    try {
+        std::wstring path(wchRelPath);
+        Path_AbsoluteFromAppText(path, false);
+        bAvail = IsExistingFile(Path_GetFileAttributesPath(path.c_str()));
+    }
+    catch (const std::bad_alloc&) {}
+    catch (const std::length_error&) {}
     MUI_LanguageDLLs[lng].bHasDLL = bAvail;
     return bAvail;
 }

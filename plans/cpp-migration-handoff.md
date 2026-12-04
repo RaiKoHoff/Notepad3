@@ -21,7 +21,7 @@ Snapshot: `cpp_dev_master` at `1aaea5579`, clean worktree, 2026-12-03. Stage 6 (
 
 ## Remaining handle inventory
 
-`HPATHL` uses at the snapshot, by file (`grep -c HPATHL`): `Notepad3.cpp` 34, `Config\Config.cpp` 27, `Styles.cpp` 4, `Helpers.cpp` 3, `Dlapi.cpp` 2, `MuiLanguage.cpp` 1, plus `PathLib.cpp` itself. `HSTRINGW` has no user outside DynStrg and PathLib. `Paths.CurrentFile` and `Paths.IniFile` are already `std::wstring`; `TypeDefs.h` only declares the handle types.
+`HPATHL` uses at the snapshot, by file (`grep -c HPATHL`): `Notepad3.cpp` 34, `Config\Config.cpp` 27, `Styles.cpp` 4, `Helpers.cpp` 1, `Dlapi.cpp` 2 (both inside `#if 0`), plus `PathLib.cpp` itself. `HSTRINGW` has no user outside DynStrg and PathLib. `Paths.CurrentFile` and `Paths.IniFile` are already `std::wstring`; `TypeDefs.h` only declares the handle types.
 
 These candidate batches have not been selected or approved:
 
@@ -30,10 +30,10 @@ These candidate batches have not been selected or approved:
   - The startup snapshots in `InitInstance` and `_LoadStartupFile`. `InitInstance` has `__try`, so it cannot own C++ objects (C2712); move the work into a helper.
   - The drop dispatch handles (`_OnDropOneFile`, `_RegisterDropForDispatch`, the comparisons).
   - Favorites, around line 6725.
-  - The file-URL tooltip and hyperlink handles.
+  - The file-URL tooltip and hyperlink handles; the hyperlink is the last caller of the handle `Path_CanonicalizeWithDocAnchor` in `Helpers.cpp`, which forwards to `Path_CanonicalizeWithDocAnchorText`.
   - `FileLoad`'s `hopen_file`, `_OpenFileDlgPath`, `_SaveDialogSelectedPath` and the Save As remainder.
   - The `run->file` directory.
-- **Styles** `_CopyThemePath` and **Helpers** `Path_CanonicalizeWithDocAnchor`/`_ResolveSelectionToPath`, once their callers are text.
+- **Styles** `_CopyThemePath`: the standard-INI comparison needs a normalized text-to-text `Path_StrgComparePathText`.
 
 Before migrating a `Path_WriteAccessBuf` example (`Dlapi.cpp`, `Config.cpp`), check whether it sits in active code or inside `#if 0`.
 

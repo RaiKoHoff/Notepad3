@@ -24,6 +24,7 @@ try {
     if ($BackgroundWorker) { $flags += ' /DBACKGROUND_WORKER' }
     $workerBuild = if ($BackgroundWorker) { "cl /c $flags /std:c++20 /EHsc `"$PSScriptRoot\TestBackgroundWorker.cpp`" /Fo:TestBackgroundWorker.obj && " } else { '' }
     $workerObject = if ($BackgroundWorker) { 'TestBackgroundWorker.obj' } else { '' }
+    $selectionText = [int](Get-Content -LiteralPath $HelpersSource -Raw).Contains('Path_CanonicalizeWithDocAnchorText(')
     $notepadSource = Get-Content -LiteralPath (Join-Path $root 'src\Notepad3.cpp') -Raw
     $definition = [regex]::Match($notepadSource, '(?m)^static bool _ResolveSelectionForOpen\([^\r\n]*\)\r?\n\{')
     if (!$definition.Success) { throw 'Missing _ResolveSelectionForOpen' }
@@ -36,7 +37,7 @@ try {
     $end = $notepadSource.IndexOf('                bool success = false;', $start, [StringComparison]::Ordinal)
     if ($start -lt 0 -or $end -lt 0) { throw 'Missing hyperlink path preparation' }
     Set-Content -LiteralPath (Join-Path $temp 'HyperlinkPathPreparation.inc') -Encoding utf8 -Value $notepadSource.Substring($start, $end - $start)
-    & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl /c $flags $options /FI`"$PSScriptRoot\TestHelpersFaults.h`" `"$HelpersSource`" /Fo:Helpers.obj && cl /c $flags /std:c++20 /EHa `"$root\src\PathLib.cpp`" /Fo:PathLib.obj && cl /c $flags /std:c++20 /EHa /FI`"$PSScriptRoot\TestDynStrgFaults.h`" `"$root\src\DynStrg.cpp`" /Fo:DynStrg.obj && cl /c $flags /std:c++20 /EHsc /I`"$temp`" `"$PSScriptRoot\TestHelpersAlloc.cpp`" /Fo:TestHelpersAlloc.obj && cl /c $flags /std:c++20 /EHsc `"$PSScriptRoot\TestSettings.cpp`" /Fo:TestSettings.obj && $workerBuild cl $flags /std:c17 `"$PSScriptRoot\TestHelpers.c`" $workerObject TestHelpersAlloc.obj Helpers.obj PathLib.obj DynStrg.obj TestSettings.obj /Fe:TestHelpers.exe /link /OPT:REF /NODEFAULTLIB:user32-stub.lib /NODEFAULTLIB:uxtheme-stub.lib shell32.lib shlwapi.lib ole32.lib uuid.lib user32.lib advapi32.lib gdi32.lib"
+    & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl /c $flags $options /FI`"$PSScriptRoot\TestHelpersFaults.h`" `"$HelpersSource`" /Fo:Helpers.obj && cl /c $flags /std:c++20 /EHa `"$root\src\PathLib.cpp`" /Fo:PathLib.obj && cl /c $flags /std:c++20 /EHa /FI`"$PSScriptRoot\TestDynStrgFaults.h`" `"$root\src\DynStrg.cpp`" /Fo:DynStrg.obj && cl /c $flags /std:c++20 /EHsc /I`"$temp`" `"$PSScriptRoot\TestHelpersAlloc.cpp`" /Fo:TestHelpersAlloc.obj && cl /c $flags /std:c++20 /EHsc `"$PSScriptRoot\TestSettings.cpp`" /Fo:TestSettings.obj && $workerBuild cl $flags /DSELECTION_PATH_TEXT=$selectionText /std:c17 `"$PSScriptRoot\TestHelpers.c`" $workerObject TestHelpersAlloc.obj Helpers.obj PathLib.obj DynStrg.obj TestSettings.obj /Fe:TestHelpers.exe /link /OPT:REF /NODEFAULTLIB:user32-stub.lib /NODEFAULTLIB:uxtheme-stub.lib shell32.lib shlwapi.lib ole32.lib uuid.lib user32.lib advapi32.lib gdi32.lib"
     if ($LASTEXITCODE -ne 0) { throw 'Helpers test build failed' }
     & (Join-Path $temp 'TestHelpers.exe')
     if ($LASTEXITCODE -ne 0) { throw 'Helpers tests failed' }

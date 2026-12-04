@@ -245,8 +245,15 @@ int main(void)
     failRange = false;
     reportedErrors = 0;
     failHeapSize = 1;
+#if SELECTION_PATH_TEXT
+    allowPathDiagnostics = true;
+    CHECK(!TestResolveSelectionForOpen(&selectedLine, &selectedIsDir));
+    allowPathDiagnostics = false;
+    CHECK(!failHeapSize && reportedErrors == 1 && reportedError == ERROR_INVALID_DATA);
+#else
     CHECK(!TestResolveSelectionForOpen(&selectedLine, &selectedIsDir));
     CHECK(!failHeapSize && reportedErrors == 1 && reportedError == ERROR_OUTOFMEMORY);
+#endif
     reportedErrors = 0;
     bool isDir = true;
     CHECK(ResolveSelectionToPath(exePath, resolved, &isDir));
@@ -384,9 +391,18 @@ int main(void)
     CHECK(!isDir && Path_IsEmpty(resolved));
     CHECK(reportedErrors == 1 && reportedError == ERROR_OUTOFMEMORY);
     failHeapSize = (wcslen(exePath) + 1) * sizeof(WCHAR);
+#if SELECTION_PATH_TEXT
+    // The path is only copied to a handle inside canonicalization, which reports that failure as invalid data.
+    allowPathDiagnostics = true;
+    CHECK(!ResolveSelectionToPath(exePath, resolved, &isDir));
+    allowPathDiagnostics = false;
+    CHECK(!failHeapSize && !isDir && wcscmp(Path_Get(resolved), exePath) == 0);
+    CHECK(reportedErrors == 2 && reportedError == ERROR_INVALID_DATA);
+#else
     CHECK(!ResolveSelectionToPath(exePath, resolved, &isDir));
     CHECK(!failHeapSize && !isDir && Path_IsEmpty(resolved));
     CHECK(reportedErrors == 2 && reportedError == ERROR_OUTOFMEMORY);
+#endif
     Path_Release(resolved);
     Path_Release(workingDirectory);
     Path_Release(currentFile);
