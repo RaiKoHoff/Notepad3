@@ -445,16 +445,6 @@ static bool _BuildThemesDirectoryPath(std::wstring& themesDir)
     return false;
 }
 
-static HPATHL _CopyThemePath(LPCWSTR text)
-{
-    HPATHL path = Path_Allocate(text);
-    if (!path || !Path_Get(path) || wcscmp(Path_Get(path), text) != 0) {
-        Path_Release(path);
-        return NULL;
-    }
-    return path;
-}
-
 static bool _Style_ImportFromFile(LPCWSTR path, bool* preparationFailed);
 static bool _Style_ExportToFile(LPCWSTR path, bool bForceAll, bool* preparationFailed);
 
@@ -1231,14 +1221,7 @@ static bool _Style_ImportFromFile(LPCWSTR path, bool* preparationFailed)
     bool const bHaveFileResource = (*path != L'\0');
     bool bIsStdIniFile = false;
     if (bHaveFileResource) {
-        HPATHL const hpath = _CopyThemePath(path);
-        if (!hpath) {
-            if (preparationFailed) { *preparationFailed = true; }
-            DiagLog(L"Themes: unable to prepare theme import path\n");
-            return false;
-        }
-        bIsStdIniFile = (Path_StrgComparePathText(hpath, Paths.IniFile.c_str(), Paths.ModuleDirectory.c_str(), true) == 0);
-        Path_Release(hpath);
+        bIsStdIniFile = (Path_StrgComparePathText(path, Paths.IniFile.c_str(), Paths.ModuleDirectory.c_str(), true) == 0);
     }
 
     bool result = bIsStdIniFile ? OpenSettingsFile(__func__) : (bHaveFileResource ? LoadIniFileCache(path) : true);
@@ -1476,13 +1459,16 @@ static bool _Style_ExportToFile(LPCWSTR path, bool bForceAll, bool* preparationF
         return false;
     }
 
-    HPATHL hpth_tmp = _CopyThemePath(path);
-    if (!hpth_tmp) {
+    std::wstring exportPath;
+    try {
+        exportPath.assign(path);
+    }
+    catch (const std::bad_alloc&) {
         if (preparationFailed) { *preparationFailed = true; }
         DiagLog(L"Themes: unable to prepare theme export path\n");
         return false;
     }
-    bool const bIsStdIniFile = (Path_StrgComparePathText(hpth_tmp, Paths.IniFile.c_str(), Paths.ModuleDirectory.c_str(), true) == 0);
+    bool const bIsStdIniFile = (Path_StrgComparePathText(exportPath.c_str(), Paths.IniFile.c_str(), Paths.ModuleDirectory.c_str(), true) == 0);
 
     // special handling of standard .ini-file
     bool ok = false;
@@ -1493,26 +1479,30 @@ static bool _Style_ExportToFile(LPCWSTR path, bool bForceAll, bool* preparationF
             ok = CloseSettingsFile(__func__, true);
         }
     } else {
-        Path_NormalizeExText(hpth_tmp, Paths.WorkingDirectory.c_str(), true, false);
-        if (Path_IsNotEmpty(hpth_tmp)) {
-            if (!Path_IsExistingFile(hpth_tmp)) {
-                HANDLE hFile = Path_CreateFile(hpth_tmp,
-                                               GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL,
-                                               OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+        // Normalization is best-effort: on failure the path stays as given.
+        try {
+            Path_NormalizeText(exportPath, Paths.WorkingDirectory.c_str(), true, false);
+        }
+        catch (const std::bad_alloc&) {}
+        catch (const std::length_error&) {}
+        if (!exportPath.empty()) {
+            if (!IsExistingFile(Path_GetFileAttributesPath(exportPath.c_str()))) {
+                HANDLE hFile = Path_CreateFilePath(exportPath.c_str(),
+                                                   GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL,
+                                                   OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
                 if (IS_VALID_HANDLE(hFile)) {
                     CloseHandle(hFile); // done
                 }
             }
             ResetIniFileCache();
-            if (LoadIniFileCache(Path_Get(hpth_tmp))) {
+            if (LoadIniFileCache(exportPath.c_str())) {
                 Style_ToIniSection(bForceAll);
                 Style_FileExtToIniSection(bForceAll);
-                ok = SaveIniFileCache(Path_Get(hpth_tmp));
+                ok = SaveIniFileCache(exportPath.c_str());
                 ResetIniFileCache();
             }
         }
     }
-    Path_Release(hpth_tmp);
     return ok;
 }
 

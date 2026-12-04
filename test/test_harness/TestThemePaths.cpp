@@ -54,7 +54,7 @@ extern "C" BOOL WINAPI TestHeapFree(HANDLE heap, DWORD flags, LPVOID memory) {
 }
 extern "C" void DiagLog(const wchar_t*, ...) { ++diagnostics; }
 
-static bool TestFileExists(HPATHL) { return fileExists; }
+[[maybe_unused]] static bool TestFileExists(HPATHL) { return fileExists; }
 static DWORD TestFileAttributes(LPCWSTR path) {
     size_t const length = wcslen(path);
     if (length >= 7 && wcscmp(path + length - 7, L"\\themes") == 0) {
@@ -105,12 +105,17 @@ static BOOL TestCheckMenu(HMENU, UINT, UINT, UINT, UINT) { return TRUE; }
 static void TestResetLexer(HWND) {}
 static void TestUpdateMargins(bool) {}
 static void TestUpdateUI(HWND) {}
-static int TestComparePaths(HPATHL, LPCWSTR, LPCWSTR, bool) { return 1; }
-static size_t TestNormalizePath(HPATHL path, LPCWSTR, bool, bool) { return Path_GetLength(path); }
-static HANDLE TestCreateFile(HPATHL, DWORD, DWORD, LPSECURITY_ATTRIBUTES, DWORD disposition, DWORD, HANDLE) {
+[[maybe_unused]] static int TestComparePaths(HPATHL, LPCWSTR, LPCWSTR, bool) { return 1; }
+[[maybe_unused]] static int TestComparePaths(LPCWSTR, LPCWSTR, LPCWSTR, bool) { return 1; }
+[[maybe_unused]] static size_t TestNormalizePath(HPATHL path, LPCWSTR, bool, bool) { return Path_GetLength(path); }
+[[maybe_unused]] static bool TestNormalizeText(std::wstring&, LPCWSTR, bool, bool) { return true; }
+static HANDLE TestCreateFileText(LPCWSTR, DWORD, DWORD, LPSECURITY_ATTRIBUTES, DWORD disposition, DWORD, HANDLE) {
     creationDisposition = disposition;
     concurrentFileTruncated = disposition == CREATE_ALWAYS;
     return reinterpret_cast<HANDLE>(1);
+}
+[[maybe_unused]] static HANDLE TestCreateFile(HPATHL, DWORD access, DWORD share, LPSECURITY_ATTRIBUTES sa, DWORD disposition, DWORD flags, HANDLE templateFile) {
+    return TestCreateFileText(nullptr, access, share, sa, disposition, flags, templateFile);
 }
 static BOOL TestCloseHandle(HANDLE) { return TRUE; }
 static bool TestOpenSettings(LPCSTR) { return true; }
@@ -142,7 +147,9 @@ static void _ReadFromIniCache() { ++cacheReads; }
 #define UpdateUI TestUpdateUI
 #define Path_StrgComparePathText TestComparePaths
 #define Path_NormalizeExText TestNormalizePath
+#define Path_NormalizeText TestNormalizeText
 #define Path_CreateFile TestCreateFile
+#define Path_CreateFilePath TestCreateFileText
 #define CloseHandle TestCloseHandle
 #define OpenSettingsFile TestOpenSettings
 #define CloseSettingsFile TestCloseSettings
@@ -249,19 +256,27 @@ int main() {
     CHECK(TestRealExport(exportPath, false, &preparationFailed) && !preparationFailed);
     CHECK(creationDisposition == OPEN_ALWAYS && !concurrentFileTruncated);
     int const beforeExportFailure = diagnostics;
+#if THEME_PATH_TEXT
+    failNew = true;
+    CHECK(!TestRealExport(exportPath, false, &preparationFailed));
+    CHECK(preparationFailed && !failNew && diagnostics == beforeExportFailure + 1);
+#else
     failHeapAt = 1;
     CHECK(!TestRealExport(exportPath, false, &preparationFailed));
     CHECK(preparationFailed && !failHeapAt && diagnostics == beforeExportFailure + 1);
+#endif
     creationDisposition = 0;
     CHECK(!TestRealExport(L"", false, &preparationFailed) && !preparationFailed && creationDisposition == 0);
 
     preparationFailed = true;
     CHECK(TestRealImport(L"", &preparationFailed) && !preparationFailed && cacheReads == 1);
     CHECK(TestRealImport(exportPath, &preparationFailed) && !preparationFailed && cacheReads == 2);
+#if !THEME_PATH_TEXT
     int const beforeImportFailure = diagnostics;
     failHeapAt = 1;
     CHECK(!TestRealImport(exportPath, &preparationFailed));
     CHECK(preparationFailed && !failHeapAt && diagnostics == beforeImportFailure + 1 && cacheReads == 2);
+#endif
 
     ThemesItems_Release();
     std::printf("Theme path checks: %d failures\n", failures);
