@@ -56,6 +56,9 @@ bool TestAppendText(void);
 #if HAS_TRANSFORM_TEXT
 bool TestTransformText(void);
 #endif
+#if HAS_INI_PATH_TEXT
+bool TestIniPathText(void);
+#endif
 #if HAS_KNOWN_FOLDER_FAILURE
 bool TestKnownFolderText(void);
 #endif
@@ -279,6 +282,9 @@ int main(void)
 #endif
 #if HAS_TRANSFORM_TEXT
     CHECK(TestTransformText());
+#endif
+#if HAS_INI_PATH_TEXT
+    CHECK(TestIniPathText());
 #endif
 
     TestSetPersistenceMode(1);

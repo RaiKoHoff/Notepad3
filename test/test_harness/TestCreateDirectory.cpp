@@ -65,8 +65,8 @@ static int WINAPI TestSHCreateDirectoryExW(HWND hwnd, LPCWSTR path, const SECURI
 
 static HPATHL Path_Allocate(LPCWSTR s) { return new TestPath{ s ? s : L"" }; }
 static void Path_Release(HPATHL p) { delete p; }
-static HPATHL Path_Copy(const HPATHL p) { return new TestPath{ p->value }; }
-static bool Path_IsNotEmpty(const HPATHL p) { return !p->value.empty(); }
+[[maybe_unused]] static HPATHL Path_Copy(const HPATHL p) { return new TestPath{ p->value }; }
+[[maybe_unused]] static bool Path_IsNotEmpty(const HPATHL p) { return !p->value.empty(); }
 static LPCWSTR Path_Get(HPATHL p) { return p ? p->value.c_str() : nullptr; }
 static bool Path_Append(HPATHL p, LPCWSTR s) {
     if (!p->value.empty() && p->value.back() != L'\\') {
@@ -81,7 +81,7 @@ static bool Path_AppendText(std::wstring& path, LPCWSTR more) {
     path = p.value;
     return true;
 }
-static void Path_RemoveFileSpec(HPATHL p) {
+[[maybe_unused]] static void Path_RemoveFileSpec(HPATHL p) {
     size_t const pos = p->value.find_last_of(L'\\');
     p->value.resize(pos == std::wstring::npos ? 0 : pos);
 }
@@ -94,7 +94,7 @@ static DWORD Path_GetFileAttributesPath(LPCWSTR path) { return GetFileAttributes
 static bool IsExistingDirectory(DWORD attr) {
     return (attr != INVALID_FILE_ATTRIBUTES) && (attr & FILE_ATTRIBUTE_DIRECTORY);
 }
-static bool Path_IsExistingFile(const HPATHL p) {
+[[maybe_unused]] static bool Path_IsExistingFile(const HPATHL p) {
     DWORD const attr = GetFileAttributesW(p->value.c_str());
     return (attr != INVALID_FILE_ATTRIBUTES) && !(attr & FILE_ATTRIBUTE_DIRECTORY);
 }
@@ -150,7 +150,30 @@ static void TestWrapperPathRelease(HPATHL path) {
 
 #include "PathLibCreateDirectory.inc"
 #include "ReportIniFileError.inc"
+#if INI_CREATE_TEXT
+static bool StrIsEmpty(LPCWSTR s) { return !s || !*s; }
+static void DiagLog(LPCWSTR, ...) {}
+static bool IsExistingFile(DWORD attr) {
+    return (attr != INVALID_FILE_ATTRIBUTES) && !(attr & FILE_ATTRIBUTE_DIRECTORY);
+}
+static std::wstring_view Path_DirectoryViewText(LPCWSTR path) {
+    LPCWSTR const separator = wcsrchr(path, L'\\');
+    return separator ? std::wstring_view(path, static_cast<size_t>(separator - path)) : std::wstring_view();
+}
+static HANDLE Path_CreateFilePath(LPCWSTR path, DWORD access, DWORD share, LPSECURITY_ATTRIBUTES sa,
+                                  DWORD creation, DWORD attrs, HANDLE tmpl) {
+    TestPath p{ path };
+    return Path_CreateFile(&p, access, share, sa, creation, attrs, tmpl);
+}
+static void Path_GetDisplayNamePath(LPWSTR buf, DWORD cch, LPCWSTR path, LPCWSTR, bool) {
+    TestPath p{ path };
+    Path_GetDisplayName(buf, cch, &p, nullptr, true);
+}
+#endif
 #include "CreateIniFile.inc"
+#if INI_CREATE_TEXT
+static bool _CreateIniFilePath(const HPATHL ini, DWORD* size) { return CreateIniFile(Path_Get(ini), size); }
+#endif
 #include "BuildSnapshotPath.inc"
 
 static bool RecreateDirectory(HPATHL hdir_path)

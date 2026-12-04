@@ -134,6 +134,9 @@ static void TestAddToRecentDocs(UINT, LPCVOID path)
 #include "Persistence.inc"
 #undef SHAddToRecentDocs
 #undef StrDupW
+#if INI_PATH_TEXT
+static void _LoadRedirectDefaultDirectory(HPATHL ini) { _LoadRedirectDefaultDirectory(Path_Get(ini)); }
+#endif
 static void SaveDirectorySettings()
 {
     LPCWSTR const IniSecSettings = L"test";

@@ -31,6 +31,8 @@ DWORD Path_ExpandCommandLine(std::wstring& command);
 DWORD Path_ExpandToolSetting(std::wstring& command);
 DWORD Path_ExpandEnvironment(std::wstring& text);
 bool Path_ExpandEnvStringsChecked(HPATHL path);
+// Text form of Path_ExpandEnvStringsChecked: false and path unchanged on failure. Assignment can throw.
+bool Path_ExpandEnvStringsText(std::wstring& path);
 // Base text must remain valid during the call; normalization retains the handle API's best-effort failure reporting.
 bool Path_CanonicalizeExText(HPATHL path, LPCWSTR base);
 size_t Path_NormalizeExText(HPATHL path, LPCWSTR base, bool realPath, bool searchPathIfRelative);
@@ -62,6 +64,8 @@ bool Path_CreateFavLnkPath(LPCWSTR linkName, LPCWSTR target, LPCWSTR directory);
 DWORD Path_BrowseDirectoryText(HWND owner, LPCWSTR title, std::wstring& directory);
 // Joins and canonicalizes as Path_Append does; leaves path unchanged on failure. Assignment can throw.
 bool Path_AppendText(std::wstring& path, LPCWSTR more);
+// Replaces the extension as Path_RenameExtension does. Assignment can throw.
+void Path_RenameExtensionText(std::wstring& path, LPCWSTR ext);
 HANDLE Path_FindFirstFilePath(LPCWSTR path, LPWIN32_FIND_DATAW findData);
 HRESULT Path_CreateDirectoryExPath(LPCWSTR path);
 bool Path_DeleteFilePath(LPCWSTR path);

@@ -52,15 +52,31 @@ static BOOL WINAPI TestSetEnvironmentVariable(LPCWSTR name, LPCWSTR value)
     StringCchCopyW(moduleEnvValue, ARRAYSIZE(moduleEnvValue), value ? value : L"");
     return TRUE;
 }
+#if INI_PATH_TEXT
+static bool TestCheck(std::wstring&) { ++iniCheckCalls; return checkSuccess; }
+static void TestLoadRedirect(LPCWSTR) {}
+static bool TestExpandText(std::wstring&) { return expandSuccess; }
+static bool TestRelativeText(LPCWSTR) { return relative; }
+static bool TestRelativeToAppText(std::wstring&, bool, bool, bool) { return relativeSuccess; }
+static bool TestCanonicalizeText(std::wstring&, LPCWSTR) { return true; }
+static LPCWSTR normalizedValue;
+static bool TestNormalizeText(std::wstring& path, LPCWSTR, bool, bool)
+{
+    if (normalizedValue) { path = normalizedValue; }
+    return true;
+}
+#else
 static bool TestExists(HPATHL) { return exists; }
 static bool TestCheck(HPATHL) { ++iniCheckCalls; return checkSuccess; }
 static void TestLoadRedirect(HPATHL) {}
+#endif
 static size_t TestReadRedirect(LPCWSTR, LPCWSTR, LPCWSTR, LPCWSTR, LPWSTR output, size_t count)
 {
     LPCWSTR value = (redirectReads++ && secondRedirectValue) ? secondRedirectValue : redirectValue;
     StringCchCopyW(output, count, value);
     return wcslen(output);
 }
+#if !INI_PATH_TEXT
 static bool TestExpand(HPATHL) { return expandSuccess; }
 static bool TestRelative(HPATHL) { return relative; }
 static bool TestRelativeToApp(HPATHL, bool, bool, bool) { return relativeSuccess; }
@@ -71,6 +87,7 @@ static size_t TestNormalize(HPATHL path, LPCWSTR, bool, bool)
     if (normalizedValue) { Path_Reset(path, normalizedValue); }
     return Path_GetLength(path);
 }
+#endif
 static bool TestCreateIni(LPCWSTR path, DWORD* size)
 {
     ++creates;
@@ -79,7 +96,11 @@ static bool TestCreateIni(LPCWSTR path, DWORD* size)
     if (size) { *size = 0; }
     return createSuccess;
 }
+#if INI_PATH_TEXT
+static DWORD TestAttributes(LPCWSTR) { return exists ? FILE_ATTRIBUTE_NORMAL : INVALID_FILE_ATTRIBUTES; }
+#else
 static DWORD TestAttributes(LPCWSTR) { return FILE_ATTRIBUTE_NORMAL; }
+#endif
 static bool TestSetAttributes(LPCWSTR, DWORD) { return true; }
 static bool TestAccess(LPCWSTR, DWORD) { return true; }
 static bool TestSave(bool) { ++saves; return true; }
@@ -87,15 +108,23 @@ static LONG TestMessage(UINT, LPCWSTR, UINT, ...) { ++warnings; return IDYES; }
 static bool TestYes(LONG answer) { return LOWORD(answer) == IDYES; }
 static DWORD TestError(LPCWSTR, DWORD error) { ++errors; reportedError = error; return error; }
 
-#define Path_IsExistingFile TestExists
 #define _CheckAndSetIniFile TestCheck
 #define _LoadRedirectDefaultDirectory TestLoadRedirect
 #define IniFileGetString TestReadRedirect
+#if INI_PATH_TEXT
+#define Path_ExpandEnvStringsText TestExpandText
+#define Path_IsRelativePath TestRelativeText
+#define Path_RelativeToAppText TestRelativeToAppText
+#define Path_CanonicalizeText TestCanonicalizeText
+#define Path_NormalizeText TestNormalizeText
+#else
+#define Path_IsExistingFile TestExists
 #define Path_ExpandEnvStringsChecked TestExpand
 #define Path_IsRelative TestRelative
 #define Path_RelativeToAppChecked TestRelativeToApp
 #define Path_CanonicalizeExText TestCanonicalize
 #define Path_NormalizeExText TestNormalize
+#endif
 #define CreateIniFile TestCreateIni
 #define Path_GetFileAttributesPath TestAttributes
 #define Path_SetFileAttributesPath TestSetAttributes
@@ -114,6 +143,10 @@ static DWORD TestError(LPCWSTR, DWORD error) { ++errors; reportedError = error; 
 
 static int failures;
 #define CHECK(expr) do { if (!(expr)) { std::fprintf(stderr, "line %d: %s\n", __LINE__, #expr); ++failures; } } while (0)
+#if INI_PATH_TEXT
+static LPCWSTR Path_Get(const std::wstring& path) { return path.c_str(); }
+static void Path_Reset(std::wstring& path, LPCWSTR text) { path = text; }
+#endif
 
 static void SetFallback(LPCWSTR text)
 {
@@ -180,6 +213,7 @@ int main()
     // The resolved path is published only after a complete copy-in and store.
     checkSuccess = true;
     normalizedValue = L"C:\\normalized\\Notepad3.ini";
+#if !INI_PATH_TEXT
     for (int failure = 1; failure <= 2; ++failure) {
         Paths.IniFile = std::wstring(L"C:\\a.ini");
         TestFailHeap(failure);
@@ -187,6 +221,7 @@ int main()
         TestFailHeap(failure);
         CHECK(TestIniFile(&present) == ERROR_OUTOFMEMORY && TestHeapFailed() && !present && Paths.IniFile == L"C:\\a.ini");
     }
+#endif
     Paths.IniFile = std::wstring(L"C:\\a.ini"); // drop capacity so storing must allocate
     TestFailNew(1);
     CHECK(FindIniFile(&found) == ERROR_OUTOFMEMORY && TestNewFailed() && !found && Paths.IniFile == L"C:\\a.ini");
@@ -210,7 +245,11 @@ int main()
     CHECK(TestIniFile(&present) == ERROR_SUCCESS && !present && Paths.IniFile.empty());
     CHECK(wcscmp(GetFallback(), L"C:\\missing.ini") == 0);
 
+#if INI_PATH_TEXT
+    std::wstring admin(L"C:\\admin.ini");
+#else
     HPATHL const admin = Path_Allocate(L"C:\\admin.ini");
+#endif
     exists = true;
     createSuccess = false;
     creates = 0;
@@ -238,7 +277,7 @@ int main()
     Paths.IniFile = L"C:\\long-missing-settings-directory\\Notepad3.ini";
     exists = false;
     int const beforeMissingFailure = diagnostics;
-    TestFailNew(1);
+    TestFailNew(INI_PATH_TEXT ? 2 : 1); // after the text copy of the INI path: the fallback copy
     CHECK(TestIniFile(&present) == ERROR_SUCCESS && !present && TestNewFailed());
     CHECK(Paths.IniFile.empty() && !*GetFallback() && diagnostics == beforeMissingFailure + 1);
 
@@ -298,10 +337,12 @@ int main()
     CHECK(!_HandleIniFileRedirect(L"Notepad3", L"Notepad3.ini", admin, 1) && TestNewFailed());
     TestFailLength();
     CHECK(!_HandleIniFileRedirect(L"Notepad3", L"Notepad3.ini", admin, 1) && TestLengthFailed());
+#if !INI_PATH_TEXT
     for (int failure = 1; failure <= 2; ++failure) {
         TestFailHeap(failure);
         CHECK(!_HandleIniFileRedirect(L"Notepad3", L"Notepad3.ini", admin, 1) && TestHeapFailed());
     }
+#endif
     expandSuccess = false;
     CHECK(!_HandleIniFileRedirect(L"Notepad3", L"Notepad3.ini", admin, 1));
     expandSuccess = true;
@@ -310,7 +351,7 @@ int main()
     CHECK(!_HandleIniFileRedirect(L"Notepad3", L"Notepad3.ini", admin, 1));
     relative = false;
     relativeSuccess = true;
-    CHECK(creates == beforePreparation && diagnostics == beforeDiagnostics + 6);
+    CHECK(creates == beforePreparation && diagnostics == beforeDiagnostics + (INI_PATH_TEXT ? 4 : 6));
     CHECK(wcscmp(Path_Get(admin), L"C:\\admin.ini") == 0);
     CHECK(wcscmp(GetFallback(), L"C:\\existing-fallback.ini") == 0);
 
@@ -321,7 +362,9 @@ int main()
     CHECK(_HandleIniFileRedirect(L"Notepad3", L"Notepad3.ini", admin, 2));
     CHECK(wcscmp(Path_Get(admin), redirectValue) == 0);
     CHECK(creates == beforePreparation && diagnostics == beforeChain + 1);
+#if !INI_PATH_TEXT
     Path_Release(admin);
+#endif
 #if !STANDARD_INI_FALLBACK
     Path_Release(Paths.IniFileDefault);
 #endif

@@ -485,6 +485,40 @@ bool TestTransformText() {
     return true;
 }
 #endif
+#if HAS_INI_PATH_TEXT
+bool TestIniPathText() {
+    for (LPCWSTR input : { L"", L"name", L"C:\\folder.name\\file.txt", L"C:\\folder\\.hidden", L"%SystemRoot%\\x.ini" }) {
+        for (LPCWSTR extension : { (LPCWSTR)nullptr, L"", L"ini", L".log", L"." }) {
+            HPATHL const handle = Path_Allocate(input);
+            std::wstring text(input);
+            bool const handleOk = handle && Path_RenameExtension(handle, extension);
+            Path_RenameExtensionText(text, extension);
+            bool const same = handleOk && text == (Path_Get(handle) ? Path_Get(handle) : L"");
+            Path_Release(handle);
+            if (!same) { return false; }
+        }
+        HPATHL const handle = Path_Allocate(input);
+        std::wstring text(input);
+        bool const handleOk = handle && Path_ExpandEnvStringsChecked(handle);
+        bool const same = handle && Path_ExpandEnvStringsText(text) == handleOk &&
+            text == (Path_Get(handle) ? Path_Get(handle) : L"");
+        Path_Release(handle);
+        if (!same) { return false; }
+    }
+    std::wstring const source = L"%SystemRoot%\\long-fixture-name.txt";
+    bool reachedEnd = false;
+    for (int failure = 1; failure <= 64 && !reachedEnd; ++failure) {
+        std::wstring text = source;
+        TestFailHeap(failure);
+        bool const complete = Path_ExpandEnvStringsText(text);
+        bool const consumed = TestHeapFailed();
+        TestFailHeap(0);
+        if (!complete && text != source) { return false; }
+        reachedEnd = !consumed;
+    }
+    return reachedEnd;
+}
+#endif
 LPVOID WINAPI TestHeapAlloc(HANDLE heap, DWORD flags, SIZE_T size) {
     if (failHeapAt && --failHeapAt == 0) { return nullptr; }
     return HeapAlloc(heap, flags, size);

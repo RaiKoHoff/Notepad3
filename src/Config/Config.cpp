@@ -984,78 +984,55 @@ extern "C" void ClearDestinationsOnRecentDocs()
 //
 //  _CheckAndSetIniFile()
 //
-static bool _CheckAndSetIniFile(HPATHL hpth_in_out)
+// Stores the existing INI file for path in path: path itself (expanded, relative to the application),
+// else its file name in %APPDATA%\Rizonesoft\Notepad3 or in the user's profile. Path stays unchanged
+// when none exists or preparing a candidate fails.
+static bool _CheckAndSetIniFile(std::wstring& path)
 {
-    HPATHL hPathEx = Path_Copy(hpth_in_out);
-    Path_ExpandEnvStrings(hPathEx);
+    try {
+        std::wstring candidate(path);
+        Path_ExpandEnvStringsText(candidate);
 
-    bool result = false;
-    if (Path_IsRelative(hPathEx)) {
-        //Path_RelativeToApp(hPathEx, true, false, true); // already expanded
-        Path_RelativeToApp(hPathEx, false, false, true);
-        result = Path_IsExistingFile(hPathEx);
-    }
-    else if (Path_IsExistingFile(hPathEx)) {
-        result = true;
-    }
+        bool result = false;
+        if (Path_IsRelativePath(candidate.c_str())) {
+            Path_RelativeToAppText(candidate, false, false, true);
+        }
+        result = IsExistingFile(Path_GetFileAttributesPath(candidate.c_str()));
 
-    // ---  Alternate Search Paths  ---
+        // ---  Alternate Search Paths  ---
 
-    const wchar_t* const wchMore = Path_IsNotEmpty(hpth_in_out) ? Path_FindFileName(hpth_in_out) : SAPPNAME L".ini";
+        LPCWSTR const wchMore = !path.empty() ? Path_FindFileNamePath(path.c_str()) : SAPPNAME L".ini";
 
-    if (!result) {
-        // Application Data (%APPDATA%)
-        HPATHL happdata = Path_Allocate(NULL);
-        if (Path_GetKnownFolder(FOLDERID_RoamingAppData, happdata)) {
-            Path_Append(happdata, L"Rizonesoft");
-            Path_Append(happdata, L"Notepad3");
-            Path_Append(happdata, wchMore);
-            result = Path_IsExistingFile(happdata);
-            if (result) {
-                Path_Swap(hPathEx, happdata);
+        if (!result) {
+            // Application Data (%APPDATA%)
+            std::wstring appdata;
+            if (Path_GetKnownFolderText(FOLDERID_RoamingAppData, appdata) &&
+                Path_AppendText(appdata, L"Rizonesoft") && Path_AppendText(appdata, L"Notepad3") &&
+                Path_AppendText(appdata, wchMore) && IsExistingFile(Path_GetFileAttributesPath(appdata.c_str()))) {
+                candidate.swap(appdata);
                 result = true;
             }
         }
-        Path_Release(happdata);
-    }
 
-    if (!result) {
-        // Home (%HOMEPATH%) user's profile dir
-        HPATHL hprofile = Path_Allocate(NULL);
-        if (Path_GetKnownFolder(FOLDERID_Profile, hprofile)) {
-            Path_Append(hprofile, wchMore);
-            result = Path_IsExistingFile(hprofile);
-            if (result) {
-                Path_Swap(hPathEx, hprofile);
+        if (!result) {
+            // Home (%HOMEPATH%) user's profile dir
+            std::wstring profile;
+            if (Path_GetKnownFolderText(FOLDERID_Profile, profile) &&
+                Path_AppendText(profile, wchMore) && IsExistingFile(Path_GetFileAttributesPath(profile.c_str()))) {
+                candidate.swap(profile);
                 result = true;
             }
         }
-        Path_Release(hprofile);
-    }
 
-#if 0
-    if (!result) {
-        // in general search path
-        Path_Reset(hPathEx, Path_IsNotEmpty(hpth_in_out) ? Path_FindFileName(hpth_in_out) : SAPPNAME L".ini");
-        Path_ExpandEnvStrings(hPathEx);
-        HPATHL hsearchpth = Path_Allocate(NULL);
-        LPWSTR const buf = Path_WriteAccessBuf(hsearchpth, PATHLONG_MAX_CCH);
-        if (SearchPathW(NULL, Path_Get(hPathEx), L".ini", PATHLONG_MAX_CCH, buf, NULL)) {
-            Path_Sanitize(hsearchpth);
-            Path_FreeExtra(hsearchpth, MAX_PATH_EXPLICIT);
-            Path_Swap(hPathEx, hsearchpth);
-            result = true;
+        if (result) {
+            path.swap(candidate);
         }
-        Path_Release(hsearchpth);
+        return result;
     }
-#endif
-    
-    if (result) {
-        Path_Swap(hpth_in_out, hPathEx);
-    }
-
-    Path_Release(hPathEx);
-    return result;
+    catch (const std::bad_alloc&) {}
+    catch (const std::length_error&) {}
+    DiagLog(L"Settings: unable to prepare INI search\n");
+    return false;
 }
 // ============================================================================
 
@@ -1094,11 +1071,11 @@ static bool _PrepareDefaultDirectory(std::wstring& target, LPCWSTR source, LPCWS
     return prepared;
 }
 
-static void _LoadRedirectDefaultDirectory(const HPATHL ini)
+static void _LoadRedirectDefaultDirectory(LPCWSTR ini)
 {
     try {
         std::wstring buffer(PATHLONG_MAX_CCH + 1, L'\0');
-        size_t const length = IniFileGetString(Path_Get(ini), Constants.Settings2_Section, L"DefaultDirectory",
+        size_t const length = IniFileGetString(ini, Constants.Settings2_Section, L"DefaultDirectory",
                                                L"", buffer.data(), buffer.size());
         if (length >= PATHLONG_MAX_CCH) {
             DiagLog(L"Settings: unable to prepare DefaultDirectory\n");
@@ -1115,12 +1092,11 @@ static void _LoadRedirectDefaultDirectory(const HPATHL ini)
     }
 }
 
-static void _SetIniFileFallback(HPATHL path)
+static void _SetIniFileFallback(LPCWSTR path)
 {
     try {
-        LPCWSTR const text = Path_Get(path);
-        if (text && *text) {
-            std::wstring value(text);
+        if (*path) {
+            std::wstring value(path);
             Paths.IniFileDefault.swap(value);
             return;
         }
@@ -1131,11 +1107,11 @@ static void _SetIniFileFallback(HPATHL path)
     DiagLog(L"Settings: unable to retain fallback INI path\n");
 }
 
-static DWORD _ReadIniRedirect(HPATHL ini, LPCWSTR section, LPCWSTR key, std::wstring& value)
+static DWORD _ReadIniRedirect(LPCWSTR ini, LPCWSTR section, LPCWSTR key, std::wstring& value)
 {
     try {
         std::wstring buffer(PATHLONG_MAX_CCH + 1, L'\0');
-        size_t const length = IniFileGetString(Path_Get(ini), section, key, L"", buffer.data(), buffer.size());
+        size_t const length = IniFileGetString(ini, section, key, L"", buffer.data(), buffer.size());
         if (length >= PATHLONG_MAX_CCH) { return ERROR_INSUFFICIENT_BUFFER; }
         buffer.resize(length);
         value.swap(buffer);
@@ -1145,85 +1121,59 @@ static DWORD _ReadIniRedirect(HPATHL ini, LPCWSTR section, LPCWSTR key, std::wst
     catch (const std::length_error&) { return ERROR_INSUFFICIENT_BUFFER; }
 }
 
-static bool _HandleIniFileRedirect(LPCWSTR lpszSecName, LPCWSTR lpszKeyName, HPATHL hpth_in_out, int maxDepth)
+static bool _HandleIniFileRedirect(LPCWSTR lpszSecName, LPCWSTR lpszKeyName, std::wstring& path, int maxDepth)
 {
     bool result = false;
-    for (int depth = 0; depth < maxDepth; ++depth) {
-        if (!Path_IsExistingFile(hpth_in_out)) {
-            break;
-        }
+    try {
+        for (int depth = 0; depth < maxDepth; ++depth) {
+            if (!IsExistingFile(Path_GetFileAttributesPath(path.c_str()))) {
+                break;
+            }
 
-        // pick up DefaultDirectory from each redirecting INI (later files override earlier ones)
-        _LoadRedirectDefaultDirectory(hpth_in_out);
+            // pick up DefaultDirectory from each redirecting INI (later files override earlier ones)
+            _LoadRedirectDefaultDirectory(path.c_str());
 
-        std::wstring redirect;
-        if (_ReadIniRedirect(hpth_in_out, lpszSecName, lpszKeyName, redirect) != ERROR_SUCCESS) {
-            DiagLog(L"Settings: unable to prepare INI redirect\n");
-            break;
-        }
-        if (!redirect.empty()) {
-            HPATHL hredirect = Path_Allocate(redirect.c_str());
-            if (!hredirect || !Path_Get(hredirect) || wcscmp(Path_Get(hredirect), redirect.c_str()) != 0) {
-                Path_Release(hredirect);
+            std::wstring redirect;
+            if (_ReadIniRedirect(path.c_str(), lpszSecName, lpszKeyName, redirect) != ERROR_SUCCESS) {
                 DiagLog(L"Settings: unable to prepare INI redirect\n");
                 break;
             }
-            Path_Sanitize(hredirect);
-            Path_FreeExtra(hredirect, 0);
-            if (_CheckAndSetIniFile(hredirect)) {
+            if (redirect.empty()) {
+                break;  // no redirect entry found, stop chaining
+            }
+            if (_CheckAndSetIniFile(redirect)) {
                 // Redirect target exists — use it
-                Path_Swap(hpth_in_out, hredirect);
+                path.swap(redirect);
             }
             else {
                 // Redirect target doesn't exist — try to create it
                 // (admin explicitly configured this redirect)
-                if (!Path_ExpandEnvStringsChecked(hredirect) ||
-                    (Path_IsRelative(hredirect) && !Path_RelativeToAppChecked(hredirect, false, false, true))) {
-                    Path_Release(hredirect);
+                if (!Path_ExpandEnvStringsText(redirect) ||
+                    (Path_IsRelativePath(redirect.c_str()) && !Path_RelativeToAppText(redirect, false, false, true))) {
                     DiagLog(L"Settings: unable to prepare INI redirect\n");
                     break;
                 }
-                if (CreateIniFile(Path_Get(hredirect), NULL)) {
-                    Path_Swap(hpth_in_out, hredirect);
+                if (CreateIniFile(redirect.c_str(), NULL)) {
+                    path.swap(redirect);
                 } else {
                     // Creation failed — retain the target as a fallback.
-                    _SetIniFileFallback(hredirect);
-                    Path_CanonicalizeExText(hpth_in_out, Paths.ModuleDirectory.c_str());
+                    _SetIniFileFallback(redirect.c_str());
+                    Path_CanonicalizeText(path, Paths.ModuleDirectory.c_str());
                 }
             }
             result = true;
-            Path_Release(hredirect);
         }
-        else {
-            break;  // no redirect entry found, stop chaining
-        }
+    }
+    catch (const std::bad_alloc&) {
+        DiagLog(L"Settings: unable to prepare INI redirect\n");
+    }
+    catch (const std::length_error&) {
+        DiagLog(L"Settings: unable to prepare INI redirect\n");
     }
     return result;
 }
 // =============================================================================
 
-
-static HPATHL _CopyIniFile()
-{
-    HPATHL const path = Path_Allocate(Paths.IniFile.c_str());
-    if (!path || !Path_Get(path) || wcscmp(Path_Get(path), Paths.IniFile.c_str()) != 0) {
-        Path_Release(path);
-        return NULL;
-    }
-    return path;
-}
-
-// PathLib resolution is best-effort: a handle left without text stores an empty path.
-static DWORD _StoreIniFile(const HPATHL path)
-{
-    LPCWSTR const text = Path_Get(path);
-    try {
-        Paths.IniFile.assign(text ? text : L"");
-        return ERROR_SUCCESS;
-    }
-    catch (const std::bad_alloc&) { return ERROR_OUTOFMEMORY; }
-    catch (const std::length_error&) { return ERROR_INSUFFICIENT_BUFFER; }
-}
 
 DWORD FindIniFile(bool* found)
 {
@@ -1235,45 +1185,45 @@ DWORD FindIniFile(bool* found)
     if (Paths.IniFile == L"*?") {
         return ERROR_SUCCESS;
     }
-    HPATHL const ini = _CopyIniFile();
-    if (!ini) {
-        return ERROR_OUTOFMEMORY;
-    }
-
-    if (Path_IsNotEmpty(ini)) {
-        Path_CanonicalizeExText(ini, Paths.ModuleDirectory.c_str());
-        bFound = _CheckAndSetIniFile(ini);
-    } else {
-        // Notepad3.ini
-        Path_GetModuleFilePath(ini);
-        Path_RenameExtension(ini, L".ini");
-        bFound = _CheckAndSetIniFile(ini);
-
-        if (!bFound) {
-            Path_GetAppDirectory(ini);
-            Path_Append(ini, _W(SAPPNAME) L".ini");
+    try {
+        std::wstring ini(Paths.IniFile);
+        if (!ini.empty()) {
+            Path_CanonicalizeText(ini, Paths.ModuleDirectory.c_str());
             bFound = _CheckAndSetIniFile(ini);
-        }
+        } else {
+            // Notepad3.ini
+            Path_GetModuleFilePathText(ini);
+            Path_RenameExtensionText(ini, L".ini");
+            bFound = _CheckAndSetIniFile(ini);
 
-        if (bFound) {
-            // allow up to two redirections: administrator -> user -> custom
-            if (_HandleIniFileRedirect(_W(SAPPNAME), _W(SAPPNAME) L".ini", ini, 2)) {
+            if (!bFound) {
+                Path_GetAppDirectoryText(ini);
+                Path_AppendText(ini, _W(SAPPNAME) L".ini");
                 bFound = _CheckAndSetIniFile(ini);
             }
 
-        } else { // force default name
+            if (bFound) {
+                // allow up to two redirections: administrator -> user -> custom
+                if (_HandleIniFileRedirect(_W(SAPPNAME), _W(SAPPNAME) L".ini", ini, 2)) {
+                    bFound = _CheckAndSetIniFile(ini);
+                }
 
-            Path_GetModuleFilePath(ini);
-            Path_RenameExtension(ini, L".ini");
+            } else { // force default name
+
+                ini.clear();
+                Path_GetModuleFilePathText(ini);
+                Path_RenameExtensionText(ini, L".ini");
+            }
         }
+
+        Path_NormalizeText(ini, Paths.ModuleDirectory.c_str(), true, false);
+        Paths.IniFile.swap(ini);
     }
+    catch (const std::bad_alloc&) { return ERROR_OUTOFMEMORY; }
+    catch (const std::length_error&) { return ERROR_INSUFFICIENT_BUFFER; }
 
-    Path_NormalizeExText(ini, Paths.ModuleDirectory.c_str(), true, false);
-
-    DWORD const error = _StoreIniFile(ini);
-    Path_Release(ini);
-    if (found) { *found = bFound && (error == ERROR_SUCCESS); }
-    return error;
+    if (found) { *found = bFound; }
+    return ERROR_SUCCESS;
 }
 // =============================================================================
 
@@ -1287,103 +1237,91 @@ DWORD TestIniFile(bool* present)
         Paths.IniFile.clear();
         return ERROR_SUCCESS;
     }
-    HPATHL const ini = _CopyIniFile();
-    if (!ini) {
-        return ERROR_OUTOFMEMORY;
-    }
+    try {
+        std::wstring ini(Paths.IniFile);
+        Path_NormalizeText(ini, Paths.ModuleDirectory.c_str(), true, false);
 
-    Path_NormalizeExText(ini, Paths.ModuleDirectory.c_str(), true, false);
-
-    DWORD error = ERROR_SUCCESS;
-    if (!Path_IsExistingFile(ini)) {
-        _SetIniFileFallback(ini);
-        Paths.IniFile.clear();
+        if (!IsExistingFile(Path_GetFileAttributesPath(ini.c_str()))) {
+            _SetIniFileFallback(ini.c_str());
+            Paths.IniFile.clear();
+        }
+        else {
+            Paths.IniFile.swap(ini);
+            if (present) { *present = true; }
+        }
     }
-    else {
-        error = _StoreIniFile(ini);
-        if (present) { *present = (error == ERROR_SUCCESS); }
-    }
-    Path_Release(ini);
-    return error;
+    catch (const std::bad_alloc&) { return ERROR_OUTOFMEMORY; }
+    catch (const std::length_error&) { return ERROR_INSUFFICIENT_BUFFER; }
+    return ERROR_SUCCESS;
 }
 // =============================================================================
 
-
-static bool _CreateIniFilePath(const HPATHL hini_pth, DWORD* pdwFileSize_out)
-{
-    if (Path_IsNotEmpty(hini_pth)) {
-
-        HPATHL hdir_path = Path_Copy(hini_pth);
-        Path_RemoveFileSpec(hdir_path);
-        if (Path_IsNotEmpty(hdir_path)) {
-            // Use SHCreateDirectoryExW to create all intermediate directories - fixes #5075
-            HRESULT const hr = Path_CreateDirectoryEx(hdir_path);
-            if (FAILED(hr) && (hr != HRESULT_FROM_WIN32(ERROR_ALREADY_EXISTS))) {
-                Path_Release(hdir_path);
-                if (pdwFileSize_out) { *pdwFileSize_out = 0UL; }
-                return false;
-            }
-        }
-        Path_Release(hdir_path);
-
-        DWORD dwFileSize = 0UL;
-
-        if (!Path_IsExistingFile(hini_pth)) {
-            HANDLE hFile = Path_CreateFile(hini_pth,
-                                       GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
-                                       CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-
-            if (IS_VALID_HANDLE(hFile)) {
-                CloseHandle(hFile); // done
-            } else {
-                DWORD const error = GetLastError();
-                WCHAR fileName[MAX_PATH_EXPLICIT] = { L'\0' };
-                Path_GetDisplayName(fileName, COUNTOF(fileName), hini_pth, NULL, true);
-                _ReportIniFileError(L"CreateIniFile", fileName, L"FAILED TO CREATE INITIAL INI FILE!", error);
-                if (pdwFileSize_out) { *pdwFileSize_out = 0UL; }
-                return false;
-            }
-        } else {
-            HANDLE hFile = Path_CreateFile(hini_pth,
-                                       GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
-                                       OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
-
-            if (IS_VALID_HANDLE(hFile)) {
-                DWORD dwFSHigh = 0UL;
-                dwFileSize = GetFileSize(hFile, &dwFSHigh);
-                CloseHandle(hFile);
-            } else {
-                DWORD const error = GetLastError();
-                WCHAR fileName[MAX_PATH_EXPLICIT] = { L'\0' };
-                Path_GetDisplayName(fileName, COUNTOF(fileName), hini_pth, NULL, true);
-                _ReportIniFileError(L"CreateIniFile", fileName, L"FAILED TO READ FILESIZE!", error);
-                dwFileSize = INVALID_FILE_SIZE;
-            }
-        }
-        if (pdwFileSize_out) {
-            *pdwFileSize_out = dwFileSize;
-        }
-
-        return CanAccessPath(Path_Get(hini_pth), GENERIC_WRITE);
-    }
-    return false;
-}
 
 bool CreateIniFile(LPCWSTR iniPath, DWORD* pdwFileSize_out)
 {
     if (StrIsEmpty(iniPath)) {
         return false;
     }
-    HPATHL const hini_pth = Path_Allocate(iniPath);
-    if (!hini_pth || !Path_Get(hini_pth) || wcscmp(Path_Get(hini_pth), iniPath) != 0) {
-        Path_Release(hini_pth);
+    if (pdwFileSize_out) { *pdwFileSize_out = 0UL; }
+
+    HRESULT hr = S_OK;
+    try {
+        std::wstring const directory(Path_DirectoryViewText(iniPath));
+        if (!directory.empty()) {
+            // Use SHCreateDirectoryExW to create all intermediate directories - fixes #5075
+            hr = Path_CreateDirectoryExPath(directory.c_str());
+        }
+    }
+    catch (const std::bad_alloc&) {
         DiagLog(L"Settings: unable to prepare INI path\n");
-        if (pdwFileSize_out) { *pdwFileSize_out = 0UL; }
         return false;
     }
-    bool const result = _CreateIniFilePath(hini_pth, pdwFileSize_out);
-    Path_Release(hini_pth);
-    return result;
+    catch (const std::length_error&) {
+        DiagLog(L"Settings: unable to prepare INI path\n");
+        return false;
+    }
+    if (FAILED(hr) && (hr != HRESULT_FROM_WIN32(ERROR_ALREADY_EXISTS))) {
+        return false;
+    }
+
+    DWORD dwFileSize = 0UL;
+
+    if (!IsExistingFile(Path_GetFileAttributesPath(iniPath))) {
+        HANDLE hFile = Path_CreateFilePath(iniPath,
+                                           GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
+                                           CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+
+        if (IS_VALID_HANDLE(hFile)) {
+            CloseHandle(hFile); // done
+        } else {
+            DWORD const error = GetLastError();
+            WCHAR fileName[MAX_PATH_EXPLICIT] = { L'\0' };
+            Path_GetDisplayNamePath(fileName, COUNTOF(fileName), iniPath, NULL, true);
+            _ReportIniFileError(L"CreateIniFile", fileName, L"FAILED TO CREATE INITIAL INI FILE!", error);
+            return false;
+        }
+    } else {
+        HANDLE hFile = Path_CreateFilePath(iniPath,
+                                           GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
+                                           OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+
+        if (IS_VALID_HANDLE(hFile)) {
+            DWORD dwFSHigh = 0UL;
+            dwFileSize = GetFileSize(hFile, &dwFSHigh);
+            CloseHandle(hFile);
+        } else {
+            DWORD const error = GetLastError();
+            WCHAR fileName[MAX_PATH_EXPLICIT] = { L'\0' };
+            Path_GetDisplayNamePath(fileName, COUNTOF(fileName), iniPath, NULL, true);
+            _ReportIniFileError(L"CreateIniFile", fileName, L"FAILED TO READ FILESIZE!", error);
+            dwFileSize = INVALID_FILE_SIZE;
+        }
+    }
+    if (pdwFileSize_out) {
+        *pdwFileSize_out = dwFileSize;
+    }
+
+    return CanAccessPath(iniPath, GENERIC_WRITE);
 }
 // =============================================================================
 

@@ -1229,18 +1229,25 @@ bool PTHAPI Path_StripPath(HPATHL hpth)  // get filename only
 // ----------------------------------------------------------------------------
 
 
+extern "C++" void Path_RenameExtensionText(std::wstring& path, LPCWSTR ext)
+{
+    LPCWSTR const text = path.c_str();
+    LPCWSTR const oldExtension = Path_FindExtensionPath(text);
+    std::wstring result(text, oldExtension ? static_cast<size_t>(oldExtension - text) : path.size());
+    if (ext && *ext) {
+        if (*ext != L'.') { result.push_back(L'.'); }
+        result.append(ext);
+    }
+    path.swap(result);
+}
+
 bool PTHAPI Path_RenameExtension(HPATHL hpth_in_out, LPCWSTR ext)
 {
     if (!hpth_in_out) { return false; }
     try {
         LPCWSTR const text = PathGet(hpth_in_out);
-        LPCWSTR const oldExtension = text ? Path_FindExtension(hpth_in_out) : NULL;
         std::wstring result(text ? text : L"");
-        if (oldExtension) { result.resize(static_cast<size_t>(oldExtension - text)); }
-        if (ext && *ext) {
-            if (*ext != L'.') { result.push_back(L'.'); }
-            result.append(ext);
-        }
+        Path_RenameExtensionText(result, ext);
         if (!_PathReplaceWithCopy(hpth_in_out, result.c_str())) {
             _LogPathFailure(L"Path extension: result copy failed\n");
             return false;
@@ -1334,6 +1341,11 @@ extern "C++" bool Path_ExpandEnvStringsChecked(HPATHL hpth_in_out)
     }
     Path_Swap(hpth_in_out, candidate.get());
     return true;
+}
+
+extern "C++" bool Path_ExpandEnvStringsText(std::wstring& path)
+{
+    return _TransformPathText(path, [](HPATHL handle) { return Path_ExpandEnvStringsChecked(handle); });
 }
 
 void PTHAPI Path_ExpandEnvStrings(HPATHL hpth_in_out)

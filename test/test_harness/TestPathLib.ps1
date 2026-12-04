@@ -21,6 +21,7 @@ $hasAppendText = [int]$source.Contains('Path_AppendText(')
 $hasTransformText = [int]$source.Contains('Path_CanonicalizeText(')
 $hasKnownFolderFailure = [int]$source.Contains('std::wstring& output, bool* failed)')
 $hasDropPathText = [int]$source.Contains('Path_DeleteFilePath(')
+$hasIniPathText = [int]$source.Contains('Path_RenameExtensionText(')
 $options = if ([IO.Path]::GetExtension($PathLibSource) -eq '.cpp') { '/std:c++20 /EHa' } else { '/std:c17' }
 $tempRoot = Join-Path $root 'test\test_tmp'
 [void](New-Item -ItemType Directory -Force -Path $tempRoot)
@@ -32,7 +33,7 @@ try {
     if (!$vs) { throw 'Visual C++ build tools not found' }
     $vcvars = Join-Path $vs "VC\Auxiliary\Build\vcvars$($Architecture.Replace('x86', '32').Replace('x64', '64')).bat"
     $includes = "/I`"$root\src`" /I`"$root\scintilla\include`" /I`"$root\lexilla`" /I`"$root\lexilla\include`""
-    $flags = "/nologo /utf-8 /O2 /Gy /MT /W4 /WX /DNDEBUG /DD_NP3_WIN10_DARK_MODE /DUNICODE /D_UNICODE /DHAS_RAW_ATTRIBUTES=$hasRawAttributes /DHAS_MRU_PATHS=$hasMRUPaths /DHAS_MODULE_TEXT=$hasModuleText /DHAS_APP_DIRECTORY_TEXT=$hasAppDirectoryText /DHAS_CURRENT_DIRECTORY_TEXT=$hasCurrentDirectoryText /DHAS_RELATIVE_PATH_TEXT=$hasRelativePathText /DHAS_ROOT_RELATIVE_PATH_TEXT=$hasRootRelativePathText /DHAS_EXTENSION_TEXT=$hasExtensionText /DHAS_APPEND_TEXT=$hasAppendText /DHAS_TRANSFORM_TEXT=$hasTransformText /DHAS_KNOWN_FOLDER_FAILURE=$hasKnownFolderFailure /DHAS_DROP_PATH_TEXT=$hasDropPathText $includes"
+    $flags = "/nologo /utf-8 /O2 /Gy /MT /W4 /WX /DNDEBUG /DD_NP3_WIN10_DARK_MODE /DUNICODE /D_UNICODE /DHAS_RAW_ATTRIBUTES=$hasRawAttributes /DHAS_MRU_PATHS=$hasMRUPaths /DHAS_MODULE_TEXT=$hasModuleText /DHAS_APP_DIRECTORY_TEXT=$hasAppDirectoryText /DHAS_CURRENT_DIRECTORY_TEXT=$hasCurrentDirectoryText /DHAS_RELATIVE_PATH_TEXT=$hasRelativePathText /DHAS_ROOT_RELATIVE_PATH_TEXT=$hasRootRelativePathText /DHAS_EXTENSION_TEXT=$hasExtensionText /DHAS_APPEND_TEXT=$hasAppendText /DHAS_TRANSFORM_TEXT=$hasTransformText /DHAS_KNOWN_FOLDER_FAILURE=$hasKnownFolderFailure /DHAS_DROP_PATH_TEXT=$hasDropPathText /DHAS_INI_PATH_TEXT=$hasIniPathText $includes"
     & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl /c $flags $options /FI`"$PSScriptRoot\TestPathLibEnvFaults.h`" `"$PathLibSource`" /Fo:PathLib.obj && cl /c $flags /std:c++20 /EHa /FI`"$PSScriptRoot\TestDynStrgFaults.h`" `"$root\src\DynStrg.cpp`" /Fo:DynStrg.obj && cl /c $flags /std:c++20 /EHa `"$PSScriptRoot\TestPathLibCpp.cpp`" /Fo:TestPathLibCpp.obj && cl /c $flags /std:c++20 /EHsc `"$PSScriptRoot\TestSettings.cpp`" /Fo:TestSettings.obj && cl $flags /std:c17 `"$PSScriptRoot\TestPathLib.c`" PathLib.obj DynStrg.obj TestPathLibCpp.obj TestSettings.obj /Fe:TestPathLib.exe /link /OPT:REF shell32.lib shlwapi.lib ole32.lib uuid.lib user32.lib"
     if ($LASTEXITCODE -ne 0) { throw 'PathLib test build failed' }
     & (Join-Path $temp 'TestPathLib.exe')
@@ -63,7 +64,8 @@ try {
         if (!$end.Success) { throw "Missing end for $name" }
         $config.Substring($start, $body + $end.Index + 1 - $start)
     }
-    Set-Content -LiteralPath (Join-Path $temp 'Persistence.inc') -Encoding utf8 -Value ($deleter + "`n`n" + ($extracted -join "`n`n"))
+    $iniPathText = [int]$config.Contains('static void _LoadRedirectDefaultDirectory(LPCWSTR ini)')
+    Set-Content -LiteralPath (Join-Path $temp 'Persistence.inc') -Encoding utf8 -Value ("#define INI_PATH_TEXT $iniPathText`n" + $deleter + "`n`n" + ($extracted -join "`n`n"))
     $directorySaveStart = $config.IndexOf('    if (StringCchCompareXI(Settings.OpenWithDir.c_str()', [StringComparison]::Ordinal)
     if ($directorySaveStart -lt 0) { throw 'Missing directory settings save block' }
     $directorySaveEnd = $config.IndexOf('    SAVE_VALUE_IF_NOT_EQ_DEFAULT(Int, PathNameFormat);', $directorySaveStart, [StringComparison]::Ordinal)
@@ -76,7 +78,8 @@ try {
 
     $typeDefs = Get-Content -LiteralPath (Join-Path $root 'src\TypeDefs.h') -Raw
     $standardFallback = [int]($typeDefs -match 'std::wstring\s+IniFileDefault;')
-    $fallbackSignatures = @('static DWORD _ReadIniRedirect(', 'static bool _HandleIniFileRedirect(', 'static HPATHL _CopyIniFile(', 'static DWORD _StoreIniFile(', 'DWORD FindIniFile(', 'DWORD TestIniFile(', 'void CmdSaveSettingsNow(')
+    $fallbackSignatures = @('static DWORD _ReadIniRedirect(', 'static bool _HandleIniFileRedirect(', 'DWORD FindIniFile(', 'DWORD TestIniFile(', 'void CmdSaveSettingsNow(')
+    if (!$iniPathText) { $fallbackSignatures = @('static HPATHL _CopyIniFile(', 'static DWORD _StoreIniFile(') + $fallbackSignatures }
     if ($standardFallback) { $fallbackSignatures = @('static void _SetIniFileFallback(') + $fallbackSignatures }
     $fallbackFunctions = foreach ($signature in $fallbackSignatures) {
         $start = $config.IndexOf($signature, [StringComparison]::Ordinal)
@@ -91,7 +94,7 @@ try {
         "#define INI_MODULE_DIRECTORY_TEXT $([int]$config.Contains('SetEnvironmentVariableW(NOTEPAD3_MODULE_DIR_ENV_VAR, Paths.ModuleDirectory.c_str())'))",
         ($fallbackFunctions -join "`n")
     )
-    & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl $flags /std:c++20 /EHsc /I`"$temp`" `"$PSScriptRoot\TestIniFallback.cpp`" PathLib.obj DynStrg.obj TestPathLibCpp.obj /Fe:TestIniFallback.exe /link /OPT:REF shell32.lib shlwapi.lib ole32.lib uuid.lib user32.lib"
+    & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl $flags /DINI_PATH_TEXT=$iniPathText /std:c++20 /EHsc /I`"$temp`" `"$PSScriptRoot\TestIniFallback.cpp`" PathLib.obj DynStrg.obj TestPathLibCpp.obj /Fe:TestIniFallback.exe /link /OPT:REF shell32.lib shlwapi.lib ole32.lib uuid.lib user32.lib"
     if ($LASTEXITCODE -ne 0) { throw 'INI fallback test build failed' }
     & (Join-Path $temp 'TestIniFallback.exe')
     if ($LASTEXITCODE -ne 0) { throw 'INI fallback tests failed' }
