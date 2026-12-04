@@ -75,10 +75,16 @@ static DWORD TestGetTempPath(DWORD capacity, LPWSTR output)
     if (FAILED(StringCchCopyW(output, capacity, path))) { return capacity + 1; }
     return static_cast<DWORD>(wcslen(path));
 }
-static bool TestKnownFolder(REFKNOWNFOLDERID, HPATHL path, bool* failed)
+[[maybe_unused]] static bool TestKnownFolder(REFKNOWNFOLDERID, HPATHL path, bool* failed)
 {
     *failed = false;
     return Path_Reset(path, L"C:\\Users\\Me\\AppData\\Local") > 0;
+}
+[[maybe_unused]] static bool TestKnownFolderText(REFKNOWNFOLDERID, std::wstring& path, bool* failed)
+{
+    *failed = false;
+    path = L"C:\\Users\\Me\\AppData\\Local";
+    return true;
 }
 static DWORD TestAttributesPath(LPCWSTR text)
 {
@@ -127,6 +133,7 @@ static void UpdateToolbar_Now(HWND) {}
 #define DragFinish TestDragFinish
 #define GetTempPathW TestGetTempPath
 #define Path_GetKnownFolderChecked TestKnownFolder
+#define Path_GetKnownFolderText TestKnownFolderText
 #define Path_CreateDirectoryExPath TestCreateDirectory
 #define CopyFileW TestCopyFile
 #define Path_DeleteFile TestDeleteFile

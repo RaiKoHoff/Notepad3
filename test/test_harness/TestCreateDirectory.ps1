@@ -37,7 +37,7 @@ try {
     Set-Content (Join-Path $temp 'CreateIniFile.inc') (Get-Function (Join-Path $root 'src\Config\Config.cpp') 'static bool _CreateIniFilePath(') -Encoding ascii
     $notepad3 = Join-Path $root 'src\Notepad3.cpp'
     Set-Content (Join-Path $temp 'BuildSnapshotPath.inc') (Get-Function $notepad3 'static bool _BuildSnapshotPath(') -Encoding ascii
-    $recreate = [regex]::Match((Get-Content $notepad3 -Raw), 'HRESULT const hr = Path_CreateDirectoryEx\(hdir_path\);\s+bDirCreated = [^;]+;')
+    $recreate = [regex]::Match((Get-Content $notepad3 -Raw), 'HRESULT const hr = Path_CreateDirectoryEx(?:\(hdir_path\)|Path\(directory\.c_str\(\)\));\s+bDirCreated = [^;]+;')
     if (!$recreate.Success) { throw 'Missing directory-recreation caller in Notepad3.cpp' }
     Set-Content (Join-Path $temp 'RecreateDirectory.inc') $recreate.Value -Encoding ascii
 

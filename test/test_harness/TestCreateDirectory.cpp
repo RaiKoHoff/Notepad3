@@ -155,6 +155,7 @@ static void TestWrapperPathRelease(HPATHL path) {
 
 static bool RecreateDirectory(HPATHL hdir_path)
 {
+    [[maybe_unused]] std::wstring const directory(Path_Get(hdir_path));
     bool bDirCreated = false;
 #include "RecreateDirectory.inc"
     return bDirCreated;

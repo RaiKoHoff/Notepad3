@@ -35,7 +35,7 @@ static int failEventAt;
 static HANDLE createdEvents[2];
 static LPCWSTR expectedDirectory = L"directory";
 
-static HPATHL TestPathAllocate(LPCWSTR path) {
+[[maybe_unused]] static HPATHL TestPathAllocate(LPCWSTR path) {
     ++pathCopies;
     if (!path || (failPathCopyAt && pathCopies == failPathCopyAt)) { return NULL; }
     size_t length = pathCopies == emptyPathCopyAt ? 0 : wcslen(path);
@@ -48,7 +48,7 @@ static HPATHL TestPathAllocate(LPCWSTR path) {
     return result;
 }
 
-static bool TestPathRemoveFileSpec(HPATHL path) {
+[[maybe_unused]] static bool TestPathRemoveFileSpec(HPATHL path) {
     if (!path) { return false; }
     wchar_t* const writable = const_cast<wchar_t*>(path);
     wchar_t* const slash = wcsrchr(writable, L'\\');
@@ -298,8 +298,9 @@ int main() {
     AssertEventsClosed();
     failThreadStart = false;
 
-    // A missing, truncated or unallocatable directory falls back to worker polling.
-    for (int failure = 0; failure < 5; ++failure) {
+    // A missing, truncated or unallocatable directory falls back to worker polling;
+    // the text form has no separate copy to lose or truncate.
+    for (int failure = WATCH_DIRECTORY_TEXT ? 3 : 0; failure < 5; ++failure) {
         pathCopies = eventCalls = waits = attempts = 0;
         postedMessage = 0;
         failPathCopyAt = failure == 0 ? 1 : 0;

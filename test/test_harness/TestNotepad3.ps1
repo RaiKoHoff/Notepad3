@@ -472,19 +472,23 @@ try {
     }
 
     if ($source.Contains('FileMRUDlg(hwnd, filePath)')) {
+        $recentStart = $source.IndexOf('    case IDM_FILE_RECENT:', [StringComparison]::Ordinal)
+        $recentEnd = $source.IndexOf('    case IDM_FILE_EXIT:', $recentStart, [StringComparison]::Ordinal)
+        if ($recentStart -lt 0 -or $recentEnd -lt 0) { throw 'Missing recent file command' }
+        $recentCommand = $source.Substring($recentStart, $recentEnd - $recentStart)
+        $recentText = [int]!$recentCommand.Contains('_CopyStartupPath(filePath)')
         # _CopyPathText directly precedes _CopyStartupPath; take both.
         $copyStart = $source.IndexOf('static HPATHL _CopyPathText(', [StringComparison]::Ordinal)
         $copyBody = $source.IndexOf('{', $source.IndexOf('static HPATHL _CopyStartupPath(', [StringComparison]::Ordinal))
         $copyEnd = [regex]::Match($source.Substring($copyBody), '(?m)^}')
-        $recentStart = $source.IndexOf('    case IDM_FILE_RECENT:', [StringComparison]::Ordinal)
-        $recentEnd = $source.IndexOf('    case IDM_FILE_EXIT:', $recentStart, [StringComparison]::Ordinal)
-        if ($copyStart -lt 0 -or !$copyEnd.Success -or $recentStart -lt 0 -or $recentEnd -lt 0) { throw 'Missing recent file command' }
+        if ($copyStart -lt 0 -or !$copyEnd.Success) { throw 'Missing recent file copy helpers' }
+        $copyHelpers = if ($recentText) { '' } else { $source.Substring($copyStart, $copyBody + $copyEnd.Index + 1 - $copyStart) }
         Set-Content -LiteralPath (Join-Path $temp 'RecentFileCommand.inc') -Encoding utf8 -Value @(
-            $source.Substring($copyStart, $copyBody + $copyEnd.Index + 1 - $copyStart),
+            $copyHelpers,
             'static void TestRecentFileCommand(HWND hwnd) { switch (IDM_FILE_RECENT) {',
-            $source.Substring($recentStart, $recentEnd - $recentStart), '} }'
+            $recentCommand, '} }'
         )
-        & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl /nologo /utf-8 /O2 /MT /W4 /WX /std:c++20 /EHsc /DUNICODE /D_UNICODE /I`"$temp`" `"$PSScriptRoot\TestRecentFileCommand.cpp`" /Fe:TestRecentFileCommand.exe"
+        & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl /nologo /utf-8 /O2 /MT /W4 /WX /std:c++20 /EHsc /DUNICODE /D_UNICODE /DRECENT_PATH_TEXT=$recentText /I`"$temp`" `"$PSScriptRoot\TestRecentFileCommand.cpp`" /Fe:TestRecentFileCommand.exe"
         if ($LASTEXITCODE -ne 0) { throw 'Recent file command test build failed' }
         & (Join-Path $temp 'TestRecentFileCommand.exe')
         if ($LASTEXITCODE -ne 0) { throw "Recent file command tests failed: $LASTEXITCODE" }

@@ -22,7 +22,9 @@ $temp = Join-Path $tempRoot ('np3-watcher-' + [guid]::NewGuid())
 [void](New-Item -ItemType Directory $temp)
 try {
     $test = Join-Path $temp 'TestFileWatcher.cpp'
+    $directoryText = [int]!$source.Contains('HPATHL const directory = Path_Allocate(run->file.c_str());')
     Set-Content -LiteralPath $test -Encoding utf8 -Value @(
+        "#define WATCH_DIRECTORY_TEXT $directoryText",
         '#include "TestFileWatcherSupport.h"',
         $state.Value,
         ($functions -join "`n"),

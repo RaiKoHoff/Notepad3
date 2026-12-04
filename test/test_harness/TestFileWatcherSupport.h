@@ -36,14 +36,19 @@ static struct { LONG64 FileCheckInterval = 500; } FileWatching;
 static struct { int FileWatchingMethod = 0; } Settings2;
 static struct { std::wstring CurrentFile = L"C:\\directory\\owned"; } Paths;
 
-static bool Path_IsEmpty(HPATHL path) { return !path || !*path; }
-static bool Path_IsNotEmpty(HPATHL path) { return !Path_IsEmpty(path); }
-static LPCWSTR Path_Get(HPATHL path) { return path; }
+[[maybe_unused]] static bool Path_IsEmpty(HPATHL path) { return !path || !*path; }
+[[maybe_unused]] static bool Path_IsNotEmpty(HPATHL path) { return !Path_IsEmpty(path); }
+[[maybe_unused]] static LPCWSTR Path_Get(HPATHL path) { return path; }
+[[maybe_unused]] static std::wstring_view Path_DirectoryViewText(LPCWSTR path) {
+    std::wstring_view const text(path);
+    size_t const slash = text.rfind(L'\\');
+    return slash == std::wstring_view::npos ? text : text.substr(0, slash);
+}
 static HPATHL TestPathAllocate(LPCWSTR);
 static bool TestPathRemoveFileSpec(HPATHL);
 static int pathAllocations;
 static int pathFrees;
-static void Path_Release(HPATHL path) {
+[[maybe_unused]] static void Path_Release(HPATHL path) {
     if (path) { ++pathFrees; free(const_cast<wchar_t*>(path)); }
 }
 static LONG64 GetTicks_ms() { return (LONG64)GetTickCount64(); }

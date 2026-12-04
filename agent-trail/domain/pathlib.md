@@ -16,7 +16,7 @@ anchors:
   - path: src/Config/Config.cpp
     symbol: CreateIniFile
   - path: src/Notepad3.cpp
-    symbol: Path_CreateDirectoryEx
+    symbol: Path_CreateDirectoryExPath
 ---
 
 # PathLib and Long Paths

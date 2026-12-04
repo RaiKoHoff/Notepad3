@@ -157,6 +157,9 @@ static bool favoriteCancel;
 static int favoriteDialogOpens;
 static bool openWithMode;
 static bool resolveFailure;
+static bool favoriteIsShortcut;
+static bool favoriteResolveResult;
+static bool favoriteResolveThrows;
 static bool injectQuoteFailure;
 static int resolveCalls;
 static std::wstring* mutateDuringDialog;
@@ -179,9 +182,14 @@ static bool Path_RemoveFileSpec(HPATHL path) {
 static void Path_GetDisplayNamePath(LPWSTR display, DWORD capacity, LPCWSTR path, LPCWSTR, bool) {
     StringCchCopyW(display, capacity, path);
 }
-static bool Path_ResolveShortcutText(std::wstring&) {
+static bool Path_ResolveShortcutText(std::wstring& path) {
     ++resolveCalls;
     if (injectQuoteFailure && resolveCalls == 2) { failNextNew = true; }
+    if (favoriteResolveThrows) { throw std::bad_alloc(); }
+    if (favoriteIsShortcut) {
+        if (favoriteResolveResult) { path = L"C:\\target.txt"; }
+        return favoriteResolveResult;
+    }
     return !resolveFailure;
 }
 static LONG_PTR TestFavoriteGetWindowLongPtr(HWND, int) {
@@ -242,17 +250,22 @@ static INT_PTR ThemedDialogBoxParam(HINSTANCE, LPCWSTR, HWND hwnd, DLGPROC proc,
 #define IDM_FILE_OPENFAV 11
 static bool favoriteIsDirectory;
 static bool favoriteBrowseResult;
-static bool favoriteIsShortcut;
-static bool favoriteResolveResult;
 static int favoriteLoads;
 static int favoriteBrowseCalls;
 static std::wstring loadedFavorite;
+#if FAVORITES_PATH_TEXT
+static DWORD Path_GetFileAttributesPath(LPCWSTR) { return favoriteIsDirectory ? FILE_ATTRIBUTE_DIRECTORY : FILE_ATTRIBUTE_NORMAL; }
+static bool IsExistingDirectory(DWORD attributes) {
+    return attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY);
+}
+#else
 static bool Path_IsLnkFile(HPATHL) { return favoriteIsShortcut; }
 static bool Path_GetLnkPath(HPATHL input, HPATHL output) {
     if (favoriteResolveResult && input == output) { AsPath(output)->text = L"C:\\target.txt"; }
     return favoriteResolveResult;
 }
 static bool Path_IsExistingDirectory(HPATHL) { return favoriteIsDirectory; }
+#endif
 static std::wstring browsedFavorite;
 static void FileLoad(LPCWSTR path, FileLoadFlags, int, int) {
     ++favoriteLoads;
@@ -591,6 +604,12 @@ int main()
     RunFavoriteCommand(nullptr);
     CHECK(favoriteBrowseCalls == 2 && favoriteLoads == 2);
     favoriteIsDirectory = false;
+#if FAVORITES_PATH_TEXT
+    favoriteResolveThrows = true;
+    RunFavoriteCommand(nullptr);
+    favoriteResolveThrows = false;
+    CHECK(favoriteLoads == 2 && reportedErrors == 1 && reportedError == ERROR_OUTOFMEMORY);
+#else
     failPathAllocation = true;
     RunFavoriteCommand(nullptr);
     failPathAllocation = false;
@@ -599,10 +618,12 @@ int main()
     RunFavoriteCommand(nullptr);
     failPathCopy = false;
     CHECK(favoriteLoads == 2 && reportedErrors == 2 && allocatedPaths == releasedPaths);
+#endif
+    reportedErrors = 0;
     favoriteIsShortcut = true;
     favoriteResolveResult = false;
     RunFavoriteCommand(nullptr);
-    CHECK(favoriteLoads == 2 && reportedErrors == 3 && reportedError == ERROR_GEN_FAILURE);
+    CHECK(favoriteLoads == 2 && reportedErrors == 1 && reportedError == ERROR_GEN_FAILURE);
     favoriteResolveResult = true;
     RunFavoriteCommand(nullptr);
     CHECK(favoriteLoads == 3 && loadedFavorite == L"C:\\target.txt" && allocatedPaths == releasedPaths);
