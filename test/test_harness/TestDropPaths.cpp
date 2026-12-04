@@ -23,7 +23,6 @@ CONSTANTS_T const Constants{};
 
 static bool failNew;
 static int failNewAt;
-static int failHeapAt;
 void* operator new(size_t size)
 {
     if (failNew) { failNew = false; throw std::bad_alloc(); }
@@ -33,17 +32,6 @@ void* operator new(size_t size)
 }
 void operator delete(void* p) noexcept { std::free(p); }
 void operator delete(void* p, size_t) noexcept { std::free(p); }
-extern "C" LPVOID WINAPI TestHeapAlloc(HANDLE heap, DWORD flags, SIZE_T bytes)
-{
-    if (failHeapAt && --failHeapAt == 0) { return nullptr; }
-    return HeapAlloc(heap, flags, bytes);
-}
-extern "C" LPVOID WINAPI TestHeapReAlloc(HANDLE heap, DWORD flags, LPVOID ptr, SIZE_T bytes)
-{
-    if (failHeapAt && --failHeapAt == 0) { return nullptr; }
-    return HeapReAlloc(heap, flags, ptr, bytes);
-}
-extern "C" BOOL WINAPI TestHeapFree(HANDLE heap, DWORD flags, LPVOID ptr) { return HeapFree(heap, flags, ptr); }
 extern "C" void DiagLog(const wchar_t*, ...) {}
 
 static std::vector<std::wstring> sources;
@@ -74,11 +62,7 @@ static void TestDragFinish(HDROP)
 {
     finished = true;
     ++finishCount;
-#if DROP_DISPATCH_TEXT
     failNewAt = failAfterFinish;
-#else
-    failHeapAt = failAfterFinish;
-#endif
     failAfterFinish = 0;
 }
 static DWORD TestGetTempPath(DWORD capacity, LPWSTR output)
@@ -87,12 +71,7 @@ static DWORD TestGetTempPath(DWORD capacity, LPWSTR output)
     if (FAILED(StringCchCopyW(output, capacity, path))) { return capacity + 1; }
     return static_cast<DWORD>(wcslen(path));
 }
-[[maybe_unused]] static bool TestKnownFolder(REFKNOWNFOLDERID, HPATHL path, bool* failed)
-{
-    *failed = false;
-    return Path_Reset(path, L"C:\\Users\\Me\\AppData\\Local") > 0;
-}
-[[maybe_unused]] static bool TestKnownFolderText(REFKNOWNFOLDERID, std::wstring& path, bool* failed)
+static bool TestKnownFolderText(REFKNOWNFOLDERID, std::wstring& path, bool* failed)
 {
     *failed = false;
     path = L"C:\\Users\\Me\\AppData\\Local";
@@ -112,16 +91,11 @@ static BOOL TestCopyFile(LPCWSTR source, LPCWSTR destination, BOOL failIfExists)
     if (copyError) { SetLastError(copyError); return FALSE; }
     return TRUE;
 }
-[[maybe_unused]] static bool TestDeleteFile(HPATHL path) { deleted.emplace_back(Path_Get(path)); return true; }
-[[maybe_unused]] static bool TestDeleteFilePath(LPCWSTR path) { deleted.emplace_back(path); return true; }
-[[maybe_unused]] static int TestCompare(LPCWSTR a, LPCWSTR b, LPCWSTR, bool normalize)
+static bool TestDeleteFilePath(LPCWSTR path) { deleted.emplace_back(path); return true; }
+static int TestCompare(LPCWSTR a, LPCWSTR b, LPCWSTR, bool normalize)
 {
     if (normalize && failNormalizedCompare) { return -1; }
     return CompareStringOrdinal(a, -1, b, -1, TRUE) - CSTR_EQUAL;
-}
-[[maybe_unused]] static int TestCompare(HPATHL a, LPCWSTR b, LPCWSTR base, bool normalize)
-{
-    return TestCompare(Path_Get(a), b, base, normalize);
 }
 static void TestReport(LPCWSTR, DWORD error)
 {
@@ -137,14 +111,9 @@ static void InstallFileWatching(bool enable) { enable ? ++watcherOn : ++watcherO
 static bool IsFileChangedFlagSet() { return false; }
 static bool IsFileDeletedFlagSet() { return false; }
 static void SetFileObservationData(bool, void*) {}
-#if DROP_DISPATCH_TEXT
 static LRESULT _OnDropOneFile(HWND, LPCWSTR, WININFO*) { ++opened; return 0; }
-#else
-static LRESULT _OnDropOneFile(HWND, HPATHL, WININFO*) { ++opened; return 0; }
-#endif
 enum class InstanceLookupResult { NotFound, Found, Failed };
-template <typename Path> // HPATHL or LPCWSTR, depending on the source's lookup interface
-static InstanceLookupResult FindOtherInstance(HWND*, Path) { return InstanceLookupResult::NotFound; }
+static InstanceLookupResult FindOtherInstance(HWND*, LPCWSTR) { return InstanceLookupResult::NotFound; }
 static BOOL TestForeground(HWND) { ++foreground; return TRUE; }
 static WININFO GetMyWindowPlacement(HWND, MONITORINFO*, int, bool) { return {}; }
 static bool DialogNewWindow(HWND, bool, LPCWSTR, WININFO*) { ++launched; return true; }
@@ -153,11 +122,9 @@ static void UpdateToolbar_Now(HWND) {}
 #define DragQueryFileW TestDragQueryFile
 #define DragFinish TestDragFinish
 #define GetTempPathW TestGetTempPath
-#define Path_GetKnownFolderChecked TestKnownFolder
 #define Path_GetKnownFolderText TestKnownFolderText
 #define Path_CreateDirectoryExPath TestCreateDirectory
 #define CopyFileW TestCopyFile
-#define Path_DeleteFile TestDeleteFile
 #define Path_DeleteFilePath TestDeleteFilePath
 #define Path_StrgComparePathText TestCompare
 #define InfoBoxLastError TestReport
@@ -210,38 +177,23 @@ int main()
     DropEntry longLeaf;
     CHECK(_PrepareDropEntry(drop, 0, longLeaf) == ERROR_INSUFFICIENT_BUFFER && !longLeaf.isOk);
 
-    HPATHL current = Path_Allocate(snapshot.eff.c_str());
     Paths.CurrentFile = snapshot.eff;
-    CHECK(_RegisterDropSnapshot(Path_Get(current)) && _RegisterDropSnapshot(Path_Get(current)) && s_dropSnapshots.size() == 1);
+    CHECK(_RegisterDropSnapshot(snapshot.eff.c_str()) && _RegisterDropSnapshot(snapshot.eff.c_str()) && s_dropSnapshots.size() == 1);
     failNormalizedCompare = true;
     _CleanupDropSnapshots(false);
     CHECK(deleted.empty() && s_dropSnapshots.size() == 1);
     failNormalizedCompare = false;
-#if !DROP_DISPATCH_TEXT
-    failHeapAt = 1;
-    _CleanupDropSnapshots(false);
-    CHECK(!failHeapAt && deleted.empty() && s_dropSnapshots.size() == 1);
-#endif
     _CleanupDropSnapshots(false);
     CHECK(deleted.empty() && s_dropSnapshots.size() == 1);
     _CleanupDropSnapshots(true);
     CHECK(deleted.size() == 1 && s_dropSnapshots.empty());
-    Path_Release(current);
     Paths.CurrentFile.clear();
 
-    HPATHL orphan = Path_Allocate(snapshot.eff.c_str());
     deleted.clear();
     finished = true;
-#if DROP_DISPATCH_TEXT
     failNew = true;
-    CHECK(!_RegisterDropForDispatch(Path_Get(orphan), true));
+    CHECK(!_RegisterDropForDispatch(snapshot.eff.c_str(), true));
     CHECK(!failNew && deleted.size() == 1 && reports == 1 && lastReport == ERROR_OUTOFMEMORY);
-#else
-    failHeapAt = 1;
-    CHECK(!_RegisterDropForDispatch(orphan, true));
-    CHECK(!failHeapAt && deleted.size() == 1 && reports == 1 && lastReport == ERROR_OUTOFMEMORY);
-#endif
-    Path_Release(orphan);
 
     reports = 0;
     deleted.clear();
@@ -262,7 +214,6 @@ int main()
 
     sources = { L"C:\\Temp\\archive.txt" };
     copyError = 0;
-#if DROP_DISPATCH_TEXT
     // Allocations 1-5 after DragFinish belong to snapshot registration; the next one is the deletion fake's.
     for (int failure = 1; failure <= 5; ++failure) {
         int const finishesBefore = finishCount;
@@ -275,21 +226,6 @@ int main()
         CHECK(reports == reportsBefore + 1 && lastReport == ERROR_OUTOFMEMORY);
         CHECK(deleted.size() == 1 && opened == 1 && launched == 1 && s_dropSnapshots.empty());
     }
-#else
-    finished = false;
-    failAfterFinish = 1;
-    deleted.clear();
-    MsgDropFiles(nullptr, reinterpret_cast<WPARAM>(drop), 0);
-    CHECK(finishCount == 3 && reports == 3 && lastReport == ERROR_OUTOFMEMORY && !reportBeforeFinish);
-    CHECK(deleted.size() == 1 && opened == 1 && launched == 1);
-
-    finished = false;
-    failAfterFinish = 5;
-    deleted.clear();
-    MsgDropFiles(nullptr, reinterpret_cast<WPARAM>(drop), 0);
-    CHECK(!failHeapAt && finishCount == 4 && reports == 4 && lastReport == ERROR_OUTOFMEMORY && !reportBeforeFinish);
-    CHECK(deleted.size() == 1 && opened == 1 && launched == 1 && s_dropSnapshots.empty());
-#endif
 
     std::printf("Drop path checks: %d failures\n", failures);
     return failures ? 1 : 0;

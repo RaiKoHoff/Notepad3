@@ -438,9 +438,6 @@
     <ClCompile Include="StyleLexers\styleLexAHK2.cpp">
       <Filter>Source Files\StyleLexers</Filter>
     </ClCompile>
-    <ClCompile Include="DynStrg.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
     <ClCompile Include="PathLib.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -635,9 +632,6 @@
     <ClInclude Include="..\language\ColorDlg.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="DynStrg.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
     <ClInclude Include="PathLib.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -758,8 +752,5 @@
     <Text Include="..\Versions\build.txt">
       <Filter>Source Files\templates</Filter>
     </Text>
-  </ItemGroup>
-  <ItemGroup>
-    <Natvis Include="STRINGW.natvis" />
   </ItemGroup>
 </Project>

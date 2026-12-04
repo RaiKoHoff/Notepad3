@@ -21,33 +21,10 @@ void operator delete(void* p, size_t) noexcept { std::free(p); }
 
 extern "C" {
 #include "TestFindReplaceSupport.h"
-#include "DynStrg.h"
 #include "FindReplace.h"
 #include "../../language/common_res.h"
 
-extern "C++" {
-inline void StrgReset(std::wstring& value, LPCWSTR text) { value.assign(text); }
-inline LPCWSTR StrgGet(const std::wstring& value) { return value.c_str(); }
-inline bool StrgIsEmpty(const std::wstring& value) { return value.empty(); }
-inline void StrgDestroy(std::wstring& value) { value.clear(); }
-}
-
 static bool failPatternHeap;
-static bool failDynStrgAlloc;
-static bool failDynStrgRealloc;
-static int failDynStrgAllocAt;
-LPVOID WINAPI TestHeapAlloc(HANDLE heap, DWORD flags, SIZE_T bytes) {
-    if (failDynStrgAlloc) { failDynStrgAlloc = false; return NULL; }
-    if (failDynStrgAllocAt && --failDynStrgAllocAt == 0) { return NULL; }
-    return HeapAlloc(heap, flags, bytes);
-}
-LPVOID WINAPI TestHeapReAlloc(HANDLE heap, DWORD flags, LPVOID memory, SIZE_T bytes) {
-    if (failDynStrgRealloc) { failDynStrgRealloc = false; return NULL; }
-    return HeapReAlloc(heap, flags, memory, bytes);
-}
-BOOL WINAPI TestHeapFree(HANDLE heap, DWORD flags, LPVOID memory) {
-    return HeapFree(heap, flags, memory);
-}
 static LPVOID TestPatternAllocMem(size_t bytes, DWORD flags) {
     if (failPatternHeap) { failPatternHeap = false; return NULL; }
     return AllocMem(bytes, flags);
@@ -129,7 +106,6 @@ int MRU_Enum(LPMRULIST, int, LPWSTR output, int capacity) {
     return (int)wcslen(output);
 }
 
-#ifdef TEST_DIALOG_SYNC
 static LPCWSTR dialogFind = L"";
 static LPCWSTR dialogReplace = L"";
 static bool dialogHasReplace;
@@ -250,6 +226,5 @@ static void _DelayMarkAll(int) { ++dialogMarkRequests; }
 #define PostMessage TestSyncPostMessage
 #define MRU_Add TestSyncMRUAdd
 #define ComboBox_SetTextW TestSyncComboBoxSetText
-#endif
 #endif
 }

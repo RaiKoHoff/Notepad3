@@ -13,11 +13,8 @@ void TestFailNew(int at);
 bool TestNewFailed();
 void TestFailLength();
 bool TestLengthFailed();
-void TestFailHeap(int at);
-bool TestHeapFailed();
 }
 
-#include "DesktopLinkMode.inc"
 static IShellLinkWVtbl linkVtbl{};
 static IPersistFileVtbl persistVtbl{};
 static IShellLinkW link{ &linkVtbl };
@@ -26,25 +23,20 @@ static WCHAR arguments[1024];
 static WCHAR executablePath[1024];
 static WCHAR shortcutFilename[1024];
 static int saves;
+static int linkCreates;
 static int linkReleases;
 static int persistReleases;
 static int failSetter;
 static bool failModule;
-#if DESKTOP_MODULE_TEXT
 static bool mutateModuleDuringQuery;
 static std::wstring moduleText = L"C:\\Notepad3\\Notepad3.exe";
-#endif
 static bool failSave;
 static bool failNewLink;
-#if STANDARD_DESKTOP_FILENAME
 static bool unterminatedLink;
 static bool maxLengthLink;
-#endif
 
 static HRESULT STDMETHODCALLTYPE TestQueryInterface(IShellLinkW*, REFIID, void** result) {
-#if DESKTOP_MODULE_TEXT
     if (mutateModuleDuringQuery) { moduleText = L"D:\\changed\\Notepad3.exe"; }
-#endif
     *result = &persist;
     return S_OK;
 }
@@ -64,24 +56,17 @@ static HRESULT STDMETHODCALLTYPE TestSave(IPersistFile*, LPCOLESTR filename, BOO
     if (filename) { StringCchCopyW(shortcutFilename, ARRAYSIZE(shortcutFilename), filename); }
     return failSave ? E_FAIL : S_OK;
 }
-static bool TestDesktopFolder(REFKNOWNFOLDERID, HPATHL path) {
-    return Path_Reset(path, L"C:\\Desktop") > 0;
+static bool TestDesktopFolderText(REFKNOWNFOLDERID, std::wstring& output) {
+    output = L"C:\\Desktop";
+    return true;
 }
-#if !DESKTOP_MODULE_TEXT
-static void TestModuleFilePath(HPATHL path) {
-    if (!failModule) { Path_Reset(path, L"C:\\Notepad3\\Notepad3.exe"); }
-}
-#endif
-#if DESKTOP_MODULE_TEXT
 static bool TestModuleFilePathText(std::wstring& output) {
     if (failModule) { return false; }
     output = moduleText;
     return true;
 }
-#endif
 static BOOL WINAPI TestNewLinkInfo(LPCWSTR, LPCWSTR, LPWSTR output, BOOL*, UINT) {
     if (failNewLink) { return FALSE; }
-#if STANDARD_DESKTOP_FILENAME
     if (unterminatedLink) {
         wmemset(output, L'x', MAX_PATH);
         return TRUE;
@@ -91,18 +76,15 @@ static BOOL WINAPI TestNewLinkInfo(LPCWSTR, LPCWSTR, LPWSTR output, BOOL*, UINT)
         output[MAX_PATH - 1] = L'\0';
         return TRUE;
     }
-#endif
     return SUCCEEDED(StringCchCopyW(output, MAX_PATH, L"C:\\Desktop\\test.lnk"));
 }
 static HRESULT WINAPI TestCoCreateInstance(REFCLSID, LPUNKNOWN, DWORD, REFIID, LPVOID* result) {
+    ++linkCreates;
     *result = &link;
     return S_OK;
 }
-#define Path_GetKnownFolder TestDesktopFolder
-#define Path_GetModuleFilePath TestModuleFilePath
-#if DESKTOP_MODULE_TEXT
+#define Path_GetKnownFolderText TestDesktopFolderText
 #define Path_GetModuleFilePathText TestModuleFilePathText
-#endif
 #define SHGetNewLinkInfoW TestNewLinkInfo
 #define CoCreateInstance TestCoCreateInstance
 static bool StrIsEmptyW(LPCWSTR text) { return !text || !*text; }
@@ -120,43 +102,38 @@ int main() {
     persistVtbl.Release = TestPersistRelease;
     persistVtbl.Save = TestSave;
 
-    HPATHL path = Path_Allocate(L"C:\\Work Folder\\document.txt");
-    CHECK(path && Path_CreateDeskLnk(Path_Get(path), L"description"));
+    LPCWSTR const document = L"C:\\Work Folder\\document.txt";
+    CHECK(Path_CreateDeskLnk(document, L"description"));
     CHECK(wcscmp(arguments, L"-n \"C:\\Work Folder\\document.txt\"") == 0);
     CHECK(wcscmp(executablePath, L"C:\\Notepad3\\Notepad3.exe") == 0);
     CHECK(wcscmp(shortcutFilename, L"C:\\Desktop\\test.lnk") == 0);
     CHECK(saves == 1 && linkReleases == 1 && persistReleases == 1);
-    CHECK(Path_Reset(path, L"\"C:\\Work Folder\\document.txt\"") > 0);
-    CHECK(Path_CreateDeskLnk(Path_Get(path), L"description"));
+    LPCWSTR const quoted = L"\"C:\\Work Folder\\document.txt\"";
+    CHECK(Path_CreateDeskLnk(quoted, L"description"));
     CHECK(wcscmp(arguments, L"-n \"C:\\Work Folder\\document.txt\"") == 0);
     CHECK(saves == 2 && linkReleases == 2 && persistReleases == 2);
     failNewLink = true;
-    CHECK(!Path_CreateDeskLnk(Path_Get(path), L"description"));
+    CHECK(!Path_CreateDeskLnk(quoted, L"description"));
     CHECK(saves == 2 && linkReleases == 2 && persistReleases == 2);
     failNewLink = false;
-#if STANDARD_DESKTOP_FILENAME
     unterminatedLink = true;
-    CHECK(!Path_CreateDeskLnk(Path_Get(path), L"description"));
+    CHECK(!Path_CreateDeskLnk(quoted, L"description"));
     CHECK(saves == 2 && linkReleases == 2 && persistReleases == 2);
     unterminatedLink = false;
-#endif
     failSave = true;
-    CHECK(!Path_CreateDeskLnk(Path_Get(path), L"description"));
+    CHECK(!Path_CreateDeskLnk(quoted, L"description"));
     CHECK(saves == 3 && linkReleases == 3 && persistReleases == 3);
-#if STANDARD_DESKTOP_LINK
     failSave = false;
-#if STANDARD_DESKTOP_FILENAME
     maxLengthLink = true;
-    CHECK(Path_CreateDeskLnk(Path_Get(path), L"description"));
+    CHECK(Path_CreateDeskLnk(quoted, L"description"));
     CHECK(wcslen(shortcutFilename) == MAX_PATH - 1);
     maxLengthLink = false;
-#endif
     for (int setter = 1; setter <= 3; ++setter) {
         int const before = saves;
         int const beforeLinks = linkReleases;
         int const beforePersist = persistReleases;
         failSetter = setter;
-        CHECK(!Path_CreateDeskLnk(Path_Get(path), L"description"));
+        CHECK(!Path_CreateDeskLnk(quoted, L"description"));
         CHECK(saves == before && linkReleases == beforeLinks + 1 && persistReleases == beforePersist + 1);
     }
     failSetter = 0;
@@ -164,44 +141,33 @@ int main() {
     int const before = saves;
     int const beforeModuleLinks = linkReleases;
     int const beforeModulePersist = persistReleases;
-    CHECK(!Path_CreateDeskLnk(Path_Get(path), L"description"));
+    CHECK(!Path_CreateDeskLnk(quoted, L"description"));
     CHECK(saves == before && linkReleases == beforeModuleLinks + 1 && persistReleases == beforeModulePersist);
     failModule = false;
-    int const beforeAllocLinks = linkReleases;
-    int const beforeAllocPersist = persistReleases;
-    TestFailNew(1);
-    CHECK(!Path_CreateDeskLnk(Path_Get(path), L"description"));
-#if STANDARD_DESKTOP_FILENAME
-    CHECK(TestNewFailed() && saves == before && linkReleases == beforeAllocLinks && persistReleases == beforeAllocPersist);
-    TestFailNew(2);
-    CHECK(!Path_CreateDeskLnk(Path_Get(path), L"description"));
-#endif
-    CHECK(TestNewFailed() && saves == before && linkReleases == beforeAllocLinks + 1 && persistReleases == beforeAllocPersist);
-#if DESKTOP_MODULE_TEXT
-    TestFailNew(3);
-    CHECK(!Path_CreateDeskLnk(Path_Get(path), L"description"));
-    CHECK(TestNewFailed() && saves == before && linkReleases == beforeAllocLinks + 2 && persistReleases == beforeAllocPersist);
-#endif
-    TestFailLength();
-    CHECK(!Path_CreateDeskLnk(Path_Get(path), L"description"));
-    CHECK(TestLengthFailed() && saves == before);
-    for (int failure = 1; failure <= (DESKTOP_MODULE_TEXT ? 2 : (STANDARD_DESKTOP_FILENAME ? 4 : 6)); ++failure) {
-        TestFailHeap(failure);
-        CHECK(!Path_CreateDeskLnk(Path_Get(path), L"description"));
-        CHECK(TestHeapFailed() && saves == before);
+    // Every allocation failure releases what was created and saves nothing.
+    bool reachedEnd = false;
+    for (int failure = 0; failure <= 16 && !reachedEnd; ++failure) {
+        int const beforeCreates = linkCreates;
+        int const beforeLinks = linkReleases;
+        int const beforePersist = persistReleases;
+        if (failure == 0) { TestFailLength(); }
+        else { TestFailNew(failure); }
+        bool const created = Path_CreateDeskLnk(quoted, L"description");
+        bool const consumed = failure == 0 ? TestLengthFailed() : TestNewFailed();
+        TestFailNew(0);
+        CHECK(failure > 0 || consumed);
+        CHECK(linkReleases - beforeLinks == linkCreates - beforeCreates);
+        CHECK(consumed ? !created && saves == before && persistReleases == beforePersist
+            : created && saves == before + 1 && persistReleases == beforePersist + 1);
+        reachedEnd = failure > 0 && !consumed;
     }
-#if DESKTOP_MODULE_TEXT
+    CHECK(reachedEnd);
     mutateModuleDuringQuery = true;
-    CHECK(Path_CreateDeskLnk(Path_Get(path), L"description"));
+    CHECK(Path_CreateDeskLnk(quoted, L"description"));
     mutateModuleDuringQuery = false;
     CHECK(wcscmp(executablePath, L"C:\\Notepad3\\Notepad3.exe") == 0);
-#endif
-#endif
-    Path_Release(path);
-    HPATHL empty = Path_Allocate(L"");
     int const beforeEmpty = saves;
-    CHECK(Path_CreateDeskLnk(Path_Get(empty), L"description") && saves == beforeEmpty);
-    Path_Release(empty);
+    CHECK(Path_CreateDeskLnk(L"", L"description") && saves == beforeEmpty);
     std::printf("Desktop shortcut checks: %d failures\n", failures);
     return failures ? 1 : 0;
 }

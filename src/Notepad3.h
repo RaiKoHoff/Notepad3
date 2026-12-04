@@ -151,7 +151,6 @@ void AutoSaveStop();
 void AutoSaveDoWork(FileSaveFlags fSaveFlags);
 void CALLBACK AutoSaveTimerProc(HWND hwnd, UINT uMsg, UINT_PTR idEvent, DWORD dwTime);
 
-//LPCWSTR BackupGetDefaultFolder(HPATHL hfile_pth_io);
 
 LRESULT CALLBACK MainWndProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam);
 LRESULT MsgCreate(HWND hwnd, WPARAM wParam, LPARAM lParam);

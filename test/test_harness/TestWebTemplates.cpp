@@ -4,9 +4,6 @@
 #include <strsafe.h>
 #include "..\..\language\common_res.h"
 #include "..\..\src\TypeDefs.h"
-extern "C" {
-#include "..\..\src\DynStrg.h"
-}
 #include <cstdlib>
 #include <algorithm>
 #include <iostream>
@@ -17,7 +14,6 @@ extern "C" {
 #include <string_view>
 #include <utility>
 #include <vector>
-#include "WebTemplateMode.inc"
 
 static bool failNextNew = false;
 static bool trackBrowserAllocation = false;
@@ -43,10 +39,6 @@ void operator delete(void* memory) noexcept { std::free(memory); }
 void operator delete(void* memory, size_t) noexcept { std::free(memory); }
 
 // Extracted settings and commands; INI, editor, paths, saves and launches are stubbed.
-struct TestPath {
-    std::wstring value;
-    bool initialized = true;
-};
 constexpr size_t PATHLONG_MAX_CCH = 0x8000;
 #define COUNTOF(value) _countof(value)
 
@@ -80,7 +72,6 @@ int associationQueries = 0;
 bool bufferGrowthFails = false;
 bool browserBufferGrowthFails = false;
 bool replacementFails = false;
-bool browserArgumentReplacementFails = false;
 bool browserArgumentsGrowthFails = false;
 bool environmentExpansionFails = false;
 bool environmentFailureOnRead = false;
@@ -89,9 +80,6 @@ bool encodingBufferGrowthFails = false;
 bool selectionBufferGrowthFails = false;
 int environmentRetriesRemaining = 0;
 int environmentReadCalls = 0;
-#if !WEB_TEMPLATE_STD_BROWSER
-size_t writableCapacity = 0;
-#endif
 int oversizedBufferCalls = 0;
 int conversionCalls = 0;
 std::wstring defaultBrowserClass;
@@ -99,8 +87,6 @@ int saves = 0;
 DWORD reportedError = 0;
 int reportedErrors = 0;
 LPCWSTR reportedContext = nullptr;
-int pathsAllocated = 0;
-int pathsReleased = 0;
 bool failNewInstanceAllocation = false;
 bool failNewInstanceWithoutFileAllocation = false;
 bool mutatePathDuringPlacement = false;
@@ -130,22 +116,6 @@ std::vector<Launch> launches;
 
 bool StrIsNotEmpty(LPCWSTR value) { return value && *value; }
 bool StrIsEmpty(LPCWSTR value) { return !value || !*value; }
-void StrgReset(std::wstring& value, LPCWSTR text) { value.assign(text); }
-LPCWSTR StrgGet(const std::wstring& value) { return value.c_str(); }
-#if !WEB_TEMPLATE_STD_BROWSER
-LPWSTR TestStrgWriteAccessBuf(HSTRINGW value, size_t count) {
-    LPWSTR buffer = browserBufferGrowthFails ? nullptr : StrgWriteAccessBuf(value, count);
-    writableCapacity = buffer ? StrgGetAllocLength(value) : 0;
-    return buffer;
-}
-#define StrgWriteAccessBuf TestStrgWriteAccessBuf
-#endif
-size_t TestStrgReplace(HSTRINGW value, LPCWSTR oldText, LPCWSTR newText) {
-    if (replacementFails && wcscmp(oldText, L"${FILE_URL}") == 0) { return 0; }
-    if (browserArgumentReplacementFails && wcscmp(oldText, URLPLACEHLDR) == 0) { return 0; }
-    return StrgReplace(value, oldText, newText);
-}
-#define StrgReplace TestStrgReplace
 DWORD TestExpandEnvironmentStringsW(LPCWSTR input, LPWSTR output, DWORD size) {
     if (environmentExpansionFails && (!environmentFailureOnRead || output)) {
         SetLastError(ERROR_ACCESS_DENIED);
@@ -159,45 +129,18 @@ DWORD TestExpandEnvironmentStringsW(LPCWSTR input, LPWSTR output, DWORD size) {
         }
     }
     DWORD const result = ExpandEnvironmentStringsW(input, output, size);
-    if (WEB_TEMPLATE_STD_TARGET && !output && environmentBufferGrowthFails && result) { failNextNew = true; }
+    if (!output && environmentBufferGrowthFails && result) { failNextNew = true; }
     if (output && encodingBufferGrowthFails && result && result <= size) { failNextNew = true; }
-    if (WEB_TEMPLATE_STD_ARGS && output && browserArgumentsGrowthFails && result && result <= size) { failNextNew = true; }
+    if (output && browserArgumentsGrowthFails && result && result <= size) { failNextNew = true; }
     return result;
 }
 #define ExpandEnvironmentStringsW TestExpandEnvironmentStringsW
-std::wstring& PathValue(HPATHL value) { return reinterpret_cast<TestPath*>(value)->value; }
-LPCWSTR Path_Get(HPATHL value) { return value && reinterpret_cast<TestPath*>(value)->initialized ? PathValue(value).c_str() : nullptr; }
-bool Path_IsEmpty(HPATHL value) { return !Path_Get(value) || PathValue(value).empty(); }
-bool Path_IsNotEmpty(HPATHL value) { return !Path_IsEmpty(value); }
-size_t Path_GetLength(HPATHL value) { return PathValue(value).size(); }
 DWORD Path_GetFileAttributesPath(LPCWSTR) {
     if (bufferGrowthFails) { failNextNew = true; }
     return fileExists ? FILE_ATTRIBUTE_NORMAL : INVALID_FILE_ATTRIBUTES;
 }
 bool IsExistingFile(DWORD attributes) {
     return attributes != INVALID_FILE_ATTRIBUTES && !(attributes & FILE_ATTRIBUTE_DIRECTORY);
-}
-HPATHL Path_Copy(HPATHL value) {
-    LPCWSTR const text = Path_Get(value);
-    return reinterpret_cast<HPATHL>(new TestPath{ text ? text : L"", text != nullptr });
-}
-void Path_Release(HPATHL value) { ++pathsReleased; delete reinterpret_cast<TestPath*>(value); }
-void Path_RemoveFileSpec(HPATHL value) {
-    if (!Path_Get(value) || PathValue(value).empty()) { return; }
-    std::wstring& path = PathValue(value);
-    const size_t at = path.find_last_of(L'\\');
-    if (at != std::wstring::npos) { path.resize(at == 2 ? 3 : at); }
-}
-std::wstring_view Path_DirectoryView(HPATHL value) {
-    LPCWSTR const text = Path_Get(value);
-    if (!text) { return {}; }
-    std::wstring_view path(text);
-    size_t const separator = path.find_last_of(L'\\');
-    if (separator != std::wstring_view::npos) {
-        path = path.substr(0, separator == 2 ? 3 : separator);
-    }
-    if (directoryAllocationFails) { failNextNew = true; }
-    return path;
 }
 std::wstring_view Path_DirectoryViewText(LPCWSTR text) {
     if (!text) { return {}; }
@@ -209,31 +152,12 @@ std::wstring_view Path_DirectoryViewText(LPCWSTR text) {
     if (directoryAllocationFails) { failNextNew = true; }
     return path;
 }
-HPATHL Path_Allocate(LPCWSTR value) {
-    ++pathsAllocated;
-    return reinterpret_cast<HPATHL>(new TestPath{ value ? value : L"", value != nullptr });
-}
-void Path_GetModuleFilePath(HPATHL value) {
-    PathValue(value) = L"C:\\Program Files\\Notepad3.exe";
-    reinterpret_cast<TestPath*>(value)->initialized = true;
-#if STD_INSTANCE_PATH
-    if (failNewInstanceWithoutFileAllocation || failInstanceSnapshot) { failNextNew = true; }
-#endif
-}
-#if STD_INSTANCE_MODULE
 bool Path_GetModuleFilePathText(std::wstring& output) {
     if (failInstanceModuleLookup) { return false; }
     if (failInstanceModuleSnapshot) { throw std::bad_alloc(); }
     output = instanceModule;
     if (failNewInstanceWithoutFileAllocation || failInstanceSnapshot) { failNextNew = true; }
     return true;
-}
-#endif
-int Path_Reset(HPATHL value, LPCWSTR text) {
-    PathValue(value) = text ? text : L"";
-    reinterpret_cast<TestPath*>(value)->initialized = true;
-    if (failNewInstanceWithoutFileAllocation) { failNextNew = true; }
-    return 1;
 }
 int CountRunningInstances() { return 2; }
 WININFO GetMyWindowPlacement(HWND, MONITORINFO*, int, bool) {
@@ -246,7 +170,7 @@ BOOL TestIsWindow(HWND) { return FALSE; }
 size_t EditGetSelectedText(LPWSTR buffer, size_t count) {
     if (selection.size() >= count) { buffer[0] = L'\0'; return 0; }
     wcscpy_s(buffer, count, selection.c_str());
-    if (WEB_TEMPLATE_STD_TARGET && selectionBufferGrowthFails) { failNextNew = true; }
+    if (selectionBufferGrowthFails) { failNextNew = true; }
     return selection.size() + 1;
 }
 #define Encoding_SciCP CP_UTF8
@@ -297,7 +221,7 @@ HRESULT TestUrlCreateFromPathW(PCWSTR path, PWSTR url, DWORD* count, DWORD flags
     const DWORD expected = static_cast<DWORD>(wcslen(path) * 3 + COUNTOF(L"file:///"));
     if (*count != expected) { ++oversizedBufferCalls; return E_OUTOFMEMORY; }
     HRESULT const result = FAILED(conversionError) ? conversionError : UrlCreateFromPathW(path, url, count, flags);
-    if (WEB_TEMPLATE_STD_TARGET && replacementFails && SUCCEEDED(result)) { failNextNew = true; }
+    if (replacementFails && SUCCEEDED(result)) { failNextNew = true; }
     return result;
 }
 #define UrlCreateFromPathW TestUrlCreateFromPathW
@@ -315,11 +239,10 @@ HRESULT TestAssocQueryStringW(ASSOCF flags, ASSOCSTR kind, LPCWSTR association,
         *count = zeroAssociationLength ? 0 : required;
         browserAllocation = nullptr;
         browserAllocationSize = 0;
-        trackBrowserAllocation = WEB_TEMPLATE_STD_BROWSER && *count > 16;
-        if (WEB_TEMPLATE_STD_BROWSER && browserBufferGrowthFails) { failNextNew = true; }
+        trackBrowserAllocation = *count > 16;
+        if (browserBufferGrowthFails) { failNextNew = true; }
         return S_FALSE;
     }
-#if WEB_TEMPLATE_STD_BROWSER
     if (required > 16) {
         const uintptr_t start = reinterpret_cast<uintptr_t>(browserAllocation);
         const uintptr_t buffer = reinterpret_cast<uintptr_t>(output);
@@ -329,9 +252,6 @@ HRESULT TestAssocQueryStringW(ASSOCF flags, ASSOCSTR kind, LPCWSTR association,
             return E_OUTOFMEMORY;
         }
     }
-#else
-    if (*count > writableCapacity) { ++oversizedBufferCalls; return E_OUTOFMEMORY; }
-#endif
     if (*count < required) { *count = required; return E_POINTER; }
     if (*count != required) { ++oversizedBufferCalls; return E_OUTOFMEMORY; }
     wcscpy_s(output, *count, defaultBrowserClass.c_str());
@@ -376,11 +296,7 @@ void LoadFileFilterSettings() {
 #include "LaunchNewInstance.inc"
 #undef IsWindow
 
-#if WEB_TEMPLATE_SHARED_ARGS
 #define PrepareTestBrowserArguments(url, arguments) _PrepareBrowserArguments(url, Settings2.HyperlinkShellExURLCmdLnArgs, arguments, L"WebTemplate")
-#else
-#define PrepareTestBrowserArguments(url, arguments) _PrepareWebTemplateArguments(url, arguments)
-#endif
 
 void RunAction(int iLoWParam = CMD_WEBACTION1) {
     bool const useSingleRange = selectionRanges.empty() && !selection.empty();
@@ -409,13 +325,11 @@ void UpdateMenu(bool se, bool mrs, bool bPosInSel, bool bIsHLink) {
 }
 bool RunHyperlinkBrowser(LPCWSTR szUnEscW, LPCWSTR path, int nShowFlag) {
     bool bHandled = false;
-#if STD_HYPERLINK_DIRECTORY
     bool const pendingFailure = failNextNew;
     failNextNew = false;
     std::wstring directory = path ? path : L"";
     failNextNew = pendingFailure;
     bool const directoryPresent = path != nullptr;
-#endif
     try {
 #include "HyperlinkBrowser.inc"
     }
@@ -496,11 +410,11 @@ int wmain() {
     Globals.hMainMenu = CreateActionMenu(true);
     const auto reset = [&] {
         Paths.CurrentFile = L"C:\\Notes\\readme.md";
-        StrgReset(first, L"https://example.test/?q=%s");
-        StrgReset(second, L"https://example.test/second/%s");
-        StrgReset(third, L"${FILE_URL}");
-        StrgReset(app, L"");
-        StrgReset(arguments, L"\"${URL}\"");
+        first = L"https://example.test/?q=%s";
+        second = L"https://example.test/second/%s";
+        third = L"${FILE_URL}";
+        app = L"";
+        arguments = L"\"${URL}\"";
         Settings2.WebTmpl1MenuName[0] = Settings2.WebTmpl2MenuName[0] = Settings2.WebTmpl3MenuName[0] = L'\0';
         iniValues.clear();
         Settings.SaveBeforeRunningTools = false;
@@ -525,7 +439,6 @@ int wmain() {
         bufferGrowthFails = false;
         browserBufferGrowthFails = false;
         replacementFails = false;
-        browserArgumentReplacementFails = false;
         browserArgumentsGrowthFails = false;
         environmentExpansionFails = false;
         environmentFailureOnRead = false;
@@ -538,9 +451,6 @@ int wmain() {
         trackBrowserAllocation = false;
         browserAllocation = nullptr;
         browserAllocationSize = 0;
-#if !WEB_TEMPLATE_STD_BROWSER
-        writableCapacity = 0;
-#endif
         oversizedBufferCalls = 0;
         conversionCalls = 0;
         defaultBrowserClass = L"NP3.TestHttpsBrowser";
@@ -548,7 +458,6 @@ int wmain() {
         reportedError = 0;
         reportedErrors = 0;
         reportedContext = nullptr;
-        pathsAllocated = pathsReleased = 0;
         failNewInstanceAllocation = false;
         failNewInstanceWithoutFileAllocation = false;
         mutatePathDuringPlacement = false;
@@ -622,21 +531,13 @@ int wmain() {
     mutatePathDuringPlacement = true;
     check("new instance snapshots the file before placement reentry",
         LaunchNewInstance(nullptr, L"/n", Paths.CurrentFile.c_str()) && launches.size() == 1
-#if STD_INSTANCE_PATH
         && launches[0].arguments.find(L"C:\\Notes\\readme.md") != std::wstring::npos
-#else
-        && launches[0].arguments.find(L"D:\\Notes\\readme.md") != std::wstring::npos
-#endif
         && launches[0].directory == L"C:\\Notes");
-#if STD_INSTANCE_PATH
     reset();
     failInstanceSnapshot = true;
     check("new instance rejects a failed file snapshot",
         !LaunchNewInstance(nullptr, L"/n", L"C:\\a-directory-long-enough-to-allocate\\file.txt")
-        && launches.empty() && reportedErrors == 1 && reportedError == ERROR_OUTOFMEMORY
-        && pathsAllocated == (STD_INSTANCE_MODULE ? 0 : 1) && pathsReleased == pathsAllocated);
-#endif
-#if STD_INSTANCE_MODULE
+        && launches.empty() && reportedErrors == 1 && reportedError == ERROR_OUTOFMEMORY);
     reset();
     mutateModuleDuringPlacement = true;
     check("new instance snapshots the executable before placement reentry",
@@ -652,7 +553,6 @@ int wmain() {
     check("new instance reports module snapshot allocation failure",
         !LaunchNewInstance(nullptr, L"/n", nullptr) && launches.empty()
         && reportedErrors == 1 && reportedError == ERROR_OUTOFMEMORY);
-#endif
     reset();
     launchResult = false;
     check("new instance propagates shell launch failure",
@@ -679,22 +579,19 @@ int wmain() {
         && reportedErrors == 1 && reportedError == ERROR_INSUFFICIENT_BUFFER);
     reset();
     failNewInstanceAllocation = true;
-    check("new instance reports argument copy allocation failure and releases paths",
+    check("new instance reports argument copy allocation failure",
         !LaunchNewInstance(nullptr, L"/a-long-parameter-that-requires-allocation", L"C:\\Notes\\a.txt")
-        && launches.empty() && !failNextNew && reportedErrors == 1 && reportedError == ERROR_OUTOFMEMORY
-        && pathsAllocated == (STD_INSTANCE_MODULE ? 0 : (STD_INSTANCE_PATH ? 1 : 2)) && pathsReleased == pathsAllocated);
+        && launches.empty() && !failNextNew && reportedErrors == 1 && reportedError == ERROR_OUTOFMEMORY);
     reset();
     failNewInstanceAllocation = true;
-    check("new instance reports command construction allocation failure and releases paths",
+    check("new instance reports command construction allocation failure",
         !LaunchNewInstance(nullptr, L"/n", L"C:\\Notes\\a.txt")
-        && launches.empty() && !failNextNew && reportedErrors == 1 && reportedError == ERROR_OUTOFMEMORY
-        && pathsAllocated == (STD_INSTANCE_MODULE ? 0 : (STD_INSTANCE_PATH ? 1 : 2)) && pathsReleased == pathsAllocated);
+        && launches.empty() && !failNextNew && reportedErrors == 1 && reportedError == ERROR_OUTOFMEMORY);
     reset();
     failNewInstanceWithoutFileAllocation = true;
-    check("new instance reports allocation failure without a file and releases paths",
+    check("new instance reports allocation failure without a file",
         !LaunchNewInstance(nullptr, L"/a-long-parameter-that-requires-allocation", nullptr)
-        && launches.empty() && !failNextNew && reportedErrors == 1 && reportedError == ERROR_OUTOFMEMORY
-        && pathsAllocated == (STD_INSTANCE_MODULE ? 0 : (STD_INSTANCE_PATH ? 1 : 2)) && pathsReleased == pathsAllocated);
+        && launches.empty() && !failNextNew && reportedErrors == 1 && reportedError == ERROR_OUTOFMEMORY);
     reset();
     check("new instance treats absent parameters as empty",
         LaunchNewInstance(nullptr, nullptr, nullptr) && launches.size() == 1
@@ -707,7 +604,7 @@ int wmain() {
         && launches[0].className.empty() && associationQueries == 0
         && launches[0].mask == SEE_MASK_NOZONECHECKS);
     reset();
-    StrgReset(first, L"https://example.test/%%25?q=%8.3s");
+    first = L"https://example.test/%%25?q=%8.3s";
     RunAction();
     check("legacy format preserves escapes, width and precision", launches.size() == 1
         && launches[0].file == L"https://example.test/%25?q=     sel");
@@ -716,13 +613,11 @@ int wmain() {
     RunAction();
     check("legacy selection truncation can yield an empty argument", launches.size() == 1
         && launches[0].file == L"https://example.test/?q=");
-#if WEB_TEMPLATE_STD_TARGET
     reset();
     selectionBufferGrowthFails = true;
     RunAction();
     check("selection target allocation failure reports without launching",
         launches.empty() && !failNextNew && reportedError == ERROR_OUTOFMEMORY && reportedErrors == 1);
-#endif
     reset();
     selection = L"x";
     RunAction();
@@ -740,55 +635,55 @@ int wmain() {
             && launches[0].file == L"https://example.test/?q=first");
     }
     reset();
-    StrgReset(first, L"https://example.test/%20?q=${SEL}&again=${SEL}");
+    first = L"https://example.test/%20?q=${SEL}&again=${SEL}";
     selection = L"text${SEL}%s";
     RunAction();
     check("selection token encodes and replaces all occurrences without reprocessing selection",
         launches.size() == 1 && launches[0].file
         == L"https://example.test/%20?q=text%24%7BSEL%7D%25s&again=text%24%7BSEL%7D%25s");
     reset();
-    StrgReset(first, L"https://example.test/?q=${SEL}");
+    first = L"https://example.test/?q=${SEL}";
     selection = L"a b&=?/#%+~_.-\U0001F600";
     RunAction();
     check("selection token encodes reserved characters and UTF-8 bytes",
         launches.size() == 1 && launches[0].file
         == L"https://example.test/?q=a%20b%26%3D%3F%2F%23%25%2B~_.-%F0%9F%98%80");
     reset();
-    StrgReset(first, L"https://example.test/?q=${SEL}");
+    first = L"https://example.test/?q=${SEL}";
     selection = L"%20";
     RunAction();
     check("selection percent escapes are encoded as literal input",
         launches.size() == 1 && launches[0].file == L"https://example.test/?q=%2520");
     reset();
-    StrgReset(first, L"https://example.test/?q=${SEL}");
+    first = L"https://example.test/?q=${SEL}";
     selection = L"first\tignored";
     RunAction();
     check("selection token truncates at the first delimiter",
         launches.size() == 1 && launches[0].file == L"https://example.test/?q=first");
     reset();
-    StrgReset(first, L"https://example.test/?q=${SEL}");
-    selection = L"first\r\n" + std::wstring(STRINGW_MAX_URL_LENGTH + 1, L'x');
+    first = L"https://example.test/?q=${SEL}";
+    selection = L"first\r\n" + std::wstring(INTERNET_MAX_URL_LENGTH + 1, L'x');
     RunAction();
     check("single selection discards a long suffix before conversion",
         launches.size() == 1 && launches[0].file == L"https://example.test/?q=first");
     reset();
-    StrgReset(first, L"https://example.test/${SEL}${SEL}/${sel}");
+    first = L"https://example.test/${SEL}${SEL}/${sel}";
     selection = L"\nignored";
     RunAction();
     check("truncated empty selection removes adjacent case-sensitive tokens",
         launches.size() == 1 && launches[0].file == L"https://example.test//${sel}");
     reset();
-    StrgReset(first, L"https://example.test/?q=${SEL}");
+    first = L"https://example.test/?q=${SEL}";
     selection.clear();
     RunAction();
     check("selection token requires a selection", launches.empty());
     reset();
-    StrgReset(first, L"https://example.test/?q=${SEL}&legacy=%s");
+    first = L"https://example.test/?q=${SEL}&legacy=%s";
     RunAction();
     check("mixed selection token and legacy format are rejected",
         launches.empty() && reportedErrors == 1 && reportedError == ERROR_INVALID_PARAMETER);
     reset();
-    StrgReset(first, L"https://example.test/?q=${SEL}");
+    first = L"https://example.test/?q=${SEL}";
     SetEnvironmentVariableW(L"NP3_SEL_TEST", L"expanded &\u00e9");
     selection = L"%NP3_SEL_TEST%";
     RunAction();
@@ -796,7 +691,7 @@ int wmain() {
         launches.size() == 1 && launches[0].file == L"https://example.test/?q=expanded%20%26%C3%A9");
     SetEnvironmentVariableW(L"NP3_SEL_TEST", nullptr);
     reset();
-    StrgReset(first, L"https://example.test/%${SEL}%");
+    first = L"https://example.test/%${SEL}%";
     selection = L"NP3_CROSS_TEST";
     SetEnvironmentVariableW(L"NP3_CROSS_TEST", L"unexpected");
     RunAction();
@@ -804,33 +699,33 @@ int wmain() {
         launches.size() == 1 && launches[0].file == L"https://example.test/%NP3_CROSS_TEST%");
     SetEnvironmentVariableW(L"NP3_CROSS_TEST", nullptr);
     reset();
-    StrgReset(first, L"https://example.test/?q=${SEL}");
+    first = L"https://example.test/?q=${SEL}";
     std::wstring invalidSelection;
     check("encoder rejects an unpaired UTF-16 surrogate",
         _AppendEncodedWebTemplateSelection(invalidSelection, std::wstring(1, static_cast<WCHAR>(0xD800)), false)
         == ERROR_NO_UNICODE_TRANSLATION && invalidSelection.empty());
     reset();
-    StrgReset(first, L"https://example.test/?q=${SEL}");
+    first = L"https://example.test/?q=${SEL}";
     selectionBufferGrowthFails = true;
     RunAction();
     check("selection token allocation failure reports without launching",
         launches.empty() && !failNextNew && reportedError == ERROR_OUTOFMEMORY && reportedErrors == 1);
     reset();
-    StrgReset(first, L"https://example.test/?q=${SEL}");
+    first = L"https://example.test/?q=${SEL}";
     selection = L"a long selection requiring UTF-8 allocation";
     encodingBufferGrowthFails = true;
     RunAction();
     check("selection UTF-8 allocation failure reports without launching",
         launches.empty() && !failNextNew && reportedError == ERROR_OUTOFMEMORY && reportedErrors == 1);
     reset();
-    StrgReset(first, L"https://example.test/?q=${SEL}");
+    first = L"https://example.test/?q=${SEL}";
     selectionDocument = "one\ntwo\nthree";
     selectionRanges = { { 4, 7 }, { 0, 3 }, { 8, 13 } };
     RunAction();
     check("multi-selection token follows clipboard stream order",
         launches.size() == 1 && launches[0].file == L"https://example.test/?q=two%20one%20three");
     reset();
-    StrgReset(first, L"https://example.test/?q=${SEL}");
+    first = L"https://example.test/?q=${SEL}";
     selectionDocument = "one\ntwo\nthree";
     selectionRanges = { { 8, 13 }, { 0, 3 }, { 4, 7 } };
     rectangularSelection = true;
@@ -838,14 +733,14 @@ int wmain() {
     check("rectangular selection token follows clipboard row order",
         launches.size() == 1 && launches[0].file == L"https://example.test/?q=one%20two%20three");
     reset();
-    StrgReset(first, L"https://example.test/?q=${SEL}");
+    first = L"https://example.test/?q=${SEL}";
     selectionDocument = "a\r\nb\tc";
     selectionRanges = { { 0, 4 }, { 4, 6 } };
     RunAction();
     check("multi-selection token replaces CRLF and tabs without dropping content",
         launches.size() == 1 && launches[0].file == L"https://example.test/?q=a%20b%20%20c");
     reset();
-    StrgReset(first, L"https://example.test/?q=${SEL}&q2=${SEL}");
+    first = L"https://example.test/?q=${SEL}&q2=${SEL}";
     selectionDocument = "%NP3_SEL_TEST%xy";
     selectionRanges = { { 0, 14 }, { 14, 14 }, { 14, 16 } };
     SetEnvironmentVariableW(L"NP3_SEL_TEST", L"expanded");
@@ -857,7 +752,7 @@ int wmain() {
     SetEnvironmentVariableW(L"NP3_SEL_TEST", nullptr);
     SetEnvironmentVariableW(L"20", nullptr);
     reset();
-    StrgReset(first, L"https://example.test/%NP3_SEL_TEST%/${SEL}");
+    first = L"https://example.test/%NP3_SEL_TEST%/${SEL}";
     selectionDocument = "\xCE\xB1\n\xE4\xB8\xAD";
     selectionRanges = { { 0, 2 }, { 3, 6 } };
     SetEnvironmentVariableW(L"NP3_SEL_TEST", L"prefix");
@@ -866,14 +761,14 @@ int wmain() {
         launches.size() == 1 && launches[0].file == L"https://example.test/prefix/%CE%B1%20%E4%B8%AD");
     SetEnvironmentVariableW(L"NP3_SEL_TEST", nullptr);
     reset();
-    StrgReset(first, L"https://example.test/?q=${SEL}");
+    first = L"https://example.test/?q=${SEL}";
     selectionDocument = "a&b\n%20";
     selectionRanges = { { 0, 3 }, { 4, 7 } };
     RunAction();
     check("multi-selection encodes each value but not the generated separator",
         launches.size() == 1 && launches[0].file == L"https://example.test/?q=a%26b%20%2520");
     reset();
-    StrgReset(first, L"https://example.test/?q=${SEL}");
+    first = L"https://example.test/?q=${SEL}";
     selectionDocument = "%NP3_SEL_TEST%x";
     selectionRanges = { { 0, 14 }, { 14, 15 } };
     SetEnvironmentVariableW(L"NP3_SEL_TEST", L"a\r\nb\tc");
@@ -882,20 +777,20 @@ int wmain() {
         launches.size() == 1 && launches[0].file == L"https://example.test/?q=a%20b%20c%20x");
     SetEnvironmentVariableW(L"NP3_SEL_TEST", nullptr);
     reset();
-    StrgReset(first, L"https://example.test/?q=${SEL}");
+    first = L"https://example.test/?q=${SEL}";
     selectionDocument = "abc";
     selectionRanges = { { 0, 0 }, { 2, 2 } };
     RunAction();
     check("empty multi-selection does not launch", launches.empty() && reportedErrors == 0);
     reset();
-    StrgReset(first, L"https://example.test/?q=${SEL}");
+    first = L"https://example.test/?q=${SEL}";
     selectionDocument.assign("a\0b", 3);
     selectionRanges = { { 0, 3 }, { 3, 3 } };
     RunAction();
     check("multi-selection containing NUL is rejected rather than launched partially",
         launches.empty() && reportedError == ERROR_INVALID_DATA && reportedErrors == 1);
     reset();
-    StrgReset(first, L"https://example.test/?q=${SEL}");
+    first = L"https://example.test/?q=${SEL}";
     selectionDocument = "one\ntwo";
     selectionRanges = { { 0, 3 }, { 4, 7 } };
     environmentExpansionFails = true;
@@ -903,7 +798,7 @@ int wmain() {
     check("multi-selection environment expansion failure reports without launching",
         launches.empty() && reportedError == ERROR_ACCESS_DENIED && reportedErrors == 1);
     reset();
-    StrgReset(first, L"https://example.test/?q=${SEL}");
+    first = L"https://example.test/?q=${SEL}";
     selectionDocument = "long selectionabcdefgh";
     selectionRanges = { { 0, 14 }, { 14, 22 } };
     multiSelectionAllocationFails = true;
@@ -911,7 +806,7 @@ int wmain() {
     check("multi-selection allocation failure reports without launching",
         launches.empty() && !failNextNew && reportedError == ERROR_OUTOFMEMORY && reportedErrors == 1);
     reset();
-    StrgReset(first, L"https://example.test/?q=%s");
+    first = L"https://example.test/?q=%s";
     selectionDocument = "one\ntwo";
     selectionRanges = { { 4, 7 }, { 0, 3 } };
     selection = L"two\none";
@@ -934,26 +829,17 @@ int wmain() {
     for (LPCWSTR input : { L"https://example.test/", L"file:///D:/folder/file.txt" }) {
         reset();
         failUrlConversion = true;
-#if CHECKED_HYPERLINK_CONVERSION
         check("failed hyperlink conversion reports without launching",
             !RunHyperlinkShell(input, SW_SHOWNOACTIVATE, true) && launches.empty() && reportedErrors == 1
             && reportedError == ERROR_INVALID_DATA
             && foregroundLocks == 1 && foregroundRestores == 1 && foregroundTimers == 1);
-#else
-        check("failed hyperlink conversion currently still launches",
-            RunHyperlinkShell(input, SW_SHOWNOACTIVATE, true) && launches.size() == 1 && reportedErrors == 0
-            && foregroundLocks == 1 && foregroundRestores == 1 && foregroundTimers == 1);
-#endif
     }
-#if CHECKED_HYPERLINK_CONVERSION
     reset();
     failUrlConversion = true;
     urlConversionError = HRESULT_FROM_WIN32(ERROR_INSUFFICIENT_BUFFER);
     check("hyperlink conversion reports Win32 failure codes",
         !RunHyperlinkShell(L"https://example.test/", SW_SHOWNORMAL) && launches.empty()
         && reportedErrors == 1 && reportedError == ERROR_INSUFFICIENT_BUFFER);
-#endif
-#if STD_HYPERLINK_DIRECTORY
     reset();
     Paths.CurrentFile = L"C:\\a-directory-long-enough-to-allocate\\file.txt";
     directoryAllocationFails = true;
@@ -966,52 +852,50 @@ int wmain() {
     check("file hyperlink aborts when its directory snapshot fails",
         !RunHyperlinkShell(L"file:///D:/a-directory-long-enough-to-allocate/file.txt", SW_SHOWNORMAL)
         && launches.empty() && reportedErrors == 1 && reportedError == ERROR_OUTOFMEMORY && !failNextNew);
-#endif
     reset();
-    StrgReset(app, L"C:\\Browser\\browser.exe");
-    StrgReset(arguments, L"--new-window \"${URL}\"");
+    app = L"C:\\Browser\\browser.exe";
+    arguments = L"--new-window \"${URL}\"";
     Settings.SaveBeforeRunningTools = true;
     RunAction(CMD_WEBACTION2);
     check("second slot and shared browser arguments", launches.size() == 1
-        && launches[0].file == StrgGet(app)
+        && launches[0].file == app.c_str()
         && launches[0].arguments == L"--new-window \"https://example.test/second/selected text\""
         && launches[0].mask == SEE_MASK_DEFAULT);
     check("legacy templates do not save", saves == 0);
-    StrgReset(arguments, L"");
+    arguments = L"";
     launches.clear();
     RunAction();
     check("legacy empty arguments remain unchanged", launches.size() == 1
         && launches[0].arguments.empty() && reportedError == 0);
-    StrgReset(arguments, L"--new-window");
+    arguments = L"--new-window";
     launches.clear();
     RunAction();
     check("legacy arguments without URL token remain unchanged", launches.size() == 1
         && launches[0].arguments == L"--new-window" && reportedError == 0 && saves == 0);
-    StrgReset(arguments, L"${URL}|${URL}");
+    arguments = L"${URL}|${URL}";
     selection = L"${URL}";
     launches.clear();
     RunAction();
     check("browser arguments replace each token without reprocessing inserted URL",
         launches.size() == 1
         && launches[0].arguments == L"https://example.test/?q=${URL}|https://example.test/?q=${URL}");
-    StrgReset(first, L"%s");
-    StrgReset(arguments, L"--${URL}${URL}end");
+    first = L"%s";
+    arguments = L"--${URL}${URL}end";
     selection = L"\nignored";
     launches.clear();
     RunAction();
     check("empty URL removes adjacent browser argument tokens",
         launches.size() == 1 && launches[0].arguments == L"--end");
-    StrgReset(first, L"https://example.test/?q=%s");
-    StrgReset(arguments, L"--open \"${URL}\"");
+    first = L"https://example.test/?q=%s";
+    arguments = L"--open \"${URL}\"";
     selection = L"selected text";
     launches.clear();
-#if WEB_TEMPLATE_STD_ARGS
     browserArgumentsGrowthFails = true;
     RunAction();
     check("browser argument allocation failure reports without launch",
         launches.empty() && !failNextNew && reportedError == ERROR_OUTOFMEMORY && reportedErrors == 1);
     reset();
-    StrgReset(arguments, L"${URL}");
+    arguments = L"${URL}";
     std::wstring unchangedArguments = L"unchanged";
     failNextNew = true;
     check("browser argument replacement failure preserves the previous result",
@@ -1022,28 +906,21 @@ int wmain() {
     check("empty argument text is treated as empty",
         PrepareTestBrowserArguments(L"https://example.test/", unchangedArguments) && unchangedArguments.empty());
     reset();
-#else
-    browserArgumentReplacementFails = true;
-    RunAction();
-    check("failed browser argument replacement currently launches unexpanded token",
-        launches.size() == 1 && launches[0].arguments == L"--open \"${URL}\"" && reportedErrors == 0);
-    browserArgumentReplacementFails = false;
-#endif
     reset();
-    StrgReset(app, L"C:\\Browser\\browser.exe");
-    StrgReset(arguments, L"--open \"${URL}\" \"${URL}\"");
+    app = L"C:\\Browser\\browser.exe";
+    arguments = L"--open \"${URL}\" \"${URL}\"";
     check("hyperlink browser replaces all URL tokens without reprocessing the URL",
         RunHyperlinkBrowser(L"https://example.test/${URL}", Paths.CurrentFile.c_str(), SW_SHOWNOACTIVATE)
-        && launches.size() == 1 && launches[0].file == StrgGet(app)
+        && launches.size() == 1 && launches[0].file == app.c_str()
         && launches[0].arguments == L"--open \"https://example.test/${URL}\" \"https://example.test/${URL}\""
         && launches[0].directory == Paths.CurrentFile.c_str()
         && launches[0].mask == SEE_MASK_DEFAULT && launches[0].show == SW_SHOWNOACTIVATE);
-    StrgReset(arguments, L"");
+    arguments = L"";
     launches.clear();
     check("empty hyperlink browser arguments fall back to the URL",
         RunHyperlinkBrowser(L"https://example.test/", Paths.CurrentFile.c_str(), SW_SHOWNORMAL)
         && launches.size() == 1 && launches[0].arguments == L"https://example.test/");
-    StrgReset(arguments, L"--new-window");
+    arguments = L"--new-window";
     launches.clear();
     check("hyperlink browser arguments without a URL token remain unchanged",
         RunHyperlinkBrowser(L"https://example.test/", Paths.CurrentFile.c_str(), SW_SHOWNORMAL)
@@ -1055,7 +932,6 @@ int wmain() {
         && launches.size() == 1 && reportedErrors == 0);
     launchResult = true;
     launches.clear();
-#if WEB_TEMPLATE_SHARED_ARGS
     reportedError = 0;
     reportedErrors = 0;
     failNextNew = true;
@@ -1065,19 +941,18 @@ int wmain() {
     app = L"browser";
     reportedError = 0;
     reportedErrors = 0;
-    StrgReset(arguments, L"${URL}");
+    arguments = L"${URL}";
     failNextNew = true;
     check("hyperlink URL replacement allocation failure reports without launching",
         !RunHyperlinkBrowser(L"https://example.test/long-url", Paths.CurrentFile.c_str(), SW_SHOWNORMAL)
         && launches.empty() && !failNextNew && reportedError == ERROR_OUTOFMEMORY && reportedErrors == 1);
     reportedError = 0;
     reportedErrors = 0;
-    StrgReset(arguments, L"--long-argument-template-requiring-allocation");
+    arguments = L"--long-argument-template-requiring-allocation";
     failNextNew = true;
     check("hyperlink argument copy allocation failure reports without launching",
         !RunHyperlinkBrowser(L"https://example.test/", Paths.CurrentFile.c_str(), SW_SHOWNORMAL)
         && launches.empty() && !failNextNew && reportedError == ERROR_OUTOFMEMORY && reportedErrors == 1);
-#endif
     arguments.clear();
     reportedError = 0;
     reportedErrors = 0;
@@ -1100,7 +975,7 @@ int wmain() {
     check("legacy hyperlink context unavailable", !enabled[CMD_WEBACTION1] && !enabled[CMD_WEBACTION2]);
 
     reset();
-    StrgReset(first, L"https://example.test/?q=${SEL}");
+    first = L"https://example.test/?q=${SEL}";
     selectionDocument = "one\ntwo";
     selectionRanges = { { 0, 3 }, { 4, 7 } };
     UpdateMenu(false, true, true, false);
@@ -1129,20 +1004,20 @@ int wmain() {
     check("selection token is disabled outside the selection", !enabled[CMD_WEBACTION1]);
     UpdateMenu(false, true, true, true);
     check("selection token is disabled over a hyperlink", !enabled[CMD_WEBACTION1]);
-    StrgReset(first, L"https://example.test/?q=${SEL}&legacy=%s");
+    first = L"https://example.test/?q=${SEL}&legacy=%s";
     UpdateMenu(false, true, true, false);
     check("mixed selection formats remain disabled for multi-selection", !enabled[CMD_WEBACTION1]);
 
     const auto preview = [&] {
         reset();
-        StrgReset(first, L"${FILE_URL}");
-        StrgReset(app, L"C:\\Browser\\browser.exe");
+        first = L"${FILE_URL}";
+        app = L"C:\\Browser\\browser.exe";
         selection.clear();
     };
     preview();
     RunAction();
     check("file preview without selection", launches.size() == 1
-        && launches[0].file == StrgGet(app)
+        && launches[0].file == app.c_str()
         && launches[0].arguments == L"\"file:///C:/Notes/readme.md\""
         && launches[0].directory == L"C:\\Notes" && saves == 0
         && launches[0].className.empty() && associationQueries == 0);
@@ -1156,21 +1031,19 @@ int wmain() {
     RunAction();
     check("untitled document provides a null Shell directory",
         launches.size() == 1 && launches[0].nullDirectory);
-#if WEB_TEMPLATE_STD_DIRECTORY
     reset();
     Paths.CurrentFile = L"C:\\a-directory-long-enough-to-require-allocation\\file.txt";
     directoryAllocationFails = true;
     RunAction();
     check("directory allocation failure reports and does not launch",
         launches.empty() && !failNextNew && reportedErrors == 1 && reportedError == ERROR_OUTOFMEMORY);
-#endif
     preview();
-    StrgReset(arguments, L"");
+    arguments = L"";
     RunAction();
     check("empty browser arguments still pass the file URL", launches.size() == 1
         && launches[0].arguments == L"file:///C:/Notes/readme.md");
     preview();
-    StrgReset(arguments, L"--new-window");
+    arguments = L"--new-window";
     Settings.SaveBeforeRunningTools = true;
     RunAction();
     check("browser arguments without URL token rejected before saving",
@@ -1182,8 +1055,8 @@ int wmain() {
         && launches[0].arguments == L"\"file:///C:/Notes/readme.md\"");
     UpdateMenu(true, true, false, true);
     check("file menu ignores selection and hyperlink context", enabled[CMD_WEBACTION1] && !enabled[CMD_WEBACTION2]);
-    StrgReset(first, L"https://example.test/?q=%s");
-    StrgReset(second, L"${FILE_URL}");
+    first = L"https://example.test/?q=%s";
+    second = L"${FILE_URL}";
     UpdateMenu(true, false, false, false);
     RunAction(CMD_WEBACTION2);
     check("second slot has independent file mode", !enabled[CMD_WEBACTION1] && enabled[CMD_WEBACTION2]
@@ -1195,7 +1068,7 @@ int wmain() {
     RunAction();
     check("untitled is disabled and never saves or launches", !enabled[CMD_WEBACTION1] && saves == 0 && launches.empty());
     preview();
-    StrgReset(app, L"");
+    app = L"";
     UpdateMenu(true, true, false, true);
     RunAction();
     check("default browser receives file URL without using its extension association",
@@ -1205,14 +1078,14 @@ int wmain() {
         && launches[0].className == defaultBrowserClass
         && (launches[0].mask & SEE_MASK_CLASSNAME) != 0);
     preview();
-    StrgReset(app, L"");
+    app = L"";
     defaultBrowserClass.assign(2048, L'x');
     RunAction();
     check("long default browser class remains intact",
         launches.size() == 1 && launches[0].className == defaultBrowserClass
         && associationQueries == 2 && reportedErrors == 0);
     preview();
-    StrgReset(app, L"");
+    app = L"";
     zeroAssociationLength = true;
     Settings.SaveBeforeRunningTools = true;
     RunAction();
@@ -1220,10 +1093,10 @@ int wmain() {
         launches.empty() && saves == 0 && associationQueries == 1
         && reportedError == ERROR_NO_ASSOCIATION && reportedErrors == 1);
     preview();
-    StrgReset(app, L"");
-    StrgReset(arguments, L"--ignored-explicit-browser-arguments");
-    StrgReset(first, L"https://example.test/?q=%s");
-    StrgReset(second, L"${FILE_URL}");
+    app = L"";
+    arguments = L"--ignored-explicit-browser-arguments";
+    first = L"https://example.test/?q=%s";
+    second = L"${FILE_URL}";
     Paths.CurrentFile = L"C:\\Notes\\a b#100%.md";
     Settings.SaveBeforeRunningTools = true;
     RunAction(CMD_WEBACTION2);
@@ -1232,7 +1105,7 @@ int wmain() {
         && launches[0].file == L"file:///C:/Notes/a%20b%23100%25.md"
         && launches[0].arguments.empty() && launches[0].className == defaultBrowserClass);
     preview();
-    StrgReset(app, L"");
+    app = L"";
     Paths.CurrentFile.clear();
     Settings.SaveBeforeRunningTools = true;
     UpdateMenu(true, false, false, false);
@@ -1241,7 +1114,7 @@ int wmain() {
         !enabled[CMD_WEBACTION1] && associationQueries == 0 && saves == 0 && launches.empty());
     for (const bool failOnRead : { false, true }) {
         preview();
-        StrgReset(app, L"");
+        app = L"";
         associationError = HRESULT_FROM_WIN32(ERROR_NO_ASSOCIATION);
         associationFailureOnRead = failOnRead;
         Settings.SaveBeforeRunningTools = true;
@@ -1251,7 +1124,7 @@ int wmain() {
             && associationQueries == (failOnRead ? 2 : 1));
     }
     preview();
-    StrgReset(app, L"");
+    app = L"";
     associationError = E_POINTER;
     associationFailureOnRead = true;
     Settings.SaveBeforeRunningTools = true;
@@ -1259,7 +1132,6 @@ int wmain() {
     check("undersized browser-query buffer reports a buffer error, not invalid pointer",
         launches.empty() && saves == 0 && reportedError == ERROR_INSUFFICIENT_BUFFER
         && associationQueries == 2);
-#if WEB_TEMPLATE_STD_BROWSER
     preview();
     associationError = E_FAIL;
     associationFailureOnRead = true;
@@ -1267,7 +1139,6 @@ int wmain() {
     check("failed browser read does not publish a partial result",
         _GetDefaultBrowserClass(unchangedBrowserClass) == E_FAIL
         && unchangedBrowserClass == L"unchanged" && associationQueries == 2);
-#endif
     reset();
     browserBufferGrowthFails = true;
     Settings.SaveBeforeRunningTools = true;
@@ -1277,38 +1148,23 @@ int wmain() {
         && reportedError == ERROR_OUTOFMEMORY && reportedErrors == 1);
     preview();
     Settings.SaveBeforeRunningTools = true;
-#if !WEB_TEMPLATE_STD_TARGET
-    check("unallocated file-preview target reports failure before saving or conversion",
-        !_PrepareWebTemplate(StrgGet(first), nullptr) && saves == 0 && conversionCalls == 0
-        && reportedError == ERROR_OUTOFMEMORY && reportedErrors == 1);
-    preview();
-    Settings.SaveBeforeRunningTools = true;
-    HSTRINGW freshTarget = StrgCreate(nullptr);
-    const bool lazyTarget = freshTarget && !StrgGet(freshTarget);
-    const bool preparedTarget = _PrepareWebTemplate(StrgGet(first), freshTarget);
-    check("fresh production string initializes before allocation is checked",
-        lazyTarget && preparedTarget && std::wstring(StrgGet(freshTarget)) == L"file:///C:/Notes/readme.md"
-        && saves == 1 && conversionCalls == 1 && reportedErrors == 0);
-    StrgDestroy(freshTarget);
-#else
     std::wstring target = L"old";
     failNextNew = true;
     check("target allocation failure preserves the previous value",
-        !_PrepareWebTemplate(StrgGet(first), target, app, arguments) && target == L"old" && !failNextNew
+        !_PrepareWebTemplate(first.c_str(), target, app, arguments) && target == L"old" && !failNextNew
         && saves == 0 && conversionCalls == 0 && reportedError == ERROR_OUTOFMEMORY);
     preview();
     std::wstring alias = L"${FILE_URL}";
     check("target may alias the source template",
         _PrepareWebTemplate(alias.c_str(), alias, app, arguments) && alias == L"file:///C:/Notes/readme.md");
-#endif
     preview();
-    StrgReset(app, L"");
+    app = L"";
     defaultBrowserClass.clear();
     RunAction();
     check("empty default browser class never uses file association",
         launches.empty() && reportedError == ERROR_NO_ASSOCIATION);
     preview();
-    StrgReset(app, L"");
+    app = L"";
     launchResult = false;
     RunAction();
     check("default browser launch failure reports once without shell error UI or association retry",
@@ -1319,10 +1175,10 @@ int wmain() {
     associationError = HRESULT_FROM_WIN32(ERROR_NO_ASSOCIATION);
     RunAction();
     check("explicit browser overrides missing default browser",
-        launches.size() == 1 && launches[0].file == StrgGet(app) && associationQueries == 0
+        launches.size() == 1 && launches[0].file == app.c_str() && associationQueries == 0
         && reportedError == 0);
     preview();
-    StrgReset(first, L"");
+    first = L"";
     UpdateMenu(false, false, true, false);
     RunAction();
     check("empty template is disabled", !enabled[CMD_WEBACTION1] && launches.empty());
@@ -1384,7 +1240,7 @@ int wmain() {
         check("file URL preserves special characters and UNC identity", matches);
     }
     preview();
-    StrgReset(first, L"${FILE_URL}#again=${FILE_URL}");
+    first = L"${FILE_URL}#again=${FILE_URL}";
     RunAction();
     check("all file tokens replaced", launches.size() == 1
         && launches[0].arguments == L"\"file:///C:/Notes/readme.md#again=file:///C:/Notes/readme.md\"");
@@ -1396,20 +1252,19 @@ int wmain() {
     check("legacy selection expands environment variables after formatting",
         launches.size() == 1 && launches[0].file == L"https://example.test/?q=prefix%20/");
     preview();
-    StrgReset(first, L"%NP3_WEBTEMPLATE_TEST%${FILE_URL}");
+    first = L"%NP3_WEBTEMPLATE_TEST%${FILE_URL}";
     Paths.CurrentFile = L"C:\\Notes\\%NP3_WEBTEMPLATE_TEST%.md";
     RunAction();
     check("environment expansion precedes literal URL insertion", launches.size() == 1
         && launches[0].arguments == L"\"prefix%20/file:///C:/Notes/%25NP3_WEBTEMPLATE_TEST%25.md\"");
     preview();
-    StrgReset(first, L"%NP3_WEBTEMPLATE_TEST%${FILE_URL}");
+    first = L"%NP3_WEBTEMPLATE_TEST%${FILE_URL}";
     environmentExpansionFails = true;
     RunAction();
-#if WEB_TEMPLATE_STD_TARGET
     check("environment expansion failure reports an error without launch",
         launches.empty() && reportedErrors == 1 && reportedError == ERROR_ACCESS_DENIED);
     preview();
-    StrgReset(first, L"%NP3_WEBTEMPLATE_TEST%${FILE_URL}");
+    first = L"%NP3_WEBTEMPLATE_TEST%${FILE_URL}";
     environmentExpansionFails = true;
     environmentFailureOnRead = true;
     RunAction();
@@ -1421,7 +1276,7 @@ int wmain() {
     check("environment buffer allocation failure reports without launching",
         launches.empty() && !failNextNew && reportedErrors == 1 && reportedError == ERROR_OUTOFMEMORY);
     preview();
-    StrgReset(first, L"%NP3_WEBTEMPLATE_TEST%${FILE_URL}");
+    first = L"%NP3_WEBTEMPLATE_TEST%${FILE_URL}";
     environmentRetriesRemaining = 1;
     RunAction();
     check("environment expansion retries a changed required size",
@@ -1433,26 +1288,21 @@ int wmain() {
     check("repeated environment growth stops without launching",
         launches.empty() && environmentReadCalls == 3 && reportedErrors == 1
         && reportedError == ERROR_INSUFFICIENT_BUFFER);
-#else
-    check("baseline environment expansion failure leaves the variable unexpanded",
-        launches.size() == 1 && launches[0].arguments == L"\"%NP3_WEBTEMPLATE_TEST%file:///C:/Notes/readme.md\""
-        && reportedErrors == 0);
-#endif
     SetEnvironmentVariableW(L"NP3_WEBTEMPLATE_TEST", nullptr);
     preview();
-    StrgReset(first, L"${FILE_URL}?selection=%s");
+    first = L"${FILE_URL}?selection=%s";
     Settings.SaveBeforeRunningTools = true;
     RunAction();
     check("mixed file and selection templates rejected before save",
         launches.empty() && saves == 0 && reportedError == ERROR_INVALID_PARAMETER);
     preview();
-    StrgReset(first, L"${FILE_URL}?selection=${SEL}");
+    first = L"${FILE_URL}?selection=${SEL}";
     Settings.SaveBeforeRunningTools = true;
     RunAction();
     check("mixed file and selection tokens rejected before save",
         launches.empty() && saves == 0 && reportedError == ERROR_INVALID_PARAMETER);
     preview();
-    StrgReset(first, L"${FILE_URL}?selection=%NP3_SEL_TOKEN_TEST%");
+    first = L"${FILE_URL}?selection=%NP3_SEL_TOKEN_TEST%";
     SetEnvironmentVariableW(L"NP3_SEL_TOKEN_TEST", L"${SEL}");
     Settings.SaveBeforeRunningTools = true;
     RunAction();
@@ -1506,13 +1356,13 @@ int wmain() {
     UpdateMenuOn(context, true, false, false, false);
     check("repeated popup initialization does not duplicate shortcuts",
         MenuText(context, CMD_WEBACTION1) == L"Preview current file\tCtrl+Shift+1");
-    StrgReset(first, L"https://example.test/?q=%s");
-    StrgReset(second, L"${FILE_URL}");
+    first = L"https://example.test/?q=%s";
+    second = L"${FILE_URL}";
     UpdateMenuOn(context, true, false, false, false);
     check("second popup slot independently enables file mode without selection",
         (GetMenuState(context, CMD_WEBACTION1, MF_BYCOMMAND) & MF_GRAYED) != 0
         && GetMenuState(context, CMD_WEBACTION2, MF_BYCOMMAND) == MF_ENABLED);
-    StrgReset(app, L"");
+    app = L"";
     UpdateMenuOn(context, true, false, false, false);
     check("popup enables default-browser file preview without selection or association queries",
         GetMenuState(context, CMD_WEBACTION2, MF_BYCOMMAND) == MF_ENABLED && associationQueries == 0);
@@ -1595,8 +1445,8 @@ int wmain() {
     RunAction(CMD_WEBACTION1);
     RunAction(CMD_WEBACTION3);
     check("existing first-slot preview is preserved rather than migrated",
-        std::wstring(StrgGet(first)) == L"${FILE_URL}" && std::wstring(Settings2.WebTmpl1MenuName) == L"Existing preview"
-        && std::wstring(StrgGet(second)) == L"https://custom.test/%s" && launches.size() == 2
+        first == L"${FILE_URL}" && std::wstring(Settings2.WebTmpl1MenuName) == L"Existing preview"
+        && second == L"https://custom.test/%s" && launches.size() == 2
         && launches[0].file == launches[1].file && launches[1].className == defaultBrowserClass);
     reset();
     iniValues[L"WebTemplate3"] = L"https://example.test/third/%s";
@@ -1651,10 +1501,10 @@ int wmain() {
             *value == L"prior" && !failNextNew && settingsDiagnostics == previousDiagnostics + 1);
     }
     reset();
-    StrgReset(app, L"C:\\Browser\\browser.exe");
+    app = L"C:\\Browser\\browser.exe";
     RunAction(CMD_WEBACTION3);
     check("third slot honors the shared explicit browser override",
-        launches.size() == 1 && launches[0].file == StrgGet(app)
+        launches.size() == 1 && launches[0].file == app.c_str()
         && launches[0].arguments == L"\"file:///C:/Notes/readme.md\"" && associationQueries == 0);
 
     reset();

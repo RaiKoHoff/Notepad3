@@ -18,8 +18,7 @@ Notepad3 is a Windows-only Win32 C/C++ text editor built on Scintilla/Lexilla, d
 | `src\Config\Config.cpp/h` | INI load/save and MRU |
 | `src\Encoding.cpp/h` | Character encoding detection/conversion |
 | `src\SciCall.h` | Type-safe wrappers for Scintilla direct calls |
-| `src\DynStrg.cpp/h` | `HSTRINGW` dynamic wide-string handle |
-| `src\PathLib.cpp/h` | `HPATHL` path handle and long-path-aware Win32 wrappers |
+| `src\PathLib.cpp/h` | Path text transforms and long-path-aware Win32 wrappers |
 | `src\TypeDefs.h` | `DocPos`, `DocLn`, `cpi_enc_t`, OS targeting, compiler macros |
 | `src\MuiLanguage.cpp/h` | MUI language DLL loading |
 | `src\StyleLexers\styleLex<name>.c` / `.cpp` | Per-language `EDITLEXER` definitions |

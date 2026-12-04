@@ -6,7 +6,6 @@
 *                                                                             *
 * PathLib.h                                                                   *
 *   Definition for dynamic wide char Long Path handling                       *
-*   Based on DynStrg module                                                   *
 *                                                                             *
 *                                                  (c) Rizonesoft 2008-2026   *
 *                                                    https://rizonesoft.com   *
@@ -20,7 +19,6 @@
 ///#include <pathcch.h>
 
 #include "TypeDefs.h"
-#include "DynStrg.h"
 
 #ifdef __cplusplus
 extern "C++" {
@@ -30,8 +28,6 @@ extern "C++" {
 DWORD Path_ExpandCommandLine(std::wstring& command);
 DWORD Path_ExpandToolSetting(std::wstring& command);
 DWORD Path_ExpandEnvironment(std::wstring& text);
-// Handle form of Path_ExpandEnvStringsText.
-bool Path_ExpandEnvStringsChecked(HPATHL path);
 // Resolves folder tokens, strips quotes and expands variables; false and path unchanged on failure.
 bool Path_ExpandEnvStringsText(std::wstring& path);
 // Compares without normalizing, as the form below does with normalize false; allocation-free.
@@ -50,7 +46,6 @@ bool Path_RelativePathToText(std::wstring& recv, LPCWSTR from, DWORD attr_from, 
 // For each known variable whose value starts path, replaces every occurrence with %VAR%; earlier
 // replacements stay when a later one fails.
 bool Path_UnExpandEnvStringsText(std::wstring& path);
-bool Path_GetKnownFolderChecked(REFKNOWNFOLDERID folder, HPATHL output, bool* failed);
 // Leaves output unchanged when the folder is unavailable; failed reports an out-of-memory lookup.
 // Assignment can throw.
 bool Path_GetKnownFolderText(REFKNOWNFOLDERID folder, std::wstring& output, bool* failed = nullptr);
@@ -61,11 +56,13 @@ bool Path_GetModuleFilePathText(std::wstring& output);
 bool Path_GetAppDirectoryText(std::wstring& output);
 // Shares the current-directory cache; leaves output unchanged on initialization failure. Copying can throw.
 bool Path_GetCurrentDirectoryText(std::wstring& output);
+// Empties the module, application-directory and current-directory caches; they refill on next use.
+void Path_ReleaseCaches();
 bool Path_CreateFavLnkPath(LPCWSTR linkName, LPCWSTR target, LPCWSTR directory);
 DWORD Path_BrowseDirectoryText(HWND owner, LPCWSTR title, std::wstring& directory);
-// Joins and canonicalizes as Path_Append does; leaves path unchanged on failure.
+// Joins with a backslash where needed and canonicalizes; leaves path unchanged on failure.
 bool Path_AppendText(std::wstring& path, LPCWSTR more);
-// Replaces the extension as Path_RenameExtension does. Assignment can throw.
+// Replaces the extension with ext, adding the dot when missing; an empty ext removes it. Assignment can throw.
 void Path_RenameExtensionText(std::wstring& path, LPCWSTR ext);
 HANDLE Path_FindFirstFilePath(LPCWSTR path, LPWIN32_FIND_DATAW findData);
 // S_OK: created; HRESULT_FROM_WIN32(ERROR_ALREADY_EXISTS): directory already exists (FAILED() is true - compare explicitly);
@@ -116,11 +113,6 @@ bool Path_GetLnkPathText(LPCWSTR link, std::wstring* target);
 __forceinline size_t max_sz(const size_t x, const size_t y) { return (x < y) ? y : x; }
 // ----------------------------------------------------------------------------
 
-__forceinline LPCWSTR PTHAPI Path_Get(HPATHL hpth)
-{
-    return StrgGet((HSTRINGW)hpth);
-}
-
 __forceinline bool IsReadOnly(const DWORD dwFileAttr)
 {
     return ((dwFileAttr != INVALID_FILE_ATTRIBUTES) && (dwFileAttr & FILE_ATTRIBUTE_READONLY));
@@ -138,48 +130,7 @@ __forceinline bool IsExistingDirectory(const DWORD dwFileAttr)
 
 // ----------------------------------------------------------------------------
 
-// ----------------------------------------------------------------------------
-// ----------------------------------------------------------------------------
-
-
-
-/**************************************************/
-/*                                                */
-/*          DYNAMIC WIDCHAR LONG PATH             */
-/*                                                */
-/**************************************************/
-
-HPATHL PTHAPI          Path_Allocate(LPCWSTR path);
-void PTHAPI            Path_Release(HPATHL hpth);
-void PTHAPI            Path_Empty(HPATHL hpth, bool truncate);
-int PTHAPI             Path_Reset(HPATHL hpth, LPCWSTR path);
-size_t PTHAPI          Path_GetLength(HPATHL hpth);
-HPATHL PTHAPI          Path_Copy(const HPATHL hpth);
-bool PTHAPI            Path_Append(HPATHL hpth, LPCWSTR more);
-void PTHAPI            Path_Swap(HPATHL hpth1, HPATHL hpth2);
-
-bool PTHAPI            Path_FixBackslashes(HPATHL hpth_in_out);
-bool PTHAPI            Path_Canonicalize(HPATHL hpth_in_out);
-bool PTHAPI            Path_IsEmpty(const HPATHL hpth);
-inline bool PTHAPI     Path_IsNotEmpty(const HPATHL hpth) { return !Path_IsEmpty(hpth); };
-
-bool PTHAPI            Path_RenameExtension(HPATHL hpth, LPCWSTR ext);
-void PTHAPI            Path_GetModuleFilePath(HPATHL hpth_out);
-void PTHAPI            Path_GetAppDirectory(HPATHL hpth_out);
-bool PTHAPI            Path_GetCurrentDirectory(HPATHL hpth_out);
-
-bool PTHAPI            Path_CreateDeskLnk(LPCWSTR pszDocumentPath, LPCWSTR pszDescription);
-bool PTHAPI            Path_GetKnownFolder(REFKNOWNFOLDERID rfid, HPATHL hpth_out);
-
-
-
-// ============================================================================
-// Duplicates for INTERMEDIATE DEV
-// ============================================================================
-
-bool PTHAPI Path_IsExistingDirectory(const HPATHL hpth);
-bool PTHAPI Path_IsExistingFile(const HPATHL hpth);
-bool PTHAPI PathIsExistingFile(LPCWSTR pszPath);
+bool PTHAPI Path_CreateDeskLnk(LPCWSTR pszDocumentPath, LPCWSTR pszDescription);
 
 
 // ============================================================================

@@ -2,7 +2,6 @@
 #include <cstdio>
 #include <cstdlib>
 #include <vector>
-#include "MRUDialogMode.inc"
 
 extern "C" {
 GLOBALS_T Globals{};
@@ -36,9 +35,7 @@ extern "C" DWORD_PTR WINAPI TestMRUGetFileInfo(LPCWSTR, DWORD, SHFILEINFOW* info
 #define IDC_MRU_COPY_FILENAME 1006
 #define IDC_FILEMRU_UPDATE_VIEW 1007
 #define IDS_MUI_ERR_MRUDLG 1008
-#if MRU_TEXT_RESULT
 #define IDD_MUI_FILEMRU 1009
-#endif
 #define COUNTOF(a) ARRAYSIZE(a)
 
 static std::vector<std::wstring> rows;
@@ -47,17 +44,9 @@ static int failInsert = -1;
 static bool failGet;
 static bool failClear;
 static bool redirectGet;
-static bool failPathAllocation;
-static bool failPathCopy;
 static bool failAbsolute;
 static bool failTask;
 static bool throwAbsolute;
-static int pathReleases;
-#if MRU_TEXT_RESULT
-static bool failPublication;
-#else
-static bool failResultGrowth;
-#endif
 static int errors;
 static DWORD lastError;
 static int deleted = -1;
@@ -68,11 +57,7 @@ static bool enabledOK;
 static bool enabledRemove;
 static bool browseOK;
 static std::wstring browseResult;
-#if MRU_TEXT_RESULT
 static std::wstring resultPath;
-#else
-static HPATHL resultPath;
-#endif
 static void* dialogData;
 static bool reenterInsert;
 static bool reenterSelection;
@@ -157,45 +142,11 @@ static BOOL TestSetItemState(HWND, int, UINT, UINT) {
 #define ListView_SetColumnWidth TestSetColumnWidth
 #define ListView_SetItemState TestSetItemState
 
-static HPATHL TestPathAllocate(LPCWSTR text) {
-    if (failPathAllocation) { return nullptr; }
-    return Path_Allocate(text);
-}
-#if MRU_TEXT_PATH
 static bool TestPathAbsolute(std::wstring& path, bool expand) {
     if (throwAbsolute) { throw std::bad_alloc(); }
     return !failAbsolute && Path_AbsoluteFromAppText(path, expand);
 }
-#else
-static HPATHL TestPathCopy(HPATHL path) {
-    if (failPathCopy) { return nullptr; }
-    return Path_Copy(path);
-}
-#if !MRU_TEXT_RESULT
-static LPWSTR TestPathWriteAccessBuf(HPATHL path, size_t length) {
-    return Path_WriteAccessBuf(path, failResultGrowth ? 0 : length);
-}
-#endif
-static bool TestPathAbsolute(HPATHL path, bool expand) {
-    if (throwAbsolute) { throw std::bad_alloc(); }
-    return !failAbsolute && Path_AbsoluteFromAppChecked(path, expand);
-}
-#endif
-static void TestPathRelease(HPATHL path) {
-    if (path) { ++pathReleases; }
-    Path_Release(path);
-}
-#define Path_Allocate TestPathAllocate
-#if MRU_TEXT_PATH
 #define Path_AbsoluteFromAppText TestPathAbsolute
-#else
-#define Path_Copy TestPathCopy
-#if !MRU_TEXT_RESULT
-#define Path_WriteAccessBuf TestPathWriteAccessBuf
-#endif
-#define Path_AbsoluteFromAppChecked TestPathAbsolute
-#endif
-#define Path_Release TestPathRelease
 
 static bool MRU_FindPath(LPMRULIST, LPCWSTR, int* item) { *item = currentRow; return currentRow >= 0; }
 static bool MRU_Delete(LPMRULIST, int item) { deleted = item; return true; }
@@ -213,40 +164,24 @@ static void DialogEnableControl(HWND, int id, bool enabled) {
     if (id == IDC_REMOVE) { enabledRemove = enabled; }
 }
 static int parentChecks;
-#if MRU_TEXT_PATH
-using TestFolder = LPCWSTR;
-#define TEST_FOLDER(path) Path_Get(path)
 static bool _FindExistingParentDir(std::wstring&) { ++parentChecks; return true; }
-#else
-using TestFolder = HPATHL;
-#define TEST_FOLDER(path) (path)
-static bool _FindExistingParentDir(HPATHL) { ++parentChecks; return true; }
-static void _GetParentDir(HPATHL) {}
-#endif
-#include "ShellPathMode.inc"
-#if STANDARD_SHELL_PATH
 static int reveals, folderOpens, clipboardWrites;
 static DWORD revealError, folderError;
 static bool revealSuccess, failShellPreparation;
 static bool _ShellRevealInExplorer(LPCWSTR, DWORD* error) {
     ++reveals; *error = revealError; return revealSuccess;
 }
-static bool _ShellOpenFolderInExplorer(HWND, TestFolder, DWORD* error) {
+static bool _ShellOpenFolderInExplorer(HWND, LPCWSTR, DWORD* error) {
     ++folderOpens; *error = folderError; return folderError == ERROR_SUCCESS;
 }
-#else
-static bool ShellRevealInExplorer(HPATHL) { return true; }
-static bool _ShellOpenFolderInExplorer(HWND, HPATHL) { return true; }
-#endif
 #include "ShellPath.inc"
-#if STANDARD_SHELL_PATH
 static int parseCalls, selectCalls, freeCalls, shellCalls;
 static bool parseSuccess = true;
 static std::wstring shellArgument;
-static HPATHL mutateOnParse;
+static std::wstring* mutateOnParse;
 static HRESULT TestParse(LPCWSTR path, IBindCtx*, PIDLIST_ABSOLUTE* pidl, SFGAOF, SFGAOF*) {
     ++parseCalls;
-    if (mutateOnParse) { Path_Reset(mutateOnParse, L"changed"); }
+    if (mutateOnParse) { *mutateOnParse = L"changed"; }
     shellArgument = path;
     *pidl = parseSuccess ? reinterpret_cast<PIDLIST_ABSOLUTE>(1) : nullptr;
     return parseSuccess ? S_OK : E_FAIL;
@@ -276,9 +211,6 @@ static DWORD TestPathForShell(LPCWSTR path, std::wstring& result) {
 }
 #define _PathForShell TestPathForShell
 static bool TestClipboard(HWND, LPCWSTR, size_t) { ++clipboardWrites; return true; }
-#else
-static bool TestClipboard(HWND, LPCWSTR, size_t) { return true; }
-#endif
 #define SetClipboardText TestClipboard
 static bool OpenFileDlg(HWND, std::wstring& path, LPCWSTR) {
     if (reenterBrowse) {
@@ -289,14 +221,6 @@ static bool OpenFileDlg(HWND, std::wstring& path, LPCWSTR) {
     path = browseResult;
     return true;
 }
-#if MRU_TEXT_RESULT && !MRU_TEXT_PATH
-static bool TestPathIsExistingFile(HPATHL path) {
-    bool const result = Path_IsExistingFile(path);
-    if (result && failPublication) { failPublication = false; failNew = 1; }
-    return result;
-}
-#define Path_IsExistingFile TestPathIsExistingFile
-#endif
 static LONG_PTR TestWindowLongPtr(HWND, int) { return reinterpret_cast<LONG_PTR>(dialogData); }
 #undef GetWindowLongPtr
 #define GetWindowLongPtr TestWindowLongPtr
@@ -306,13 +230,10 @@ static void TestSendCommand(HWND, int) { ++updates; }
 #undef SendWMCommand
 #define SendWMCommand TestSendCommand
 
-#if MRU_TEXT_RESULT
 static INT_PTR CALLBACK FileMRUDlgProc(HWND, UINT, WPARAM, LPARAM) { return FALSE; }
 static INT_PTR TestThemedDialog(HINSTANCE, LPCWSTR, HWND, DLGPROC, LPARAM);
 #define ThemedDialogBoxParam TestThemedDialog
-#endif
 #include "MRUDialog.inc"
-#if MRU_TEXT_RESULT
 static bool acceptDialog;
 static INT_PTR TestThemedDialog(HINSTANCE, LPCWSTR, HWND, DLGPROC, LPARAM parameter) {
     void* const previousData = dialogData;
@@ -324,7 +245,6 @@ static INT_PTR TestThemedDialog(HINSTANCE, LPCWSTR, HWND, DLGPROC, LPARAM parame
     dialogData = previousData;
     return ended != previousEnded ? IDOK : IDCANCEL;
 }
-#endif
 
 static int failures;
 #define CHECK(expr) do { if (!(expr)) { std::fprintf(stderr, "line %d: %s\n", __LINE__, #expr); ++failures; } } while (0)
@@ -343,67 +263,43 @@ int main()
     mru.pszItems[0] = first.data();
     mru.pszItems[1] = second.data();
     Globals.pFileMRU = &mru;
-#if MRU_TEXT_RESULT
     resultPath = L"old";
     FileMRUDialogData data = { &resultPath, nullptr, 0, false, false };
-#else
-    resultPath = Path_Allocate(L"old");
-    CHECK(resultPath != nullptr);
-    FileMRUDialogData data = { resultPath, nullptr, 0, false, false };
-#endif
     dialogData = &data;
 
-    HPATHL shellInput = Path_Allocate(L"\\\\?\\UNC\\server\\share\\file.txt");
-#if STANDARD_SHELL_PATH
     std::wstring shellResult = L"previous";
-    CHECK(_PathForShell(Path_Get(shellInput), shellResult) == ERROR_SUCCESS && shellResult == L"\\\\server\\share\\file.txt");
-    Path_Release(shellInput);
-    shellInput = Path_Allocate(L"\\\\?\\C:\\long-directory\\file.txt");
-    CHECK(_PathForShell(Path_Get(shellInput), shellResult) == ERROR_SUCCESS && shellResult == L"C:\\long-directory\\file.txt");
-    Path_Release(shellInput);
-    shellInput = Path_Allocate(L"C:\\long-directory\\file.txt");
+    CHECK(_PathForShell(L"\\\\?\\UNC\\server\\share\\file.txt", shellResult) == ERROR_SUCCESS && shellResult == L"\\\\server\\share\\file.txt");
+    CHECK(_PathForShell(L"\\\\?\\C:\\long-directory\\file.txt", shellResult) == ERROR_SUCCESS && shellResult == L"C:\\long-directory\\file.txt");
+    std::wstring shellInput = L"C:\\long-directory\\file.txt";
     shellResult = L"previous";
     failNew = 1;
-    CHECK(_PathForShell(Path_Get(shellInput), shellResult) == ERROR_OUTOFMEMORY && !failNew);
+    CHECK(_PathForShell(shellInput.c_str(), shellResult) == ERROR_OUTOFMEMORY && !failNew);
     CHECK(shellResult == L"previous");
     CHECK(_PathForShell(nullptr, shellResult) == ERROR_INVALID_PARAMETER);
     DWORD shellError = ERROR_SUCCESS;
-    mutateOnParse = shellInput;
-    CHECK(RealShellReveal(Path_Get(shellInput), &shellError) && shellError == ERROR_SUCCESS);
+    mutateOnParse = &shellInput;
+    CHECK(RealShellReveal(shellInput.c_str(), &shellError) && shellError == ERROR_SUCCESS);
     CHECK(shellArgument == L"C:\\long-directory\\file.txt" && selectCalls == 1 && freeCalls == 1);
     mutateOnParse = nullptr;
     parseSuccess = false;
-    CHECK(!RealShellReveal(Path_Get(shellInput), &shellError) && shellError == ERROR_SUCCESS);
+    CHECK(!RealShellReveal(shellInput.c_str(), &shellError) && shellError == ERROR_SUCCESS);
     parseSuccess = true;
-    CHECK(RealShellOpenFolder(nullptr, TEST_FOLDER(shellInput), &shellError) && shellError == ERROR_SUCCESS);
+    CHECK(RealShellOpenFolder(nullptr, shellInput.c_str(), &shellError) && shellError == ERROR_SUCCESS);
     CHECK(shellCalls == 1 && shellArgument == L"changed");
-    Path_Reset(shellInput, L"C:\\long-directory\\file.txt");
+    shellInput = L"C:\\long-directory\\file.txt";
     failNew = 1;
-    CHECK(!RealShellOpenFolder(nullptr, TEST_FOLDER(shellInput), &shellError) && shellError == ERROR_OUTOFMEMORY && !failNew);
+    CHECK(!RealShellOpenFolder(nullptr, shellInput.c_str(), &shellError) && shellError == ERROR_OUTOFMEMORY && !failNew);
     CHECK(shellCalls == 1);
     failNew = 1;
-    CHECK(!RealShellReveal(Path_Get(shellInput), &shellError) && shellError == ERROR_OUTOFMEMORY && !failNew);
+    CHECK(!RealShellReveal(shellInput.c_str(), &shellError) && shellError == ERROR_OUTOFMEMORY && !failNew);
     CHECK(parseCalls == 2);
     int const beforePublicError = errors;
     failNew = 1;
-    CHECK(!RealShellRevealPublic(Path_Get(shellInput)) && errors == beforePublicError + 1 && lastError == ERROR_OUTOFMEMORY);
-#else
-    WCHAR shellBuffer[PATHLONG_MAX_CCH]{};
-    CHECK(wcscmp(_PathForShell(shellInput, shellBuffer, ARRAYSIZE(shellBuffer)),
-                 L"\\\\server\\share\\file.txt") == 0);
-#endif
-    Path_Release(shellInput);
+    CHECK(!RealShellRevealPublic(shellInput.c_str()) && errors == beforePublicError + 1 && lastError == ERROR_OUTOFMEMORY);
     std::wstring longShellPath = L"\\\\?\\C:\\";
     longShellPath.resize(PATHLONG_MAX_CCH + 10, L'x');
-    shellInput = Path_Allocate(longShellPath.c_str());
-#if STANDARD_SHELL_PATH
-    CHECK(_PathForShell(Path_Get(shellInput), shellResult) == ERROR_SUCCESS);
+    CHECK(_PathForShell(longShellPath.c_str(), shellResult) == ERROR_SUCCESS);
     CHECK(shellResult == longShellPath.substr(4));
-#else
-    LPCWSTR const prepared = _PathForShell(shellInput, shellBuffer, ARRAYSIZE(shellBuffer));
-    CHECK(prepared && wcslen(prepared) == PATHLONG_MAX_CCH - 1);
-#endif
-    Path_Release(shellInput);
 
     std::wstring text;
     CHECK(_FileMRU_ReadEntry(0, text) == ERROR_SUCCESS && text == first);
@@ -453,15 +349,12 @@ int main()
     _FileMRU_UpdateView(nullptr, nullptr);
 
     selectedRow = 0;
-#if MRU_TEXT_RESULT
     std::wstring wrapperResult = L"previous";
     CHECK(!FileMRUDlg(nullptr, wrapperResult) && wrapperResult == L"previous");
     acceptDialog = true;
     CHECK(FileMRUDlg(nullptr, wrapperResult) && wrapperResult == executable);
     acceptDialog = false;
     ended = 0;
-#endif
-#if STANDARD_SHELL_PATH
     int const beforeShellError = errors;
     failShellPreparation = true;
     CHECK(!_FileMRU_HandleContextCmd(nullptr, nullptr, IDC_MRU_COPY_FULLPATH));
@@ -481,8 +374,6 @@ int main()
     CHECK(!_FileMRU_HandleContextCmd(nullptr, nullptr, IDC_MRU_OPEN_FOLDER));
     CHECK(errors == beforeShellError + 3 && lastError == ERROR_OUTOFMEMORY);
     folderError = ERROR_SUCCESS;
-#endif
-#if MRU_TEXT_PATH
     std::wstring path = L"unchanged";
     int item = -1;
     CHECK(_FileMRU_GetSelectedPath(nullptr, path, &item) == ERROR_SUCCESS && item == 0 && path == executable);
@@ -526,55 +417,6 @@ int main()
 
     _FileMRU_HandleSelection(nullptr, nullptr, IDOK);
     CHECK(ended == 1 && resultPath == executable);
-#else
-    HPATHL path = nullptr;
-    int item = -1;
-    CHECK(_FileMRU_GetSelectedPath(nullptr, &path, &item) == ERROR_SUCCESS && item == 0);
-    CHECK(path && wcscmp(Path_Get(path), executable) == 0);
-    Path_Release(path);
-    redirectGet = true;
-    CHECK(_FileMRU_GetSelectedPath(nullptr, &path, &item) == ERROR_SUCCESS);
-    Path_Release(path);
-    redirectGet = false;
-    failGet = true;
-    CHECK(_FileMRU_GetSelectedPath(nullptr, &path, &item) == ERROR_GEN_FAILURE && !path);
-    failGet = false;
-    failPathAllocation = true;
-    CHECK(_FileMRU_GetSelectedPath(nullptr, &path, &item) == ERROR_OUTOFMEMORY && !path);
-    failPathAllocation = false;
-    failAbsolute = true;
-    CHECK(_FileMRU_GetSelectedPath(nullptr, &path, &item) == ERROR_GEN_FAILURE && !path);
-    failAbsolute = false;
-    throwAbsolute = true;
-    int const releasesBeforeThrow = pathReleases;
-    CHECK(_FileMRU_GetSelectedPath(nullptr, &path, &item) == ERROR_OUTOFMEMORY && !path);
-    CHECK(pathReleases == releasesBeforeThrow + 1);
-    throwAbsolute = false;
-    rows[0].assign(PATHLONG_MAX_CCH + 1, L'x');
-    CHECK(_FileMRU_GetSelectedPath(nullptr, &path, &item) == ERROR_INSUFFICIENT_BUFFER && !path);
-    _FileMRU_UpdateView(nullptr, nullptr);
-
-#if MRU_TEXT_RESULT
-    failPublication = true;
-#else
-    failResultGrowth = true;
-#endif
-    int const errorsBeforePublish = errors;
-    _FileMRU_HandleSelection(nullptr, nullptr, IDOK);
-    CHECK(ended == 0 && deleted == -1 && errors == errorsBeforePublish + 1 && lastError == ERROR_OUTOFMEMORY);
-#if MRU_TEXT_RESULT
-    CHECK(resultPath == L"old" && !failPublication && !failNew);
-#else
-    CHECK(wcscmp(Path_Get(resultPath), L"old") == 0);
-    failResultGrowth = false;
-#endif
-    _FileMRU_HandleSelection(nullptr, nullptr, IDOK);
-#if MRU_TEXT_RESULT
-    CHECK(ended == 1 && resultPath == executable);
-#else
-    CHECK(ended == 1 && wcscmp(Path_Get(resultPath), executable) == 0);
-#endif
-#endif
 
     selectedRow = 1;
     reenterConfirmation = true;
@@ -591,26 +433,14 @@ int main()
     browseResult = first;
     reenterBrowse = true;
     CHECK(!_FileMRU_HandleContextCmd(nullptr, nullptr, IDC_MRU_BROWSE_RENAMED) && deleted == -1);
-#if !MRU_TEXT_PATH
-    failPathCopy = true;
-    CHECK(!_FileMRU_HandleContextCmd(nullptr, nullptr, IDC_MRU_BROWSE_RENAMED) && deleted == -1);
-    failPathCopy = false;
-#endif
     CHECK(_FileMRU_HandleContextCmd(nullptr, nullptr, IDC_MRU_BROWSE_RENAMED) && deleted == 1);
-#if MRU_TEXT_RESULT
     CHECK(resultPath == executable);
-#else
-    CHECK(wcscmp(Path_Get(resultPath), executable) == 0);
-#endif
 
     data.closed = true;
     int const oldUpdates = updates;
     _FileMRU_HandleSelection(nullptr, nullptr, IDOK);
     CHECK(updates == oldUpdates);
     ListIconTask_Cancel(nullptr);
-#if !MRU_TEXT_RESULT
-    Path_Release(resultPath);
-#endif
     if (failures) { return 1; }
     std::puts("File MRU dialog checks passed");
     return 0;

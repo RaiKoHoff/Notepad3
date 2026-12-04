@@ -13,8 +13,6 @@ static int envMode;
 static int failNewAt;
 static bool failLength;
 static size_t failNewMinimum;
-static int failHeapAt;
-static bool failRealloc;
 static int diagnostics;
 static int searchMode;
 static int finalMode;
@@ -189,23 +187,6 @@ BOOL WINAPI TestPathGetFileAttributesExW(LPCWSTR path, GET_FILEEX_INFO_LEVELS le
 void TestSetAttributeMode(int mode) { attributeMode = mode; }
 LPCWSTR TestAttributePath() { return attributePath; }
 void TestSetBasicAttributeMode(int mode) { basicAttributeMode = mode; }
-bool TestRawUNC(LPCWSTR path) { return Path_IsValidUNCPath(path); }
-#if defined(HAS_MRU_PATHS) && HAS_MRU_PATHS
-LPCWSTR TestRawFileName(LPCWSTR path) { return Path_FindFileNamePath(path); }
-DWORD TestRawBasicAttributes(LPCWSTR path) { return Path_GetFileAttributesPath(path); }
-#endif
-#if defined(HAS_EXTENSION_TEXT) && HAS_EXTENSION_TEXT
-LPCWSTR TestRawExtension(LPCWSTR path) { return Path_FindExtensionPath(path); }
-int TestCompareRawText(HPATHL first, LPCWSTR second, LPCWSTR base, bool normalize)
-{
-    return Path_StrgComparePathText(Path_Get(first) ? Path_Get(first) : L"", second ? second : L"", base, normalize);
-}
-#endif
-#if defined(HAS_RAW_ATTRIBUTES) && HAS_RAW_ATTRIBUTES
-bool TestRawAttributes(LPCWSTR path, WIN32_FILE_ATTRIBUTE_DATA* data) {
-    return Path_GetFileAttributesExPath(path, GetFileExInfoStandard, data);
-}
-#endif
 
 void TestSetEnvMode(int mode) { envMode = mode; }
 void TestSetSearchMode(int mode) { searchMode = mode; searchCalls = 0; }
@@ -239,21 +220,26 @@ void TestFailLength() { failLength = true; failNewMinimum = 0; }
 void TestFailLargeLength() { failLength = true; failNewMinimum = PATHLONG_MAX_CCH * sizeof(wchar_t); }
 bool TestLengthFailed() { return !failLength; }
 int TestDiagnosticCount() { return diagnostics; }
-void TestFailRealloc() { failRealloc = true; }
-bool TestReallocFailed() { return !failRealloc; }
-void TestFailHeap(int at) { failHeapAt = at; }
-bool TestHeapFailed() { return !failHeapAt; }
-#if HAS_MODULE_TEXT
-bool TestModulePathText(HPATHL path) {
+// Starts and ends with empty caches.
+bool TestModulePathText() {
     std::wstring output = L"retained";
     TestSetCacheMode(3);
     if (Path_GetModuleFilePathText(output) || output != L"retained" || TestModuleCalls() != 1) { return false; }
+    TestSetCacheMode(4);
+    if (Path_GetModuleFilePathText(output) || output != L"retained" || TestModuleCalls() != 1) { return false; }
     TestSetCacheMode(1);
-    TestFailHeap(1);
-    if (Path_GetModuleFilePathText(output) || !TestHeapFailed() || output != L"retained") { return false; }
-    if (!Path_GetModuleFilePathText(output) || output != L"D:\\first\\Notepad3.exe" || TestModuleCalls() != 2) { return false; }
-    Path_GetModuleFilePath(path);
-    if (wcscmp(Path_Get(path), output.c_str()) != 0 || TestModuleCalls() != 2) { return false; }
+    bool reachedEnd = false;
+    for (int failure = 1; failure <= 16 && !reachedEnd; ++failure) {
+        TestFailNew(failure);
+        bool complete = false;
+        try { complete = Path_GetModuleFilePathText(output); }
+        catch (const std::bad_alloc&) {}
+        bool const consumed = TestNewFailed();
+        TestFailNew(0);
+        if (consumed ? complete || output != L"retained" : !complete || output != L"D:\\first\\Notepad3.exe") { return false; }
+        reachedEnd = !consumed;
+    }
+    if (!reachedEnd) { return false; }
     std::wstring snapshot(output);
     TestSetCacheMode(2);
     TestFailNew(1);
@@ -266,28 +252,24 @@ bool TestModulePathText(HPATHL path) {
     try { Path_GetModuleFilePathText(output); }
     catch (const std::length_error&) { threw = true; }
     if (!threw || !TestLengthFailed() || output != snapshot || TestModuleCalls() != 0) { return false; }
-    Path_GetModuleFilePath(NULL);
+    Path_ReleaseCaches();
     if (!Path_GetModuleFilePathText(output) || output != L"E:\\second\\Notepad3.exe" ||
         snapshot != L"D:\\first\\Notepad3.exe" || TestModuleCalls() != 1) { return false; }
-    Path_GetModuleFilePath(path);
-    if (wcscmp(Path_Get(path), output.c_str()) != 0 || TestModuleCalls() != 1) { return false; }
-    Path_GetModuleFilePath(NULL);
+    Path_ReleaseCaches();
     TestSetCacheMode(0);
     return true;
 }
-#endif
-#if HAS_APP_DIRECTORY_TEXT
-bool TestAppDirectoryText(HPATHL path) {
+// Starts and ends with empty caches.
+bool TestAppDirectoryText() {
     std::wstring output = L"retained";
     TestSetCacheMode(3);
     if (Path_GetAppDirectoryText(output) || output != L"retained" || TestModuleCalls() != 1) { return false; }
     TestSetCacheMode(1);
-    Path_GetModuleFilePath(path);
+    std::wstring module;
+    if (!Path_GetModuleFilePathText(module)) { return false; }
     TestFailNew(1);
     if (Path_GetAppDirectoryText(output) || !TestNewFailed() || output != L"retained" || TestModuleCalls() != 1) { return false; }
     if (!Path_GetAppDirectoryText(output) || output != L"D:\\first" || TestModuleCalls() != 1) { return false; }
-    Path_GetAppDirectory(path);
-    if (wcscmp(Path_Get(path), output.c_str()) != 0 || TestModuleCalls() != 1) { return false; }
     std::wstring snapshot(output);
     TestSetCacheMode(2);
     TestFailNew(1);
@@ -300,20 +282,16 @@ bool TestAppDirectoryText(HPATHL path) {
     try { Path_GetAppDirectoryText(output); }
     catch (const std::length_error&) { threw = true; }
     if (!threw || !TestLengthFailed() || output != snapshot || TestModuleCalls() != 0) { return false; }
-    Path_GetAppDirectory(NULL);
-    Path_GetModuleFilePath(NULL);
+    Path_ReleaseCaches();
     if (!Path_GetAppDirectoryText(output) || output != L"E:\\second" ||
         snapshot != L"D:\\first" || TestModuleCalls() != 1) { return false; }
-    Path_GetAppDirectory(path);
-    if (wcscmp(Path_Get(path), output.c_str()) != 0 || TestModuleCalls() != 1) { return false; }
-    Path_GetAppDirectory(NULL);
-    Path_GetModuleFilePath(NULL);
+    if (!Path_GetModuleFilePathText(module) || module != L"E:\\second\\Notepad3.exe" || TestModuleCalls() != 1) { return false; }
+    Path_ReleaseCaches();
     TestSetCacheMode(0);
     return true;
 }
-#endif
-#if HAS_CURRENT_DIRECTORY_TEXT
-bool TestCurrentDirectoryText(HPATHL path) {
+// Starts and ends with empty caches.
+bool TestCurrentDirectoryText() {
     std::wstring output = L"retained";
     TestSetCacheMode(3);
     if (Path_GetCurrentDirectoryText(output) || GetLastError() != ERROR_ACCESS_DENIED ||
@@ -329,7 +307,6 @@ bool TestCurrentDirectoryText(HPATHL path) {
     if (Path_GetCurrentDirectoryText(output) || GetLastError() != ERROR_INSUFFICIENT_BUFFER ||
         !TestLengthFailed() || output != L"retained") { return false; }
     if (!Path_GetCurrentDirectoryText(output) || output != L"D:\\first\\working" || TestCurrentCalls() != 1) { return false; }
-    if (!Path_GetCurrentDirectory(path) || wcscmp(Path_Get(path), output.c_str()) != 0 || TestCurrentCalls() != 1) { return false; }
     std::wstring snapshot(output);
     TestSetCacheMode(2);
     TestFailNew(1);
@@ -342,16 +319,14 @@ bool TestCurrentDirectoryText(HPATHL path) {
     try { Path_GetCurrentDirectoryText(output); }
     catch (const std::length_error&) { threw = true; }
     if (!threw || !TestLengthFailed() || output != snapshot || TestCurrentCalls() != 0) { return false; }
-    if (!Path_GetCurrentDirectory(NULL) || !Path_GetCurrentDirectory(path) ||
-        wcscmp(Path_Get(path), L"E:\\second\\working") != 0 || TestCurrentCalls() != 1) { return false; }
+    Path_ReleaseCaches();
     if (!Path_GetCurrentDirectoryText(output) || output != L"E:\\second\\working" ||
         snapshot != L"D:\\first\\working" || TestCurrentCalls() != 1) { return false; }
-    if (!Path_GetCurrentDirectory(NULL)) { return false; }
+    if (!Path_GetCurrentDirectoryText(output) || output != L"E:\\second\\working" || TestCurrentCalls() != 1) { return false; }
+    Path_ReleaseCaches();
     TestSetCacheMode(0);
     return true;
 }
-#endif
-#if HAS_RELATIVE_PATH_TEXT
 bool TestRelativePathText() {
     if (!Path_IsRelativePath(nullptr)) { return false; }
     struct Case { LPCWSTR input; bool relative; bool rootRelative; };
@@ -364,9 +339,7 @@ bool TestRelativePathText() {
             { L":\\file", true, false }, { L"0:\\file", true, false }, { L"@:\\file", true, false },
             { L"\"C:\\one.txt\" \"C:\\two.txt\"", true, false } }) {
         if (Path_IsRelativePath(c.input) != c.relative) { return false; }
-#if HAS_ROOT_RELATIVE_PATH_TEXT
         if (Path_IsRootRelativePath(c.input) != c.rootRelative) { return false; }
-#endif
     }
     struct LongCase { LPCWSTR prefix; bool relative; };
     for (LongCase const& c : std::initializer_list<LongCase>{
@@ -374,21 +347,10 @@ bool TestRelativePathText() {
             { L"\\\\?\\C:\\", false }, { L"\\\\?\\UNC\\server\\share\\", false } }) {
         std::wstring const input = std::wstring(c.prefix) + std::wstring(MAX_PATH_EXPLICIT + 5, L'x');
         if (Path_IsRelativePath(input.c_str()) != c.relative) { return false; }
-#if HAS_ROOT_RELATIVE_PATH_TEXT
         if (Path_IsRootRelativePath(input.c_str())) { return false; }
-#endif
     }
     return true;
 }
-#endif
-#if HAS_DROP_PATH_TEXT
-int TestComparePathTexts(LPCWSTR first, LPCWSTR second, LPCWSTR base, bool normalize)
-{
-    return Path_StrgComparePathText(first, second, base, normalize);
-}
-bool TestDeletePath(LPCWSTR path) { return Path_DeleteFilePath(path); }
-#endif
-#if HAS_APPEND_TEXT
 bool TestAppendText() {
     struct { LPCWSTR base; LPCWSTR more; LPCWSTR result; } const cases[] = {
         { L"C:\\base", L"child\\..\\file", L"C:\\base\\file" },
@@ -404,69 +366,55 @@ bool TestAppendText() {
         if (!Path_AppendText(text, c.more) || text != c.result) { return false; }
     }
     std::wstring const source = L"C:\\long-fixture-directory\\long-fixture-name";
-    for (int heapFault = 0; heapFault < 2; ++heapFault) {
-        bool reachedEnd = false;
-        for (int failure = 1; failure <= 32 && !reachedEnd; ++failure) {
-            std::wstring text = source;
-            if (heapFault) { TestFailHeap(failure); }
-            else { TestFailNew(failure); }
-            bool complete = false;
-            try { complete = Path_AppendText(text, L"child"); }
-            catch (const std::bad_alloc&) {}
-            bool const consumed = heapFault ? TestHeapFailed() : TestNewFailed();
-            if (heapFault) { TestFailHeap(0); }
-            else { TestFailNew(0); }
-            if (consumed ? (complete || text != source) : (!complete || text != source + L"\\child")) { return false; }
-            reachedEnd = !consumed;
-        }
-        if (!reachedEnd) { return false; }
-    }
-    return true;
-}
-#endif
-#if HAS_INI_PATH_TEXT
-bool TestIniPathText() {
-    for (LPCWSTR input : { L"", L"name", L"C:\\folder.name\\file.txt", L"C:\\folder\\.hidden", L"%SystemRoot%\\x.ini" }) {
-        for (LPCWSTR extension : { (LPCWSTR)nullptr, L"", L"ini", L".log", L"." }) {
-            HPATHL const handle = Path_Allocate(input);
-            std::wstring text(input);
-            bool const handleOk = handle && Path_RenameExtension(handle, extension);
-            Path_RenameExtensionText(text, extension);
-            bool const same = handleOk && text == (Path_Get(handle) ? Path_Get(handle) : L"");
-            Path_Release(handle);
-            if (!same) { return false; }
-        }
-        HPATHL const handle = Path_Allocate(input);
-        std::wstring text(input);
-        bool const handleOk = handle && Path_ExpandEnvStringsChecked(handle);
-        bool const same = handle && Path_ExpandEnvStringsText(text) == handleOk &&
-            text == (Path_Get(handle) ? Path_Get(handle) : L"");
-        Path_Release(handle);
-        if (!same) { return false; }
-    }
-    std::wstring const source = L"%SystemRoot%\\long-fixture-name.txt";
     bool reachedEnd = false;
-    for (int failure = 1; failure <= 64 && !reachedEnd; ++failure) {
+    for (int failure = 1; failure <= 32 && !reachedEnd; ++failure) {
         std::wstring text = source;
-        TestFailHeap(failure);
-        bool const complete = Path_ExpandEnvStringsText(text);
-        bool const consumed = TestHeapFailed();
-        TestFailHeap(0);
-        if (!complete && text != source) { return false; }
+        TestFailNew(failure);
+        bool complete = false;
+        try { complete = Path_AppendText(text, L"child"); }
+        catch (const std::bad_alloc&) {}
+        bool const consumed = TestNewFailed();
+        TestFailNew(0);
+        if (consumed ? (complete || text != source) : (!complete || text != source + L"\\child")) { return false; }
         reachedEnd = !consumed;
     }
     return reachedEnd;
 }
-#endif
-LPVOID WINAPI TestHeapAlloc(HANDLE heap, DWORD flags, SIZE_T size) {
-    if (failHeapAt && --failHeapAt == 0) { return nullptr; }
-    return HeapAlloc(heap, flags, size);
+bool TestIniPathText() {
+    struct { LPCWSTR input; LPCWSTR stem; } const renames[] = {
+        { L"", L"" }, { L"name", L"name" }, { L"C:\\folder.name\\file.txt", L"C:\\folder.name\\file" },
+        { L"C:\\folder\\.hidden", L"C:\\folder\\" }, { L"%SystemRoot%\\x.ini", L"%SystemRoot%\\x" }
+    };
+    struct { LPCWSTR extension; LPCWSTR suffix; } const extensions[] = {
+        { nullptr, L"" }, { L"", L"" }, { L"ini", L".ini" }, { L".log", L".log" }, { L".", L"." }
+    };
+    for (const auto& r : renames) {
+        for (const auto& e : extensions) {
+            std::wstring text(r.input);
+            Path_RenameExtensionText(text, e.extension);
+            if (text != std::wstring(r.stem) + e.suffix) { return false; }
+        }
+    }
+    for (LPCWSTR input : { L"", L"name", L"C:\\folder.name\\file.txt", L"C:\\folder\\.hidden" }) {
+        std::wstring text(input);
+        if (!Path_ExpandEnvStringsText(text) || text != input) { return false; }
+    }
+    std::wstring const source = L"%SystemRoot%\\long-fixture-name.txt";
+    WCHAR expanded[MAX_PATH];
+    DWORD const length = ExpandEnvironmentStringsW(source.c_str(), expanded, ARRAYSIZE(expanded));
+    if (!length || length > ARRAYSIZE(expanded) || source == expanded) { return false; }
+    bool reachedEnd = false;
+    for (int failure = 1; failure <= 64 && !reachedEnd; ++failure) {
+        std::wstring text = source;
+        TestFailNew(failure);
+        bool const complete = Path_ExpandEnvStringsText(text);
+        bool const consumed = TestNewFailed();
+        TestFailNew(0);
+        if (consumed ? complete || text != source : !complete || text != expanded) { return false; }
+        reachedEnd = !consumed;
+    }
+    return reachedEnd;
 }
-LPVOID WINAPI TestHeapReAlloc(HANDLE heap, DWORD flags, LPVOID memory, SIZE_T size) {
-    if (failRealloc) { failRealloc = false; return nullptr; }
-    return HeapReAlloc(heap, flags, memory, size);
-}
-BOOL WINAPI TestHeapFree(HANDLE heap, DWORD flags, LPVOID memory) { return HeapFree(heap, flags, memory); }
 void WINAPI TestPathOutputDebugStringW(LPCWSTR) { ++diagnostics; SetLastError(ERROR_INVALID_FUNCTION); }
 
 DWORD WINAPI TestPathGetModuleFileNameW(HMODULE module, LPWSTR output, DWORD size)
@@ -587,18 +535,9 @@ DWORD WINAPI TestExpandEnvironmentStringsW(LPCWSTR input, LPWSTR output, DWORD s
         ++expandReads;
         if (expandMode == 4 || (expandMode == 3 && expandReads == 1)) { return size + 8; }
     }
-    DWORD const result = ExpandEnvironmentStringsW(input, output, size);
-    if (output && result && result <= size && expandMode >= 5 && expandMode <= 6) {
-        failHeapAt = expandMode - 4;
-    }
-    return result;
+    return ExpandEnvironmentStringsW(input, output, size);
 }
 
-bool TestKnownFolderCpp(HPATHL path)
-{
-    return Path_GetKnownFolder(FOLDERID_Profile, path);
-}
-#if HAS_KNOWN_FOLDER_FAILURE
 // Runs under persistence mode 1 and restores it.
 bool TestKnownFolderText()
 {
@@ -616,87 +555,6 @@ bool TestKnownFolderText()
     TestSetPersistenceMode(1);
     return found && unavailable && outOfMemory && Path_GetKnownFolderText(FOLDERID_Documents, folder);
 }
-#endif
-bool TestExpandPathChecked(HPATHL path) { return Path_ExpandEnvStringsChecked(path); }
-// Text shims for handle fixtures: copy the handle text and write a successful result back.
-static LPCWSTR _HandleText(HPATHL path) { return Path_Get(path) ? Path_Get(path) : L""; }
-static bool _CopyHandleText(HPATHL path, std::wstring& text)
-{
-    try { text.assign(_HandleText(path)); return true; }
-    catch (const std::exception&) { return false; }
-}
-static bool _WriteBack(HPATHL path, const std::wstring& text)
-{
-    Path_Reset(path, text.c_str());
-    return wcscmp(_HandleText(path), text.c_str()) == 0;
-}
-bool TestCanonicalizeText(HPATHL path, LPCWSTR base)
-{
-    std::wstring text;
-    return _CopyHandleText(path, text) && Path_CanonicalizeText(text, base) && _WriteBack(path, text);
-}
-size_t TestNormalizeText(HPATHL path, LPCWSTR base, bool realPath, bool search)
-{
-    std::wstring text;
-    bool const complete = _CopyHandleText(path, text) && Path_NormalizeText(text, base, realPath, search) &&
-        _WriteBack(path, text);
-    return complete ? Path_GetLength(path) : 0;
-}
-int TestCompareText(HPATHL first, HPATHL second, LPCWSTR base, bool normalize)
-{
-    return Path_StrgComparePathText(_HandleText(first), _HandleText(second), base, normalize);
-}
-LPCWSTR TestFindFileName(HPATHL path) { return Path_Get(path) ? Path_FindFileNamePath(Path_Get(path)) : NULL; }
-LPCWSTR TestFindExtension(HPATHL path) { return Path_Get(path) ? Path_FindExtensionPath(Path_Get(path)) : NULL; }
-bool TestGetLnkPath(HPATHL link, HPATHL target)
-{
-    std::wstring text;
-    return Path_GetLnkPathText(Path_Get(link), target ? &text : nullptr) && (!target || _WriteBack(target, text));
-}
-// Arms the injected failure after the shim's own copy; the result is written back even on failure.
-size_t TestLongPathName(HPATHL path, int failNew, bool failLengthNext)
-{
-    std::wstring text(_HandleText(path));
-    if (failNew) { TestFailNew(failNew); }
-    if (failLengthNext) { TestFailLength(); }
-    bool const complete = Path_GetLongPathNameText(text);
-    Path_Reset(path, text.c_str());
-    return complete ? text.length() : 0;
-}
-bool TestRelativeText(LPCWSTR path) { return Path_IsRelativePath(path); }
-bool TestDirectoryText(LPCWSTR path, LPCWSTR expected) { return Path_DirectoryViewText(path) == expected; }
-bool TestRootText(LPCWSTR path, LPCWSTR expected) { return Path_RootViewText(path) == expected; }
-bool TestQuoteText(LPCWSTR input, bool force, LPCWSTR quoted, LPCWSTR unquoted) {
-    std::wstring result;
-    Path_AppendQuotedSpaces(result, input, force);
-    return result == quoted && Path_UnQuoteSpacesView(result) == unquoted;
-}
-bool TestCreateFavLnkText(LPCWSTR name, LPCWSTR target, LPCWSTR directory) {
-    return Path_CreateFavLnkPath(name, target, directory);
-}
-void TestDisplayNameText(LPWSTR display, DWORD capacity, LPCWSTR path, LPCWSTR replacement, bool stripPath) {
-    Path_GetDisplayNamePath(display, capacity, path, replacement, stripPath);
-}
-HANDLE TestCreateFileText(LPCWSTR path, DWORD access, DWORD share, LPSECURITY_ATTRIBUTES sa,
-                          DWORD creation, DWORD attributes, HANDLE templateFile) {
-    return Path_CreateFilePath(path, access, share, sa, creation, attributes, templateFile);
-}
-bool TestAbsolutePathChecked(HPATHL path, bool expand)
-{
-    std::wstring text;
-    return _CopyHandleText(path, text) && Path_AbsoluteFromAppText(text, expand) && _WriteBack(path, text);
-}
-bool TestRelativePathChecked(HPATHL path, bool isFile, bool unexpandEnv, bool unexpandDocs)
-{
-    std::wstring text;
-    return _CopyHandleText(path, text) && Path_RelativeToAppText(text, isFile, unexpandEnv, unexpandDocs) &&
-        _WriteBack(path, text);
-}
-int TestIsPrefixText(LPCWSTR prefix, LPCWSTR path)
-{
-    bool result = false;
-    return Path_IsPrefixText(prefix ? prefix : L"", path ? path : L"", &result) ? result : -1;
-}
 bool TestIsPrefixFaults()
 {
     std::wstring const path(L"C:\\long-prefix-directory\\one");
@@ -712,15 +570,6 @@ bool TestIsPrefixFaults()
         reachedEnd = !consumed;
     }
     return reachedEnd;
-}
-// Writes the result back unless the call failed; recv may alias from or to.
-bool TestRelativePathTo(HPATHL recv, LPCWSTR from, DWORD fromAttributes, LPCWSTR to, DWORD toAttributes)
-{
-    std::wstring text(Path_Get(recv) ? Path_Get(recv) : L"");
-    bool failed = false;
-    bool const sameRoot = Path_RelativePathToText(text, from ? from : L"", fromAttributes, to ? to : L"", toAttributes, &failed);
-    if (!failed) { Path_Reset(recv, text.c_str()); }
-    return sameRoot;
 }
 // Each injected failure leaves the receiver unchanged and emits one diagnostic.
 bool TestRelativePathToFaults()
@@ -750,15 +599,6 @@ bool TestRelativePathToFaults()
         if (!reachedEnd) { return false; }
     }
     return true;
-}
-// Arms the injected failure after the shim's own copy; partial replacements are written back.
-void TestUnExpandText(HPATHL path, int failNew, bool failLengthNext)
-{
-    std::wstring text(Path_Get(path) ? Path_Get(path) : L"");
-    if (failNew) { TestFailNew(failNew); }
-    if (failLengthNext) { TestFailLength(); }
-    Path_UnExpandEnvStringsText(text);
-    Path_Reset(path, text.c_str());
 }
 }
 

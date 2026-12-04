@@ -24,17 +24,16 @@ function Get-Function([string]$path, [string]$signature) {
 }
 
 try {
+    Set-Content (Join-Path $temp 'PathLibCallWithLongPath.inc') @('template <typename Call>', (Get-Function $PathLibSource 'static bool _CallWithLongPath(')) -Encoding ascii
     Set-Content (Join-Path $temp 'PathLibCreateDirectory.inc') (Get-Function $PathLibSource 'extern "C++" HRESULT Path_CreateDirectoryExPath(') -Encoding ascii
     Set-Content (Join-Path $temp 'PathLibCreateFile.inc') (Get-Function $PathLibSource 'extern "C++" HANDLE Path_CreateFilePath(') -Encoding ascii
     Set-Content (Join-Path $temp 'PathLibMoveFile.inc') (Get-Function $PathLibSource 'extern "C++" bool Path_MoveFileExPath(') -Encoding ascii
     Set-Content (Join-Path $temp 'ReportIniFileError.inc') (Get-Function (Join-Path $root 'src\Config\Config.cpp') 'static void _ReportIniFileError(') -Encoding ascii
     $config = Join-Path $root 'src\Config\Config.cpp'
-    $iniCreateText = [int]!(Get-Content $config -Raw).Contains('static bool _CreateIniFilePath(')
-    $iniCreate = if ($iniCreateText) { 'bool CreateIniFile(' } else { 'static bool _CreateIniFilePath(' }
-    Set-Content (Join-Path $temp 'CreateIniFile.inc') (Get-Function $config $iniCreate) -Encoding ascii
+    Set-Content (Join-Path $temp 'CreateIniFile.inc') (Get-Function $config 'bool CreateIniFile(') -Encoding ascii
     $notepad3 = Join-Path $root 'src\Notepad3.cpp'
     Set-Content (Join-Path $temp 'BuildSnapshotPath.inc') (Get-Function $notepad3 'static bool _BuildSnapshotPath(') -Encoding ascii
-    $recreate = [regex]::Match((Get-Content $notepad3 -Raw), 'HRESULT const hr = Path_CreateDirectoryEx(?:\(hdir_path\)|Path\(directory\.c_str\(\)\));\s+bDirCreated = [^;]+;')
+    $recreate = [regex]::Match((Get-Content $notepad3 -Raw), 'HRESULT const hr = Path_CreateDirectoryExPath\(directory\.c_str\(\)\);\s+bDirCreated = [^;]+;')
     if (!$recreate.Success) { throw 'Missing directory-recreation caller in Notepad3.cpp' }
     Set-Content (Join-Path $temp 'RecreateDirectory.inc') $recreate.Value -Encoding ascii
 
@@ -43,7 +42,7 @@ try {
     if (!$vs) { throw 'Visual C++ build tools not found' }
     $vcvars = Join-Path $vs "VC\Auxiliary\Build\vcvars$($Architecture.Replace('x86', '32').Replace('x64', '64')).bat"
     $test = Join-Path $PSScriptRoot 'TestCreateDirectory.cpp'
-    & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl /nologo /EHsc /std:c++20 /W4 /WX /DINI_CREATE_TEXT=$iniCreateText /I`"$temp`" `"$test`" /Fe:TestCreateDirectory.exe"
+    & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl /nologo /EHsc /std:c++20 /W4 /WX /I`"$temp`" `"$test`" /Fe:TestCreateDirectory.exe"
     if ($LASTEXITCODE -ne 0) { throw 'Create-directory test build failed' }
     & (Join-Path $temp 'TestCreateDirectory.exe')
     if ($LASTEXITCODE -ne 0) { throw 'Create-directory tests failed' }

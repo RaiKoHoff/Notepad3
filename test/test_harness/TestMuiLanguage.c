@@ -27,9 +27,6 @@ int ReadStrgsFromCSV(LPCWSTR text, prefix_t matrix[], int count, int len, LPCWST
 { (void)text; (void)matrix; (void)count; (void)len; (void)def; UNEXPECTED(); }
 void CloseNonModalDialogs(void) { UNEXPECTED(); }
 void CloseApplication(void) { UNEXPECTED(); }
-HPATHL PTHAPI Path_Allocate(LPCWSTR path) { (void)path; UNEXPECTED(); }
-void PTHAPI Path_Release(HPATHL path) { (void)path; UNEXPECTED(); }
-bool PTHAPI Path_IsExistingFile(const HPATHL path) { (void)path; UNEXPECTED(); }
 LONG InfoBoxLng(UINT type, LPCWSTR setting, UINT id, ...) { (void)type; (void)setting; (void)id; UNEXPECTED(); }
 DWORD InfoBoxLastError(LPCWSTR message, DWORD error) { (void)message; (void)error; UNEXPECTED(); }
 void Encoding_SetLabel(cpi_enc_t id) { (void)id; UNEXPECTED(); }

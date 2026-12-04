@@ -15,8 +15,6 @@ FLAGS_T Flags = {};
 PATHS_T Paths = {};
 extern "C" void TestSetPersistenceMode(int);
 extern "C" void TestSetExpandMode(int);
-extern "C" void TestFailHeap(int);
-extern "C" bool TestHeapFailed();
 extern "C" void TestFailNew(int);
 extern "C" bool TestNewFailed();
 
@@ -134,9 +132,6 @@ static void TestAddToRecentDocs(UINT, LPCVOID path)
 #include "Persistence.inc"
 #undef SHAddToRecentDocs
 #undef StrDupW
-#if INI_PATH_TEXT
-static void _LoadRedirectDefaultDirectory(HPATHL ini) { _LoadRedirectDefaultDirectory(Path_Get(ini)); }
-#endif
 static void SaveDirectorySettings()
 {
     LPCWSTR const IniSecSettings = L"test";
@@ -148,8 +143,7 @@ int main()
     TestSetPersistenceMode(1);
     Settings.PreserveCaretPos = true;
     Paths.ModuleDirectory = L"D:\\app";
-    HPATHL path = Path_Allocate(L"D:\\app\\first.txt");
-    CHECK(!Paths.ModuleDirectory.empty() && path);
+    std::wstring path = L"D:\\app\\first.txt";
     std::wstring setting = L"previous", defaultSetting = L"old-default";
     CHECK(_LoadDirectorySetting(setting, defaultSetting, FOLDERID_Desktop, Paths.ModuleDirectory.c_str(), L"test", L"OpenWithDir"));
     CHECK(setting == L"D:\\users\\desktop" && defaultSetting == L"D:\\users\\desktop");
@@ -198,29 +192,23 @@ int main()
     CHECK(setting == L"previous" && defaultSetting == L"old-default");
 
     SetEnvironmentVariableW(L"NP3_TOOL_TEST", L"D:\\Tools");
-    for (LPCWSTR input : { L"", L"\"\"C:\\Program Files\\browser.exe\"\"",
-            L"\"%NP3_TOOL_TEST%\\browser.exe\" /option", L"%CSIDL:DESKTOP%\\browser.exe",
-            L"'''quoted.exe'''" }) {
-        std::wstring expected(input);
-        if (!expected.empty()) {
-            StrTrimW(expected.data(), L"\"'");
-            expected.resize(wcslen(expected.c_str()));
-        }
-        HPATHL legacy = Path_Allocate(expected.c_str());
-        CHECK(Path_ExpandEnvStringsChecked(legacy));
-        settingValue = input;
+    struct { LPCWSTR input; LPCWSTR expected; } const toolCases[] = {
+        { L"", L"" },
+        { L"\"\"C:\\Program Files\\browser.exe\"\"", L"C:\\Program Files\\browser.exe" },
+        { L"\"%NP3_TOOL_TEST%\\browser.exe\" /option", L"D:\\Tools\\browser.exe\" /option" },
+        { L"%CSIDL:DESKTOP%\\browser.exe", L"D:\\users\\desktop\\browser.exe" },
+        { L"'''quoted.exe'''", L"quoted.exe" }
+    };
+    for (const auto& c : toolCases) {
+        settingValue = c.input;
         CHECK(_LoadToolSetting(setting, L"test", L"filebrowser.exe"));
-        CHECK(Path_Get(legacy) && setting == Path_Get(legacy));
-        Path_Release(legacy);
+        CHECK(setting == c.expected);
     }
     SetEnvironmentVariableW(L"NP3_TOOL_TEST", nullptr);
     TestSetPersistenceMode(2);
     settingValue = L"%CSIDL:DESKTOP%\\tool.exe";
-    HPATHL legacyFallback = Path_Allocate(settingValue);
-    CHECK(Path_ExpandEnvStringsChecked(legacyFallback));
     CHECK(_LoadToolSetting(setting, L"test", L"filebrowser.exe"));
-    CHECK(Path_Get(legacyFallback) && setting == Path_Get(legacyFallback));
-    Path_Release(legacyFallback);
+    CHECK(setting == L"D:\\app\\tool.exe");
     setting = L"previous";
     TestSetPersistenceMode(3);
     CHECK(!_LoadToolSetting(setting, L"test", L"filebrowser.exe") && setting == L"previous");
@@ -275,34 +263,35 @@ int main()
     CHECK(TestNewFailed() && directorySetting == L"previous");
     Settings2.DefaultDirectory = L"previous";
     redirectValue = L"\"first\\directory\"";
-    _LoadRedirectDefaultDirectory(path);
+    _LoadRedirectDefaultDirectory(path.c_str());
     CHECK(Settings2.DefaultDirectory == L"first\\directory");
-    for (LPCWSTR input : { L"\"'mixed quotes'\"", L"%CSIDL:DESKTOP%\\folder" }) {
-        HPATHL legacy = Path_Allocate(input);
-        CHECK(Path_ExpandEnvStringsChecked(legacy));
-        redirectValue = input;
-        _LoadRedirectDefaultDirectory(path);
-        CHECK(Path_Get(legacy) && Settings2.DefaultDirectory == Path_Get(legacy));
-        Path_Release(legacy);
+    struct { LPCWSTR input; LPCWSTR expected; } const redirectCases[] = {
+        { L"\"'mixed quotes'\"", L"mixed quotes" },
+        { L"%CSIDL:DESKTOP%\\folder", L"D:\\users\\desktop\\folder" }
+    };
+    for (const auto& c : redirectCases) {
+        redirectValue = c.input;
+        _LoadRedirectDefaultDirectory(path.c_str());
+        CHECK(Settings2.DefaultDirectory == c.expected);
     }
     redirectValue = L"second\\directory";
-    _LoadRedirectDefaultDirectory(path);
+    _LoadRedirectDefaultDirectory(path.c_str());
     CHECK(Settings2.DefaultDirectory == L"second\\directory");
     redirectValue = L"";
-    _LoadRedirectDefaultDirectory(path);
+    _LoadRedirectDefaultDirectory(path.c_str());
     CHECK(Settings2.DefaultDirectory == L"second\\directory");
     redirectValue = nullptr;
-    _LoadRedirectDefaultDirectory(path);
+    _LoadRedirectDefaultDirectory(path.c_str());
     CHECK(Settings2.DefaultDirectory == L"second\\directory");
     redirectValue = L"\"\"";
-    _LoadRedirectDefaultDirectory(path);
+    _LoadRedirectDefaultDirectory(path.c_str());
     CHECK(Settings2.DefaultDirectory.empty());
     Settings2.DefaultDirectory = L"second\\directory";
     redirectValue = oversized.c_str();
-    _LoadRedirectDefaultDirectory(path);
+    _LoadRedirectDefaultDirectory(path.c_str());
     CHECK(Settings2.DefaultDirectory == L"second\\directory");
     TestFailNew(1);
-    _LoadRedirectDefaultDirectory(path);
+    _LoadRedirectDefaultDirectory(path.c_str());
     CHECK(TestNewFailed() && Settings2.DefaultDirectory == L"second\\directory");
     redirectValue = nullptr;
     Settings.OpenWithDir = L"D:\\app\\other";
@@ -323,46 +312,46 @@ int main()
     CHECK(saves == 3 && wcscmp(savedKey, L"DefaultDirectoryOverride") == 0 && wcscmp(savedValue, L"D:\\app\\folder") == 0);
     Settings.DefaultDirectoryOverride.clear();
     saves = 0;
-    CHECK(_SavePathSettingText(L"test", L"path", Path_Get(path), true));
+    CHECK(_SavePathSettingText(L"test", L"path", path.c_str(), true));
     CHECK(saves == 1 && wcscmp(savedValue, L"first.txt\\") == 0);
     CHECK(_SavePathSettingText(L"test", L"path", L"D:\\app\\first.txt", true));
     CHECK(saves == 2 && wcscmp(savedValue, L"first.txt\\") == 0);
     TestSetPersistenceMode(3);
-    CHECK(!_SavePathSettingText(L"test", L"path", Path_Get(path), true));
+    CHECK(!_SavePathSettingText(L"test", L"path", path.c_str(), true));
     CHECK(saves == 2 && wcscmp(savedValue, L"first.txt\\") == 0);
     TestSetPersistenceMode(1);
-    CHECK(Path_Reset(path, L"child\\..\\folder") > 0);
-    CHECK(_SavePathSettingText(L"test", L"path", Path_Get(path), false));
+    path = L"child\\..\\folder";
+    CHECK(_SavePathSettingText(L"test", L"path", path.c_str(), false));
     CHECK(saves == 3 && wcscmp(savedValue, L"D:\\app\\folder") == 0);
     TestSetExpandMode(1);
-    CHECK(!_SavePathSettingText(L"test", L"path", Path_Get(path), false));
+    CHECK(!_SavePathSettingText(L"test", L"path", path.c_str(), false));
     CHECK(saves == 3 && wcscmp(savedValue, L"D:\\app\\folder") == 0);
     TestSetExpandMode(0);
-    CHECK(Path_Reset(path, L"D:\\app\\first.txt") > 0);
+    path = L"D:\\app\\first.txt";
 
     MRULIST list = {};
     list.iSize = 3;
     bool already = true;
-    CHECK(MRU_AddPathChecked(&list, Path_Get(path), false, false, 1, 10, 11, L"first", &already));
+    CHECK(MRU_AddPathChecked(&list, path.c_str(), false, false, 1, 10, 11, L"first", &already));
     CHECK(!already && wcscmp(list.pszItems[0], L"D:\\app\\first.txt") == 0);
-    CHECK(Path_Reset(path, L"D:\\app\\second.txt") > 0);
-    CHECK(MRU_AddPathChecked(&list, Path_Get(path), false, false, 2, 20, 21, L"second", &already));
+    path = L"D:\\app\\second.txt";
+    CHECK(MRU_AddPathChecked(&list, path.c_str(), false, false, 2, 20, 21, L"second", &already));
     CHECK(!already && wcscmp(list.pszBookMarks[1], L"first") == 0);
-    CHECK(Path_Reset(path, L"D:\\app\\first.txt") > 0);
-    CHECK(MRU_AddPathChecked(&list, Path_Get(path), false, false, 3, 30, 31, list.pszBookMarks[1], &already));
+    path = L"D:\\app\\first.txt";
+    CHECK(MRU_AddPathChecked(&list, path.c_str(), false, false, 3, 30, 31, list.pszBookMarks[1], &already));
     CHECK(already && wcscmp(list.pszBookMarks[0], L"first") == 0);
     CHECK(wcscmp(list.pszItems[1], L"D:\\app\\second.txt") == 0);
     for (int fault = 1; fault <= 2; ++fault) {
         LPWSTR const oldItem = list.pszItems[0];
         LPWSTR const oldMarks = list.pszBookMarks[0];
         failDuplicate = fault;
-        CHECK(!MRU_AddPathChecked(&list, Path_Get(path), false, false, 4, 40, 41, oldMarks, &already));
+        CHECK(!MRU_AddPathChecked(&list, path.c_str(), false, false, 4, 40, 41, oldMarks, &already));
         CHECK(failDuplicate == 0);
         CHECK(list.pszItems[0] == oldItem && list.pszBookMarks[0] == oldMarks);
         CHECK(list.iCaretPos[0] == 30 && wcscmp(list.pszItems[1], L"D:\\app\\second.txt") == 0);
     }
     TestFailNew(1);
-    CHECK(!MRU_AddPathChecked(&list, Path_Get(path), false, false, 4, 40, 41, list.pszBookMarks[0], &already));
+    CHECK(!MRU_AddPathChecked(&list, path.c_str(), false, false, 4, 40, 41, list.pszBookMarks[0], &already));
     CHECK(TestNewFailed());
     CHECK(list.iCaretPos[0] == 30 && wcscmp(list.pszBookMarks[0], L"first") == 0);
     int index = -1;
@@ -420,7 +409,6 @@ int main()
     Clear(list);
     Clear(diskList);
     Clear(savedList);
-    Path_Release(path);
     std::printf("Persistence checks: %d failures\n", failures);
     return failures ? 1 : 0;
 }

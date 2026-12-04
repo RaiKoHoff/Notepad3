@@ -6,7 +6,6 @@
 *                                                                             *
 * PathLib.c                                                                   *
 *   Implementation for dynamic wide char Long Path handling                   *
-*   Based on DynStrg module                                                   *
 *                                                                             *
 *                                                  (c) Rizonesoft 2008-2026   *
 *                                                    https://rizonesoft.com   *
@@ -197,18 +196,6 @@ LPCWSTR const PATH_CSIDL_FAVORITES   = L"%CSIDL:FAVORITES%";
 
 #define IS_VALID_HANDLE(HNDL) ((HNDL) && ((HNDL) != INVALID_HANDLE_VALUE))
 
-// ----------------------------------------------------------------------------
-//
-// HPATHL == HSTRINGW  w/o typedef
-//
-__forceinline HSTRINGW ToHStrgW(HPATHL hpth)
-{
-    if (!hpth)
-        return NULL;
-    return (HSTRINGW)hpth;
-}
-
-#define PathGet(HPTH) StrgGet((HSTRINGW)HPTH)
 
 // ----------------------------------------------------------------------------
 
@@ -311,25 +298,6 @@ static void _PathTrimText(std::wstring& text, wchar_t ch)
     text.erase(0, leading);
 }
 
-static bool _PathTrim(HSTRINGW string, wchar_t ch)
-{
-    if (!string) { return false; }
-    LPCWSTR text = StrgGet(string);
-    if (!text) {
-        text = StrgWriteAccessBuf(string, 0);
-        if (!text) { return false; }
-    }
-
-    std::wstring_view const original(text);
-    std::wstring_view const result = _PathTrimView(original, ch);
-    size_t const leading = static_cast<size_t>(result.data() - original.data());
-    size_t const length = result.size();
-    StrgDelete(string, 0, leading);
-    StrgDelete(string, length, original.size() - leading - length);
-    return true;
-}
-
-
 static bool HasOptInToRemoveMaxPathLimit()
 {
     static int s_MaxPathLimitRemoved = -1;
@@ -373,7 +341,7 @@ static bool HasOptInToRemoveMaxPathLimit()
 //
 // External code should use PathLib wrapper functions (Path_CreateFilePath, Path_DeleteFilePath,
 // Path_GetFileAttributesPath, etc.) rather than calling Win32 APIs directly — the wrappers
-// apply the prefix internally via the copy-prefix-call-release pattern.
+// apply the prefix to a copy when one is needed.
 // Returns the long-path prefix that replaces the first *replaced characters, or NULL when none applies.
 extern "C++" static LPCWSTR _LongPathPrefix(std::wstring_view path, size_t* replaced)
 {
@@ -407,19 +375,6 @@ static void _PrependLongPathPrefixText(std::wstring& path)
     }
 }
 
-static void PrependLongPathPrefix(HPATHL hpth_in_out)
-{
-    HSTRINGW hstr_io = ToHStrgW(hpth_in_out); // in place
-    if (!hstr_io || !StrgGet(hstr_io))
-        return;
-
-    size_t replaced = 0;
-    LPCWSTR const prefix = _LongPathPrefix(StrgGet(hstr_io), &replaced);
-    if (prefix) {
-        StrgDelete(hstr_io, 0, replaced);
-        StrgInsert(hstr_io, 0, prefix);
-    }
-}
 // ----------------------------------------------------------------------------
 
 static LPCWSTR _Path_SkipLPPrefixText(LPCWSTR start)
@@ -442,40 +397,39 @@ static void _LogPathFailure(LPCWSTR message)
     SetLastError(error);
 }
 
-static bool _PathReplaceWithCopy(HPATHL destination, LPCWSTR value)
-{
-    HPATHL const copy = Path_Allocate(value);
-    bool const complete = Path_Get(copy) && wcscmp(Path_Get(copy), value) == 0;
-    if (complete) { Path_Swap(destination, copy); }
-    Path_Release(copy);
-    return complete;
-}
-
-struct PathDeleter {
-    using pointer = HPATHL;
-    void operator()(HPATHL path) const noexcept { Path_Release(path); }
-};
-using OwnedPath = std::unique_ptr<void, PathDeleter>;
-
-// Applies a text transform to a copy of the handle's text and publishes the result only on success.
+// Calls call with path, long-path prefixed where needed. False, with ERROR_NOT_ENOUGH_MEMORY, when the
+// prefixed copy cannot be made; call is then not made.
 extern "C++" {
-template <typename Transform>
-static bool _TransformPathHandle(HPATHL path, Transform transform)
+template <typename Call>
+static bool _CallWithLongPath(LPCWSTR path, Call call)
 {
-    if (!path) { return false; }
+    size_t replaced = 0;
+    LPCWSTR const prefix = path ? _LongPathPrefix(path, &replaced) : NULL;
+    if (!prefix) {
+        call(path);
+        return true;
+    }
+    std::wstring prefixed;
     try {
-        std::wstring text(PathGet(path) ? PathGet(path) : L"");
-        if (!transform(text)) { return false; }
-        if (_PathReplaceWithCopy(path, text.c_str())) { return true; }
-        _LogPathFailure(L"Path transform: result copy failed\n");
+        prefixed.assign(path);
+        prefixed.replace(0, replaced, prefix);
     }
     catch (const std::bad_alloc&) {
-        _LogPathFailure(L"Path transform: allocation failed\n");
+        SetLastError(ERROR_NOT_ENOUGH_MEMORY);
+        _LogPathFailure(L"Long path: allocation failed\n");
+        return false;
     }
     catch (const std::length_error&) {
-        _LogPathFailure(L"Path transform: length limit exceeded\n");
+        SetLastError(ERROR_NOT_ENOUGH_MEMORY);
+        _LogPathFailure(L"Long path: length limit exceeded\n");
+        return false;
     }
-    return false;
+    call(prefixed.c_str());
+    // Free the copy first so the caller sees the call's last error.
+    DWORD const error = GetLastError();
+    std::wstring().swap(prefixed);
+    SetLastError(error);
+    return true;
 }
 }
 
@@ -503,13 +457,6 @@ static bool _PathAppendText(std::wstring& path, LPCWSTR more)
         _LogPathFailure(L"Path append: length limit exceeded\n");
     }
     return false;
-}
-
-static bool _PathAppendChecked(HPATHL path, LPCWSTR more)
-{
-    if (!path || !more) { return false; }
-    if (!*more) { return true; }
-    return _TransformPathHandle(path, [more](std::wstring& text) { return _PathAppendText(text, more); });
 }
 
 // Each variable's replacement is kept when a later one fails.
@@ -873,116 +820,9 @@ static bool _Path_IsRelativeText(LPCWSTR path, size_t length)
 /*                                                */
 /**************************************************/
 
-HPATHL PTHAPI Path_Allocate(LPCWSTR path)
-{
-    return (HPATHL)StrgCreate(path);
-}
-// ----------------------------------------------------------------------------
-
-
-void PTHAPI Path_Release(HPATHL hpth)
-{
-    StrgDestroy(ToHStrgW(hpth));
-}
-// ----------------------------------------------------------------------------
-
-
-void PTHAPI Path_Empty(HPATHL hpth_in_out, bool truncate)
-{
-    StrgEmpty(ToHStrgW(hpth_in_out), truncate);
-}
-// ----------------------------------------------------------------------------
-
-
-int PTHAPI Path_Reset(HPATHL hpth_in_out, LPCWSTR path)
-{
-    return (path ? StrgReset(ToHStrgW(hpth_in_out), path) : StrgReset(ToHStrgW(hpth_in_out), L""));
-}
-// ----------------------------------------------------------------------------
-
-
-size_t PTHAPI Path_GetLength(HPATHL hpth)
-{
-    return StrgGetLength(ToHStrgW(hpth));
-}
-// ----------------------------------------------------------------------------
-
-
-HPATHL PTHAPI Path_Copy(const HPATHL hpth)
-{
-    return Path_Allocate(PathGet(hpth));
-}
-// ----------------------------------------------------------------------------
-
-
-bool PTHAPI Path_Append(HPATHL hpth_in_out, LPCWSTR more)
-{
-    if (!hpth_in_out) { return false; }
-    return !more || !*more || _PathAppendChecked(hpth_in_out, more);
-}
-
 extern "C++" bool Path_AppendText(std::wstring& path, LPCWSTR more)
 {
     return !more || _PathAppendText(path, more);
-}
-// ----------------------------------------------------------------------------
-
-
-void PTHAPI Path_Swap(HPATHL hpth1, HPATHL hpth2)
-{
-    HSTRINGW hstr1 = ToHStrgW(hpth1);
-    HSTRINGW hstr2 = ToHStrgW(hpth2);
-    assert(hstr1 && hstr2);
-    if (!hstr1 || !hstr2)
-        return;
-    StrgSwap(hstr1, hstr2);
-}
-// ----------------------------------------------------------------------------
-
-
-//=============================================================================
-//
-// PathFixBackslashes() - in place conversion
-//
-bool PTHAPI Path_FixBackslashes(HPATHL hpth_in_out)
-{
-    HSTRINGW hstr_io = ToHStrgW(hpth_in_out); // inplace hpth_in_out
-    if (!hstr_io)
-        return false;
-
-    LPWSTR const lpsz = StrgWriteAccessBuf(hstr_io, 0);
-    return lpsz && _PathFixBackslashes(lpsz);
-}
-
-
-//=============================================================================
-
-
-bool PTHAPI Path_Canonicalize(HPATHL hpth_in_out)
-{
-    HSTRINGW hstr_io = ToHStrgW(hpth_in_out);
-    if (!hstr_io) {
-        return false;
-    }
-    // remove quotes
-    if (!_PathTrim(hstr_io, L'"')) {
-        _LogPathFailure(L"Path canonicalization: input preparation failed\n");
-        return false;
-    }
-    _PathCanonicalizeBuffer(StrgWriteAccessBuf(hstr_io, 0));
-    StrgSanitize(hstr_io);
-    PrependLongPathPrefix(hpth_in_out);
-    return true;
-}
-// ----------------------------------------------------------------------------
-
-
-bool PTHAPI Path_IsEmpty(const HPATHL hpth)
-{
-    HSTRINGW hstr = ToHStrgW(hpth);
-    if (!hstr)
-        return true;
-    return StrgIsEmpty(hstr);
 }
 // ----------------------------------------------------------------------------
 
@@ -1085,27 +925,6 @@ extern "C++" void Path_RenameExtensionText(std::wstring& path, LPCWSTR ext)
     path.swap(result);
 }
 
-bool PTHAPI Path_RenameExtension(HPATHL hpth_in_out, LPCWSTR ext)
-{
-    if (!hpth_in_out) { return false; }
-    try {
-        LPCWSTR const text = PathGet(hpth_in_out);
-        std::wstring result(text ? text : L"");
-        Path_RenameExtensionText(result, ext);
-        if (!_PathReplaceWithCopy(hpth_in_out, result.c_str())) {
-            _LogPathFailure(L"Path extension: result copy failed\n");
-            return false;
-        }
-        return true;
-    }
-    catch (const std::bad_alloc&) {
-        _LogPathFailure(L"Path extension: allocation failed\n");
-    }
-    catch (const std::length_error&) {
-        _LogPathFailure(L"Path extension: length limit exceeded\n");
-    }
-    return false;
-}
 // ----------------------------------------------------------------------------
 
 
@@ -1162,11 +981,6 @@ static bool _Path_ResolveCsidlTokensText(std::wstring& path, bool bPrefixOnly)
 
 
 static bool _ExpandEnvironmentText(std::wstring& text);
-
-extern "C++" bool Path_ExpandEnvStringsChecked(HPATHL hpth_in_out)
-{
-    return _TransformPathHandle(hpth_in_out, [](std::wstring& text) { return Path_ExpandEnvStringsText(text); });
-}
 
 extern "C++" bool Path_ExpandEnvStringsText(std::wstring& path)
 {
@@ -1294,12 +1108,10 @@ extern "C++" DWORD Path_ExpandToolSetting(std::wstring& command)
     if (command.find(PATH_CSIDL_MYDOCUMENTS) != std::wstring::npos ||
         command.find(PATH_CSIDL_DESKTOP) != std::wstring::npos ||
         command.find(PATH_CSIDL_FAVORITES) != std::wstring::npos) {
-        OwnedPath const path(Path_Allocate(command.c_str()));
-        if (!path || !PathGet(path.get()) || wcscmp(PathGet(path.get()), command.c_str()) != 0 ||
-            !Path_ExpandEnvStringsChecked(path.get())) {
+        std::wstring result(command);
+        if (!Path_ExpandEnvStringsText(result)) {
             return ERROR_INVALID_DATA;
         }
-        std::wstring result(PathGet(path.get()));
         command.swap(result);
         return ERROR_SUCCESS;
     }
@@ -1354,11 +1166,10 @@ extern "C++" DWORD Path_ExpandEnvironment(std::wstring& text)
 
 //=============================================================================
 //
-//  Path_GetModuleFilePath()
+//  Path_GetModuleFilePathText()
 //
 //  Returns the full path of the current module's executable.
-//  A successful result is cached. The output is empty on failure.
-//  Pass NULL to release the cache.
+//  A successful result is cached until Path_ReleaseCaches().
 //
 static std::wstring& _ModulePathCache()
 {
@@ -1374,10 +1185,8 @@ static bool _EnsureModulePath()
             std::wstring buffer(PATHLONG_MAX_CCH, L'\0');
             DWORD const length = GetModuleFileNameW(NULL, buffer.data(), PATHLONG_MAX_CCH);
             if (length && length < buffer.size() && buffer[length] == L'\0' && wcslen(buffer.c_str()) == length) {
-                OwnedPath const path(Path_Allocate(buffer.c_str()));
-                if (Path_Get(path.get()) && wcscmp(Path_Get(path.get()), buffer.c_str()) == 0 &&
-                    Path_Canonicalize(path.get()) && Path_IsNotEmpty(path.get())) {
-                    std::wstring value(Path_Get(path.get()));
+                std::wstring value(buffer.c_str(), length);
+                if (_PathCanonicalizeText(value) && !value.empty()) {
                     mod_path.swap(value);
                 }
             }
@@ -1402,32 +1211,15 @@ extern "C++" bool Path_GetModuleFilePathText(std::wstring& output)
     return true;
 }
 
-void PTHAPI Path_GetModuleFilePath(HPATHL hpth_out)
-{
-    if (!hpth_out) {
-        std::wstring& mod_path = _ModulePathCache();
-        if (!mod_path.empty()) {
-            std::wstring().swap(mod_path);
-        }
-        else {
-            assert(hpth_out != NULL);
-        }
-        return;
-    }
-
-    if (!_EnsureModulePath() || !_PathReplaceWithCopy(hpth_out, _ModulePathCache().c_str())) {
-        Path_Empty(hpth_out, false);
-    }
-}
 // ----------------------------------------------------------------------------
 
 
 //=============================================================================
 //
-//  Path_GetAppDirectory()
+//  Path_GetAppDirectoryText()
 //
 //  Returns the directory containing the current module's executable.
-//  Result is cached on first call. Pass NULL to release the cache.
+//  Result is cached on first call until Path_ReleaseCaches().
 //
 static std::wstring& _AppDirectoryCache()
 {
@@ -1474,23 +1266,6 @@ extern "C++" bool Path_GetAppDirectoryText(std::wstring& output)
     return true;
 }
 
-void PTHAPI Path_GetAppDirectory(HPATHL hpth_out)
-{
-    if (!hpth_out) {
-        std::wstring& happdir_path = _AppDirectoryCache();
-        if (!happdir_path.empty()) {
-            std::wstring().swap(happdir_path);
-        }
-        else {
-            assert(hpth_out != NULL);
-        }
-        return;
-    }
-
-    if (_EnsureAppDirectory() && !_PathReplaceWithCopy(hpth_out, _AppDirectoryCache().c_str())) {
-        _LogPathFailure(L"Application directory: result copy failed\n");
-    }
-}
 // ----------------------------------------------------------------------------
 
 
@@ -1652,11 +1427,9 @@ extern "C++" bool Path_IsRootRelativePath(LPCWSTR path)
 
 extern "C++" DWORD Path_GetFileAttributesPath(LPCWSTR path)
 {
-    HPATHL hxpth = Path_Allocate(path);
-    PrependLongPathPrefix(hxpth);
-    DWORD const dwFileAttrib = GetFileAttributesW(PathGet(hxpth));
-    Path_Release(hxpth);
-    return dwFileAttrib;
+    DWORD attributes = INVALID_FILE_ATTRIBUTES;
+    _CallWithLongPath(path, [&](LPCWSTR longPath) { attributes = GetFileAttributesW(longPath); });
+    return attributes;
 }
 
 // ----------------------------------------------------------------------------
@@ -1664,10 +1437,8 @@ extern "C++" DWORD Path_GetFileAttributesPath(LPCWSTR path)
 
 extern "C++" bool Path_SetFileAttributesPath(LPCWSTR path, DWORD dwAttributes)
 {
-    HPATHL hxpth = Path_Allocate(path);
-    PrependLongPathPrefix(hxpth);
-    bool const res = SetFileAttributesW(PathGet(hxpth), dwAttributes);
-    Path_Release(hxpth);
+    bool res = false;
+    _CallWithLongPath(path, [&](LPCWSTR longPath) { res = SetFileAttributesW(longPath, dwAttributes); });
     return res;
 }
 
@@ -1676,10 +1447,8 @@ extern "C++" bool Path_SetFileAttributesPath(LPCWSTR path, DWORD dwAttributes)
 
 extern "C++" bool Path_GetFileAttributesExPath(LPCWSTR path, GET_FILEEX_INFO_LEVELS level, LPVOID lpInfo)
 {
-    HPATHL hxpth = Path_Allocate(path);
-    PrependLongPathPrefix(hxpth);
-    bool const res = GetFileAttributesExW(PathGet(hxpth), level, lpInfo);
-    Path_Release(hxpth);
+    bool res = false;
+    _CallWithLongPath(path, [&](LPCWSTR longPath) { res = GetFileAttributesExW(longPath, level, lpInfo); });
     return res;
 }
 
@@ -1690,13 +1459,10 @@ extern "C++" HANDLE Path_CreateFilePath(LPCWSTR path, DWORD dwAccess, DWORD dwSh
                                         LPSECURITY_ATTRIBUTES lpSA, DWORD dwCreation,
                                         DWORD dwFlagsAndAttrs, HANDLE hTemplate)
 {
-    HPATHL hxpth = Path_Allocate(path);
-    PrependLongPathPrefix(hxpth);
-    HANDLE const hFile = CreateFileW(PathGet(hxpth), dwAccess, dwShare,
-                                     lpSA, dwCreation, dwFlagsAndAttrs, hTemplate);
-    DWORD const error = GetLastError();
-    Path_Release(hxpth);
-    SetLastError(error);
+    HANDLE hFile = INVALID_HANDLE_VALUE;
+    _CallWithLongPath(path, [&](LPCWSTR longPath) {
+        hFile = CreateFileW(longPath, dwAccess, dwShare, lpSA, dwCreation, dwFlagsAndAttrs, hTemplate);
+    });
     return hFile;
 }
 
@@ -1705,10 +1471,8 @@ extern "C++" HANDLE Path_CreateFilePath(LPCWSTR path, DWORD dwAccess, DWORD dwSh
 
 extern "C++" bool Path_DeleteFilePath(LPCWSTR path)
 {
-    HPATHL hxpth = Path_Allocate(path);
-    PrependLongPathPrefix(hxpth);
-    bool const res = DeleteFileW(PathGet(hxpth));
-    Path_Release(hxpth);
+    bool res = false;
+    _CallWithLongPath(path, [&](LPCWSTR longPath) { res = DeleteFileW(longPath); });
     return res;
 }
 
@@ -1717,11 +1481,10 @@ extern "C++" bool Path_DeleteFilePath(LPCWSTR path)
 
 extern "C++" bool Path_ReplaceFilePath(LPCWSTR replaced, LPCWSTR lpszReplacementFile)
 {
-    HPATHL hxpth = Path_Allocate(replaced);
-    PrependLongPathPrefix(hxpth);
-    bool const res = ReplaceFileW(PathGet(hxpth), lpszReplacementFile, NULL,
-                                  REPLACEFILE_IGNORE_MERGE_ERRORS, NULL, NULL);
-    Path_Release(hxpth);
+    bool res = false;
+    _CallWithLongPath(replaced, [&](LPCWSTR longPath) {
+        res = ReplaceFileW(longPath, lpszReplacementFile, NULL, REPLACEFILE_IGNORE_MERGE_ERRORS, NULL, NULL);
+    });
     return res;
 }
 // ----------------------------------------------------------------------------
@@ -1729,14 +1492,8 @@ extern "C++" bool Path_ReplaceFilePath(LPCWSTR replaced, LPCWSTR lpszReplacement
 
 extern "C++" bool Path_MoveFileExPath(LPCWSTR lpszSource, LPCWSTR destination, DWORD dwFlags)
 {
-    HPATHL hxpth = Path_Allocate(destination);
-    PrependLongPathPrefix(hxpth);
-    bool const res = MoveFileExW(lpszSource, PathGet(hxpth), dwFlags);
-    DWORD const error = res ? ERROR_SUCCESS : GetLastError();
-    Path_Release(hxpth);
-    if (!res) {
-        SetLastError(error);
-    }
+    bool res = false;
+    _CallWithLongPath(destination, [&](LPCWSTR longPath) { res = MoveFileExW(lpszSource, longPath, dwFlags); });
     return res;
 }
 // ----------------------------------------------------------------------------
@@ -1744,10 +1501,8 @@ extern "C++" bool Path_MoveFileExPath(LPCWSTR lpszSource, LPCWSTR destination, D
 
 extern "C++" HANDLE Path_FindFirstFilePath(LPCWSTR path, LPWIN32_FIND_DATAW lpFindData)
 {
-    HPATHL hxpth = Path_Allocate(path);
-    PrependLongPathPrefix(hxpth);
-    HANDLE const hFind = FindFirstFileW(PathGet(hxpth), lpFindData);
-    Path_Release(hxpth);
+    HANDLE hFind = INVALID_HANDLE_VALUE;
+    _CallWithLongPath(path, [&](LPCWSTR longPath) { hFind = FindFirstFileW(longPath, lpFindData); });
     return hFind;
 }
 
@@ -1756,11 +1511,9 @@ extern "C++" HANDLE Path_FindFirstFilePath(LPCWSTR path, LPWIN32_FIND_DATAW lpFi
 
 extern "C++" HRESULT Path_CreateDirectoryExPath(LPCWSTR path)
 {
-    HPATHL hxpth = Path_Allocate(path);
-    PrependLongPathPrefix(hxpth);
     // SHCreateDirectoryExW returns a raw Win32 error code (not an HRESULT).
-    DWORD const dwStatus = (DWORD)SHCreateDirectoryExW(NULL, PathGet(hxpth), NULL);
-    Path_Release(hxpth);
+    DWORD dwStatus = ERROR_NOT_ENOUGH_MEMORY;
+    _CallWithLongPath(path, [&](LPCWSTR longPath) { dwStatus = (DWORD)SHCreateDirectoryExW(NULL, longPath, NULL); });
 
     if (dwStatus == ERROR_SUCCESS) {
         return S_OK;
@@ -1780,10 +1533,10 @@ extern "C++" HRESULT Path_CreateDirectoryExPath(LPCWSTR path)
 
 //=============================================================================
 //
-//  Path_GetCurrentDirectory()
+//  Path_GetCurrentDirectoryText()
 //
 //  Returns the current working directory.
-//  Result is cached on first call. Pass NULL to release the cache.
+//  Result is cached on first call until Path_ReleaseCaches().
 //  NOTE: The cached value becomes stale if the working directory changes
 //  after the first call (via SetCurrentDirectory or similar).
 //
@@ -1832,29 +1585,11 @@ extern "C++" bool Path_GetCurrentDirectoryText(std::wstring& output)
     return true;
 }
 
-bool PTHAPI Path_GetCurrentDirectory(HPATHL hpth_out)
+extern "C++" void Path_ReleaseCaches()
 {
-    HSTRINGW hstr = ToHStrgW(hpth_out);
-    if (!hstr) {
-        std::wstring& wrk_path = _CurrentDirectoryCache();
-        if (!wrk_path.empty()) {
-            std::wstring().swap(wrk_path);
-        }
-        else {
-            assert(hstr != NULL);
-        }
-        return true;
-    }
-
-    if (!_EnsureCurrentDirectory()) {
-        return false;
-    }
-    if (!_PathReplaceWithCopy(hpth_out, _CurrentDirectoryCache().c_str())) {
-        SetLastError(ERROR_NOT_ENOUGH_MEMORY);
-        _LogPathFailure(L"Current directory: result copy failed\n");
-        return false;
-    }
-    return true;
+    std::wstring().swap(_ModulePathCache());
+    std::wstring().swap(_AppDirectoryCache());
+    std::wstring().swap(_CurrentDirectoryCache());
 }
 // ----------------------------------------------------------------------------
 
@@ -2018,17 +1753,13 @@ extern "C++" bool Path_ResolveShortcutText(std::wstring& path)
 //
 extern "C++" bool Path_IsDirectoryWritablePath(LPCWSTR path)
 {
-    HPATHL hxpth = Path_Allocate(path);
-    PrependLongPathPrefix(hxpth);
-
     // try creating a temp file — tests actual write permission
     WCHAR wchTempFile[MAX_PATH_EXPLICIT + 1] = { L'\0' };
-    bool const bWritable = GetTempFileNameW(PathGet(hxpth), L"NP3", 0, wchTempFile);
+    bool bWritable = false;
+    _CallWithLongPath(path, [&](LPCWSTR longPath) { bWritable = GetTempFileNameW(longPath, L"NP3", 0, wchTempFile); });
     if (bWritable) {
         DeleteFileW(wchTempFile);
     }
-
-    Path_Release(hxpth);
     return bWritable;
 }
 // ----------------------------------------------------------------------------
@@ -2050,19 +1781,26 @@ extern "C++" bool Path_CreateFavLnkPath(LPCWSTR lpszLinkName, LPCWSTR target, LP
     if (!directory || !target) {
         return false;
     }
-    OwnedPath const hlnk_pth(Path_Allocate(directory));
-    if (!hlnk_pth || !PathGet(hlnk_pth.get()) || wcscmp(PathGet(hlnk_pth.get()), directory) != 0 ||
-        !Path_Append(hlnk_pth.get(), lpszLinkName) || !Path_RenameExtension(hlnk_pth.get(), L".lnk")) {
+    std::wstring link;
+    std::wstring checkPath;
+    try {
+        link.assign(directory);
+        if (!_PathAppendText(link, lpszLinkName)) {
+            return false;
+        }
+        Path_RenameExtensionText(link, L".lnk");
+        checkPath.assign(link);
+        _PrependLongPathPrefixText(checkPath);
+    }
+    catch (const std::bad_alloc&) {
+        _LogPathFailure(L"Favorites link: allocation failed\n");
         return false;
     }
-
-    OwnedPath const checkPath(Path_Copy(hlnk_pth.get()));
-    if (!checkPath || !PathGet(checkPath.get()) ||
-        wcscmp(PathGet(checkPath.get()), PathGet(hlnk_pth.get())) != 0) {
+    catch (const std::length_error&) {
+        _LogPathFailure(L"Favorites link: length limit exceeded\n");
         return false;
     }
-    PrependLongPathPrefix(checkPath.get());
-    if (!IsExistingFile(GetFileAttributesW(PathGet(checkPath.get())))) {
+    if (!IsExistingFile(GetFileAttributesW(checkPath.c_str()))) {
 
         IShellLink* psl = NULL;
         if (SUCCEEDED(CoCreateInstance(CLSID_ShellLink, NULL,
@@ -2075,7 +1813,7 @@ extern "C++" bool Path_CreateFavLnkPath(LPCWSTR lpszLinkName, LPCWSTR target, LP
                 /*MultiByteToWideChar(CP_ACP,MB_PRECOMPOSED,tchLnkFileName,-1,wsz,MAX_PATH_EXPLICIT);*/
 
                 if (SUCCEEDED(psl->lpVtbl->SetPath(psl, target)) &&
-                    SUCCEEDED(ppf->lpVtbl->Save(ppf, Path_Get(hlnk_pth.get()), true))) {
+                    SUCCEEDED(ppf->lpVtbl->Save(ppf, link.c_str(), true))) {
                     bSucceeded = true;
                 }
                 ppf->lpVtbl->Release(ppf);
@@ -2100,18 +1838,16 @@ bool PTHAPI Path_CreateDeskLnk(LPCWSTR pszDocumentPath, LPCWSTR pszDescription)
         return true;
     }
 
-    HPATHL hdsk_pth = Path_Allocate(NULL);
-    if (!hdsk_pth || !Path_GetKnownFolder(FOLDERID_Desktop, hdsk_pth) || Path_IsEmpty(hdsk_pth)) {
-        Path_Release(hdsk_pth);
-        return false;
-    }
-
     bool bSucceeded = false;
 
     try {
+        std::wstring desktop;
+        if (!Path_GetKnownFolderText(FOLDERID_Desktop, desktop) || desktop.empty()) {
+            return false;
+        }
         std::wstring lnkfile(PATHLONG_MAX_CCH + 1, L'\xffff'); // Detect missing Shell termination.
         BOOL fMustCopy = FALSE;
-        if (SHGetNewLinkInfoW(pszDocumentPath, Path_Get(hdsk_pth), lnkfile.data(), &fMustCopy, SHGNLI_PREFIXNAME) &&
+        if (SHGetNewLinkInfoW(pszDocumentPath, desktop.c_str(), lnkfile.data(), &fMustCopy, SHGNLI_PREFIXNAME) &&
             lnkfile.find(L'\0') != std::wstring::npos) {
 
             IShellLink* psl = NULL;
@@ -2152,8 +1888,6 @@ bool PTHAPI Path_CreateDeskLnk(LPCWSTR pszDocumentPath, LPCWSTR pszDescription)
     }
     catch (const std::length_error&) {
     }
-
-    Path_Release(hdsk_pth);
     return bSucceeded;
 }
 // ----------------------------------------------------------------------------
@@ -2528,23 +2262,6 @@ extern "C++" bool Path_RelativePathToText(std::wstring& recv, LPCWSTR from, DWOR
 
 // ----------------------------------------------------------------------------
 
-extern "C++" bool Path_GetKnownFolderChecked(REFKNOWNFOLDERID rfid, HPATHL output, bool* failed)
-{
-    *failed = false;
-    PWSTR folder = NULL;
-    HRESULT const hr = SHGetKnownFolderPath(rfid, KF_FLAG_NO_ALIAS, NULL, &folder);
-    bool result = false;
-    if (SUCCEEDED(hr) && folder) {
-        result = output && _PathReplaceWithCopy(output, folder);
-        *failed = !result;
-    }
-    else if (hr == E_OUTOFMEMORY || hr == HRESULT_FROM_WIN32(ERROR_NOT_ENOUGH_MEMORY)) {
-        *failed = true;
-    }
-    CoTaskMemFree(folder);
-    return result;
-}
-
 extern "C++" bool Path_GetKnownFolderText(REFKNOWNFOLDERID rfid, std::wstring& output, bool* failed)
 {
     PWSTR folder = NULL;
@@ -2665,15 +2382,6 @@ extern "C++" bool Path_RelativeToAppText(std::wstring& path, bool bSrcIsFile, bo
 // ----------------------------------------------------------------------------
 
 
-// ============================================================================
-//
-//  GetKnownFolderPath()
-//
-bool PTHAPI Path_GetKnownFolder(REFKNOWNFOLDERID rfid, HPATHL hpth_out)
-{
-    bool failed = false;
-    return Path_GetKnownFolderChecked(rfid, hpth_out, &failed);
-}
 // ----------------------------------------------------------------------------
 
 
@@ -2704,54 +2412,6 @@ static bool _ExpandEnvironmentText(std::wstring& text)
 }
 
 // ----------------------------------------------------------------------------
-
-
-//=============================================================================
-//
-//  Path_IsExistingDirectory()
-//
-bool PTHAPI Path_IsExistingDirectory(const HPATHL hpth)
-{
-    HSTRINGW hstr = ToHStrgW(hpth);
-    if (!hstr)
-        return false;
-
-    HPATHL hxpth = Path_Allocate(StrgGet(hstr));
-    PrependLongPathPrefix(hxpth);
-    DWORD const dwFileAttrib = GetFileAttributesW(PathGet(hxpth));
-    Path_Release(hxpth);
-
-    return IsExistingDirectory(dwFileAttrib);
-}
-
-
-//=============================================================================
-//
-//  PathIsExistingFile()
-//
-bool PTHAPI Path_IsExistingFile(const HPATHL hpth)
-{
-    HSTRINGW hstr = ToHStrgW(hpth);
-    if (!hstr)
-        return false;
-
-    HPATHL hxpth = Path_Allocate(StrgGet(hstr));
-    PrependLongPathPrefix(hxpth);
-    DWORD const dwFileAttrib = GetFileAttributesW(PathGet(hxpth));
-    Path_Release(hxpth);
-
-    return IsExistingFile(dwFileAttrib);
-}
-
-
-bool PTHAPI PathIsExistingFile(LPCWSTR pszPath)
-{
-    //return (PathFileExists(pszPath) && !PathIsDirectory(pszPath));
-    HPATHL const hpth = Path_Allocate(pszPath);
-    bool const   res = Path_IsExistingFile(hpth);
-    Path_Release(hpth);
-    return res;
-}
 
 
 //=============================================================================

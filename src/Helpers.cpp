@@ -1447,7 +1447,7 @@ bool SplitFilePathLineColNum(LPWSTR lpszPath, int* lineNum, int* colNum)
         return false;
     }
 
-    size_t len = StrlenW(lpszPath);
+    size_t len = wcslen(lpszPath);
     while (len > 0 && (lpszPath[len - 1] == L' ' || lpszPath[len - 1] == L'\t')) {
         lpszPath[--len] = L'\0';
     }

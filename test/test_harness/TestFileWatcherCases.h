@@ -23,10 +23,6 @@ static HANDLE observedCancel;
 static HANDLE queryStarted;
 static HANDLE releaseQuery;
 static UINT timerInterval;
-static int pathCopies;
-static int failPathCopyAt;
-static int emptyPathCopyAt;
-static int truncatePathCopyAt;
 static bool failThreadStart;
 static void* startedRun;
 static int diagnostics;
@@ -34,27 +30,6 @@ static int eventCalls;
 static int failEventAt;
 static HANDLE createdEvents[2];
 static LPCWSTR expectedDirectory = L"directory";
-
-[[maybe_unused]] static HPATHL TestPathAllocate(LPCWSTR path) {
-    ++pathCopies;
-    if (!path || (failPathCopyAt && pathCopies == failPathCopyAt)) { return NULL; }
-    size_t length = pathCopies == emptyPathCopyAt ? 0 : wcslen(path);
-    if (pathCopies == truncatePathCopyAt && length > 1) { --length; }
-    wchar_t* const result = static_cast<wchar_t*>(malloc((length + 1) * sizeof(wchar_t)));
-    assert(result);
-    ++pathAllocations;
-    wmemcpy(result, path, length);
-    result[length] = L'\0';
-    return result;
-}
-
-[[maybe_unused]] static bool TestPathRemoveFileSpec(HPATHL path) {
-    if (!path) { return false; }
-    wchar_t* const writable = const_cast<wchar_t*>(path);
-    wchar_t* const slash = wcsrchr(writable, L'\\');
-    if (slash) { *slash = L'\0'; }
-    return true;
-}
 
 static uintptr_t TestBeginThread(void*, unsigned, unsigned (__stdcall*)(void*), void* run, unsigned, unsigned*) {
     if (failThreadStart) { return 0; }
@@ -72,7 +47,7 @@ static HANDLE TestCreateEvent(LPSECURITY_ATTRIBUTES attributes, BOOL manual, BOO
 
 static void DiagLog(const wchar_t*, ...) { ++diagnostics; }
 
-static bool TestGetAttributes(HPATHL path, GET_FILEEX_INFO_LEVELS, LPVOID data) {
+static bool TestGetAttributes(LPCWSTR path, GET_FILEEX_INFO_LEVELS, LPVOID data) {
     ++queries;
     DWORD const size = fileSize;
     if (replaceBaselineDuringProbe) {
@@ -246,7 +221,7 @@ int main() {
     wchar_t currentPath[] = L"C:\\long-watcher-directory-name\\owned";
     Paths.CurrentFile = currentPath;
     FileWatching.FileCheckInterval = 10;
-    pathCopies = eventCalls = 0;
+    eventCalls = 0;
     assert(StartFileWatch());
     run = s_fileWatch.run;
     assert(run && startedRun == run && run->refs == 2);
@@ -262,57 +237,51 @@ int main() {
     StopFileWatch(Globals.hwndMain);
     AssertEventsClosed();
     Paths.CurrentFile[3] = L'l';
-    assert(pathAllocations == pathFrees);
 
     // Run allocation, event, file preparation and thread failures clean up fully.
     failNewKind = 1;
     failNewAt = 1;
     assert(!StartFileWatch() && !s_fileWatch.run && failNewAt == 0);
     for (int failure = 1; failure <= 2; ++failure) {
-        eventCalls = pathCopies = 0;
+        eventCalls = 0;
         createdEvents[0] = createdEvents[1] = NULL;
         failEventAt = failure;
         assert(!StartFileWatch() && !s_fileWatch.run);
         AssertEventsClosed();
-        assert(pathAllocations == pathFrees);
     }
     failEventAt = 0;
     for (int failure = 0; failure < 2; ++failure) {
-        pathCopies = eventCalls = 0;
+        eventCalls = 0;
         createdEvents[0] = createdEvents[1] = NULL;
         failNewKind = failure + 1;
         failNewAt = 2;
         int const before = diagnostics;
-        assert(!StartFileWatch() && !s_fileWatch.run && pathAllocations == pathFrees);
+        assert(!StartFileWatch() && !s_fileWatch.run);
         assert(!failNewAt && diagnostics == before + 1);
         AssertEventsClosed();
     }
     Paths.CurrentFile = L"";
-    pathCopies = eventCalls = 0;
-    assert(!StartFileWatch() && !s_fileWatch.run && pathAllocations == pathFrees);
+    eventCalls = 0;
+    assert(!StartFileWatch() && !s_fileWatch.run);
     AssertEventsClosed();
     Paths.CurrentFile = currentPath;
-    pathCopies = eventCalls = 0;
+    eventCalls = 0;
     failThreadStart = true;
-    assert(!StartFileWatch() && !s_fileWatch.run && pathAllocations == pathFrees);
+    assert(!StartFileWatch() && !s_fileWatch.run);
     AssertEventsClosed();
     failThreadStart = false;
 
-    // A missing, truncated or unallocatable directory falls back to worker polling;
-    // the text form has no separate copy to lose or truncate.
-    for (int failure = WATCH_DIRECTORY_TEXT ? 3 : 0; failure < 5; ++failure) {
-        pathCopies = eventCalls = waits = attempts = 0;
+    // An unallocatable directory falls back to worker polling.
+    for (int failure = 0; failure < 2; ++failure) {
+        eventCalls = waits = attempts = 0;
         postedMessage = 0;
-        failPathCopyAt = failure == 0 ? 1 : 0;
-        emptyPathCopyAt = failure == 1 ? 1 : 0;
-        truncatePathCopyAt = failure == 2 ? 1 : 0;
-        failNewKind = failure == 4 ? 2 : 1;
-        failNewAt = failure >= 3 ? 3 : 0;
+        failNewKind = failure + 1;
+        failNewAt = 3;
         int const before = diagnostics;
         assert(StartFileWatch());
         run = s_fileWatch.run;
-        assert(run && run->directory.empty() && (!failNewAt));
-        if (failure >= 3) { assert(diagnostics == before + 1); }
+        assert(run && run->directory.empty() && !failNewAt);
+        assert(diagnostics == before + 1);
         fileSize = 10;
         SetFileObservationData(true, &baseline);
         changeOnPoll = true;
@@ -321,9 +290,7 @@ int main() {
         assert(attempts == 1 && postedMessage == WM_FILECHANGEDNOTIFY);
         StopFileWatch(Globals.hwndMain);
         AssertEventsClosed();
-        assert(pathAllocations == pathFrees);
     }
-    failPathCopyAt = emptyPathCopyAt = truncatePathCopyAt = 0;
 
     puts("File watcher tests passed");
     return 0;

@@ -12,23 +12,16 @@
 #include "..\..\src\TypeDefs.h"
 DEFINE_ENUM_FLAG_OPERATORS(FileLoadFlags)
 extern "C" {
-#include "..\..\src\DynStrg.h"
 #include "..\..\src\Dlapi.h"
 }
-#include "TitleInfoMode.inc"
-#include "RunCommandLineMode.inc"
-#include "NewWindowMode.inc"
 
 #define COUNTOF(value) _countof(value)
 constexpr size_t PATHLONG_MAX_CCH = 0x8000;
-struct TestPath { std::wstring text; };
 PATHS_T Paths{};
 SETTINGS2_T Settings2{};
 SETTINGS_T Settings{};
 FLAGS_T Flags{};
 GLOBALS_T Globals{};
-static int allocatedPaths;
-static int releasedPaths;
 static int launches;
 static int saves;
 static bool saveResult;
@@ -43,8 +36,6 @@ static int launchedShow;
 static bool injectArgumentFailure;
 static bool failNextNew;
 static bool failNextTitleLength;
-static bool failPathAllocation;
-static bool failPathCopy;
 static bool failModuleLookup;
 static bool failModuleSnapshot;
 static bool changeModuleDuringPlacement;
@@ -69,28 +60,10 @@ void* operator new(size_t size) {
 void operator delete(void* memory) noexcept { std::free(memory); }
 void operator delete(void* memory, size_t) noexcept { std::free(memory); }
 
-static TestPath* AsPath(HPATHL path) { return reinterpret_cast<TestPath*>(path); }
-HPATHL Path_Allocate(LPCWSTR text) {
-    if (failPathAllocation) { return nullptr; }
-    ++allocatedPaths;
-    return reinterpret_cast<HPATHL>(new TestPath{ text && !failPathCopy ? text : L"" });
-}
-void Path_Release(HPATHL path) {
-    if (path) { ++releasedPaths; delete AsPath(path); }
-}
-LPCWSTR Path_Get(HPATHL path) {
-    return path ? AsPath(path)->text.c_str() : nullptr;
-}
-bool Path_IsNotEmpty(HPATHL path) { return path && !AsPath(path)->text.empty(); }
 bool StrIsNotEmpty(LPCWSTR text) {
     if (text && text == failOnText) { failNextNew = true; }
     return text && *text;
 }
-void Path_GetModuleFilePath(HPATHL path) {
-    AsPath(path)->text = L"C:\\Program Files\\Notepad3.exe";
-    if (injectArgumentFailure) { failNextNew = true; }
-}
-#if NEW_WINDOW_MODULE_TEXT
 bool Path_GetModuleFilePathText(std::wstring& output) {
     if (failModuleLookup) { return false; }
     if (failModuleSnapshot) { throw std::bad_alloc(); }
@@ -98,7 +71,6 @@ bool Path_GetModuleFilePathText(std::wstring& output) {
     if (injectArgumentFailure) { failNextNew = true; }
     return true;
 }
-#endif
 bool FileSave(FileSaveFlags) { ++saves; return saveResult; }
 WININFO GetMyWindowPlacement(HWND, MONITORINFO*, int, bool) {
     if (changeModuleDuringPlacement) { moduleText = L"D:\\changed\\Notepad3.exe"; }
@@ -123,7 +95,6 @@ DWORD InfoBoxLastError(LPCWSTR context, DWORD error) {
 #define ShellExecuteExW TestShellExecuteExW
 #include "NewWindow.inc"
 
-#if STANDARD_TITLE_INFO || STANDARD_RUN_COMMAND_LINE
 static int titleDebugMessages;
 static WCHAR titleDiagnostic[256];
 static void DiagLog(const wchar_t* format, ...) {
@@ -133,13 +104,8 @@ static void DiagLog(const wchar_t* format, ...) {
     va_end(args);
     ++titleDebugMessages;
 }
-#endif
 #include "TitleInfo.inc"
-#if STANDARD_TITLE_CACHE
 static std::wstring s_wchCachedFilePath;
-#else
-static HPATHL s_pthCachedFilePath = nullptr;
-#endif
 #include "TitleInfoCleanup.inc"
 static std::wstring RenderTitleInfo() {
     WCHAR szTitle[1024] = L"Notepad3";
@@ -164,21 +130,11 @@ static bool injectQuoteFailure;
 static int resolveCalls;
 static std::wstring* mutateDuringDialog;
 static std::wstring* mutateCurrentDuringDialog;
-#if DIALOG_PATH_TEXT
 static std::wstring_view Path_DirectoryViewText(LPCWSTR text) {
     std::wstring_view const path(text);
     auto const pos = path.find_last_of(L"\\/");
     return path.substr(0, pos == std::wstring_view::npos ? path.size() : pos);
 }
-#else
-static bool Path_RemoveFileSpec(HPATHL path) {
-    if (!path) { return false; }
-    auto& text = AsPath(path)->text;
-    auto const pos = text.find_last_of(L"\\/");
-    text.resize(pos == std::wstring::npos ? text.size() : pos);
-    return true;
-}
-#endif
 static void Path_GetDisplayNamePath(LPWSTR display, DWORD capacity, LPCWSTR path, LPCWSTR, bool) {
     StringCchCopyW(display, capacity, path);
 }
@@ -253,19 +209,10 @@ static bool favoriteBrowseResult;
 static int favoriteLoads;
 static int favoriteBrowseCalls;
 static std::wstring loadedFavorite;
-#if FAVORITES_PATH_TEXT
 static DWORD Path_GetFileAttributesPath(LPCWSTR) { return favoriteIsDirectory ? FILE_ATTRIBUTE_DIRECTORY : FILE_ATTRIBUTE_NORMAL; }
 static bool IsExistingDirectory(DWORD attributes) {
     return attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY);
 }
-#else
-static bool Path_IsLnkFile(HPATHL) { return favoriteIsShortcut; }
-static bool Path_GetLnkPath(HPATHL input, HPATHL output) {
-    if (favoriteResolveResult && input == output) { AsPath(output)->text = L"C:\\target.txt"; }
-    return favoriteResolveResult;
-}
-static bool Path_IsExistingDirectory(HPATHL) { return favoriteIsDirectory; }
-#endif
 static std::wstring browsedFavorite;
 static void FileLoad(LPCWSTR path, FileLoadFlags, int, int) {
     ++favoriteLoads;
@@ -291,14 +238,12 @@ static bool TrimSpcW(LPWSTR text) {
 static LPCWSTR runText;
 static bool runEnabled;
 static int runTextCapacity;
-#if CHECKED_RUN_LENGTH
 static HWND TestRunGetDlgItem(HWND, int) { return nullptr; }
 static int TestRunGetWindowTextLength(HWND) { return static_cast<int>(wcslen(runText)); }
 #undef GetDlgItem
 #undef GetWindowTextLength
 #define GetDlgItem TestRunGetDlgItem
 #define GetWindowTextLength TestRunGetWindowTextLength
-#endif
 static UINT TestRunGetDlgItemText(HWND, int, LPWSTR buffer, int capacity) {
     runTextCapacity = capacity;
     StringCchCopyW(buffer, capacity, runText);
@@ -319,12 +264,8 @@ void CloseApplication() { ++closes; }
 void RunNewWindowReload() {
 #include "NewWindowReload.inc"
 }
-bool _RegisterDropForDispatch(HPATHL, bool) { ++registeredSnapshots; return true; }
 bool _RegisterDropForDispatch(LPCWSTR, bool) { ++registeredSnapshots; return true; }
-void RunDroppedFile(HPATHL path, int& spawned) {
-    struct DropEntry { HPATHL eff; } handles{ path };
-    [[maybe_unused]] DropEntry* e = &handles;
-    [[maybe_unused]] LPCWSTR const effective = Path_Get(path);
+void RunDroppedFile(LPCWSTR effective, int& spawned) {
     struct { bool snapshot = false; } entry;
     HWND hwnd = nullptr;
     bool sameFile = false;
@@ -338,26 +279,23 @@ static int failures;
 int main()
 {
     Globals.hndlProcessHeap = GetProcessHeap();
-    TestPath file{ L"C:\\Notes\\some file.txt" };
+    std::wstring file = L"C:\\Notes\\some file.txt";
     Paths.IniFile = L"C:\\Settings Folder\\Notepad3.ini";
     Paths.WorkingDirectory = L"C:\\Work";
-    HPATHL const filePath = reinterpret_cast<HPATHL>(&file);
-    Paths.CurrentFile = file.text;
+    Paths.CurrentFile = file;
     StringCchCopyW(Settings2.AppUserModelID, COUNTOF(Settings2.AppUserModelID), L"NP3.Test");
     saveResult = true;
 
-    CHECK(DialogNewWindow(nullptr, false, file.text.c_str(), nullptr));
+    CHECK(DialogNewWindow(nullptr, false, file.c_str(), nullptr));
     CHECK(launches == 1 && saves == 0);
     CHECK(launchedFile == L"C:\\Program Files\\Notepad3.exe");
     CHECK(launchedArguments == L"-appid=\"NP3.Test\" -sysmru=\"0\" -f \"C:\\Settings Folder\\Notepad3.ini\" -n -pos 10,20,800,600,96,0,110 \"C:\\Notes\\some file.txt\"");
     CHECK(launchedDirectory == L"C:\\Work" && launchedMask == (SEE_MASK_NOASYNC | SEE_MASK_NOZONECHECKS)
         && launchedShow == SW_SHOWNORMAL);
-    CHECK(allocatedPaths == releasedPaths);
 
-#if NEW_WINDOW_MODULE_TEXT
     launches = reportedErrors = 0;
     changeModuleDuringPlacement = true;
-    CHECK(DialogNewWindow(nullptr, false, file.text.c_str(), nullptr));
+    CHECK(DialogNewWindow(nullptr, false, file.c_str(), nullptr));
     changeModuleDuringPlacement = false;
     CHECK(launches == 1 && launchedFile == L"C:\\Program Files\\Notepad3.exe");
     moduleText = L"C:\\Program Files\\Notepad3.exe";
@@ -374,7 +312,6 @@ int main()
     failModuleSnapshot = false;
     CHECK(launches == 0 && reportedErrors == 1 && reportedError == ERROR_OUTOFMEMORY);
     reportedErrors = 0;
-#endif
     launches = saves = 0;
     Flags.bStickyWindowPosition = true;
     Paths.IniFile.clear();
@@ -383,32 +320,21 @@ int main()
     injectArgumentFailure = false;
     CHECK(launches == 0 && !failNextNew && reportedErrors == 1 && reportedError == ERROR_OUTOFMEMORY);
     CHECK(reportedContext && wcscmp(reportedContext, L"DialogNewWindow") == 0);
-    CHECK(allocatedPaths == releasedPaths);
 
-#if !NEW_WINDOW_MODULE_TEXT
-    launches = reportedErrors = 0;
-    failPathAllocation = true;
-    CHECK(!DialogNewWindow(nullptr, false, nullptr, nullptr));
-    failPathAllocation = false;
-    CHECK(launches == 0 && reportedErrors == 1 && reportedError == ERROR_OUTOFMEMORY);
-    CHECK(allocatedPaths == releasedPaths);
-#endif
 
     launches = reportedErrors = 0;
-    file.text = L"C:\\Notes\\a-long-filename-that-requires-reallocation.txt";
-    failOnText = file.text.c_str();
-    CHECK(!DialogNewWindow(nullptr, false, file.text.c_str(), nullptr));
+    file = L"C:\\Notes\\a-long-filename-that-requires-reallocation.txt";
+    failOnText = file.c_str();
+    CHECK(!DialogNewWindow(nullptr, false, file.c_str(), nullptr));
     failOnText = nullptr;
     CHECK(launches == 0 && !failNextNew && reportedErrors == 1 && reportedError == ERROR_OUTOFMEMORY);
-    CHECK(allocatedPaths == releasedPaths);
 
     launches = reportedErrors = 0;
     Paths.IniFile = L"\"already quoted.ini\"";
-    file.text = L"\"already quoted.txt\"";
-    CHECK(DialogNewWindow(nullptr, false, file.text.c_str(), nullptr));
+    file = L"\"already quoted.txt\"";
+    CHECK(DialogNewWindow(nullptr, false, file.c_str(), nullptr));
     CHECK(launches == 1 && launchedArguments ==
         L"-appid=\"NP3.Test\" -sysmru=\"0\" -f \"already quoted.ini\" -n \"already quoted.txt\"");
-    CHECK(allocatedPaths == releasedPaths);
 
     launches = saves = 0;
     Flags.bSingleFileInstance = true;
@@ -418,12 +344,11 @@ int main()
     CHECK(DialogNewWindow(nullptr, true, nullptr, nullptr));
     CHECK(launches == 1 && saves == 1);
     CHECK(launchedArguments == L"-appid=\"NP3.Test\" -sysmru=\"1\" -f0 -ns");
-    CHECK(allocatedPaths == releasedPaths);
 
     launches = saves = 0;
     saveResult = false;
-    CHECK(!DialogNewWindow(nullptr, true, file.text.c_str(), nullptr));
-    CHECK(launches == 0 && saves == 1 && allocatedPaths == releasedPaths);
+    CHECK(!DialogNewWindow(nullptr, true, file.c_str(), nullptr));
+    CHECK(launches == 0 && saves == 1);
 
     launches = saves = 0;
     Flags.bStickyWindowPosition = false;
@@ -431,7 +356,6 @@ int main()
     CHECK(DialogNewWindow(nullptr, false, nullptr, &position));
     CHECK(launches == 1 && launchedArguments ==
         L"-appid=\"NP3.Test\" -sysmru=\"1\" -f0 -ns -pos -1,-2,100,200,144,1,80");
-    CHECK(allocatedPaths == releasedPaths);
 
     launches = saves = closes = reportedErrors = 0;
     saveResult = true;
@@ -440,37 +364,31 @@ int main()
     RunNewWindowReload();
     injectArgumentFailure = false;
     CHECK(launches == 0 && closes == 0 && reportedErrors == 1 && reportedError == ERROR_OUTOFMEMORY);
-    CHECK(allocatedPaths == releasedPaths);
 
     launches = saves = closes = 0;
     saveResult = false;
     RunNewWindowReload();
     CHECK(launches == 0 && closes == 0 && saves == 1);
-    CHECK(allocatedPaths == releasedPaths);
 
     launches = saves = closes = 0;
     saveResult = true;
     launchResult = false;
     RunNewWindowReload();
     CHECK(launches == 1 && closes == 0 && saves == 1);
-    CHECK(allocatedPaths == releasedPaths);
 
     launches = saves = closes = 0;
     launchResult = true;
     RunNewWindowReload();
     CHECK(launches == 1 && closes == 1 && saves == 1);
-    CHECK(allocatedPaths == releasedPaths);
 
     launches = registeredSnapshots = 0;
     int spawned = 0;
     launchResult = false;
-    RunDroppedFile(filePath, spawned);
+    RunDroppedFile(file.c_str(), spawned);
     CHECK(launches == 1 && spawned == 0 && registeredSnapshots == 1);
-    CHECK(allocatedPaths == releasedPaths);
     launchResult = true;
-    RunDroppedFile(filePath, spawned);
+    RunDroppedFile(file.c_str(), spawned);
     CHECK(launches == 2 && spawned == 1 && registeredSnapshots == 1);
-    CHECK(allocatedPaths == releasedPaths);
 
     CHECK(RenderTitleInfo() == L"Notepad3");
     SetAdditionalTitleInfo(L"UTF-8");
@@ -483,7 +401,6 @@ int main()
     CHECK(RenderTitleInfo() == L"Notepad3 - UTF-8 \U0001F600");
     SetAdditionalTitleInfo(L"");
     CHECK(RenderTitleInfo() == L"Notepad3");
-#if STANDARD_TITLE_INFO
     SetAdditionalTitleInfo(nullptr);
     CHECK(RenderTitleInfo() == L"Notepad3");
     CleanupDlgResources();
@@ -512,7 +429,6 @@ int main()
     CHECK(titleDebugMessages == 3 && RenderTitleInfo() == L"Notepad3");
     SetAdditionalTitleInfo(L"recovered");
     CHECK(RenderTitleInfo() == L"Notepad3 - recovered");
-#endif
     CleanupDlgResources();
 
     std::wstring favorite = L"C:\\original.txt";
@@ -520,14 +436,13 @@ int main()
     CHECK(FavoritesDlg(nullptr, favorite));
     CHECK(favorite == L"C:\\Favorites\\example.txt");
     CHECK(favoriteMask == (DLI_FILENAME | DLI_TYPE));
-    CHECK(allocatedPaths == releasedPaths);
     favorite = L"C:\\original.txt";
     favoriteSelectionType = DLE_NONE;
     CHECK(!FavoritesDlg(nullptr, favorite));
     CHECK(favorite == L"C:\\original.txt" && favoriteBeeps == 1);
     favoriteCancel = true;
     CHECK(!FavoritesDlg(nullptr, favorite));
-    CHECK(favorite == L"C:\\original.txt" && allocatedPaths == releasedPaths);
+    CHECK(favorite == L"C:\\original.txt");
 
     favoriteCancel = false;
     favoriteSelectionType = DLE_FILE;
@@ -536,7 +451,7 @@ int main()
     CHECK(!FavoritesDlg(nullptr, favorite));
     CHECK(favoriteDialogOpens == 0 && reportedErrors == 1 && reportedError == ERROR_OUTOFMEMORY);
     CHECK(reportedContext && wcscmp(reportedContext, L"FavoritesDlg") == 0);
-    CHECK(favorite == L"C:\\original.txt" && allocatedPaths == releasedPaths);
+    CHECK(favorite == L"C:\\original.txt");
     failNextTitleLength = true;
     CHECK(!FavoritesDlg(nullptr, favorite));
     CHECK(favorite == L"C:\\original.txt" && reportedErrors == 2);
@@ -551,7 +466,6 @@ int main()
     CHECK(launchedFile == L"C:\\Tools\\editor.exe");
     CHECK(launchedArguments == L"\"C:\\Work\\a document with a long filename.txt\"");
     CHECK(launchedDirectory == L"C:\\Work" && launches == 1 && resolveCalls == 2);
-    CHECK(allocatedPaths == releasedPaths);
     mutateDuringDialog = nullptr;
     mutateCurrentDuringDialog = nullptr;
     CHECK(OpenWithDlg(nullptr, L"\"already quoted.txt\""));
@@ -564,7 +478,6 @@ int main()
     resolveFailure = true;
     CHECK(!OpenWithDlg(nullptr, L"C:\\document.txt") && launches == 0 && reportedError == ERROR_GEN_FAILURE);
     resolveFailure = false;
-#if DIALOG_PATH_TEXT
     Paths.CurrentFile = L"C:\\a-directory-long-enough-to-allocate\\document.txt";
     CHECK(OpenWithDlg(nullptr, L"\"quoted.txt\"") && launchedDirectory == L"C:\\a-directory-long-enough-to-allocate");
     Paths.CurrentFile.clear();
@@ -577,19 +490,10 @@ int main()
     CHECK(!OpenWithDlg(nullptr, L"\"quoted.txt\"") && launches == 0 && reportedError == ERROR_OUTOFMEMORY);
     injectQuoteFailure = false;
     Paths.CurrentFile = L"C:\\Work\\document.txt";
-#else
-    failPathAllocation = true;
-    CHECK(!OpenWithDlg(nullptr, L"C:\\document.txt") && launches == 0 && reportedError == ERROR_OUTOFMEMORY);
-    failPathAllocation = false;
-    failPathCopy = true;
-    CHECK(!OpenWithDlg(nullptr, L"C:\\document.txt") && launches == 0 && reportedError == ERROR_OUTOFMEMORY);
-    failPathCopy = false;
-#endif
     injectQuoteFailure = true;
     resolveCalls = 0;
     CHECK(!OpenWithDlg(nullptr, L"C:\\a document requiring quoted argument allocation.txt") && launches == 0 && reportedError == ERROR_OUTOFMEMORY);
     injectQuoteFailure = false;
-    CHECK(allocatedPaths == releasedPaths);
     Paths.CurrentFile.clear();
     openWithMode = false;
 
@@ -606,21 +510,10 @@ int main()
     RunFavoriteCommand(nullptr);
     CHECK(favoriteBrowseCalls == 2 && favoriteLoads == 2);
     favoriteIsDirectory = false;
-#if FAVORITES_PATH_TEXT
     favoriteResolveThrows = true;
     RunFavoriteCommand(nullptr);
     favoriteResolveThrows = false;
     CHECK(favoriteLoads == 2 && reportedErrors == 1 && reportedError == ERROR_OUTOFMEMORY);
-#else
-    failPathAllocation = true;
-    RunFavoriteCommand(nullptr);
-    failPathAllocation = false;
-    CHECK(favoriteLoads == 2 && reportedErrors == 1 && reportedError == ERROR_OUTOFMEMORY);
-    failPathCopy = true;
-    RunFavoriteCommand(nullptr);
-    failPathCopy = false;
-    CHECK(favoriteLoads == 2 && reportedErrors == 2 && allocatedPaths == releasedPaths);
-#endif
     reportedErrors = 0;
     favoriteIsShortcut = true;
     favoriteResolveResult = false;
@@ -628,16 +521,12 @@ int main()
     CHECK(favoriteLoads == 2 && reportedErrors == 1 && reportedError == ERROR_GEN_FAILURE);
     favoriteResolveResult = true;
     RunFavoriteCommand(nullptr);
-    CHECK(favoriteLoads == 3 && loadedFavorite == L"C:\\target.txt" && allocatedPaths == releasedPaths);
+    CHECK(favoriteLoads == 3 && loadedFavorite == L"C:\\target.txt");
     favoriteIsShortcut = false;
 
     runText = L"";
     ValidateRunCommandLine(nullptr);
-#if CHECKED_RUN_LENGTH
     CHECK(!runEnabled);
-#else
-    CHECK(!runEnabled && runTextCapacity == CMDLN_LENGTH_LIMIT + 1);
-#endif
     runText = L" \t ";
     ValidateRunCommandLine(nullptr);
     CHECK(!runEnabled);
@@ -654,18 +543,15 @@ int main()
     runText = longRunText.c_str();
     ValidateRunCommandLine(nullptr);
     CHECK(runEnabled && runTextCapacity == CMDLN_LENGTH_LIMIT + 1);
-#if CHECKED_RUN_LENGTH
     longRunText.push_back(L'x');
     runText = longRunText.c_str();
     ValidateRunCommandLine(nullptr);
     CHECK(!runEnabled);
-#endif
     longRunText.assign(CMDLN_LENGTH_LIMIT, L' ');
     longRunText.push_back(L'x');
     runText = longRunText.c_str();
     ValidateRunCommandLine(nullptr);
     CHECK(!runEnabled);
-#if STANDARD_RUN_COMMAND_LINE
     int const previousMessages = titleDebugMessages;
     runText = L"notepad.exe";
     ValidateRunCommandLine(nullptr);
@@ -680,7 +566,6 @@ int main()
         && wcsstr(titleDiagnostic, L"length limit exceeded") != nullptr);
     ValidateRunCommandLine(nullptr);
     CHECK(runEnabled);
-#endif
 
     std::printf("New window checks: %d failures\n", failures);
     return failures ? 1 : 0;

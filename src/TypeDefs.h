@@ -77,23 +77,6 @@ extern "C++" {
 #define NP3_BUILD_ARM64 0
 #endif
 
-/**************************************************/
-/*             Declared in WINNT.H                */
-/*                                                */
-/*  Provides bottom line type safety in function  */
-/*  calls instead of using void* pointer          */
-/**************************************************/
-#ifndef DECLARE_HANDLE
-#define DECLARE_HANDLE(name) \
-    struct name##__ {        \
-        ptrdiff_t unused;    \
-    };                       \
-    typedef struct name##__* name
-#endif
-
-DECLARE_HANDLE(HSTRINGW);
-DECLARE_HANDLE(HPATHL);
-
 //
 // TODO:
 // SCI_CREATEDOCUMENT (SC_DOCUMENTOPTION_TEXT_LARGE)

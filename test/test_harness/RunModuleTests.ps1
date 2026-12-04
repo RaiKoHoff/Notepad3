@@ -6,7 +6,6 @@ $architectureTests = @(
     'TestEditLexer.ps1'
     'TestEncodingUnit.ps1'
     'TestMuiLanguage.ps1'
-    'TestDynStrg.ps1'
     'TestPathLib.ps1'
     'TestHelpers.ps1'
     'TestIniFileLock.ps1'

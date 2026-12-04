@@ -24,9 +24,6 @@ try {
     if ($BackgroundWorker) { $flags += ' /DBACKGROUND_WORKER' }
     $workerBuild = if ($BackgroundWorker) { "cl /c $flags /std:c++20 /EHsc `"$PSScriptRoot\TestBackgroundWorker.cpp`" /Fo:TestBackgroundWorker.obj && " } else { '' }
     $workerObject = if ($BackgroundWorker) { 'TestBackgroundWorker.obj' } else { '' }
-    $helpersText = Get-Content -LiteralPath $HelpersSource -Raw
-    $selectionText = [int]$helpersText.Contains('Path_CanonicalizeWithDocAnchorText(')
-    $docAnchorHandle = [int]$helpersText.Contains('bool Path_CanonicalizeWithDocAnchor(HPATHL')
     $notepadSource = Get-Content -LiteralPath (Join-Path $root 'src\Notepad3.cpp') -Raw
     $definition = [regex]::Match($notepadSource, '(?m)^static bool _ResolveSelectionForOpen\([^\r\n]*\)\r?\n\{')
     if (!$definition.Success) { throw 'Missing _ResolveSelectionForOpen' }
@@ -35,13 +32,11 @@ try {
     $end = [regex]::Match($notepadSource.Substring($body), '(?m)^}')
     if (!$end.Success) { throw 'Missing _ResolveSelectionForOpen end' }
     Set-Content -LiteralPath (Join-Path $temp 'ResolveSelectionForOpen.inc') -Encoding utf8 -Value $notepadSource.Substring($start, $body + $end.Index + 1 - $start)
-    $hyperlinkText = [int]$notepadSource.Contains('                std::wstring hyperlinkPath;')
-    $hyperlinkStart = if ($hyperlinkText) { '                std::wstring hyperlinkPath;' } else { '                HPATHL hfile_pth = Path_Allocate(szUnEscW);' }
-    $start = $notepadSource.IndexOf($hyperlinkStart, $notepadSource.IndexOf('bool HandleHotSpotURLClicked(', [StringComparison]::Ordinal), [StringComparison]::Ordinal)
+    $start = $notepadSource.IndexOf('                std::wstring hyperlinkPath;',$notepadSource.IndexOf('bool HandleHotSpotURLClicked(', [StringComparison]::Ordinal), [StringComparison]::Ordinal)
     $end = $notepadSource.IndexOf('                bool success = false;', $start, [StringComparison]::Ordinal)
     if ($start -lt 0 -or $end -lt 0) { throw 'Missing hyperlink path preparation' }
     Set-Content -LiteralPath (Join-Path $temp 'HyperlinkPathPreparation.inc') -Encoding utf8 -Value $notepadSource.Substring($start, $end - $start)
-    & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl /c $flags $options /FI`"$PSScriptRoot\TestHelpersFaults.h`" `"$HelpersSource`" /Fo:Helpers.obj && cl /c $flags /std:c++20 /EHa `"$root\src\PathLib.cpp`" /Fo:PathLib.obj && cl /c $flags /std:c++20 /EHa /FI`"$PSScriptRoot\TestDynStrgFaults.h`" `"$root\src\DynStrg.cpp`" /Fo:DynStrg.obj && cl /c $flags /DHYPERLINK_PATH_TEXT=$hyperlinkText /DDOC_ANCHOR_HANDLE=$docAnchorHandle /std:c++20 /EHsc /I`"$temp`" `"$PSScriptRoot\TestHelpersAlloc.cpp`" /Fo:TestHelpersAlloc.obj && cl /c $flags /std:c++20 /EHsc `"$PSScriptRoot\TestSettings.cpp`" /Fo:TestSettings.obj && $workerBuild cl $flags /DSELECTION_PATH_TEXT=$selectionText /DDOC_ANCHOR_HANDLE=$docAnchorHandle /DHYPERLINK_PATH_TEXT=$hyperlinkText /std:c17 `"$PSScriptRoot\TestHelpers.c`" $workerObject TestHelpersAlloc.obj Helpers.obj PathLib.obj DynStrg.obj TestSettings.obj /Fe:TestHelpers.exe /link /OPT:REF /NODEFAULTLIB:user32-stub.lib /NODEFAULTLIB:uxtheme-stub.lib shell32.lib shlwapi.lib ole32.lib uuid.lib user32.lib advapi32.lib gdi32.lib"
+    & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl /c $flags $options /FI`"$PSScriptRoot\TestHelpersFaults.h`" `"$HelpersSource`" /Fo:Helpers.obj && cl /c $flags /std:c++20 /EHa `"$root\src\PathLib.cpp`" /Fo:PathLib.obj && cl /c $flags /std:c++20 /EHsc /I`"$temp`" `"$PSScriptRoot\TestHelpersAlloc.cpp`" /Fo:TestHelpersAlloc.obj && cl /c $flags /std:c++20 /EHsc `"$PSScriptRoot\TestSettings.cpp`" /Fo:TestSettings.obj && $workerBuild cl $flags /std:c17 `"$PSScriptRoot\TestHelpers.c`" $workerObject TestHelpersAlloc.obj Helpers.obj PathLib.obj TestSettings.obj /Fe:TestHelpers.exe /link /OPT:REF /NODEFAULTLIB:user32-stub.lib /NODEFAULTLIB:uxtheme-stub.lib shell32.lib shlwapi.lib ole32.lib uuid.lib user32.lib advapi32.lib gdi32.lib"
     if ($LASTEXITCODE -ne 0) { throw 'Helpers test build failed' }
     & (Join-Path $temp 'TestHelpers.exe')
     if ($LASTEXITCODE -ne 0) { throw 'Helpers tests failed' }
@@ -84,7 +79,6 @@ try {
     if (!$end.Success) { throw 'Missing SetWindowAppUserModelID end' }
     $appUserModel = $source.Substring($start, $body + $end.Index + 1 - $start)
     Set-Content -LiteralPath (Join-Path $temp 'AppUserModel.inc') -Encoding utf8 -Value $appUserModel
-    Set-Content -LiteralPath (Join-Path $temp 'AppUserModelMode.inc') -Encoding utf8 -Value "#define APP_MODEL_MODULE_TEXT $([int]$appUserModel.Contains('Path_GetModuleFilePathText'))"
     & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl $flags /std:c++20 /EHsc /I`"$temp`" `"$PSScriptRoot\TestAppUserModel.cpp`" /Fe:TestAppUserModel.exe /link /OPT:REF ole32.lib uuid.lib user32.lib"
     if ($LASTEXITCODE -ne 0) { throw 'AppUserModel test build failed' }
     & (Join-Path $temp 'TestAppUserModel.exe')

@@ -63,7 +63,6 @@ extern "C" {
 #include "FindReplace.h"
 #include "Notepad3.h"
 #include "MuiLanguage.h"
-#include "DynStrg.h"
 #include "uthash/utstack.h"
 }
 

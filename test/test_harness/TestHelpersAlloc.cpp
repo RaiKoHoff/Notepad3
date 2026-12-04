@@ -35,28 +35,37 @@ bool TestSetWorkingDirectory(LPCWSTR text)
 
 #include "ResolveSelectionForOpen.inc"
 
+// Fixture copies abort on truncation: a short buffer is a harness error, not a production result.
+static void CopyOut(WCHAR* output, size_t capacity, const std::wstring& text)
+{
+    if (FAILED(StringCchCopyW(output, capacity, text.c_str()))) {
+        std::abort();
+    }
+}
+
 extern "C" bool TestHyperlinkPathPreparation(LPCWSTR szUnEscW, bool* prepared)
 {
     *prepared = false;
 #include "HyperlinkPathPreparation.inc"
     *prepared = true;
-#if !HYPERLINK_PATH_TEXT
-    Path_Release(hfile_pth);
-#endif
     return true;
 }
 
-extern "C" HPATHL TestResolveSelectionForOpen(int* line, bool* isDir)
+extern "C" bool TestResolveSelectionForOpen(WCHAR* output, size_t capacity, int* line, bool* isDir)
 {
     std::wstring path;
-    return _ResolveSelectionForOpen(path, line, isDir) ? Path_Allocate(path.c_str()) : NULL;
+    if (!_ResolveSelectionForOpen(path, line, isDir)) {
+        return false;
+    }
+    CopyOut(output, capacity, path);
+    return true;
 }
 
-extern "C" bool TestResolveSelectionToPath(LPCWSTR token, HPATHL output, bool* isDir)
+extern "C" bool TestResolveSelectionToPath(LPCWSTR token, WCHAR* output, size_t capacity, bool* isDir)
 {
     std::wstring path;
     bool const exists = ResolveSelectionToPath(token, path, isDir);
-    Path_Reset(output, path.c_str());
+    CopyOut(output, capacity, path);
     return exists;
 }
 
@@ -67,28 +76,31 @@ extern "C" bool TestExtractSelection(WCHAR* output, size_t capacity)
     return SUCCEEDED(StringCchCopyW(output, capacity, token.c_str())) && ok;
 }
 
-extern "C" bool TestDirectoryView(HPATHL path, LPCWSTR expected)
+extern "C" bool TestDirectoryView(LPCWSTR path, LPCWSTR expected)
 {
-    return Path_DirectoryViewText(Path_Get(path)) == std::wstring_view(expected);
+    return Path_DirectoryViewText(path) == std::wstring_view(expected);
 }
 
-extern "C" bool TestRemoveFileSpec(HPATHL path)
+extern "C" bool TestRemoveFileSpec(WCHAR* path, size_t capacity)
 {
-    std::wstring const directory(Path_DirectoryViewText(Path_Get(path)));
-    return Path_Reset(path, directory.c_str()) > 0;
+    std::wstring const directory(Path_DirectoryViewText(path));
+    CopyOut(path, capacity, directory);
+    return !directory.empty();
 }
 
-extern "C" bool TestCanonicalizeEx(HPATHL path, LPCWSTR base)
+extern "C" bool TestCanonicalizeEx(WCHAR* path, size_t capacity, LPCWSTR base)
 {
-    std::wstring text(Path_Get(path) ? Path_Get(path) : L"");
-    return Path_CanonicalizeText(text, base) && Path_Reset(path, text.c_str()) >= 0 &&
-        text == (Path_Get(path) ? Path_Get(path) : L"");
+    std::wstring text(path);
+    if (!Path_CanonicalizeText(text, base)) {
+        return false;
+    }
+    CopyOut(path, capacity, text);
+    return true;
 }
 
-extern "C" int TestComparePaths(HPATHL first, HPATHL second, LPCWSTR base, bool normalize)
+extern "C" int TestComparePaths(LPCWSTR first, LPCWSTR second, LPCWSTR base, bool normalize)
 {
-    return Path_StrgComparePathText(Path_Get(first) ? Path_Get(first) : L"",
-                                    Path_Get(second) ? Path_Get(second) : L"", base, normalize);
+    return Path_StrgComparePathText(first, second, base, normalize);
 }
 
 static bool failNextNew;
@@ -114,23 +126,22 @@ extern "C" bool TestNewFailed(void)
     return failed;
 }
 
-#if !DOC_ANCHOR_HANDLE
 // An armed allocation failure is meant for the function under test, not for this copy.
-extern "C" bool TestCanonicalizeWithDocAnchor(HPATHL path)
+extern "C" bool TestCanonicalizeWithDocAnchor(WCHAR* path, size_t capacity)
 {
     bool const failNew = failNextNew;
     int const failAt = failNewAt;
     failNextNew = false;
     failNewAt = 0;
-    std::wstring text(Path_Get(path));
+    std::wstring text(path);
     failNextNew = failNew;
     failNewAt = failAt;
     if (!Path_CanonicalizeWithDocAnchorText(text)) {
         return false;
     }
-    return Path_Reset(path, text.c_str()) > 0;
+    CopyOut(path, capacity, text);
+    return true;
 }
-#endif
 
 void* operator new(size_t size)
 {

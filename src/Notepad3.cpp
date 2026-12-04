@@ -5571,7 +5571,7 @@ static bool _PrepareWebTemplateImpl(LPCWSTR webTemplate, std::wstring& target,
         if (selectionToken) {
             return _PrepareSelectionWebTemplate(webTemplate, target);
         }
-        WCHAR selectedText[STRINGW_MAX_URL_LENGTH + 1] = { L'\0' };
+        WCHAR selectedText[INTERNET_MAX_URL_LENGTH + 1] = { L'\0' };
         if (EditGetSelectedText(selectedText, COUNTOF(selectedText)) <= 1) {
             return false;
         }

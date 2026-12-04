@@ -16,10 +16,6 @@ GLOBALS_T Globals{};
 SETTINGS2_T Settings2{};
 }
 
-static bool failHeap;
-static int failHeapAfter;
-static bool failRealloc;
-static bool injectCopyFailure;
 static bool failNew;
 static int errors;
 static DWORD reportedError;
@@ -40,27 +36,15 @@ void* operator new(size_t size) {
 }
 void operator delete(void* p) noexcept { std::free(p); }
 void operator delete(void* p, size_t) noexcept { std::free(p); }
-extern "C" LPVOID WINAPI TestHeapAlloc(HANDLE heap, DWORD flags, SIZE_T size) {
-    if (failHeap) { failHeap = false; return nullptr; }
-    if (failHeapAfter && --failHeapAfter == 0) { return nullptr; }
-    return HeapAlloc(heap, flags, size);
-}
-extern "C" LPVOID WINAPI TestHeapReAlloc(HANDLE heap, DWORD flags, LPVOID p, SIZE_T size) {
-    if (failRealloc) { failRealloc = false; return nullptr; }
-    return HeapReAlloc(heap, flags, p, size);
-}
-extern "C" BOOL WINAPI TestHeapFree(HANDLE heap, DWORD flags, LPVOID p) { return HeapFree(heap, flags, p); }
 extern "C" void DiagLog(const wchar_t*, ...) {}
 DWORD InfoBoxLastError(LPCWSTR, DWORD error) { ++errors; reportedError = error; return error; }
 static int _ConvertFilterStrToSpec(LPCWSTR, COMDLG_FILTERSPEC** spec) { *spec = nullptr; return 0; }
 static void TestFreeMem(void*) {}
-#include "SaveFileDialogMode.inc"
 bool Style_GetFileFilterStr(LPWSTR filter, int, LPWSTR extension, int, bool save) {
     (void)save;
     filter[0] = extension[0] = L'\0';
     return true;
 }
-#if TEXT_INITIAL_DIRECTORY
 static DWORD canonicalizeError;
 DWORD _CanonicalizeInitialDir(LPCWSTR initialDir, std::wstring& directory, bool writable) {
     if (!writable) { std::abort(); }
@@ -75,19 +59,6 @@ DWORD _ResolveOpenInitialDir(LPCWSTR initialDir, std::wstring& directory) {
     directory = *initialDir ? initialDir : L"C:\\fallback";
     return ERROR_SUCCESS;
 }
-#else
-void _CanonicalizeInitialDir(HPATHL directory, bool writable) {
-    if (!writable) { std::abort(); }
-    StringCchCopyW(resolvedDirectory, ARRAYSIZE(resolvedDirectory), Path_Get(directory));
-    if (Path_IsEmpty(directory)) { Path_Reset(directory, L"C:\\fallback"); }
-}
-DWORD _ResolveOpenInitialDir(HPATHL directory) {
-    StringCchCopyW(resolvedDirectory, ARRAYSIZE(resolvedDirectory), Path_Get(directory));
-    if (resolveError) { return resolveError; }
-    if (Path_IsEmpty(directory)) { Path_Reset(directory, L"C:\\fallback"); }
-    return ERROR_SUCCESS;
-}
-#endif
 
 static IFileSaveDialogVtbl dialogVtbl{};
 static IFileOpenDialogVtbl openDialogVtbl{};
@@ -137,10 +108,6 @@ static HRESULT STDMETHODCALLTYPE GetDisplayName(IShellItem*, SIGDN, LPWSTR* outp
     *output = static_cast<LPWSTR>(CoTaskMemAlloc(bytes));
     if (!*output) { return E_OUTOFMEMORY; }
     memcpy(*output, expectedPath, bytes);
-    if (injectCopyFailure) {
-        if (!failHeapAfter) { failHeap = true; }
-        failRealloc = true;
-    }
     if (showMode == 2) { failNew = true; }
     return S_OK;
 }
@@ -186,56 +153,6 @@ int main()
     openDialogVtbl.GetResult = OpenGetResult;
     itemVtbl.Release = ItemRelease;
     itemVtbl.GetDisplayName = GetDisplayName;
-#if HAS_HANDLE_SAVE_DIALOG
-    HPATHL path = Path_Allocate(L"C:\\old\\file.txt");
-    CHECK(path != nullptr);
-    CHECK(FileSaveDlg(nullptr, path, L"C:\\initial", nullptr, nullptr, 0));
-    CHECK(wcscmp(Path_Get(path), expectedPath) == 0);
-    CHECK(wcscmp(capturedFile, L"file.txt") == 0 && wcscmp(initialDirectory, L"C:\\initial") == 0);
-    CHECK(dialogReleases == 1 && itemReleases == 2);
-#if STANDARD_SAVE_DIALOG_TEXT
-    HPATHL const lazyPath = Path_Allocate(nullptr);
-    capturedFile[0] = L'\0';
-    CHECK(lazyPath && FileSaveDlg(nullptr, lazyPath, nullptr, nullptr, nullptr, 0));
-    CHECK(wcscmp(Path_Get(lazyPath), expectedPath) == 0 && capturedFile[0] == L'\0');
-    Path_Release(lazyPath);
-#endif
-    CHECK(Path_Reset(path, L"old") > 0);
-    showMode = 1;
-    CHECK(!FileSaveDlg(nullptr, path, nullptr, nullptr, nullptr, 0));
-    CHECK(wcscmp(Path_Get(path), L"old") == 0 && errors == 0);
-    Path_Release(path);
-    path = Path_Allocate(L"old");
-    CHECK(path != nullptr);
-    showMode = 0;
-    injectCopyFailure = true;
-#if STANDARD_SAVE_DIALOG_TEXT
-    CHECK(!FileSaveDlg(nullptr, path, nullptr, nullptr, nullptr, 0));
-    CHECK(wcscmp(Path_Get(path), L"old") == 0 && errors == 1 && reportedError == ERROR_OUTOFMEMORY);
-#else
-    CHECK(FileSaveDlg(nullptr, path, nullptr, nullptr, nullptr, 0));
-    CHECK(wcscmp(Path_Get(path), expectedPath) != 0 && errors == 0);
-#endif
-    failHeap = failRealloc = injectCopyFailure = false;
-#if STANDARD_SAVE_DIALOG_TEXT
-    showMode = 2;
-    CHECK(!FileSaveDlg(nullptr, path, nullptr, nullptr, nullptr, 0));
-    CHECK(wcscmp(Path_Get(path), L"old") == 0 && errors == 2 && !failNew);
-    showMode = 0;
-    injectCopyFailure = true;
-    failHeapAfter = 2;
-    CHECK(!FileSaveDlg(nullptr, path, nullptr, nullptr, nullptr, 0));
-    CHECK(wcscmp(Path_Get(path), L"old") == 0 && errors == 3 && !failHeapAfter);
-    failHeap = failRealloc = injectCopyFailure = false;
-    for (showMode = 3; showMode <= 5; ++showMode) {
-        CHECK(!FileSaveDlg(nullptr, path, nullptr, nullptr, nullptr, 0));
-        CHECK(wcscmp(Path_Get(path), L"old") == 0 && errors == showMode + 1);
-        CHECK(reportedError == static_cast<DWORD>(showMode == 4 ? ERROR_GEN_FAILURE : ERROR_OUTOFMEMORY));
-    }
-#endif
-    Path_Release(path);
-#endif
-#if STANDARD_SAVE_DIALOG_TEXT
     showMode = 0;
     errors = 0;
     std::wstring appPath = L"file.txt";
@@ -251,21 +168,11 @@ int main()
     CHECK(!SaveFileDlg(nullptr, appPath, L"C:\\initial"));
     CHECK(appPath == L"file.txt" && errors == 0);
     showMode = 0;
-#if TEXT_INITIAL_DIRECTORY
     int const savesBefore = dialogReleases;
     canonicalizeError = ERROR_OUTOFMEMORY;
     CHECK(!SaveFileDlg(nullptr, appPath, L"C:\\initial"));
     CHECK(appPath == L"file.txt" && errors == 1 && reportedError == ERROR_OUTOFMEMORY && dialogReleases == savesBefore);
     canonicalizeError = ERROR_SUCCESS;
-#else
-    failHeap = true;
-    CHECK(!SaveFileDlg(nullptr, appPath, L"C:\\initial"));
-    CHECK(appPath == L"file.txt" && errors == 1 && !failHeap);
-    failHeapAfter = 2;
-    CHECK(!SaveFileDlg(nullptr, appPath, L"C:\\initial"));
-    CHECK(appPath == L"file.txt" && errors == 2 && !failHeapAfter);
-#endif
-#endif
 
     showMode = 0;
     errors = 0;
@@ -283,19 +190,12 @@ int main()
     CHECK(!OpenFileDlg(nullptr, openPath, L"C:\\directory"));
     CHECK(openPath == L"file.txt" && errors == 0);
     showMode = 0;
-#if !TEXT_INITIAL_DIRECTORY
-    failHeap = true;
-    CHECK(!OpenFileDlg(nullptr, openPath, L"C:\\directory"));
-    CHECK(openPath == L"file.txt" && errors == 1 && reportedError == ERROR_OUTOFMEMORY && !failHeap);
-    errors = 0;
-#endif
     int const previousShows = openShows;
     resolveError = ERROR_INSUFFICIENT_BUFFER;
     CHECK(!OpenFileDlg(nullptr, openPath, L""));
     CHECK(openPath == L"file.txt" && openShows == previousShows);
     CHECK(errors == 1 && reportedError == ERROR_INSUFFICIENT_BUFFER);
     resolveError = ERROR_SUCCESS;
-#if HAS_TEXT_FILE_DIALOGS
     for (bool save : { false, true }) {
         std::wstring empty;
         capturedFile[0] = L'\0';
@@ -309,11 +209,9 @@ int main()
         std::wstring selected = L"C:\\old\\file.txt";
         errors = 0;
         showMode = 0;
-        failHeap = true;
         bool const accepted = save ? FileSaveDlg(nullptr, selected, L"C:\\initial", nullptr, nullptr, 0)
                                    : FileOpenDlg(nullptr, selected, L"C:\\initial", nullptr, nullptr, 0);
-        CHECK(accepted && selected == expectedPath && failHeap && errors == 0);
-        failHeap = false;
+        CHECK(accepted && selected == expectedPath && errors == 0);
         CHECK(wcscmp(capturedFile, L"file.txt") == 0 && wcscmp(initialDirectory, L"C:\\initial") == 0);
         showMode = 0;
         int const showsBefore = openShows;
@@ -332,7 +230,6 @@ int main()
             CHECK(reportedError == static_cast<DWORD>(showMode == 4 ? ERROR_GEN_FAILURE : ERROR_OUTOFMEMORY));
         }
     }
-#endif
     if (failures) { return 1; }
     std::puts("File dialog checks passed");
     return 0;

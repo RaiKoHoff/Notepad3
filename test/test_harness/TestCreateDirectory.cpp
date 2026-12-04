@@ -12,19 +12,14 @@
 #pragma comment(lib, "shell32.lib")
 
 // Exercise the production Path_CreateDirectoryExPath and its three result-checking callers
-// (extracted from the sources) against the real file system. Only the PathLib/string
-// handle layer and UI hooks are stubbed; SHCreateDirectoryExW is forwarded to the real
-// API unless a raw Win32 status is injected for failures that cannot be reproduced reliably.
+// (extracted from the sources) against the real file system. Only PathLib helpers and UI
+// hooks are stubbed; SHCreateDirectoryExW is forwarded to the real API unless a raw Win32
+// status is injected for failures that cannot be reproduced reliably.
 
-struct TestPath {
-    std::wstring value;
-};
-using HPATHL = TestPath*;
 #define PTHAPI __stdcall
 #define COUNTOF(ar) ARRAYSIZE(ar)
 #define MAX_PATH_EXPLICIT MAX_PATH
 #define IS_VALID_HANDLE(HNDL) ((HNDL) && ((HNDL) != INVALID_HANDLE_VALUE))
-#define PathGet(HPTH) ((HPTH)->value.c_str())
 
 static int g_inject = -1; // >= 0: status returned by SHCreateDirectoryExW without touching the file system
 static int g_createFileCalls = 0;
@@ -63,55 +58,31 @@ static int WINAPI TestSHCreateDirectoryExW(HWND hwnd, LPCWSTR path, const SECURI
 }
 #define SHCreateDirectoryExW TestSHCreateDirectoryExW
 
-static HPATHL Path_Allocate(LPCWSTR s) { return new TestPath{ s ? s : L"" }; }
-static void Path_Release(HPATHL p) { delete p; }
-[[maybe_unused]] static HPATHL Path_Copy(const HPATHL p) { return new TestPath{ p->value }; }
-[[maybe_unused]] static bool Path_IsNotEmpty(const HPATHL p) { return !p->value.empty(); }
-static LPCWSTR Path_Get(HPATHL p) { return p ? p->value.c_str() : nullptr; }
-static bool Path_Append(HPATHL p, LPCWSTR s) {
-    if (!p->value.empty() && p->value.back() != L'\\') {
-        p->value += L'\\';
-    }
-    p->value += s;
-    return true;
-}
 static bool Path_AppendText(std::wstring& path, LPCWSTR more) {
-    TestPath p{ path };
-    Path_Append(&p, more);
-    path = p.value;
+    if (!path.empty() && path.back() != L'\\') {
+        path += L'\\';
+    }
+    path += more;
     return true;
-}
-[[maybe_unused]] static void Path_RemoveFileSpec(HPATHL p) {
-    size_t const pos = p->value.find_last_of(L'\\');
-    p->value.resize(pos == std::wstring::npos ? 0 : pos);
 }
 static LPCWSTR Path_FindFileNamePath(LPCWSTR path) {
     LPCWSTR const separator = wcsrchr(path, L'\\');
     return separator ? separator + 1 : path;
 }
-static void PrependLongPathPrefix(HPATHL) {}
 static DWORD Path_GetFileAttributesPath(LPCWSTR path) { return GetFileAttributesW(path); }
 static bool IsExistingDirectory(DWORD attr) {
     return (attr != INVALID_FILE_ATTRIBUTES) && (attr & FILE_ATTRIBUTE_DIRECTORY);
 }
-[[maybe_unused]] static bool Path_IsExistingFile(const HPATHL p) {
-    DWORD const attr = GetFileAttributesW(p->value.c_str());
-    return (attr != INVALID_FILE_ATTRIBUTES) && !(attr & FILE_ATTRIBUTE_DIRECTORY);
-}
-static HANDLE Path_CreateFile(const HPATHL p, DWORD access, DWORD share, LPSECURITY_ATTRIBUTES sa,
-                              DWORD creation, DWORD attrs, HANDLE tmpl) {
-    ++g_createFileCalls;
-    if (g_openError) {
-        SetLastError(g_openError);
-        return INVALID_HANDLE_VALUE;
+// Forces the prefixed temporary copy regardless of the system's long-path opt-in.
+static bool g_forceLongPathPrefix = false;
+static LPCWSTR _LongPathPrefix(std::wstring_view, size_t* replaced) {
+    if (!g_forceLongPathPrefix) {
+        return nullptr;
     }
-    return CreateFileW(p->value.c_str(), access, share, sa, creation, attrs, tmpl);
+    *replaced = 0;
+    return L"\\\\?\\";
 }
-static void Path_GetDisplayName(LPWSTR buf, size_t cch, const HPATHL p, LPCWSTR, bool) {
-    StringCchCopyW(buf, cch, p->value.c_str());
-    SetLastError(ERROR_INVALID_PARAMETER);
-    g_failNextNew = g_failMessageAllocation;
-}
+static void _LogPathFailure(LPCWSTR) {}
 static void InfoBoxLastError(LPCWSTR message, DWORD error) {
     ++g_infoBoxCalls;
     g_reportedError = error ? error : GetLastError();
@@ -119,6 +90,7 @@ static void InfoBoxLastError(LPCWSTR message, DWORD error) {
 }
 static bool CanAccessPath(LPCWSTR, DWORD) { return true; }
 static bool _GetDropSnapshotDir(std::wstring& directory) { directory = g_snapshotDir; return true; }
+#include "PathLibCallWithLongPath.inc"
 
 static HANDLE WINAPI TestWrapperCreateFileW(LPCWSTR, DWORD, DWORD, LPSECURITY_ATTRIBUTES, DWORD, DWORD, HANDLE) {
     SetLastError(g_wrapperError);
@@ -128,29 +100,20 @@ static BOOL WINAPI TestWrapperMoveFileExW(LPCWSTR, LPCWSTR, DWORD) {
     SetLastError(ERROR_ACCESS_DENIED);
     return FALSE;
 }
-static void TestWrapperPathRelease(HPATHL path) {
-    Path_Release(path);
-    SetLastError(ERROR_INVALID_HANDLE);
-}
 #define Path_CreateFilePath TestPathCreateFileWrapper
 #define CreateFileW TestWrapperCreateFileW
-#define Path_Release TestWrapperPathRelease
 #include "PathLibCreateFile.inc"
-#undef Path_Release
 #undef CreateFileW
 #undef Path_CreateFilePath
 
 #define Path_MoveFileExPath TestPathMoveFileExWrapper
 #define MoveFileExW TestWrapperMoveFileExW
-#define Path_Release TestWrapperPathRelease
 #include "PathLibMoveFile.inc"
-#undef Path_Release
 #undef MoveFileExW
 #undef Path_MoveFileExPath
 
 #include "PathLibCreateDirectory.inc"
 #include "ReportIniFileError.inc"
-#if INI_CREATE_TEXT
 static bool StrIsEmpty(LPCWSTR s) { return !s || !*s; }
 static void DiagLog(LPCWSTR, ...) {}
 static bool IsExistingFile(DWORD attr) {
@@ -162,23 +125,23 @@ static std::wstring_view Path_DirectoryViewText(LPCWSTR path) {
 }
 static HANDLE Path_CreateFilePath(LPCWSTR path, DWORD access, DWORD share, LPSECURITY_ATTRIBUTES sa,
                                   DWORD creation, DWORD attrs, HANDLE tmpl) {
-    TestPath p{ path };
-    return Path_CreateFile(&p, access, share, sa, creation, attrs, tmpl);
+    ++g_createFileCalls;
+    if (g_openError) {
+        SetLastError(g_openError);
+        return INVALID_HANDLE_VALUE;
+    }
+    return CreateFileW(path, access, share, sa, creation, attrs, tmpl);
 }
 static void Path_GetDisplayNamePath(LPWSTR buf, DWORD cch, LPCWSTR path, LPCWSTR, bool) {
-    TestPath p{ path };
-    Path_GetDisplayName(buf, cch, &p, nullptr, true);
+    StringCchCopyW(buf, cch, path);
+    SetLastError(ERROR_INVALID_PARAMETER);
+    g_failNextNew = g_failMessageAllocation;
 }
-#endif
 #include "CreateIniFile.inc"
-#if INI_CREATE_TEXT
-static bool _CreateIniFilePath(const HPATHL ini, DWORD* size) { return CreateIniFile(Path_Get(ini), size); }
-#endif
 #include "BuildSnapshotPath.inc"
 
-static bool RecreateDirectory(HPATHL hdir_path)
+static bool RecreateDirectory(const std::wstring& directory)
 {
-    [[maybe_unused]] std::wstring const directory(Path_Get(hdir_path));
     bool bDirCreated = false;
 #include "RecreateDirectory.inc"
     return bDirCreated;
@@ -231,6 +194,7 @@ int wmain()
     check("injected FILE_EXISTS on a file", create(conflictFile.wstring(), ERROR_FILE_EXISTS) == hrFileExists);
     check("injected ALREADY_EXISTS on a file", create(conflictFile.wstring(), ERROR_ALREADY_EXISTS) == hrFileExists);
 
+    g_forceLongPathPrefix = true;
     HANDLE const failedFile = TestPathCreateFileWrapper(L"C:\\test.ini", GENERIC_READ, 0, nullptr, OPEN_EXISTING, 0, nullptr);
     check("Path_CreateFilePath preserves open error across temporary path cleanup",
           failedFile == INVALID_HANDLE_VALUE && GetLastError() == ERROR_ACCESS_DENIED);
@@ -246,6 +210,7 @@ int wmain()
     bool const moved = TestPathMoveFileExWrapper(L"C:\\source.ini", L"C:\\test.ini", 0);
     check("Path_MoveFileExPath preserves move error across temporary path cleanup",
           !moved && GetLastError() == ERROR_ACCESS_DENIED);
+    g_forceLongPathPrefix = false;
 
     // ---- caller: _BuildSnapshotPath (Notepad3.cpp) ----
     auto snapshot = [&](const std::wstring& dir, int inject = -1) {
@@ -262,14 +227,14 @@ int wmain()
     check("snapshot: path below a file rejected", !snapshot((conflictFile / L"sub").wstring()));
     check("snapshot: access denied rejected", !snapshot((root / L"snap-denied").wstring(), ERROR_ACCESS_DENIED));
 
-    // ---- caller: _CreateIniFilePath (Config.cpp) ----
+    // ---- caller: CreateIniFile (Config.cpp) ----
     auto iniFile = [&](const fs::path& dir, int inject = -1) {
         g_inject = inject;
         g_createFileCalls = 0;
         g_infoBoxCalls = 0;
-        TestPath ini{ (dir / L"Notepad3.ini").wstring() };
+        std::wstring const ini = (dir / L"Notepad3.ini").wstring();
         DWORD size = 123;
-        bool const ok = _CreateIniFilePath(&ini, &size);
+        bool const ok = CreateIniFile(ini.c_str(), &size);
         g_inject = -1;
         return std::make_tuple(ok, size);
     };
@@ -285,17 +250,17 @@ int wmain()
     }
 
     auto checkOpenFailure = [&](const fs::path& path, bool existing, bool failAllocation) {
-        TestPath ini{ path.wstring() };
+        std::wstring const ini = path.wstring();
         DWORD size = 123;
         g_openError = ERROR_ACCESS_DENIED;
         g_infoBoxCalls = 0;
         g_reportedError = 0;
         g_failMessageAllocation = failAllocation;
-        bool const ok = _CreateIniFilePath(&ini, &size);
+        bool const ok = CreateIniFile(ini.c_str(), &size);
         g_openError = 0;
         g_failMessageAllocation = false;
         std::wstring const expected = failAllocation ? L"CreateIniFile" :
-            L"CreateIniFile(" + ini.value + L"): " +
+            L"CreateIniFile(" + ini + L"): " +
             (existing ? L"FAILED TO READ FILESIZE!" : L"FAILED TO CREATE INITIAL INI FILE!");
         check("ini: failed open preserves outcome and original error",
               ok == existing && size == (existing ? INVALID_FILE_SIZE : 0) &&
@@ -310,8 +275,7 @@ int wmain()
     // ---- caller: directory recreation (Notepad3.cpp) ----
     auto recreate = [&](const std::wstring& dir, int inject = -1) {
         g_inject = inject;
-        TestPath p{ dir };
-        bool const ok = RecreateDirectory(&p);
+        bool const ok = RecreateDirectory(dir);
         g_inject = -1;
         return ok;
     };

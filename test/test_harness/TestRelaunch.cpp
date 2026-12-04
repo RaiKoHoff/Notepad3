@@ -14,8 +14,6 @@ FLAGS_T Flags{};
 SETTINGS_T Settings{};
 }
 
-#include "RelaunchMode.inc"
-#include "SnapshotMode.inc"
 #include "RelaunchHelpers.inc"
 static bool s_bIsProcessElevated;
 static bool s_IsThisAnElevatedRelaunch;
@@ -28,7 +26,6 @@ static bool shellSuccess;
 static int launches;
 static bool failNew;
 static bool failLength;
-static int failHeapAt;
 static bool clobberLastErrorOnFree;
 static bool releaseModuleDuringShell;
 
@@ -38,24 +35,15 @@ void* operator new(size_t size) {
     if (void* memory = std::malloc(size ? size : 1)) { return memory; }
     throw std::bad_alloc();
 }
-void operator delete(void* memory) noexcept { std::free(memory); }
-void operator delete(void* memory, size_t) noexcept { std::free(memory); }
-extern "C" LPVOID WINAPI TestHeapAlloc(HANDLE heap, DWORD flags, SIZE_T bytes) {
-    if (failHeapAt && --failHeapAt == 0) { return nullptr; }
-    return HeapAlloc(heap, flags, bytes);
-}
-extern "C" LPVOID WINAPI TestHeapReAlloc(HANDLE heap, DWORD flags, LPVOID ptr, SIZE_T bytes) {
-    return HeapReAlloc(heap, flags, ptr, bytes);
-}
-extern "C" BOOL WINAPI TestHeapFree(HANDLE heap, DWORD flags, LPVOID ptr) {
-    BOOL const result = HeapFree(heap, flags, ptr);
+void operator delete(void* memory) noexcept {
+    std::free(memory);
     if (clobberLastErrorOnFree) { SetLastError(ERROR_INVALID_HANDLE); }
-    return result;
 }
+void operator delete(void* memory, size_t) noexcept { operator delete(memory); }
 static LPWSTR TestGetCommandLine() { return commandLine.data(); }
 static BOOL TestShellExecuteExW(SHELLEXECUTEINFOW* info) {
     ++launches;
-    if (releaseModuleDuringShell) { Path_GetModuleFilePath(nullptr); }
+    if (releaseModuleDuringShell) { Path_ReleaseCaches(); }
     launchedArguments = info->lpParameters ? info->lpParameters : L"";
     launchedFile = info->lpFile ? info->lpFile : L"";
     if (!shellSuccess) { SetLastError(ERROR_CANCELLED); }
@@ -76,17 +64,13 @@ static HMONITOR TestMonitorFromWindow(HWND, DWORD) { return nullptr; }
 static bool snapshotSaveSuccess = true;
 static bool snapshotLaunchSuccess = true;
 static bool snapshotTempSuccess = true;
-#if STANDARD_ELEVATED_SNAPSHOT
 static bool snapshotReservationSuccess = true;
-#endif
 static int snapshotSaves;
 static int snapshotLaunches;
 static int saveDone;
 static int deletedFiles;
 static int deletedSnapshots;
-#if STANDARD_ELEVATED_SNAPSHOT
 static int snapshotReservations;
-#endif
 static std::wstring snapshotArgs;
 static std::wstring snapshotPath;
 static bool SaveAllSettings(bool) { return true; }
@@ -121,11 +105,7 @@ static UINT WINAPI TestGetTempFileNameW(LPCWSTR, LPCWSTR, UINT, LPWSTR output) {
     StringCchCopyW(output, MAX_PATH, L"C:\\Temp\\NP3A123.tmp");
     return 1;
 }
-#if !STANDARD_ELEVATED_SNAPSHOT
-static BOOL TestPathIsExistingFile(LPCWSTR) { return FALSE; }
-#endif
 static BOOL WINAPI TestDeleteFileW(LPCWSTR) { ++deletedFiles; return TRUE; }
-#if SNAPSHOT_FILE_TEXT
 static HANDLE TestSnapshotCreateFile(LPCWSTR, DWORD, DWORD, LPSECURITY_ATTRIBUTES, DWORD, DWORD, HANDLE) {
     ++snapshotReservations;
     if (!snapshotReservationSuccess) { SetLastError(ERROR_FILE_EXISTS); return INVALID_HANDLE_VALUE; }
@@ -133,37 +113,18 @@ static HANDLE TestSnapshotCreateFile(LPCWSTR, DWORD, DWORD, LPSECURITY_ATTRIBUTE
 }
 static bool TestSnapshotDeleteFile(LPCWSTR) { ++deletedSnapshots; return true; }
 static BOOL WINAPI TestCloseHandle(HANDLE) { return TRUE; }
-#elif STANDARD_ELEVATED_SNAPSHOT
-static HANDLE TestSnapshotCreateFile(HPATHL, DWORD, DWORD, LPSECURITY_ATTRIBUTES, DWORD, DWORD, HANDLE) {
-    ++snapshotReservations;
-    if (!snapshotReservationSuccess) { SetLastError(ERROR_FILE_EXISTS); return INVALID_HANDLE_VALUE; }
-    return reinterpret_cast<HANDLE>(1);
-}
-static bool TestSnapshotDeleteFile(HPATHL) { ++deletedSnapshots; return true; }
-static BOOL WINAPI TestCloseHandle(HANDLE) { return TRUE; }
-#endif
 #undef GetTempPathW
 #undef GetTempFileNameW
 #undef DeleteFileW
 #define GetTempPathW TestGetTempPathW
 #define GetTempFileNameW TestGetTempFileNameW
 #define DeleteFileW TestDeleteFileW
-#if !STANDARD_ELEVATED_SNAPSHOT
-#define PathIsExistingFile TestPathIsExistingFile
-#endif
 #define RelaunchElevated TestRelaunch
 #define RELAUNCH_ELEVATED_BUF_ARG L"tmpfbuf="
-#if SNAPSHOT_FILE_TEXT
 #undef CloseHandle
 #define Path_CreateFilePath TestSnapshotCreateFile
 #define Path_DeleteFilePath TestSnapshotDeleteFile
 #define CloseHandle TestCloseHandle
-#elif STANDARD_ELEVATED_SNAPSHOT
-#undef CloseHandle
-#define Path_CreateFile TestSnapshotCreateFile
-#define Path_DeleteFile TestSnapshotDeleteFile
-#define CloseHandle TestCloseHandle
-#endif
 #include "DoElevatedRelaunch.inc"
 #undef RelaunchElevated
 
@@ -191,7 +152,6 @@ int main() {
     shellSuccess = false;
     clobberLastErrorOnFree = true;
     CHECK(!RelaunchElevated(L"/x"));
-#if STANDARD_RELAUNCH
     CHECK(GetLastError() == ERROR_CANCELLED);
     clobberLastErrorOnFree = false;
     shellSuccess = true;
@@ -205,26 +165,16 @@ int main() {
     failLength = true;
     CHECK(!RelaunchElevated(L"/a sufficiently long argument that must allocate"));
     CHECK(!failLength && GetLastError() == ERROR_INSUFFICIENT_BUFFER && launches == beforeFailures);
-#if RELAUNCH_MODULE_TEXT
     failNew = true;
     CHECK(!RelaunchElevated(L"/f x"));
     CHECK(!failNew && GetLastError() == ERROR_OUTOFMEMORY && launches == beforeFailures);
     failLength = true;
     CHECK(!RelaunchElevated(L"/f x"));
     CHECK(!failLength && GetLastError() == ERROR_INSUFFICIENT_BUFFER && launches == beforeFailures);
-    Path_GetModuleFilePath(nullptr);
-    failHeapAt = 1;
+    Path_ReleaseCaches();
+    failNew = true;
     CHECK(!RelaunchElevated(L"/f x"));
-    CHECK(!failHeapAt && GetLastError() == ERROR_GEN_FAILURE && launches == beforeFailures);
-#else
-    failHeapAt = 1;
-    CHECK(!RelaunchElevated(L"/x"));
-    CHECK(!failHeapAt && GetLastError() == ERROR_OUTOFMEMORY && launches == beforeFailures);
-    Path_GetModuleFilePath(nullptr);
-    failHeapAt = 2;
-    CHECK(!RelaunchElevated(L"/x"));
-    CHECK(!failHeapAt && GetLastError() == ERROR_GEN_FAILURE && launches == beforeFailures);
-#endif
+    CHECK(!failNew && GetLastError() == ERROR_GEN_FAILURE && launches == beforeFailures);
     Paths.IniFile.clear();
     int const beforeEmpty = launches;
     CHECK(!RelaunchElevated(L"/u") && launches == beforeEmpty);
@@ -235,11 +185,10 @@ int main() {
     int const beforeTooLong = launches;
     CHECK(!RelaunchElevated(tooLong.c_str()));
     CHECK(GetLastError() == ERROR_INSUFFICIENT_BUFFER && launches == beforeTooLong);
-#endif
     s_bIsProcessElevated = true;
     int const previousLaunches = launches;
     CHECK(!RelaunchElevated(nullptr) && launches == previousLaunches);
-    Path_GetModuleFilePath(nullptr);
+    Path_ReleaseCaches();
     Paths.CurrentFile = L"C:\\Work\\document.txt";
     EditFileIOStatus status{};
     CHECK(DoElevatedRelaunch(&status, true));
@@ -249,7 +198,6 @@ int main() {
     CHECK(snapshotArgs.find(L"/QS ") != std::wstring::npos);
     CHECK(snapshotArgs.find(L"/tmpfbuf=\"C:\\Temp\\NP3A123.txt\"") != std::wstring::npos);
     CHECK(snapshotArgs.find(L"\"C:\\Work\\document.txt\"") != std::wstring::npos);
-#if STANDARD_ELEVATED_SNAPSHOT
     snapshotTempSuccess = false;
     CHECK(!DoElevatedRelaunch(&status, true));
     CHECK(snapshotSaves == 1 && snapshotLaunches == 1 && saveDone == 1 && Globals.dwLastError == ERROR_PATH_NOT_FOUND);
@@ -276,12 +224,6 @@ int main() {
     CHECK(!DoElevatedRelaunch(&status, true));
     CHECK(!failNew && Globals.dwLastError == ERROR_OUTOFMEMORY && deletedFiles == beforeDeleted + 1);
     CHECK(snapshotSaves == 3 && snapshotLaunches == 2);
-#if !SNAPSHOT_FILE_TEXT
-    failHeapAt = 1;
-    CHECK(!DoElevatedRelaunch(&status, true));
-    CHECK(!failHeapAt && Globals.dwLastError == ERROR_OUTOFMEMORY && deletedFiles == beforeDeleted + 2);
-    CHECK(snapshotSaves == 3 && snapshotLaunches == 2);
-#endif
     Paths.CurrentFile = L"C:\\Work\\document.tmp";
     int const previousReservations = snapshotReservations;
     snapshotSaveSuccess = false;
@@ -291,7 +233,6 @@ int main() {
     CHECK(snapshotReservations == previousReservations && snapshotPath == L"C:\\Temp\\NP3A123.tmp");
     CHECK(deletedSnapshots == previousSnapshotDeletes && deletedFiles == previousGuardDeletes + 1);
     snapshotSaveSuccess = true;
-#endif
     std::printf("Elevated relaunch checks: %d failures\n", failures);
     return failures ? 1 : 0;
 }

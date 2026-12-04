@@ -13,17 +13,7 @@ $temp = Join-Path $tempRoot ('np3-webtemplates-' + [guid]::NewGuid())
 [void](New-Item -ItemType Directory $temp)
 try {
     $source = Get-Content $Notepad3Source -Raw
-    $standardBrowser = $source.Contains('static HRESULT _GetDefaultBrowserClass(std::wstring& browserClass)')
-    $standardTarget = $source.Contains('static bool _PrepareWebTemplate(LPCWSTR webTemplate, std::wstring& target,')
-    $sharedArgs = $source.Contains('static bool _PrepareBrowserArguments(')
-    $standardArgs = $sharedArgs -or $source.Contains('static bool _PrepareWebTemplateArguments(')
-    $standardDirectory = $source.Contains('directory.assign(Path_DirectoryViewText(Paths.CurrentFile.c_str()))')
-    $standardInstance = $source.Contains('std::wstring const filePathSnapshot')
-    $standardInstanceModule = $source.Contains('Path_GetModuleFilePathText')
-    $standardHyperlinkDirectory = $source.Contains('bool directoryPresent = false;')
-    $checkedHyperlinkConversion = $source.Contains('HRESULT const urlResult =')
-    Set-Content (Join-Path $temp 'WebTemplateMode.inc') @("#define WEB_TEMPLATE_STD_BROWSER $([int]$standardBrowser)", "#define WEB_TEMPLATE_STD_TARGET $([int]$standardTarget)", "#define WEB_TEMPLATE_STD_ARGS $([int]$standardArgs)", "#define WEB_TEMPLATE_SHARED_ARGS $([int]$sharedArgs)", "#define WEB_TEMPLATE_STD_DIRECTORY $([int]$standardDirectory)", "#define STD_INSTANCE_PATH $([int]$standardInstance)", "#define STD_INSTANCE_MODULE $([int]$standardInstanceModule)", "#define STD_HYPERLINK_DIRECTORY $([int]$standardHyperlinkDirectory)", "#define CHECKED_HYPERLINK_CONVERSION $([int]$checkedHyperlinkConversion)") -Encoding utf8
-    $helpers = foreach ($signature in @('static bool _IsFileWebTemplate(', 'static bool _CanRunWebTemplate(', 'static void _UpdateWebTemplateMenu(', 'static HRESULT _GetDefaultBrowserClass(', 'static DWORD _ExpandWebTemplateEnvironment(', 'static DWORD _AppendEncodedWebTemplateSelection(', 'static bool _FormatSelectionWebTemplate(', 'static bool _PrepareMultiSelectionWebTemplate(', 'static bool _PrepareSelectionWebTemplate(', 'static bool _PrepareWebTemplateImpl(', 'static bool _PrepareWebTemplate(', 'static bool _PrepareWebTemplateArguments(', 'static bool _PrepareBrowserArguments(', 'static void _RunWebTemplateActionImpl(', 'static void _RunWebTemplateAction(')) {
+    $helpers = foreach ($signature in @('static bool _IsFileWebTemplate(', 'static bool _CanRunWebTemplate(', 'static void _UpdateWebTemplateMenu(', 'static HRESULT _GetDefaultBrowserClass(', 'static DWORD _ExpandWebTemplateEnvironment(', 'static DWORD _AppendEncodedWebTemplateSelection(', 'static bool _FormatSelectionWebTemplate(', 'static bool _PrepareMultiSelectionWebTemplate(', 'static bool _PrepareSelectionWebTemplate(', 'static bool _PrepareWebTemplateImpl(', 'static bool _PrepareWebTemplate(', 'static bool _PrepareBrowserArguments(', 'static void _RunWebTemplateActionImpl(', 'static void _RunWebTemplateAction(')) {
         $start = $source.IndexOf($signature, [StringComparison]::Ordinal)
         if ($start -lt 0) { continue }
         $body = $source.IndexOf('{', $start)
@@ -44,20 +34,19 @@ try {
     Set-Content (Join-Path $temp 'WebTemplateMenu.inc') ($menu.Value -join "`n") -Encoding utf8
     $hotspot = $source.IndexOf('bool HandleHotSpotURLClicked(', [StringComparison]::Ordinal)
     if ($hotspot -lt 0) { throw 'Missing hyperlink handler' }
-    $browserIndent = if ($standardHyperlinkDirectory) { '                    ' } else { '                ' }
+    $browserIndent = '                    '
     $browser = $source.IndexOf("${browserIndent}if (!Settings2.HyperlinkShellExURLWithApp.empty()) {", $hotspot, [StringComparison]::Ordinal)
     if ($browser -lt 0) { throw 'Missing explicit hyperlink browser branch' }
     $end = $source.IndexOf("${browserIndent}} else {", $browser, [StringComparison]::Ordinal)
     if ($end -lt 0) { throw 'Missing explicit hyperlink browser branch end' }
     Set-Content (Join-Path $temp 'HyperlinkBrowser.inc') ($source.Substring($browser, $end - $browser) + "${browserIndent}}") -Encoding utf8
-    $branchStart = if ($standardHyperlinkDirectory) { $source.LastIndexOf('                try {', $browser, [StringComparison]::Ordinal) } else { $source.LastIndexOf('                HPATHL hDirectory = Path_Allocate(NULL);', $browser, [StringComparison]::Ordinal) }
+    $branchStart = $source.LastIndexOf('                try {', $browser, [StringComparison]::Ordinal)
     $branchEnd = $source.IndexOf('                if (bBackground) {', $browser, [StringComparison]::Ordinal)
     if ($branchStart -lt 0 -or $branchEnd -lt 0) { throw 'Missing hyperlink shell branch' }
     $branchStart = $source.LastIndexOf('                if (bBackground) {', $branchStart, [StringComparison]::Ordinal)
     $branchEnd = $source.IndexOf('                }', $branchEnd, [StringComparison]::Ordinal)
     if ($branchStart -lt 0 -or $branchEnd -lt 0) { throw 'Missing hyperlink foreground-lock block' }
-    $cleanup = if (!$standardHyperlinkDirectory) { 'Path_Release(hDirectory);' }
-    Set-Content (Join-Path $temp 'HyperlinkShell.inc') @($source.Substring($branchStart, $branchEnd + 17 - $branchStart), $cleanup) -Encoding utf8
+    Set-Content (Join-Path $temp 'HyperlinkShell.inc') $source.Substring($branchStart, $branchEnd + 17 - $branchStart) -Encoding utf8
     $launchFunctions = foreach ($signature in @('static bool _PrepareNewInstanceArguments(', 'bool LaunchNewInstance(')) {
         $start = $source.IndexOf($signature, [StringComparison]::Ordinal)
         if ($start -lt 0) { continue }
@@ -110,7 +99,7 @@ try {
     if (!$vs) { throw 'Visual C++ build tools not found' }
     $vcvars = Join-Path $vs "VC\Auxiliary\Build\vcvars$($Architecture.Replace('x86', '32').Replace('x64', '64')).bat"
     $test = Join-Path $PSScriptRoot 'TestWebTemplates.cpp'
-    & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && rc /nologo /I`"$root\src`" /fo WebTemplateResources.res WebTemplateResources.rc && cl /nologo /c /std:c++20 /EHa /utf-8 /W4 /WX /DUNICODE /D_UNICODE /I`"$root\scintilla\include`" `"$root\src\DynStrg.cpp`" /Fo:DynStrg.obj && cl /nologo /EHsc /std:c++20 /utf-8 /W4 /WX /DUNICODE /D_UNICODE /I`"$temp`" /I`"$root\scintilla\include`" `"$test`" DynStrg.obj WebTemplateResources.res /Fe:TestWebTemplates.exe /link shlwapi.lib user32.lib"
+    & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && rc /nologo /I`"$root\src`" /fo WebTemplateResources.res WebTemplateResources.rc && cl /nologo /EHsc /std:c++20 /utf-8 /W4 /WX /DUNICODE /D_UNICODE /I`"$temp`" /I`"$root\scintilla\include`" `"$test`" WebTemplateResources.res /Fe:TestWebTemplates.exe /link shlwapi.lib user32.lib"
     if ($LASTEXITCODE -ne 0) { throw 'WebTemplate test build failed' }
     & (Join-Path $temp 'TestWebTemplates.exe')
     if ($LASTEXITCODE -ne 0) { throw 'WebTemplate tests failed' }

@@ -327,7 +327,6 @@ INT_PTR ThemedDialogBoxParam(HINSTANCE hInstance, LPCTSTR lpTemplate, HWND hWndP
 HWND    CreateThemedDialogParam(HINSTANCE hInstance, LPCTSTR lpTemplate, HWND hWndParent, DLGPROC lpDialogFunc, LPARAM dwInitParam);
 void    CleanupDlgResources();
 
-//bool GetFolderDlg(HWND hwnd, HPATHL hdir_pth_io, const HPATHL hinidir_pth);
 #ifdef __cplusplus
 // filePath: initial file name in, selection out; initialDir: non-null, "" selects a default.
 extern "C++" bool OpenFileDlg(HWND hwnd, std::wstring& filePath, LPCWSTR initialDir);

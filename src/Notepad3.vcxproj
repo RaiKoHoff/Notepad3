@@ -981,7 +981,6 @@
     <ClCompile Include="crypto\rijndael-alg-fst.c" />
     <ClCompile Include="crypto\rijndael-api-fst.c" />
     <ClCompile Include="crypto\sha-256.c" />
-    <ClCompile Include="DynStrg.cpp" />
     <ClCompile Include="PathLib.cpp" />
     <ClCompile Include="StyleLexers\EditLexer.cpp" />
     <ClCompile Include="StyleLexers\styleLexAbaqus.cpp" />
@@ -1142,7 +1141,6 @@
     <ClInclude Include="crypto\rijndael-api-fst.h" />
     <ClInclude Include="crypto\sha-256.h" />
     <ClInclude Include="..\language\common_res.h" />
-    <ClInclude Include="DynStrg.h" />
     <ClInclude Include="PathLib.h" />
     <ClInclude Include="timsort\timsort-impl.h" />
     <ClInclude Include="timsort\timsort.h" />
@@ -1284,9 +1282,6 @@
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release_AVX2|ARM64'">
       </ExcludedFromBuild>
     </Text>
-  </ItemGroup>
-  <ItemGroup>
-    <Natvis Include="STRINGW.natvis" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
