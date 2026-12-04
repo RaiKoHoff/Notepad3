@@ -387,6 +387,13 @@ bool TestRelativePathText() {
     return true;
 }
 #endif
+#if HAS_DROP_PATH_TEXT
+int TestComparePathTexts(LPCWSTR first, LPCWSTR second, LPCWSTR base, bool normalize)
+{
+    return Path_StrgComparePathText(first, second, base, normalize);
+}
+bool TestDeletePath(LPCWSTR path) { return Path_DeleteFilePath(path); }
+#endif
 #if HAS_APPEND_TEXT
 bool TestAppendText() {
     struct { LPCWSTR base; LPCWSTR more; LPCWSTR result; } const cases[] = {

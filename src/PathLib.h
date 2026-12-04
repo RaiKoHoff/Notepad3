@@ -38,6 +38,7 @@ int Path_StrgComparePathText(HPATHL first, HPATHL second, LPCWSTR base, bool nor
 int Path_StrgComparePathText(HPATHL first, LPCWSTR second, LPCWSTR base, bool normalize);
 // Compares without normalizing, as the forms above do with normalize false; allocation-free.
 int Path_StrgComparePathText(LPCWSTR first, LPCWSTR second);
+int Path_StrgComparePathText(LPCWSTR first, LPCWSTR second, LPCWSTR base, bool normalize);
 bool Path_AbsoluteFromAppChecked(HPATHL path, bool expand);
 bool Path_RelativeToAppChecked(HPATHL path, bool sourceIsFile, bool unexpandEnv, bool unexpandMyDocs);
 // Text forms of the four transforms above: same result as the handle form; false and path unchanged
@@ -63,6 +64,7 @@ DWORD Path_BrowseDirectoryText(HWND owner, LPCWSTR title, std::wstring& director
 bool Path_AppendText(std::wstring& path, LPCWSTR more);
 HANDLE Path_FindFirstFilePath(LPCWSTR path, LPWIN32_FIND_DATAW findData);
 HRESULT Path_CreateDirectoryExPath(LPCWSTR path);
+bool Path_DeleteFilePath(LPCWSTR path);
 // Prefixes only the replaced (destination) path, as Path_ReplaceFile and Path_MoveFileEx do.
 bool Path_ReplaceFilePath(LPCWSTR replaced, LPCWSTR replacement);
 bool Path_MoveFileExPath(LPCWSTR source, LPCWSTR destination, DWORD flags);

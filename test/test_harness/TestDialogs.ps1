@@ -194,7 +194,7 @@ try {
     $reload =[regex]::Match($notepadSource, '(?m)^\s*if \(FileSave\(FSF_Ask\) && DialogNewWindow\(Globals\.hwndMain, false, Paths\.CurrentFile\.c_str\(\), NULL\)\) \{\s*CloseApplication\(\);\s*\}')
     if (!$reload.Success) { throw 'Missing conditional new-window reload' }
     Set-Content -LiteralPath (Join-Path $temp 'NewWindowReload.inc') -Encoding utf8 -Value $reload.Value
-    $drop = [regex]::Match($notepadSource, '(?m)^\s*if \(DialogNewWindow\(hwnd, sameFile, Path_Get\(e->eff\), &wi\)\) \{[\s\S]*?^\s*\} else \{\s*_RegisterDropForDispatch\(e->eff, entry\.snapshot\);\s*\}')
+    $drop = [regex]::Match($notepadSource, '(?m)^\s*if \(DialogNewWindow\(hwnd, sameFile, (?:Path_Get\(e->eff\)|effective), &wi\)\) \{[\s\S]*?^\s*\} else \{\s*_RegisterDropForDispatch\((?:e->eff|effective), entry\.snapshot\);\s*\}')
     if (!$drop.Success) { throw 'Missing conditional dropped-file launch' }
     Set-Content -LiteralPath (Join-Path $temp 'NewWindowDrop.inc') -Encoding utf8 -Value $drop.Value
 

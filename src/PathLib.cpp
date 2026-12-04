@@ -1119,6 +1119,18 @@ extern "C++" int Path_StrgComparePathText(LPCWSTR first, LPCWSTR second)
 {
     return _ComparePathTextOrdinal(first, -1, second, -1);
 }
+
+extern "C++" int Path_StrgComparePathText(LPCWSTR first, LPCWSTR second, LPCWSTR base, bool normalize)
+{
+    assert(first && second);
+    if (!normalize) {
+        return _ComparePathTextOrdinal(first, -1, second, -1);
+    }
+    HPATHL const copy = Path_Allocate(first ? first : L"");
+    int const cmp = Path_StrgComparePathText(copy, second, base, normalize);
+    Path_Release(copy);
+    return cmp;
+}
 // ----------------------------------------------------------------------------
 
 
@@ -1963,13 +1975,18 @@ HANDLE PTHAPI Path_CreateFile(const HPATHL hpth, DWORD dwAccess, DWORD dwShare,
 // ----------------------------------------------------------------------------
 
 
-bool PTHAPI Path_DeleteFile(const HPATHL hpth)
+extern "C++" bool Path_DeleteFilePath(LPCWSTR path)
 {
-    HPATHL hxpth = Path_Allocate(PathGet(hpth));
+    HPATHL hxpth = Path_Allocate(path);
     PrependLongPathPrefix(hxpth);
     bool const res = DeleteFileW(PathGet(hxpth));
     Path_Release(hxpth);
     return res;
+}
+
+bool PTHAPI Path_DeleteFile(const HPATHL hpth)
+{
+    return Path_DeleteFilePath(PathGet(hpth));
 }
 // ----------------------------------------------------------------------------
 

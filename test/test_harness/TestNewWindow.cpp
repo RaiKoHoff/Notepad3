@@ -320,9 +320,11 @@ void RunNewWindowReload() {
 #include "NewWindowReload.inc"
 }
 bool _RegisterDropForDispatch(HPATHL, bool) { ++registeredSnapshots; return true; }
+bool _RegisterDropForDispatch(LPCWSTR, bool) { ++registeredSnapshots; return true; }
 void RunDroppedFile(HPATHL path, int& spawned) {
     struct DropEntry { HPATHL eff; } handles{ path };
-    DropEntry* e = &handles;
+    [[maybe_unused]] DropEntry* e = &handles;
+    [[maybe_unused]] LPCWSTR const effective = Path_Get(path);
     struct { bool snapshot = false; } entry;
     HWND hwnd = nullptr;
     bool sameFile = false;

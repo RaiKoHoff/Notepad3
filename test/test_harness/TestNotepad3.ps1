@@ -268,10 +268,12 @@ try {
         $source.Substring($start, $body + $end.Index + 1 - $start)
     }
     $instanceLookupText = $source.Contains('static InstanceLookupResult FindOtherInstance(HWND* phwnd, LPCWSTR path)')
+    $dropLookupText = $source.Contains('LPCWSTR const effective = entry.eff.c_str();')
     Set-Content -LiteralPath (Join-Path $temp 'InstanceLookupMode.inc') -Encoding utf8 -Value @(
         "#define SCOPED_INSTANCE_LOOKUP $([int]$standardInstance)",
         "#define STANDARD_INSTANCE_TEXT $([int]$instanceState.Contains('std::wstring'))",
-        "#define INSTANCE_LOOKUP_TEXT $([int]$instanceLookupText)"
+        "#define INSTANCE_LOOKUP_TEXT $([int]$instanceLookupText)",
+        "#define DROP_LOOKUP_TEXT $([int]$dropLookupText)"
     )
     Set-Content -LiteralPath (Join-Path $temp 'InstanceLookup.inc') -Encoding utf8 -Value @($instanceState, ($instanceFunctions -join "`n"))
     if ($standardInstance) {
@@ -284,14 +286,19 @@ try {
         $startupEnd = $source.IndexOf('        if (lookup == InstanceLookupResult::Found) {', $startupStart, [StringComparison]::Ordinal)
         $dropStart = $source.IndexOf('            HWND hwndSibling = NULL;', $source.IndexOf('LRESULT MsgDropFiles(', [StringComparison]::Ordinal), [StringComparison]::Ordinal)
         if ($loadStart -lt 0 -or $loadEnd -lt 0 -or $startupStart -lt 0 -or $startupEnd -lt 0 -or $dropStart -lt 0) { throw 'Missing instance lookup caller' }
-        $dropEnd = [regex]::Match($source.Substring($dropStart), '(?m)^        \}\r?\n        Path_Release\(e->eff\);')
+        $dropEnd = [regex]::Match($source.Substring($dropStart), '(?m)^        \}\r?\n(?:        Path_Release\(e->eff\);|    \}\r?\n    // Drop any registered)')
+        $dropWrapper = if ($dropLookupText) {
+            'static void TestDropLookup(const DropEntry& entry, bool bForceNew) { LPCWSTR const effective = entry.eff.c_str(); HWND hwnd = NULL; UINT i = 0; int spawned = 0; int cap = 5; bool warned = false; int offset = 0; bool fullVis = false;'
+        } else {
+            'static void TestDropLookup(DropEntry* e, bool bForceNew) { struct { bool snapshot = false; } entry; HWND hwnd = NULL; UINT i = 0; int spawned = 0; int cap = 5; bool warned = false; int offset = 0; bool fullVis = false;'
+        }
         if (!$dropEnd.Success) { throw 'Missing drop instance lookup end' }
         Set-Content -LiteralPath (Join-Path $temp 'InstanceCallers.inc') -Encoding utf8 -Value @(
             'static bool TestLoadLookup(HPATHL hopen_file) { HWND hwnd = NULL;',
             $source.Substring($loadStart, $loadEnd - $loadStart), 'return true; }',
             $startupWrapper,
             $source.Substring($startupStart, $startupEnd - $startupStart).Replace('        Path_Release(hStartupPath);', ''), 'return false; }',
-            'static void TestDropLookup(DropEntry* e, bool bForceNew) { struct { bool snapshot = false; } entry; HWND hwnd = NULL; UINT i = 0; int spawned = 0; int cap = 5; bool warned = false; int offset = 0; bool fullVis = false;',
+            $dropWrapper,
             $source.Substring($dropStart, $dropEnd.Index), '}'
         )
     }
@@ -331,7 +338,7 @@ try {
         $source.Substring($dropStateStart, $dropStateEnd - $dropStateStart),
         $dropFunctions[10]
     )
-    & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl $nativeFlags /std:c++20 /EHsc `"$PSScriptRoot\TestDropPaths.cpp`" PathLib.obj DynStrg.obj /Fe:TestDropPaths.exe /link /OPT:REF /NODEFAULTLIB:user32-stub.lib /NODEFAULTLIB:uxtheme-stub.lib shell32.lib shlwapi.lib ole32.lib uuid.lib user32.lib advapi32.lib gdi32.lib"
+    & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl $nativeFlags /DDROP_DISPATCH_TEXT=$([int]$dropLookupText) /std:c++20 /EHsc `"$PSScriptRoot\TestDropPaths.cpp`" PathLib.obj DynStrg.obj /Fe:TestDropPaths.exe /link /OPT:REF /NODEFAULTLIB:user32-stub.lib /NODEFAULTLIB:uxtheme-stub.lib shell32.lib shlwapi.lib ole32.lib uuid.lib user32.lib advapi32.lib gdi32.lib"
     if ($LASTEXITCODE -ne 0) { throw 'Drop path test build failed' }
     & (Join-Path $temp 'TestDropPaths.exe')
     if ($LASTEXITCODE -ne 0) { throw "Drop path tests failed: $LASTEXITCODE" }

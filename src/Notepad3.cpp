@@ -4561,14 +4561,24 @@ static void _PruneOldDropSnapshots(DWORD maxAgeSecs)
         if (!stale) {
             continue;
         }
-        HPATHL const hFile = _CopyStartupPath(directory);
-        // Never delete our own currently-loaded snapshot.
-        if (hFile && Path_Append(hFile, fd.cFileName) &&
-            Path_StrgComparePathText(hFile, Paths.CurrentFile.c_str(), NULL, false) != 0 &&
-            Path_StrgComparePathText(hFile, Paths.CurrentFile.c_str(), Paths.ModuleDirectory.c_str(), true) != 0) {
-            Path_DeleteFile(hFile);
+        std::wstring file;
+        try {
+            file = directory;
+            if (!Path_AppendText(file, fd.cFileName)) {
+                continue;
+            }
         }
-        Path_Release(hFile);
+        catch (const std::bad_alloc&) {
+            continue;
+        }
+        catch (const std::length_error&) {
+            continue;
+        }
+        // Never delete our own currently-loaded snapshot.
+        if (Path_StrgComparePathText(file.c_str(), Paths.CurrentFile.c_str(), NULL, false) != 0 &&
+            Path_StrgComparePathText(file.c_str(), Paths.CurrentFile.c_str(), Paths.ModuleDirectory.c_str(), true) != 0) {
+            Path_DeleteFilePath(file.c_str());
+        }
     } while (FindNextFileW(hFind, &fd));
 
     FindClose(hFind);
@@ -4609,15 +4619,10 @@ static bool _RegisterDropSnapshot(LPCWSTR path)
     if (!_IsDropSnapshotPath(path, &failed)) {
         return !failed;
     }
-    for (const std::wstring& text : s_dropSnapshots) {
-        HPATHL const registered = _CopyStartupPath(text);
-        if (!registered) {
-            SetLastError(ERROR_OUTOFMEMORY);
-            return false;
+    for (const std::wstring& registered : s_dropSnapshots) {
+        if (Path_StrgComparePathText(registered.c_str(), path, Paths.ModuleDirectory.c_str(), true) == 0) {
+            return true;
         }
-        bool const same = Path_StrgComparePathText(registered, path, Paths.ModuleDirectory.c_str(), true) == 0;
-        Path_Release(registered);
-        if (same) { return true; }
     }
     try {
         s_dropSnapshots.emplace_back(path);
@@ -4642,23 +4647,16 @@ static void _CleanupDropSnapshots(bool dropAll)
 {
     size_t i = 0;
     while (i < s_dropSnapshots.size()) {
-        HPATHL const path = _CopyStartupPath(s_dropSnapshots[i]);
-        if (!path) {
-            DiagLog(L"Drop snapshot cleanup: path allocation failed\n");
-            ++i;
-            continue;
-        }
+        LPCWSTR const path = s_dropSnapshots[i].c_str();
         bool const keep = !dropAll &&
                           !Paths.CurrentFile.empty() &&
                           (Path_StrgComparePathText(path, Paths.CurrentFile.c_str(), NULL, false) == 0 ||
                            Path_StrgComparePathText(path, Paths.CurrentFile.c_str(), Paths.ModuleDirectory.c_str(), true) == 0);
         if (keep) {
-            Path_Release(path);
             ++i;
             continue;
         }
-        Path_DeleteFile(path);
-        Path_Release(path);
+        Path_DeleteFilePath(path);
         s_dropSnapshots.erase(s_dropSnapshots.begin() + i);
     }
 }
@@ -4672,7 +4670,7 @@ static void _CleanupDropSnapshots(bool dropAll)
 //  spawn-to-new-instance routing is handled by MsgDropFiles' dispatcher; this
 //  helper only sees in-window loads and directory drops.
 //
-static LRESULT _OnDropOneFile(HWND hwnd, HPATHL hFilePath, WININFO* wi)
+static LRESULT _OnDropOneFile(HWND hwnd, LPCWSTR filePath, WININFO* wi)
 {
     UNREFERENCED_PARAMETER(wi);
 
@@ -4684,11 +4682,12 @@ static LRESULT _OnDropOneFile(HWND hwnd, HPATHL hFilePath, WININFO* wi)
     fLoadFlags |= Settings.SkipUnicodeDetection ? FLF_SkipUnicodeDetect : FLF_None;
     fLoadFlags |= Settings.SkipANSICodePageDetection ? FLF_SkipANSICPDetection : FLF_None;
 
-    if (Path_IsExistingDirectory(hFilePath)) {
-        _OpenFileInDirectory(Path_Get(hFilePath), fLoadFlags);
+    DWORD const attributes = Path_GetFileAttributesPath(filePath);
+    if (IsExistingDirectory(attributes)) {
+        _OpenFileInDirectory(filePath, fLoadFlags);
     }
-    else if (Path_IsExistingFile(hFilePath)) {
-        FileLoad(Path_Get(hFilePath), fLoadFlags, 0, 0);
+    else if (IsExistingFile(attributes)) {
+        FileLoad(filePath, fLoadFlags, 0, 0);
     } else {
         // Windows Bug: wParam (HDROP) pointer is corrupted if dropped from 32-bit App
         InfoBoxLng(MB_ICONWARNING, NULL, IDS_MUI_DROP_NO_FILE);
@@ -4746,11 +4745,11 @@ static DWORD _PrepareDropEntry(HDROP drop, UINT index, DropEntry& entry)
     }
 }
 
-static bool _RegisterDropForDispatch(HPATHL path, bool created)
+static bool _RegisterDropForDispatch(LPCWSTR path, bool created)
 {
-    if (_RegisterDropSnapshot(Path_Get(path))) { return true; }
+    if (_RegisterDropSnapshot(path)) { return true; }
     DWORD const error = GetLastError() ? GetLastError() : ERROR_GEN_FAILURE;
-    if (created) { Path_DeleteFile(path); }
+    if (created) { Path_DeleteFilePath(path); }
     InfoBoxLastError(L"Drop snapshot", error);
     return false;
 }
@@ -4835,43 +4834,26 @@ LRESULT MsgDropFiles(HWND hwnd, WPARAM wParam, LPARAM lParam)
             InfoBoxLng(MB_ICONWARNING, NULL, IDS_MUI_DROP_NO_FILE);
             continue;
         }
-        struct DropHandles { HPATHL eff; HPATHL orig; };
-        DropHandles handles{ _CopyStartupPath(entry.eff), _CopyStartupPath(entry.orig) };
-        DropHandles* const e = &handles;
-        if (!e->eff || !e->orig) {
-            if (entry.snapshot) {
-                HPATHL const cleanup = e->eff ? e->eff : _CopyStartupPath(entry.eff);
-                if (cleanup) {
-                    Path_DeleteFile(cleanup);
-                    if (cleanup != e->eff) { Path_Release(cleanup); }
-                } else {
-                    DiagLog(L"Drop snapshot cleanup: path allocation failed\n");
-                }
-            }
-            Path_Release(e->eff);
-            Path_Release(e->orig);
-            InfoBoxLastError(L"Drop file", ERROR_OUTOFMEMORY);
-            continue;
-        }
+        LPCWSTR const effective = entry.eff.c_str();
         if (entry.isDir) {
-            _OnDropOneFile(hwnd, e->eff, NULL);
+            _OnDropOneFile(hwnd, effective, NULL);
         } else {
             // Honour SingleFileInstance: if the *original* path is already
             // open in another NP3 window, focus that window instead of spawning.
             HWND hwndSibling = NULL;
             InstanceLookupResult const lookup = Flags.bSingleFileInstance ?
-                FindOtherInstance(&hwndSibling, Path_Get(e->orig)) : InstanceLookupResult::NotFound;
+                FindOtherInstance(&hwndSibling, entry.orig.c_str()) : InstanceLookupResult::NotFound;
             if (lookup == InstanceLookupResult::Failed) {
-                _RegisterDropForDispatch(e->eff, entry.snapshot);
+                _RegisterDropForDispatch(effective, entry.snapshot);
             } else if (lookup == InstanceLookupResult::Found &&
                 hwndSibling && (hwndSibling != hwnd)) {
                 // Snapshot is unused — register so the sweep at end of dispatch
                 // (or the exit drain) cleans it up.
-                if (_RegisterDropForDispatch(e->eff, entry.snapshot)) {
+                if (_RegisterDropForDispatch(effective, entry.snapshot)) {
                     SetForegroundWindow(hwndSibling);
                 }
             } else {
-                bool const sameFile = (Path_StrgComparePathText(e->eff, Paths.CurrentFile.c_str(),
+                bool const sameFile = (Path_StrgComparePathText(effective, Paths.CurrentFile.c_str(),
                                                                  Paths.ModuleDirectory.c_str(), true) == 0);
                 bool const spawnThis = bForceNew || (i > 0);
                 if (spawnThis) {
@@ -4882,28 +4864,26 @@ LRESULT MsgDropFiles(HWND hwnd, WPARAM wParam, LPARAM lParam)
                             warned = true;
                         }
                         // Over cap — snapshot orphan, register for sweep/drain.
-                        _RegisterDropForDispatch(e->eff, entry.snapshot);
+                        _RegisterDropForDispatch(effective, entry.snapshot);
                     } else {
                         WININFO wi = GetMyWindowPlacement(hwnd, NULL,
                                                           offset * (spawned + 1), fullVis);
-                        if (DialogNewWindow(hwnd, sameFile, Path_Get(e->eff), &wi)) {
+                        if (DialogNewWindow(hwnd, sameFile, effective, &wi)) {
                             // The child registers its CLI-arg snapshot and owns cleanup.
                             spawned++;
                         } else {
-                            _RegisterDropForDispatch(e->eff, entry.snapshot);
+                            _RegisterDropForDispatch(effective, entry.snapshot);
                         }
                     }
                 } else {
                     // In-process load — register before _OnDropOneFile so the
                     // sweep below leaves it alone (it becomes Paths.CurrentFile).
-                    if (_RegisterDropForDispatch(e->eff, entry.snapshot)) {
-                        _OnDropOneFile(hwnd, e->eff, NULL);
+                    if (_RegisterDropForDispatch(effective, entry.snapshot)) {
+                        _OnDropOneFile(hwnd, effective, NULL);
                     }
                 }
             }
         }
-        Path_Release(e->eff);
-        Path_Release(e->orig);
     }
     // Drop any registered snapshot that is no longer the current document,
     // then re-arm the watcher on whatever is current now.

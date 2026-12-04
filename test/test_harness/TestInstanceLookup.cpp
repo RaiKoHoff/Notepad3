@@ -106,10 +106,16 @@ static LRESULT TestSendMessageTimeout(HWND hwnd, UINT, WPARAM capacity, LPARAM b
 }
 
 #if SCOPED_INSTANCE_LOOKUP
-struct DropEntry { HPATHL eff; HPATHL orig; };
 static int registeredSnapshots, openedDrops, launchedDrops, focusedWindows;
+#if DROP_LOOKUP_TEXT
+struct DropEntry { std::wstring eff; std::wstring orig; bool snapshot = false; };
+static bool _RegisterDropForDispatch(LPCWSTR, bool) { ++registeredSnapshots; return true; }
+static LRESULT _OnDropOneFile(HWND, LPCWSTR, WININFO*) { ++openedDrops; return 0; }
+#else
+struct DropEntry { HPATHL eff; HPATHL orig; };
 static bool _RegisterDropForDispatch(HPATHL, bool) { ++registeredSnapshots; return true; }
 static LRESULT _OnDropOneFile(HWND, HPATHL, WININFO*) { ++openedDrops; return 0; }
+#endif
 static BOOL TestSetForegroundWindow(HWND) { ++focusedWindows; return TRUE; }
 static LONG InfoBoxLng(UINT, LPCWSTR, UINT, ...) { return 0; }
 static WININFO GetMyWindowPlacement(HWND, MONITORINFO*, int, bool) { return {}; }
@@ -242,16 +248,26 @@ int main()
     failHeapAt = 1;
     CHECK(TestStartupLookup(outerPath) && !failHeapAt);
     Flags.bSingleFileInstance = true;
+#if DROP_LOOKUP_TEXT
+    DropEntry entry{ Path_Get(outerPath), Path_Get(outerPath) };
+#define DROP_ENTRY entry
+#else
     DropEntry entry{ outerPath, outerPath };
+#define DROP_ENTRY &entry
+#endif
     failHeapAt = 1;
-    TestDropLookup(&entry, false);
+    TestDropLookup(DROP_ENTRY, false);
     CHECK(!failHeapAt && registeredSnapshots == 1 && openedDrops == 0 && launchedDrops == 0 && focusedWindows == 0);
-    TestDropLookup(&entry, false);
+    TestDropLookup(DROP_ENTRY, false);
     CHECK(focusedWindows == 1 && registeredSnapshots == 2 && openedDrops == 0 && launchedDrops == 0);
+#if DROP_LOOKUP_TEXT
+    entry.orig = Path_Get(missingPath);
+#else
     entry.orig = missingPath;
-    TestDropLookup(&entry, false);
+#endif
+    TestDropLookup(DROP_ENTRY, false);
     CHECK(openedDrops == 1 && registeredSnapshots == 3 && launchedDrops == 0);
-    TestDropLookup(&entry, true);
+    TestDropLookup(DROP_ENTRY, true);
     CHECK(launchedDrops == 1);
 #else
     CHECK(FindOtherInstance(&found, outerPath) && found == secondWindow);

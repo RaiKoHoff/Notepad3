@@ -86,6 +86,10 @@ void TestSetBasicAttributeMode(int mode);
 LPCWSTR TestRawExtension(LPCWSTR path);
 int TestCompareRawText(HPATHL first, LPCWSTR second, LPCWSTR base, bool normalize);
 #endif
+#if HAS_DROP_PATH_TEXT
+int TestComparePathTexts(LPCWSTR first, LPCWSTR second, LPCWSTR base, bool normalize);
+bool TestDeletePath(LPCWSTR path);
+#endif
 
 static int failures;
 #define CHECK(expr) do { if (!(expr)) { fprintf(stderr, "line %d: %s\n", __LINE__, #expr); ++failures; } } while (0)
@@ -956,6 +960,11 @@ int main(void)
     CHECK(Path_Reset(path, L"one\\..\\two.txt") > 0);
     CHECK(Path_Reset(empty, expected) > 0);
     CHECK(TestCompareText(path, empty, base, true) == Path_StrgComparePath(path, empty, other, true));
+#if HAS_DROP_PATH_TEXT
+    CHECK(TestComparePathTexts(Path_Get(path), Path_Get(empty), base, true) == Path_StrgComparePath(path, empty, other, true));
+    CHECK(TestComparePathTexts(L"C:\\Work\\File.txt", L"c:\\work\\file.TXT", NULL, false) == 0);
+    CHECK(TestComparePathTexts(L"C:\\Work\\File.txt", L"", NULL, false) > 0);
+#endif
 #if HAS_EXTENSION_TEXT
     CHECK(TestCompareRawText(path, Path_Get(empty), base, true) == Path_StrgComparePath(path, empty, other, true));
     CHECK(Path_Reset(empty, L"") > 0);
@@ -1340,7 +1349,11 @@ int main(void)
             TestSetResolveToUNCPaths(false);
             TestSetFinalMode(0);
         }
+#if HAS_DROP_PATH_TEXT
+        CHECK(TestDeletePath(tempFile) && !TestDeletePath(tempFile));
+#else
         CHECK(DeleteFileW(tempFile));
+#endif
     }
 
     WCHAR longPath[320] = L"C:\\";
