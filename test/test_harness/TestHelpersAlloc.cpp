@@ -69,7 +69,23 @@ extern "C" bool TestExtractSelection(WCHAR* output, size_t capacity)
 
 extern "C" bool TestDirectoryView(HPATHL path, LPCWSTR expected)
 {
-    return Path_DirectoryView(path) == std::wstring_view(expected);
+    return Path_DirectoryViewText(Path_Get(path)) == std::wstring_view(expected);
+}
+
+extern "C" bool TestRemoveFileSpec(HPATHL path)
+{
+    std::wstring const directory(Path_DirectoryViewText(Path_Get(path)));
+    return Path_Reset(path, directory.c_str()) > 0;
+}
+
+extern "C" bool TestCanonicalizeEx(HPATHL path, LPCWSTR base)
+{
+    return Path_CanonicalizeExText(path, base);
+}
+
+extern "C" int TestComparePaths(HPATHL first, HPATHL second, LPCWSTR base, bool normalize)
+{
+    return Path_StrgComparePathText(first, second, base, normalize);
 }
 
 static bool failNextNew;

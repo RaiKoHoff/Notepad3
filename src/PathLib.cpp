@@ -359,8 +359,8 @@ static bool HasOptInToRemoveMaxPathLimit()
 // path length >= MAX_PATH_EXPLICIT (260). On modern Windows 10+ with the long-path
 // registry key enabled, this is a no-op.
 //
-// External code should use PathLib wrapper functions (Path_CreateFile, Path_DeleteFile,
-// Path_GetFileAttributes, etc.) rather than calling Win32 APIs directly — the wrappers
+// External code should use PathLib wrapper functions (Path_CreateFilePath, Path_DeleteFilePath,
+// Path_GetFileAttributesPath, etc.) rather than calling Win32 APIs directly — the wrappers
 // apply the prefix internally via the copy-prefix-call-release pattern.
 static void PrependLongPathPrefix(HPATHL hpth_in_out)
 {
@@ -750,11 +750,6 @@ static LPCWSTR _Path_IsValidUNCText(LPCWSTR path, size_t length, bool* isUNC_out
 }
 // ----------------------------------------------------------------------------
 
-static LPCWSTR _Path_IsValidUNC(const HPATHL hpth, bool* isUNC_out)
-{
-    return hpth ? _Path_IsValidUNCText(PathGet(hpth), Path_GetLength(hpth), isUNC_out) : NULL;
-}
-
 extern "C++" bool Path_IsValidUNCPath(LPCWSTR path)
 {
     bool isUNC = false;
@@ -917,16 +912,6 @@ void PTHAPI Path_Swap(HPATHL hpth1, HPATHL hpth2)
 // ----------------------------------------------------------------------------
 
 
-void PTHAPI Path_FreeExtra(HPATHL hpth_in_out, size_t keep_length)
-{
-    HSTRINGW hstr_io = ToHStrgW(hpth_in_out);
-    if (!hstr_io)
-        return;
-    StrgFreeExtra(hstr_io, keep_length);
-}
-// ----------------------------------------------------------------------------
-
-
 //=============================================================================
 //
 // PathFixBackslashes() - in place conversion
@@ -1003,46 +988,6 @@ bool PTHAPI Path_IsEmpty(const HPATHL hpth)
 // ----------------------------------------------------------------------------
 
 
-//  TODO: §§§ make LongPath version instead of slicing MAX_PATH
-bool PTHAPI Path_IsRoot(const HPATHL hpth)
-{
-    HSTRINGW hstr = ToHStrgW(hpth);
-    if (!hstr)
-        return false;
-
-    //PrependLongPathPrefix(hpth);
-
-    ///WCHAR wchPathBegin[MAX_PATH_EXPLICIT] = { L'\0' };
-    ///StringCchCopy(wchPathBegin, COUNTOF(wchPathBegin), StrgGet(hstr));
-    ///return PathIsRootW(wchPathBegin);
-
-    if (StrgGetLength(hstr) >= MAX_PATH_EXPLICIT) {
-        WCHAR prefix[MAX_PATH_EXPLICIT + 1];
-        wmemcpy(prefix, StrgGet(hstr), MAX_PATH_EXPLICIT);
-        prefix[MAX_PATH_EXPLICIT] = L'\0';
-        return PathIsRootW(prefix) != FALSE;
-    }
-    return PathIsRootW(StrgGet(hstr)) != FALSE;
-}
-// ----------------------------------------------------------------------------
-
-
-bool PTHAPI Path_IsValidUNC(const HPATHL hpth)
-{
-    HSTRINGW hstr = ToHStrgW(hpth);
-    if (!hstr)
-        return false;
-
-    //PrependLongPathPrefix(hpth);
-
-    bool isUncOrNetShare = false;
-    _Path_IsValidUNC(hpth, &isUncOrNetShare);
-
-    return isUncOrNetShare;
-}
-// ----------------------------------------------------------------------------
-
-
 static int _ComparePathTextOrdinal(LPCWSTR first, int firstLength, LPCWSTR second, int secondLength)
 {
     if (StrIsEmptyW(first)) { return -1; }
@@ -1091,11 +1036,6 @@ static int _PathStrgComparePath(const HPATHL hpth1, const HPATHL hpth2, const HP
     Path_Release(hpth2_tmp);
 
     return cmp;
-}
-
-int PTHAPI Path_StrgComparePath(const HPATHL hpth1, const HPATHL hpth2, const HPATHL hpth_wrkdir, const bool bNormalize)
-{
-    return _PathStrgComparePath(hpth1, hpth2, hpth_wrkdir, NULL, bNormalize);
 }
 
 extern "C++" int Path_StrgComparePathText(HPATHL first, HPATHL second, LPCWSTR base, bool normalize)
@@ -1176,34 +1116,6 @@ extern "C++" std::wstring_view Path_RootViewText(LPCWSTR text)
     return std::wstring_view(text, static_cast<size_t>(root_end - text));
 }
 
-extern "C++" std::wstring_view Path_DirectoryView(HPATHL path)
-{
-    return Path_DirectoryViewText(Path_Get(path));
-}
-
-bool PTHAPI Path_RemoveFileSpec(HPATHL hpth_in_out)
-{
-    HSTRINGW hstr_io = ToHStrgW(hpth_in_out);
-    if (!hstr_io)
-        return false;
-
-    LPCWSTR const wbuf = StrgGet(hstr_io);
-    if (!wbuf) {
-        return true;
-    }
-
-    LPCWSTR const pfile = Path_FindFileName(hpth_in_out);
-    if (pfile > wbuf) {
-        StrgDelete(hstr_io, (size_t)(pfile - wbuf), StrgGetLength(hstr_io));
-    }
-    StrgSanitize(hstr_io);
-
-    std::wstring_view const original(StrgGet(hstr_io));
-    std::wstring_view const result = _PathTrimDirectory(original);
-    StrgDelete(hstr_io, result.size(), original.size() - result.size());
-
-    return true;
-}
 // ----------------------------------------------------------------------------
 
 
@@ -1348,10 +1260,6 @@ extern "C++" bool Path_ExpandEnvStringsText(std::wstring& path)
     return _TransformPathText(path, [](HPATHL handle) { return Path_ExpandEnvStringsChecked(handle); });
 }
 
-void PTHAPI Path_ExpandEnvStrings(HPATHL hpth_in_out)
-{
-    Path_ExpandEnvStringsChecked(hpth_in_out);
-}
 // ----------------------------------------------------------------------------
 
 extern "C++" DWORD Path_ExpandCommandLine(std::wstring& command)
@@ -1669,11 +1577,6 @@ void PTHAPI Path_GetAppDirectory(HPATHL hpth_out)
 // ----------------------------------------------------------------------------
 
 
-bool PTHAPI Path_IsRelative(const HPATHL hpath)
-{
-    return _Path_IsRelative(hpath);
-}
-
 extern "C++" bool Path_IsRelativePath(LPCWSTR path)
 {
     return _Path_IsRelativeText(path, path ? wcslen(path) : 0);
@@ -1797,34 +1700,6 @@ extern "C++" void Path_AppendQuotedSpaces(std::wstring& output, std::wstring_vie
     if (quote) { output.push_back(L'"'); }
 }
 
-bool PTHAPI Path_QuoteSpaces(HPATHL hpth_in_out, bool bForceQuotes)
-{
-    if (!hpth_in_out)
-        return false;
-
-    LPCWSTR const text = PathGet(hpth_in_out);
-    std::wstring_view const original(text ? text : L"");
-    bool const found = bForceQuotes || original.find(L' ') != std::wstring_view::npos;
-    if (!_PathShouldQuoteSpaces(original, bForceQuotes)) {
-        return found;
-    }
-    try {
-        std::wstring result;
-        result.reserve(original.size() + 2);
-        Path_AppendQuotedSpaces(result, original, bForceQuotes);
-        if (_PathReplaceWithCopy(hpth_in_out, result.c_str())) {
-            return true;
-        }
-        _LogPathFailure(L"Path quote: result copy failed\n");
-    }
-    catch (const std::bad_alloc&) {
-        _LogPathFailure(L"Path quote: allocation failed\n");
-    }
-    catch (const std::length_error&) {
-        _LogPathFailure(L"Path quote: length limit exceeded\n");
-    }
-    return false;
-}
 // ----------------------------------------------------------------------------
 
 
@@ -1839,18 +1714,6 @@ extern "C++" std::wstring_view Path_UnQuoteSpacesView(std::wstring_view path)
     return path;
 }
 
-void PTHAPI Path_UnQuoteSpaces(HPATHL hpth_in_out)
-{
-    HSTRINGW hstr_io = ToHStrgW(hpth_in_out);
-    if (!hstr_io || StrgIsEmpty(hstr_io))
-        return;
-
-    std::wstring_view const original(StrgGet(hstr_io));
-    std::wstring_view const result = Path_UnQuoteSpacesView(original);
-    size_t const leading = (size_t)(result.data() - original.data());
-    StrgDelete(hstr_io, 0, leading);
-    StrgDelete(hstr_io, result.size(), original.size() - leading - result.size());
-}
 // ----------------------------------------------------------------------------
 
 
@@ -1872,11 +1735,6 @@ static int _Path_GetDriveNumberText(LPCWSTR path)
     return res;
 }
 
-int PTHAPI Path_GetDriveNumber(const HPATHL hpth)
-{
-    HSTRINGW hstr = ToHStrgW(hpth);
-    return (!hstr || StrgIsEmpty(hstr)) ? -1 : _Path_GetDriveNumberText(StrgGet(hstr));
-}
 // ----------------------------------------------------------------------------
 
 
@@ -1893,12 +1751,6 @@ static bool _Path_IsUNCText(LPCWSTR p)
     return (p[2] != L'?' && p[2] != L'.');
 }
 
-bool PTHAPI Path_IsUNC(const HPATHL hpth)
-{
-    HSTRINGW hstr = ToHStrgW(hpth);
-    return hstr && !StrgIsEmpty(hstr) && _Path_IsUNCText(StrgGet(hstr));
-}
-
 extern "C++" bool Path_IsRootRelativePath(LPCWSTR path)
 {
     return !_Path_IsRelativeText(path, path ? wcslen(path) : 0) &&
@@ -1907,12 +1759,6 @@ extern "C++" bool Path_IsRootRelativePath(LPCWSTR path)
 // ----------------------------------------------------------------------------
 
 
-wchar_t PTHAPI Path_GetDriveLetterByNumber(const int number)
-{
-    wchar_t const DriveLetter[27] = L"ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-    int const num = max_i(0, min_i(number, COUNTOF(DriveLetter) - 2));
-    return DriveLetter[num];
-}
 // ----------------------------------------------------------------------------
 
 
@@ -1925,10 +1771,6 @@ extern "C++" DWORD Path_GetFileAttributesPath(LPCWSTR path)
     return dwFileAttrib;
 }
 
-DWORD PTHAPI Path_GetFileAttributes(const HPATHL hpth)
-{
-    return Path_GetFileAttributesPath(PathGet(hpth));
-}
 // ----------------------------------------------------------------------------
 
 
@@ -1941,10 +1783,6 @@ extern "C++" bool Path_SetFileAttributesPath(LPCWSTR path, DWORD dwAttributes)
     return res;
 }
 
-bool PTHAPI Path_SetFileAttributes(HPATHL hpth, DWORD dwAttributes)
-{
-    return Path_SetFileAttributesPath(PathGet(hpth), dwAttributes);
-}
 // ----------------------------------------------------------------------------
 
 
@@ -1957,10 +1795,6 @@ extern "C++" bool Path_GetFileAttributesExPath(LPCWSTR path, GET_FILEEX_INFO_LEV
     return res;
 }
 
-bool PTHAPI Path_GetFileAttributesEx(const HPATHL hpth, GET_FILEEX_INFO_LEVELS level, LPVOID lpInfo)
-{
-    return Path_GetFileAttributesExPath(PathGet(hpth), level, lpInfo);
-}
 // ----------------------------------------------------------------------------
 
 
@@ -1978,12 +1812,6 @@ extern "C++" HANDLE Path_CreateFilePath(LPCWSTR path, DWORD dwAccess, DWORD dwSh
     return hFile;
 }
 
-HANDLE PTHAPI Path_CreateFile(const HPATHL hpth, DWORD dwAccess, DWORD dwShare,
-                              LPSECURITY_ATTRIBUTES lpSA, DWORD dwCreation,
-                              DWORD dwFlagsAndAttrs, HANDLE hTemplate)
-{
-    return Path_CreateFilePath(PathGet(hpth), dwAccess, dwShare, lpSA, dwCreation, dwFlagsAndAttrs, hTemplate);
-}
 // ----------------------------------------------------------------------------
 
 
@@ -1996,10 +1824,6 @@ extern "C++" bool Path_DeleteFilePath(LPCWSTR path)
     return res;
 }
 
-bool PTHAPI Path_DeleteFile(const HPATHL hpth)
-{
-    return Path_DeleteFilePath(PathGet(hpth));
-}
 // ----------------------------------------------------------------------------
 
 
@@ -2011,10 +1835,6 @@ extern "C++" bool Path_ReplaceFilePath(LPCWSTR replaced, LPCWSTR lpszReplacement
                                   REPLACEFILE_IGNORE_MERGE_ERRORS, NULL, NULL);
     Path_Release(hxpth);
     return res;
-}
-bool PTHAPI Path_ReplaceFile(const HPATHL hpth_replaced, LPCWSTR lpszReplacementFile)
-{
-    return Path_ReplaceFilePath(PathGet(hpth_replaced), lpszReplacementFile);
 }
 // ----------------------------------------------------------------------------
 
@@ -2031,10 +1851,6 @@ extern "C++" bool Path_MoveFileExPath(LPCWSTR lpszSource, LPCWSTR destination, D
     }
     return res;
 }
-bool PTHAPI Path_MoveFileEx(LPCWSTR lpszSource, const HPATHL hpth_dest, DWORD dwFlags)
-{
-    return Path_MoveFileExPath(lpszSource, PathGet(hpth_dest), dwFlags);
-}
 // ----------------------------------------------------------------------------
 
 
@@ -2047,10 +1863,6 @@ extern "C++" HANDLE Path_FindFirstFilePath(LPCWSTR path, LPWIN32_FIND_DATAW lpFi
     return hFind;
 }
 
-HANDLE PTHAPI Path_FindFirstFile(const HPATHL hpth, LPWIN32_FIND_DATAW lpFindData)
-{
-    return Path_FindFirstFilePath(PathGet(hpth), lpFindData);
-}
 // ----------------------------------------------------------------------------
 
 
@@ -2072,25 +1884,9 @@ extern "C++" HRESULT Path_CreateDirectoryExPath(LPCWSTR path)
     return HRESULT_FROM_WIN32(dwStatus);
 }
 
-HRESULT PTHAPI Path_CreateDirectoryEx(const HPATHL hpth)
-{
-    return Path_CreateDirectoryExPath(PathGet(hpth));
-}
 // ----------------------------------------------------------------------------
 
 
-bool PTHAPI Path_StripToRoot(HPATHL hpth_in_out)
-{
-    HSTRINGW hstr_io = ToHStrgW(hpth_in_out);
-    if (!hstr_io)
-        return false;
-
-    size_t const root_len = Path_RootViewText(StrgGet(hstr_io)).size();
-    if (root_len == 0)
-        return false;
-    StrgDelete(hstr_io, root_len, StrgGetLength(hstr_io) - root_len);
-    return true;
-}
 // ----------------------------------------------------------------------------
 
 
@@ -2174,46 +1970,6 @@ bool PTHAPI Path_GetCurrentDirectory(HPATHL hpth_out)
 }
 // ----------------------------------------------------------------------------
 
-// use only, if neccessary
-size_t PTHAPI Path_ToShortPathName(HPATHL hpth_in_out)
-{
-    HSTRINGW hstr_io = ToHStrgW(hpth_in_out);
-    if (!hstr_io)
-        return 0;
-
-    DWORD const _len = GetShortPathNameW(StrgGet(hstr_io), NULL, 0);
-    if (!_len) {
-#if (defined(_DEBUG) || defined(DEBUG)) && !defined(NDEBUG)
-        InfoBoxLastError(L"Path_ToShortPathName()", 0);
-#endif // DEBUG
-        _LogPathFailure(L"Short path: size query failed\n");
-        return 0;
-    }
-
-    try {
-        std::wstring buffer(_len, L'\0');
-        DWORD const len = GetShortPathNameW(StrgGet(hstr_io), buffer.data(), _len);
-        if (!len || len >= _len || buffer[len] != L'\0' || wcslen(buffer.c_str()) != len) {
-            _LogPathFailure(L"Short path: conversion failed or result exceeds buffer\n");
-            return 0;
-        }
-        if (!_PathReplaceWithCopy(hpth_in_out, buffer.c_str())) {
-            _LogPathFailure(L"Short path: result copy failed\n");
-            return 0;
-        }
-        return len;
-    }
-    catch (const std::bad_alloc&) {
-        _LogPathFailure(L"Short path: allocation failed\n");
-    }
-    catch (const std::length_error&) {
-        _LogPathFailure(L"Short path: length limit exceeded\n");
-    }
-    return 0;
-}
-// ----------------------------------------------------------------------------
-
-
 size_t PTHAPI Path_GetLongPathNameEx(HPATHL hpth_in_out)
 {
     HSTRINGW hstr_io = ToHStrgW(hpth_in_out);
@@ -2260,13 +2016,8 @@ size_t PTHAPI Path_GetLongPathNameEx(HPATHL hpth_in_out)
 
 //=============================================================================
 //
-//  Path_GetDisplayName()
+//  Path_GetDisplayNamePath()
 //
-void PTHAPI Path_GetDisplayName(LPWSTR lpszDisplayName, const DWORD cchDisplayName, const HPATHL hpth, LPCWSTR repl, bool bStripPath)
-{
-    Path_GetDisplayNamePath(lpszDisplayName, cchDisplayName, PathGet(hpth), repl, bStripPath);
-}
-
 extern "C++" void Path_GetDisplayNamePath(LPWSTR lpszDisplayName, DWORD cchDisplayName, LPCWSTR path, LPCWSTR repl, bool bStripPath)
 {
     Path_GetDisplayNamePathChecked(lpszDisplayName, cchDisplayName, path, repl, bStripPath);
@@ -2413,44 +2164,8 @@ extern "C++" bool Path_ResolveShortcutText(std::wstring& path)
 
 // ============================================================================
 //
-//  Path_IsLnkToDirectory()
+//  Path_IsDirectoryWritablePath()
 //
-//  Determine wheter hlnk_pth is a Windows Shell Link File which refers to a directory
-//
-bool PTHAPI Path_IsLnkToDirectory(const HPATHL hlnk_pth, HPATHL hpth_out)
-{
-    if (!hlnk_pth) {
-        return false;
-    }
-
-    bool res = false;
-    if (Path_IsLnkFile(hlnk_pth)) {
-        HPATHL       hres_pth = Path_Allocate(NULL);
-        if (Path_GetLnkPath(hlnk_pth, hres_pth)) {
-            res = Path_IsExistingDirectory(hres_pth);
-        }
-        if (res && hpth_out) {
-            Path_Swap(hpth_out, hres_pth);
-        }
-        Path_Release(hres_pth);
-    }
-    return res;
-}
-// ----------------------------------------------------------------------------
-
-
-// ============================================================================
-//
-//  Path_IsDirectoryWritable()
-//
-bool PTHAPI Path_IsDirectoryWritable(const HPATHL hpth)
-{
-    HSTRINGW hstr = ToHStrgW(hpth);
-    if (!hstr)
-        return false;
-    return Path_IsDirectoryWritablePath(StrgGet(hstr));
-}
-
 extern "C++" bool Path_IsDirectoryWritablePath(LPCWSTR path)
 {
     HPATHL hxpth = Path_Allocate(path);
@@ -2471,17 +2186,9 @@ extern "C++" bool Path_IsDirectoryWritablePath(LPCWSTR path)
 
 // ============================================================================
 //
-//  Path_CreateFavLnk()
+//  Path_CreateFavLnkPath()
 //  Create a Notepad3 favorites link
 //
-bool PTHAPI Path_CreateFavLnk(LPCWSTR lpszLinkName, const HPATHL hTargetPth, const HPATHL hDirPth)
-{
-    if (StrIsEmptyW(lpszLinkName)) { return true; }
-    if (!hDirPth) { return false; }
-    LPCWSTR const directory = Path_Get(hDirPth);
-    return Path_CreateFavLnkPath(lpszLinkName, Path_Get(hTargetPth), directory ? directory : L"");
-}
-
 extern "C++" bool Path_CreateFavLnkPath(LPCWSTR lpszLinkName, LPCWSTR target, LPCWSTR directory)
 {
     if (StrIsEmptyW(lpszLinkName)) {
@@ -2604,7 +2311,7 @@ bool PTHAPI Path_CreateDeskLnk(LPCWSTR pszDocumentPath, LPCWSTR pszDescription)
 
 //=============================================================================
 //
-//  Path_BrowseDirectory()
+//  Path_BrowseDirectoryText()
 //
 
 static DWORD _PathBrowseError(HRESULT hr)
@@ -2688,16 +2395,6 @@ extern "C++" DWORD Path_BrowseDirectoryText(HWND hwndParent, LPCWSTR title, std:
     return _PathBrowseDirectory(hwndParent, title, directory.c_str(), directory);
 }
 
-bool PTHAPI Path_BrowseDirectory(HWND hwndParent, LPCWSTR lpszTitle, HPATHL hpth_in_out, const HPATHL hbase, bool bNewDialogStyle)
-{
-    UNREFERENCED_PARAMETER(bNewDialogStyle);
-    if (!hpth_in_out) { return false; }
-    std::wstring selected;
-    if (_PathBrowseDirectory(hwndParent, lpszTitle, hbase ? Path_Get(hbase) : NULL, selected) != ERROR_SUCCESS) {
-        return false;
-    }
-    return _PathReplaceWithCopy(hpth_in_out, selected.c_str());
-}
 // ----------------------------------------------------------------------------
 
 
@@ -2738,11 +2435,6 @@ static bool _PathCanonicalizeEx(HPATHL hpth_in_out, const HPATHL hdir_rel_base, 
     }
     Path_Swap(hpth_in_out, candidate.get());
     return true;
-}
-
-bool PTHAPI Path_CanonicalizeEx(HPATHL hpth_in_out, const HPATHL hdir_rel_base)
-{
-    return _PathCanonicalizeEx(hpth_in_out, hdir_rel_base, NULL);
 }
 
 extern "C++" bool Path_CanonicalizeExText(HPATHL path, LPCWSTR base)
@@ -3188,10 +2880,6 @@ extern "C++" bool Path_RelativeToAppText(std::wstring& path, bool sourceIsFile, 
     });
 }
 
-void PTHAPI Path_RelativeToApp(HPATHL hpth_in_out, bool bSrcIsFile, bool bUnexpandEnv, bool bUnexpandMyDocs)
-{
-    Path_RelativeToAppChecked(hpth_in_out, bSrcIsFile, bUnexpandEnv, bUnexpandMyDocs);
-}
 // ----------------------------------------------------------------------------
 
 
@@ -3345,11 +3033,6 @@ extern "C++" bool Path_AbsoluteFromAppChecked(HPATHL hpth_in_out, bool bExpandEn
 extern "C++" bool Path_AbsoluteFromAppText(std::wstring& path, bool expand)
 {
     return _TransformPathText(path, [expand](HPATHL handle) { return Path_AbsoluteFromAppChecked(handle, expand); });
-}
-
-void PTHAPI Path_AbsoluteFromApp(HPATHL hpth_in_out, bool bExpandEnv)
-{
-    Path_AbsoluteFromAppChecked(hpth_in_out, bExpandEnv);
 }
 
 void PTHAPI PathAbsoluteFromApp(LPWSTR lpszPath, const size_t cchPath, bool bExpandEnv)

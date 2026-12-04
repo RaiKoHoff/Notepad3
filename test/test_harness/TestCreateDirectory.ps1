@@ -24,15 +24,9 @@ function Get-Function([string]$path, [string]$signature) {
 }
 
 try {
-    Set-Content (Join-Path $temp 'PathLibCreateDirectory.inc') @(
-        (Get-Function $PathLibSource 'extern "C++" HRESULT Path_CreateDirectoryExPath('),
-        (Get-Function $PathLibSource 'HRESULT PTHAPI Path_CreateDirectoryEx(')
-    ) -Encoding ascii
+    Set-Content (Join-Path $temp 'PathLibCreateDirectory.inc') (Get-Function $PathLibSource 'extern "C++" HRESULT Path_CreateDirectoryExPath(') -Encoding ascii
     Set-Content (Join-Path $temp 'PathLibCreateFile.inc') (Get-Function $PathLibSource 'extern "C++" HANDLE Path_CreateFilePath(') -Encoding ascii
-    Set-Content (Join-Path $temp 'PathLibMoveFile.inc') @(
-        (Get-Function $PathLibSource 'extern "C++" bool Path_MoveFileExPath('),
-        (Get-Function $PathLibSource 'bool PTHAPI Path_MoveFileEx(')
-    ) -Encoding ascii
+    Set-Content (Join-Path $temp 'PathLibMoveFile.inc') (Get-Function $PathLibSource 'extern "C++" bool Path_MoveFileExPath(') -Encoding ascii
     Set-Content (Join-Path $temp 'ReportIniFileError.inc') (Get-Function (Join-Path $root 'src\Config\Config.cpp') 'static void _ReportIniFileError(') -Encoding ascii
     $config = Join-Path $root 'src\Config\Config.cpp'
     $iniCreateText = [int]!(Get-Content $config -Raw).Contains('static bool _CreateIniFilePath(')

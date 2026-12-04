@@ -81,29 +81,8 @@ int main()
     CHECK(TestLengthFailed() && directory.empty() && TestCurrentCalls() == 0 && TestBrowseShows() == 0);
     CHECK(Path_BrowseDirectoryText(nullptr, L"title", directory) == ERROR_SUCCESS);
     CHECK(wcscmp(TestBrowseInitial(), L"D:\\first\\working") == 0 && TestCurrentCalls() == 0);
-    path = Path_Allocate(original.c_str());
-    CHECK(path != nullptr);
-    TestSetBrowseMode(1);
-    CHECK(Path_BrowseDirectory(nullptr, L"title", path, nullptr, true));
-    CHECK(wcscmp(TestBrowseInitial(), L"D:\\first\\working") == 0 && TestCurrentCalls() == 0);
-    CHECK(wcscmp(Path_Get(path), L"D:\\selected\\directory-long-enough-to-allocate") == 0);
-    Path_Release(path);
     CHECK(Path_GetCurrentDirectory(nullptr));
     TestSetCacheMode(0);
-
-    path = Path_Allocate(original.c_str());
-    CHECK(path != nullptr);
-    TestSetBrowseMode(1);
-    CHECK(Path_BrowseDirectory(nullptr, L"title", path, path, true));
-    CHECK(wcscmp(Path_Get(path), L"D:\\selected\\directory-long-enough-to-allocate") == 0);
-    CHECK(wcscmp(TestBrowseInitial(), original.c_str()) == 0);
-    Path_Release(path);
-    path = Path_Allocate(original.c_str());
-    TestSetBrowseMode(1);
-    TestFailHeap(1);
-    CHECK(!Path_BrowseDirectory(nullptr, L"title", path, path, true));
-    CHECK(TestHeapFailed() && wcscmp(Path_Get(path), original.c_str()) == 0);
-    Path_Release(path);
     TestSetBrowseMode(0);
     path = Path_Allocate(L"C:\\target\\file.txt");
     CHECK(path != nullptr);
@@ -137,12 +116,8 @@ int main()
     TestSetShellMode(0);
 
     WCHAR fromText[16] = L"unchanged";
-    WCHAR fromHandle[16] = L"unchanged";
-    path = Path_Allocate(L"C:\\folder\\abcdefghijklmnopqrst.txt");
-    Path_GetDisplayNamePath(fromText, ARRAYSIZE(fromText), Path_Get(path), nullptr, true);
-    Path_GetDisplayName(fromHandle, ARRAYSIZE(fromHandle), path, nullptr, true);
-    CHECK(wcscmp(fromText, fromHandle) == 0 && wcscmp(fromText, L"abc ... txt") == 0);
-    Path_Release(path);
+    Path_GetDisplayNamePath(fromText, ARRAYSIZE(fromText), L"C:\\folder\\abcdefghijklmnopqrst.txt", nullptr, true);
+    CHECK(wcscmp(fromText, L"abc ... txt") == 0);
     if (failures) return 1;
     puts("Directory browse checks passed.");
     return 0;

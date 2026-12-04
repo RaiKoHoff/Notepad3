@@ -22,8 +22,6 @@ static int searchCalls;
 static int finalCalls;
 static int longPathMode;
 static int longPathCalls;
-static int shortPathMode;
-static int shortPathCalls;
 static int expandMode;
 static int expandReads;
 static int persistenceMode;
@@ -191,8 +189,8 @@ BOOL WINAPI TestPathGetFileAttributesExW(LPCWSTR path, GET_FILEEX_INFO_LEVELS le
 void TestSetAttributeMode(int mode) { attributeMode = mode; }
 LPCWSTR TestAttributePath() { return attributePath; }
 void TestSetBasicAttributeMode(int mode) { basicAttributeMode = mode; }
-#if defined(HAS_MRU_PATHS) && HAS_MRU_PATHS
 bool TestRawUNC(LPCWSTR path) { return Path_IsValidUNCPath(path); }
+#if defined(HAS_MRU_PATHS) && HAS_MRU_PATHS
 LPCWSTR TestRawFileName(LPCWSTR path) { return Path_FindFileNamePath(path); }
 DWORD TestRawBasicAttributes(LPCWSTR path) { return Path_GetFileAttributesPath(path); }
 #endif
@@ -216,8 +214,6 @@ int TestSearchCalls() { return searchCalls; }
 int TestFinalCalls() { return finalCalls; }
 void TestSetLongPathMode(int mode) { longPathMode = mode; longPathCalls = 0; }
 int TestLongPathCalls() { return longPathCalls; }
-void TestSetShortPathMode(int mode) { shortPathMode = mode; shortPathCalls = 0; }
-int TestShortPathCalls() { return shortPathCalls; }
 void TestSetExpandMode(int mode) { expandMode = mode; expandReads = 0; }
 int TestExpandReads() { return expandReads; }
 void TestSetPersistenceMode(int mode) { persistenceMode = mode; }
@@ -235,7 +231,6 @@ static void ObservePath() {
         if (wcscmp(observedPath, expectedPath) != 0) { ++observedPathChanges; }
     }
 }
-BOOL WINAPI TestPathIsRootW(LPCWSTR path) { ObservePath(); return PathIsRootW(path); }
 BOOL WINAPI TestPathIsRelativeW(LPCWSTR path) { ObservePath(); return PathIsRelativeW(path); }
 void TestFailNew(int at) { failNewAt = at; failNewMinimum = 0; }
 void TestFailLargeNew() { failNewAt = 1; failNewMinimum = PATHLONG_MAX_CCH * sizeof(wchar_t); }
@@ -359,30 +354,29 @@ bool TestCurrentDirectoryText(HPATHL path) {
 #if HAS_RELATIVE_PATH_TEXT
 bool TestRelativePathText() {
     if (!Path_IsRelativePath(nullptr)) { return false; }
-    for (LPCWSTR input : { L"", L"file.exe", L"..\\file.exe", L"C:file.exe", L"C:\\file.exe",
-            L"\\rooted", L"\\\\server\\share", L"\\\\server\\share\\file", L"\\\\?\\C:\\file",
-            L"\\\\?\\UNC\\server\\share\\file", L"\\\\.\\UNC\\server\\share\\file", L"\\\\.\\device\\file",
-            L":\\file", L"0:\\file", L"@:\\file", L"\"C:\\one.txt\" \"C:\\two.txt\"" }) {
-        HPATHL const path = Path_Allocate(input);
-        bool matches = path && Path_IsRelative(path) == Path_IsRelativePath(input);
+    struct Case { LPCWSTR input; bool relative; bool rootRelative; };
+    for (Case const& c : std::initializer_list<Case>{
+            { L"", true, false }, { L"file.exe", true, false }, { L"..\\file.exe", true, false },
+            { L"C:file.exe", false, false }, { L"C:\\file.exe", false, false }, { L"\\rooted", false, true },
+            { L"\\\\server\\share", false, false }, { L"\\\\server\\share\\file", false, false },
+            { L"\\\\?\\C:\\file", false, false }, { L"\\\\?\\UNC\\server\\share\\file", false, false },
+            { L"\\\\.\\UNC\\server\\share\\file", false, false }, { L"\\\\.\\device\\file", false, true },
+            { L":\\file", true, false }, { L"0:\\file", true, false }, { L"@:\\file", true, false },
+            { L"\"C:\\one.txt\" \"C:\\two.txt\"", true, false } }) {
+        if (Path_IsRelativePath(c.input) != c.relative) { return false; }
 #if HAS_ROOT_RELATIVE_PATH_TEXT
-        matches = matches && Path_IsRootRelativePath(input) ==
-            (!Path_IsRelative(path) && !Path_IsUNC(path) && Path_GetDriveNumber(path) == -1);
-        if (wcscmp(input, L"0:\\file") == 0) { matches = matches && Path_GetDriveNumber(path) == -17; }
+        if (Path_IsRootRelativePath(c.input) != c.rootRelative) { return false; }
 #endif
-        Path_Release(path);
-        if (!matches) { return false; }
     }
-    for (LPCWSTR prefix : { L"relative\\", L"C:\\", L"\\\\server\\share\\", L"\\\\?\\C:\\", L"\\\\?\\UNC\\server\\share\\" }) {
-        std::wstring const input = std::wstring(prefix) + std::wstring(MAX_PATH_EXPLICIT + 5, L'x');
-        HPATHL const path = Path_Allocate(input.c_str());
-        bool matches = path && Path_IsRelative(path) == Path_IsRelativePath(input.c_str());
+    struct LongCase { LPCWSTR prefix; bool relative; };
+    for (LongCase const& c : std::initializer_list<LongCase>{
+            { L"relative\\", true }, { L"C:\\", false }, { L"\\\\server\\share\\", false },
+            { L"\\\\?\\C:\\", false }, { L"\\\\?\\UNC\\server\\share\\", false } }) {
+        std::wstring const input = std::wstring(c.prefix) + std::wstring(MAX_PATH_EXPLICIT + 5, L'x');
+        if (Path_IsRelativePath(input.c_str()) != c.relative) { return false; }
 #if HAS_ROOT_RELATIVE_PATH_TEXT
-        matches = matches && Path_IsRootRelativePath(input.c_str()) ==
-            (!Path_IsRelative(path) && !Path_IsUNC(path) && Path_GetDriveNumber(path) == -1);
+        if (Path_IsRootRelativePath(input.c_str())) { return false; }
 #endif
-        Path_Release(path);
-        if (!matches) { return false; }
     }
     return true;
 }
@@ -639,22 +633,6 @@ DWORD WINAPI TestLongPathW(LPCWSTR input, LPWSTR output, DWORD size)
     return length;
 }
 
-DWORD WINAPI TestShortPathW(LPCWSTR input, LPWSTR output, DWORD size)
-{
-    ++shortPathCalls;
-    if (!shortPathMode) { return GetShortPathNameW(input, output, size); }
-    if (!output && shortPathMode == 2) { SetLastError(ERROR_ACCESS_DENIED); return 0; }
-    LPCWSTR const value = L"C:\\FIXTUR~1\\LONGNAME.TXT";
-    DWORD const length = static_cast<DWORD>(wcslen(value));
-    if (!output) { return length + 1; }
-    if (shortPathMode == 3) { output[0] = L'X'; return 0; }
-    if (shortPathMode == 4) { output[0] = L'X'; return size + 1; }
-    if (FAILED(StringCchCopyW(output, size, value))) { return length + 1; }
-    if (shortPathMode == 7) { output[2] = L'\0'; }
-    if (shortPathMode >= 5 && shortPathMode <= 6) { failHeapAt = shortPathMode - 4; }
-    return length;
-}
-
 DWORD WINAPI TestExpandEnvironmentStringsW(LPCWSTR input, LPWSTR output, DWORD size)
 {
     if ((!output && expandMode == 1) || (output && expandMode == 2)) {
@@ -700,6 +678,24 @@ bool TestExpandPathChecked(HPATHL path) { return Path_ExpandEnvStringsChecked(pa
 bool TestCanonicalizeText(HPATHL path, LPCWSTR base) { return Path_CanonicalizeExText(path, base); }
 size_t TestNormalizeText(HPATHL path, LPCWSTR base, bool realPath, bool search) { return Path_NormalizeExText(path, base, realPath, search); }
 int TestCompareText(HPATHL first, HPATHL second, LPCWSTR base, bool normalize) { return Path_StrgComparePathText(first, second, base, normalize); }
+bool TestRelativeText(LPCWSTR path) { return Path_IsRelativePath(path); }
+bool TestDirectoryText(LPCWSTR path, LPCWSTR expected) { return Path_DirectoryViewText(path) == expected; }
+bool TestRootText(LPCWSTR path, LPCWSTR expected) { return Path_RootViewText(path) == expected; }
+bool TestQuoteText(LPCWSTR input, bool force, LPCWSTR quoted, LPCWSTR unquoted) {
+    std::wstring result;
+    Path_AppendQuotedSpaces(result, input, force);
+    return result == quoted && Path_UnQuoteSpacesView(result) == unquoted;
+}
+bool TestCreateFavLnkText(LPCWSTR name, LPCWSTR target, LPCWSTR directory) {
+    return Path_CreateFavLnkPath(name, target, directory);
+}
+void TestDisplayNameText(LPWSTR display, DWORD capacity, LPCWSTR path, LPCWSTR replacement, bool stripPath) {
+    Path_GetDisplayNamePath(display, capacity, path, replacement, stripPath);
+}
+HANDLE TestCreateFileText(LPCWSTR path, DWORD access, DWORD share, LPSECURITY_ATTRIBUTES sa,
+                          DWORD creation, DWORD attributes, HANDLE templateFile) {
+    return Path_CreateFilePath(path, access, share, sa, creation, attributes, templateFile);
+}
 bool TestAbsolutePathChecked(HPATHL path, bool expand) { return Path_AbsoluteFromAppChecked(path, expand); }
 bool TestRelativePathChecked(HPATHL path, bool isFile, bool unexpandEnv, bool unexpandDocs)
 {

@@ -1779,7 +1779,7 @@ extern "C++" bool ResolveSelectionToPath(LPCWSTR token, std::wstring& output, bo
         return false;
     }
 
-    // Path_CanonicalizeEx expands environment variables and strips quotes.
+    // Canonicalization expands environment variables and strips quotes.
     if (!Path_CanonicalizeWithDocAnchorText(output)) {
         return false;
     }

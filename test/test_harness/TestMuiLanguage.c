@@ -30,7 +30,6 @@ void CloseApplication(void) { UNEXPECTED(); }
 HPATHL PTHAPI Path_Allocate(LPCWSTR path) { (void)path; UNEXPECTED(); }
 void PTHAPI Path_Release(HPATHL path) { (void)path; UNEXPECTED(); }
 bool PTHAPI Path_IsExistingFile(const HPATHL path) { (void)path; UNEXPECTED(); }
-void PTHAPI Path_AbsoluteFromApp(HPATHL path, bool expand) { (void)path; (void)expand; UNEXPECTED(); }
 LONG InfoBoxLng(UINT type, LPCWSTR setting, UINT id, ...) { (void)type; (void)setting; (void)id; UNEXPECTED(); }
 DWORD InfoBoxLastError(LPCWSTR message, DWORD error) { (void)message; (void)error; UNEXPECTED(); }
 void Encoding_SetLabel(cpi_enc_t id) { (void)id; UNEXPECTED(); }

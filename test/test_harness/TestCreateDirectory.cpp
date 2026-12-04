@@ -140,13 +140,13 @@ static void TestWrapperPathRelease(HPATHL path) {
 #undef CreateFileW
 #undef Path_CreateFilePath
 
-#define Path_MoveFileEx TestPathMoveFileExWrapper
+#define Path_MoveFileExPath TestPathMoveFileExWrapper
 #define MoveFileExW TestWrapperMoveFileExW
 #define Path_Release TestWrapperPathRelease
 #include "PathLibMoveFile.inc"
 #undef Path_Release
 #undef MoveFileExW
-#undef Path_MoveFileEx
+#undef Path_MoveFileExPath
 
 #include "PathLibCreateDirectory.inc"
 #include "ReportIniFileError.inc"
@@ -231,7 +231,6 @@ int wmain()
     check("injected FILE_EXISTS on a file", create(conflictFile.wstring(), ERROR_FILE_EXISTS) == hrFileExists);
     check("injected ALREADY_EXISTS on a file", create(conflictFile.wstring(), ERROR_ALREADY_EXISTS) == hrFileExists);
 
-    TestPath wrapperPath{ L"C:\\test.ini" };
     HANDLE const failedFile = TestPathCreateFileWrapper(L"C:\\test.ini", GENERIC_READ, 0, nullptr, OPEN_EXISTING, 0, nullptr);
     check("Path_CreateFilePath preserves open error across temporary path cleanup",
           failedFile == INVALID_HANDLE_VALUE && GetLastError() == ERROR_ACCESS_DENIED);
@@ -244,8 +243,8 @@ int wmain()
     HANDLE const newFile = TestPathCreateFileWrapper(L"C:\\test.ini", GENERIC_READ, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
     check("Path_CreateFilePath preserves new-file success status",
           newFile == g_wrapperFile && GetLastError() == ERROR_SUCCESS);
-    bool const moved = TestPathMoveFileExWrapper(L"C:\\source.ini", &wrapperPath, 0);
-    check("Path_MoveFileEx preserves move error across temporary path cleanup",
+    bool const moved = TestPathMoveFileExWrapper(L"C:\\source.ini", L"C:\\test.ini", 0);
+    check("Path_MoveFileExPath preserves move error across temporary path cleanup",
           !moved && GetLastError() == ERROR_ACCESS_DENIED);
 
     // ---- caller: _BuildSnapshotPath (Notepad3.cpp) ----

@@ -464,19 +464,13 @@ int main()
     _PrepareSaveDialogDirectory(dialogDirectory, lastCopyDirectory, false);
     CHECK(dialogDirectory == L"C:\\");
     Paths.CurrentFile = L"C:\\work\\document.txt";
-    LPCWSTR const directoryInputs[] = {
-        L"C:\\file.txt", L"\\\\server\\share\\file.txt",
-        L"folder\\/file.txt", L"file.txt", L"file://D:\\folder\\file.txt"
+    struct DirectoryCase { LPCWSTR input; LPCWSTR directory; } const directoryCases[] = {
+        { L"C:\\file.txt", L"C:\\" }, { L"\\\\server\\share\\file.txt", L"\\\\server\\share" },
+        { L"folder\\/file.txt", L"folder\\" }, { L"file.txt", L"file.txt" },
+        { L"file://D:\\folder\\file.txt", L"file://D:\\folder" }
     };
-    for (LPCWSTR input : directoryInputs) {
-        HPATHL const original = Path_Allocate(input);
-        CHECK(original != nullptr);
-        if (original) {
-            std::wstring const view(Path_DirectoryViewText(input));
-            Path_RemoveFileSpec(original);
-            CHECK(Path_Get(original) && view == Path_Get(original));
-            Path_Release(original);
-        }
+    for (DirectoryCase const& c : directoryCases) {
+        CHECK(Path_DirectoryViewText(c.input) == c.directory);
     }
 #else
     _PrepareSaveDialogDirectory(directory, lastCopyDirectory, true);
