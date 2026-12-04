@@ -111,8 +111,9 @@ int main()
     TestShellSetResult(L"");
     CHECK(!Path_ResolveShortcutText(shortcut) && shortcut == L"C:\\folder\\file.lnk");
     TestSetShellMode(1);
-    TestFailHeap(1);
-    CHECK(!Path_ResolveShortcutText(shortcut) && TestHeapFailed() && shortcut == L"C:\\folder\\file.lnk");
+    // The first allocation validates the link; the second extracts its target.
+    TestFailNew(2);
+    CHECK(!Path_ResolveShortcutText(shortcut) && TestNewFailed() && shortcut == L"C:\\folder\\file.lnk");
     TestSetShellMode(0);
 
     WCHAR fromText[16] = L"unchanged";

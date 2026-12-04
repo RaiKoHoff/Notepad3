@@ -43,6 +43,13 @@ extern "C" LPVOID WINAPI TestHeapReAlloc(HANDLE heap, DWORD flags, LPVOID ptr, S
 extern "C" BOOL WINAPI TestHeapFree(HANDLE heap, DWORD flags, LPVOID ptr) { ++heapFrees; return HeapFree(heap, flags, ptr); }
 
 static WCHAR const s_wchWndClass[] = L"Notepad3Test";
+static bool failNormalize;
+static bool TestNormalizeText(std::wstring& path, LPCWSTR base, bool realPath, bool searchPathIfRelative)
+{
+    if (failNormalize) { failNormalize = false; return false; }
+    return Path_NormalizeText(path, base, realPath, searchPathIfRelative);
+}
+#define Path_NormalizeText TestNormalizeText
 #include "InstanceLookupMode.inc"
 #if !SCOPED_INSTANCE_LOOKUP
 static HPATHL s_pthCheckFilePath;
@@ -152,7 +159,7 @@ int main()
     CHECK(FindOtherInstance(&found, upperPath) == InstanceLookupResult::Found && found == secondWindow);
     Path_Release(upperPath);
     HPATHL dottedPath = Path_Allocate(L"C:\\lookup\\folder\\..\\outer.txt");
-    CHECK(Path_StrgComparePathText(dottedPath, outerPath, Paths.WorkingDirectory.c_str(), true) == 0);
+    CHECK(Path_StrgComparePathText(Path_Get(dottedPath), Path_Get(outerPath), Paths.WorkingDirectory.c_str(), true) == 0);
     CHECK(FindOtherInstance(&found, dottedPath) == InstanceLookupResult::Found && found == secondWindow);
     Path_Release(dottedPath);
     failFirstWindow = true;
@@ -199,27 +206,24 @@ int main()
 
 #if INSTANCE_LOOKUP_TEXT
     // Normalization is best-effort, so an injected failure either fails the lookup or still finds the window.
-    for (int heapFault = 0; heapFault < 2; ++heapFault) {
-        int failed = 0;
-        bool reachedEnd = false;
-        for (int failure = 1; failure <= 64 && !reachedEnd; ++failure) {
-            if (heapFault) { failHeapAt = failure; }
-            else { failNewAt = failure; }
-            int const previousErrors = errors;
-            found = firstWindow;
-            InstanceLookupResult const result = FindOtherInstance(&found, outerPath);
-            reachedEnd = failHeapAt || failNewAt;
-            failHeapAt = failNewAt = 0;
-            if (result == InstanceLookupResult::Failed) {
-                CHECK(!found && errors == previousErrors + 1 && lastError == ERROR_OUTOFMEMORY);
-                ++failed;
-            }
-            else {
-                CHECK(result == InstanceLookupResult::Found && found == secondWindow && errors == previousErrors);
-            }
+    int failed = 0;
+    bool reachedEnd = false;
+    for (int failure = 1; failure <= 64 && !reachedEnd; ++failure) {
+        failNewAt = failure;
+        int const previousErrors = errors;
+        found = firstWindow;
+        InstanceLookupResult const result = FindOtherInstance(&found, outerPath);
+        reachedEnd = failNewAt;
+        failNewAt = 0;
+        if (result == InstanceLookupResult::Failed) {
+            CHECK(!found && errors == previousErrors + 1 && lastError == ERROR_OUTOFMEMORY);
+            ++failed;
         }
-        CHECK(reachedEnd && failed > 0);
+        else {
+            CHECK(result == InstanceLookupResult::Found && found == secondWindow && errors == previousErrors);
+        }
     }
+    CHECK(reachedEnd && failed > 0);
 #else
     for (int failure = 1; failure <= (STANDARD_INSTANCE_TEXT ? 4 : 6); ++failure) {
         failHeapAt = failure;
@@ -242,16 +246,16 @@ int main()
 
     HPATHL loadPath = Path_Copy(outerPath);
     [[maybe_unused]] int const previousFrees = heapFrees;
-    failHeapAt = 1;
+    failNormalize = true;
     CHECK(!TestLoadLookup(loadPath));
 #if OPEN_LOOKUP_TEXT
-    CHECK(!failHeapAt);
+    CHECK(!failNormalize);
     Path_Release(loadPath);
 #else
-    CHECK(!failHeapAt && heapFrees >= previousFrees + 2);
+    CHECK(!failNormalize && heapFrees >= previousFrees + 2);
 #endif
-    failHeapAt = 1;
-    CHECK(TestStartupLookup(outerPath) && !failHeapAt);
+    failNormalize = true;
+    CHECK(TestStartupLookup(outerPath) && !failNormalize);
     Flags.bSingleFileInstance = true;
 #if DROP_LOOKUP_TEXT
     DropEntry entry{ Path_Get(outerPath), Path_Get(outerPath) };
@@ -260,9 +264,9 @@ int main()
     DropEntry entry{ outerPath, outerPath };
 #define DROP_ENTRY &entry
 #endif
-    failHeapAt = 1;
+    failNormalize = true;
     TestDropLookup(DROP_ENTRY, false);
-    CHECK(!failHeapAt && registeredSnapshots == 1 && openedDrops == 0 && launchedDrops == 0 && focusedWindows == 0);
+    CHECK(!failNormalize && registeredSnapshots == 1 && openedDrops == 0 && launchedDrops == 0 && focusedWindows == 0);
     TestDropLookup(DROP_ENTRY, false);
     CHECK(focusedWindows == 1 && registeredSnapshots == 2 && openedDrops == 0 && launchedDrops == 0);
 #if DROP_LOOKUP_TEXT

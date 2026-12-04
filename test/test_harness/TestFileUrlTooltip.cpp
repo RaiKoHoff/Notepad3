@@ -83,6 +83,13 @@ static HRESULT TestPathCreateFromUrl(LPCWSTR url, LPWSTR path, DWORD* length, DW
     return failUrlConversion ? E_FAIL : PathCreateFromUrlW(url, path, length, flags);
 }
 #define PathCreateFromUrlW TestPathCreateFromUrl
+static bool failNormalize;
+static bool TestNormalizeText(std::wstring& path, LPCWSTR base, bool realPath, bool searchPathIfRelative)
+{
+    if (failNormalize) { failNormalize = false; return false; }
+    return Path_NormalizeText(path, base, realPath, searchPathIfRelative);
+}
+#define Path_NormalizeText TestNormalizeText
 
 #include "FileUrlTooltip.inc"
 
@@ -136,8 +143,8 @@ int main()
         failLengthAt = failure;
         CHECK(_PrepareFileUrlTooltip(url, strlen(url), OUTPUT) == ERROR_INSUFFICIENT_BUFFER && !failLengthAt && !IsSet(path));
     }
-    failHeapAt = 1;
-    CHECK(_PrepareFileUrlTooltip(url, strlen(url), OUTPUT) == ERROR_OUTOFMEMORY && !failHeapAt && !IsSet(path));
+    failNormalize = true;
+    CHECK(_PrepareFileUrlTooltip(url, strlen(url), OUTPUT) == ERROR_OUTOFMEMORY && !failNormalize && !IsSet(path));
     unterminatedUrlResult = true;
     CHECK(_PrepareFileUrlTooltip(url, strlen(url), OUTPUT) == ERROR_INVALID_DATA && !IsSet(path));
     unterminatedUrlResult = false;

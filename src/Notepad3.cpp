@@ -9779,7 +9779,7 @@ static DWORD _PrepareFileUrlTooltip(const char* url, DocPos length, std::wstring
             candidate = converted.c_str();
         }
         std::wstring path(candidate);
-        // Normalization stays best-effort; only a failed internal copy is reported.
+        // Normalization is best-effort; it reports only allocation failures.
         if (!Path_NormalizeText(path, Paths.WorkingDirectory.c_str(), true, false)) {
             return ERROR_OUTOFMEMORY;
         }

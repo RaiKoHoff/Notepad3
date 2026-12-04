@@ -80,12 +80,15 @@ extern "C" bool TestRemoveFileSpec(HPATHL path)
 
 extern "C" bool TestCanonicalizeEx(HPATHL path, LPCWSTR base)
 {
-    return Path_CanonicalizeExText(path, base);
+    std::wstring text(Path_Get(path) ? Path_Get(path) : L"");
+    return Path_CanonicalizeText(text, base) && Path_Reset(path, text.c_str()) >= 0 &&
+        text == (Path_Get(path) ? Path_Get(path) : L"");
 }
 
 extern "C" int TestComparePaths(HPATHL first, HPATHL second, LPCWSTR base, bool normalize)
 {
-    return Path_StrgComparePathText(first, second, base, normalize);
+    return Path_StrgComparePathText(Path_Get(first) ? Path_Get(first) : L"",
+                                    Path_Get(second) ? Path_Get(second) : L"", base, normalize);
 }
 
 static bool failNextNew;

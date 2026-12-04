@@ -10,6 +10,10 @@ bool TestExpandPathChecked(HPATHL path);
 bool TestCanonicalizeText(HPATHL path, LPCWSTR base);
 size_t TestNormalizeText(HPATHL path, LPCWSTR base, bool realPath, bool search);
 int TestCompareText(HPATHL first, HPATHL second, LPCWSTR base, bool normalize);
+LPCWSTR TestFindFileName(HPATHL path);
+LPCWSTR TestFindExtension(HPATHL path);
+bool TestGetLnkPath(HPATHL link, HPATHL target);
+size_t TestLongPathName(HPATHL path, int failNew, bool failLengthNext);
 bool TestRelativeText(LPCWSTR path);
 bool TestRawUNC(LPCWSTR path);
 bool TestDirectoryText(LPCWSTR path, LPCWSTR expected);
@@ -64,9 +68,6 @@ bool TestRelativePathText(void);
 #endif
 #if HAS_APPEND_TEXT
 bool TestAppendText(void);
-#endif
-#if HAS_TRANSFORM_TEXT
-bool TestTransformText(void);
 #endif
 #if HAS_INI_PATH_TEXT
 bool TestIniPathText(void);
@@ -131,7 +132,7 @@ int main(void)
         CHECK(original != NULL);
         if (!original) continue;
         LPCWSTR const rawName = TestRawFileName(mruPaths[i]);
-        LPCWSTR const oldName = Path_FindFileName(original);
+        LPCWSTR const oldName = TestFindFileName(original);
         CHECK(rawName && oldName && wcscmp(rawName, oldName) == 0);
         CHECK(rawName && oldName && rawName - mruPaths[i] == oldName - Path_Get(original));
         Path_Release(original);
@@ -280,9 +281,6 @@ int main(void)
 #if HAS_APPEND_TEXT
     CHECK(TestAppendText());
 #endif
-#if HAS_TRANSFORM_TEXT
-    CHECK(TestTransformText());
-#endif
 #if HAS_INI_PATH_TEXT
     CHECK(TestIniPathText());
 #endif
@@ -294,9 +292,6 @@ int main(void)
     CHECK(Path_Reset(path, L"docs\\item.txt") > 0);
     TestAbsolutePathChecked(path, false);
     CHECK(wcscmp(Path_Get(path), L"D:\\app\\docs\\item.txt") == 0);
-    WCHAR smallOutput[12] = L"docs\\a.txt";
-    PathAbsoluteFromApp(smallOutput, ARRAYSIZE(smallOutput), false);
-    CHECK(wcscmp(smallOutput, L"docs\\a.txt") == 0);
     TestRelativePathChecked(path, true, false, false);
     CHECK(wcscmp(Path_Get(path), L"docs\\item.txt") == 0);
     TestAbsolutePathChecked(path, false);
@@ -413,68 +408,17 @@ int main(void)
         CHECK(Path_Reset(other, prefixCases[i].target) > 0);
         CHECK(TestIsPrefixText(Path_Get(path), Path_Get(other)) == prefixCases[i].result);
     }
-    struct CommonCase { LPCWSTR first; LPCWSTR second; LPCWSTR result; } const commonCases[] = {
-        { L"C:\\Folder\\one", L"c:\\folder\\two", L"C:\\Folder\\" },
-        { L"C:\\folder", L"C:\\folder2", L"C:\\folder" },
-        { L"C:/folder", L"C:\\folder", L"C:" },
-        { L"abc", L"ABC", L"abc" },
-        { L"", L"abc", L"" },
-        { L"X:\\a", L"Y:\\a", L"" }
-    };
-    for (size_t i = 0; i < ARRAYSIZE(commonCases); ++i) {
-        CHECK(Path_Reset(path, commonCases[i].first) > 0);
-        CHECK(Path_Reset(other, commonCases[i].second) > 0);
-        CHECK(Path_Reset(empty, L"old result") > 0);
-        size_t const expected = wcslen(commonCases[i].result);
-        CHECK(Path_CommonPrefix(path, other, NULL) == expected);
-        CHECK(Path_CommonPrefix(path, other, empty) == expected);
-        CHECK(wcscmp(Path_Get(empty), commonCases[i].result) == 0);
-        CHECK(Path_CommonPrefix(path, other, path) == expected);
-        CHECK(wcscmp(Path_Get(path), commonCases[i].result) == 0);
-        CHECK(Path_Reset(path, commonCases[i].first) > 0);
-        CHECK(Path_CommonPrefix(path, other, other) == expected);
-        CHECK(wcscmp(Path_Get(other), commonCases[i].result) == 0);
-    }
     HPATHL const lazyPrefix = Path_Allocate(NULL);
     CHECK(lazyPrefix != NULL);
     CHECK(TestIsPrefixText(Path_Get(lazyPrefix), Path_Get(path)) == 0);
-    CHECK(Path_CommonPrefix(lazyPrefix, NULL, empty) == 0 && Path_IsEmpty(empty));
     Path_Release(lazyPrefix);
-    CHECK(Path_Reset(path, L"C:\\long-prefix-directory\\one") > 0);
-    CHECK(Path_Reset(other, L"c:\\LONG-PREFIX-DIRECTORY\\two") > 0);
-    LPCWSTR const commonSource = L"C:\\long-prefix-directory\\one";
-    size_t const commonLength = wcslen(L"C:\\long-prefix-directory\\");
-    TestFailNew(1);
-    CHECK(Path_CommonPrefix(path, other, NULL) == commonLength);
-    CHECK(!TestNewFailed());
-    TestFailNew(0);
-    for (int kind = 0; kind < 3; ++kind) {
-        CHECK(Path_Reset(path, commonSource) > 0);
-        CHECK(Path_Reset(empty, L"unchanged") > 0);
-        HPATHL const destination = kind == 0 ? empty : kind == 1 ? path : other;
-        LPCWSTR const original = kind == 0 ? L"unchanged" : kind == 1 ? commonSource : L"c:\\LONG-PREFIX-DIRECTORY\\two";
-        TestFailNew(1);
-        CHECK(Path_CommonPrefix(path, other, destination) == 0);
-        CHECK(TestNewFailed());
-        CHECK(wcscmp(Path_Get(destination), original) == 0);
-        TestFailLength();
-        CHECK(Path_CommonPrefix(path, other, destination) == 0);
-        CHECK(TestLengthFailed());
-        CHECK(wcscmp(Path_Get(destination), original) == 0);
-        for (int failure = 1; failure <= 2; ++failure) {
-            TestFailHeap(failure);
-            CHECK(Path_CommonPrefix(path, other, destination) == 0);
-            CHECK(TestHeapFailed());
-            CHECK(wcscmp(Path_Get(destination), original) == 0);
-        }
-    }
     CHECK(TestIsPrefixFaults());
     CHECK(Path_Reset(empty, L"") > 0);
     CHECK(Path_Reset(path, L"C:\\work\\folder") > 0);
     CHECK(Path_Append(path, L"..\\file name.txt"));
     CHECK(wcscmp(Path_Get(path), L"C:\\work\\file name.txt") == 0);
-    CHECK(wcscmp(Path_FindFileName(path), L"file name.txt") == 0);
-    CHECK(wcscmp(Path_FindExtension(path), L".txt") == 0);
+    CHECK(wcscmp(TestFindFileName(path), L"file name.txt") == 0);
+    CHECK(wcscmp(TestFindExtension(path), L".txt") == 0);
     CHECK(TestQuoteText(Path_Get(path), false, L"\"C:\\work\\file name.txt\"", L"C:\\work\\file name.txt"));
 
     struct RemoveSpecCase { LPCWSTR input; LPCWSTR result; } const removeSpecCases[] = {
@@ -493,20 +437,6 @@ int main(void)
     for (size_t i = 0; i < ARRAYSIZE(removeSpecCases); ++i) {
         CHECK(TestDirectoryText(removeSpecCases[i].input, removeSpecCases[i].result));
     }
-    struct StripCase { LPCWSTR input; bool changed; LPCWSTR result; } const stripCases[] = {
-        { L"", false, L"" },
-        { L"filename.txt", false, L"filename.txt" },
-        { L"C:\\", true, L"" },
-        { L"C:\\file.txt", true, L"file.txt" },
-        { L"C:relative.txt", true, L"" },
-        { L"folder/file.txt", true, L"file.txt" },
-        { L"folder\\", true, L"" }
-    };
-    for (size_t i = 0; i < ARRAYSIZE(stripCases); ++i) {
-        CHECK(Path_Reset(path, stripCases[i].input) > 0);
-        CHECK(Path_StripPath(path) == stripCases[i].changed);
-        CHECK(wcscmp(Path_Get(path), stripCases[i].result) == 0);
-    }
     struct QuoteCase { LPCWSTR input; bool force; LPCWSTR quoted; LPCWSTR unquoted; } const quoteCases[] = {
         { L"", false, L"", L"" },
         { L"", true, L"\"\"", L"" },
@@ -522,13 +452,6 @@ int main(void)
     for (size_t i = 0; i < ARRAYSIZE(quoteCases); ++i) {
         CHECK(TestQuoteText(quoteCases[i].input, quoteCases[i].force, quoteCases[i].quoted, quoteCases[i].unquoted));
     }
-    HPATHL const lazyComponent = Path_Allocate(NULL);
-    CHECK(lazyComponent && !Path_Get(lazyComponent));
-    TestFailHeap(1);
-    CHECK(!Path_StripPath(lazyComponent));
-    CHECK(!Path_Get(lazyComponent) && !TestHeapFailed());
-    TestFailHeap(0);
-    Path_Release(lazyComponent);
 
     struct AppendCase { LPCWSTR base; LPCWSTR suffix; LPCWSTR result; } const appendCases[] = {
         { L"C:\\base", L"child\\..\\file", L"C:\\base\\file" },
@@ -558,10 +481,10 @@ int main(void)
         CHECK(wcscmp(Path_Get(path), extensionCases[i].result) == 0);
     }
     CHECK(Path_Reset(path, L"C:\\base\\folder") > 0);
-    CHECK(Path_Append(path, Path_FindFileName(path)));
+    CHECK(Path_Append(path, TestFindFileName(path)));
     CHECK(wcscmp(Path_Get(path), L"C:\\base\\folder\\folder") == 0);
     CHECK(Path_Reset(path, L"C:\\folder\\name.longextension") > 0);
-    CHECK(Path_RenameExtension(path, Path_FindExtension(path)));
+    CHECK(Path_RenameExtension(path, TestFindExtension(path)));
     CHECK(wcscmp(Path_Get(path), L"C:\\folder\\name.longextension") == 0);
     HPATHL const lazyMutation = Path_Allocate(NULL);
     CHECK(lazyMutation != NULL);
@@ -649,8 +572,8 @@ int main(void)
     };
     for (size_t i = 0; i < ARRAYSIZE(nameCases); ++i) {
         CHECK(Path_Reset(path, nameCases[i].input) > 0);
-        LPCWSTR const file = Path_FindFileName(path);
-        LPCWSTR const ext = Path_FindExtension(path);
+        LPCWSTR const file = TestFindFileName(path);
+        LPCWSTR const ext = TestFindExtension(path);
         CHECK(file && wcscmp(file, nameCases[i].file) == 0);
         CHECK(ext && wcscmp(ext, nameCases[i].ext) == 0);
         CHECK(file == Path_Get(path) + Path_GetLength(path) - wcslen(nameCases[i].file));
@@ -695,22 +618,6 @@ int main(void)
             CHECK(wcscmp(Path_Get(path), longRootPath) == 0);
         }
     }
-    HPATHL const lazyName = Path_Allocate(NULL);
-    CHECK(lazyName && !Path_Get(lazyName));
-    CHECK(Path_FindFileName(lazyName) == NULL);
-    LPCWSTR const lazyExtension = Path_FindExtension(lazyName);
-    CHECK(lazyExtension && lazyExtension == Path_Get(lazyName));
-    Path_Release(lazyName);
-    HPATHL const failedName = Path_Allocate(NULL);
-    CHECK(failedName && !Path_Get(failedName));
-    TestFailHeap(1);
-    CHECK(Path_FindExtension(failedName) == NULL);
-    CHECK(TestHeapFailed() && !Path_Get(failedName));
-    TestFailHeap(0);
-    LPCWSTR const retriedExtension = Path_FindExtension(failedName);
-    CHECK(retriedExtension && retriedExtension == Path_Get(failedName));
-    Path_Release(failedName);
-    CHECK(Path_FindFileName(NULL) == NULL && Path_FindExtension(NULL) == NULL);
 #if HAS_EXTENSION_TEXT
     CHECK(TestRawExtension(NULL) == NULL);
     LPCWSTR const rawExtensionCases[] = {
@@ -720,19 +627,19 @@ int main(void)
     for (size_t i = 0; i < ARRAYSIZE(rawExtensionCases); ++i) {
         CHECK(Path_Reset(other, rawExtensionCases[i]) > 0);
         LPCWSTR const rawExtension = TestRawExtension(rawExtensionCases[i]);
-        CHECK(rawExtension && wcscmp(rawExtension, Path_FindExtension(other)) == 0);
-        CHECK(rawExtension && rawExtension - rawExtensionCases[i] == Path_FindExtension(other) - Path_Get(other));
+        CHECK(rawExtension && wcscmp(rawExtension, TestFindExtension(other)) == 0);
+        CHECK(rawExtension && rawExtension - rawExtensionCases[i] == TestFindExtension(other) - Path_Get(other));
     }
 #endif
 
     TestSetShellMode(1);
     CHECK(Path_Reset(path, L"C:\\shortcut.lnk") > 0);
     CHECK(Path_Reset(other, L"unchanged") > 0);
-    CHECK(Path_GetLnkPath(path, other));
+    CHECK(TestGetLnkPath(path, other));
     CHECK(wcscmp(Path_Get(other), L"C:\\target\\file.txt") == 0);
     CHECK(TestShellPathCapacity() == PATHLONG_MAX_CCH);
     CHECK(wcscmp(Path_Get(path), L"C:\\shortcut.lnk") == 0);
-    CHECK(Path_GetLnkPath(path, path));
+    CHECK(TestGetLnkPath(path, path));
     CHECK(wcscmp(Path_Get(path), L"C:\\target\\file.txt") == 0);
     CHECK(TestShellLoads() == 2 && TestShellLinkReleases() == 2 && TestShellPersistReleases() == 2);
     WCHAR longShellTarget[301];
@@ -741,44 +648,31 @@ int main(void)
     longShellTarget[150] = 0x03a9;
     longShellTarget[ARRAYSIZE(longShellTarget) - 1] = L'\0';
     TestShellSetResult(longShellTarget);
-    CHECK(Path_GetLnkPath(path, other));
+    CHECK(TestGetLnkPath(path, other));
     CHECK(wcsstr(Path_Get(other), longShellTarget) != NULL);
     TestSetShellMode(2);
     CHECK(Path_Reset(path, L"C:\\shortcut.lnk") > 0);
     CHECK(Path_Reset(other, L"unchanged") > 0);
-    CHECK(!Path_GetLnkPath(path, other));
+    CHECK(!TestGetLnkPath(path, other));
     CHECK(wcscmp(Path_Get(other), L"unchanged") == 0);
     TestSetShellMode(3);
-    CHECK(!Path_GetLnkPath(path, other));
+    CHECK(!TestGetLnkPath(path, other));
     CHECK(wcscmp(Path_Get(other), L"unchanged") == 0);
     TestSetShellMode(4);
-    CHECK(Path_GetLnkPath(path, NULL));
-    CHECK(!Path_GetLnkPath(path, other) && wcscmp(Path_Get(other), L"unchanged") == 0);
+    CHECK(TestGetLnkPath(path, NULL));
+    CHECK(!TestGetLnkPath(path, other) && wcscmp(Path_Get(other), L"unchanged") == 0);
     TestSetShellMode(7);
-    CHECK(!Path_GetLnkPath(path, other) && wcscmp(Path_Get(other), L"unchanged") == 0);
+    CHECK(!TestGetLnkPath(path, other) && wcscmp(Path_Get(other), L"unchanged") == 0);
     TestSetShellMode(1);
     TestFailNew(1);
-    CHECK(!Path_GetLnkPath(path, path) && TestNewFailed());
+    CHECK(!TestGetLnkPath(path, path) && TestNewFailed());
     CHECK(wcscmp(Path_Get(path), L"C:\\shortcut.lnk") == 0);
     CHECK(TestShellLinkReleases() == 1 && TestShellPersistReleases() == 1);
     TestFailLength();
-    CHECK(!Path_GetLnkPath(path, other) && TestLengthFailed());
+    CHECK(!TestGetLnkPath(path, other) && TestLengthFailed());
     CHECK(wcscmp(Path_Get(other), L"unchanged") == 0);
-    for (int failure = 1; failure <= 2; ++failure) {
-        TestFailHeap(failure);
-        CHECK(!Path_GetLnkPath(path, other) && TestHeapFailed());
-        CHECK(wcscmp(Path_Get(other), L"unchanged") == 0);
-        TestFailHeap(0);
-    }
-    HPATHL const lazyLink = Path_Allocate(NULL);
-    CHECK(lazyLink && !Path_Get(lazyLink));
-    TestFailHeap(1);
-    CHECK(!Path_IsLnkFile(lazyLink) && TestHeapFailed());
-    CHECK(!Path_Get(lazyLink));
-    TestFailHeap(0);
-    Path_Release(lazyLink);
     TestSetShellMode(8);
-    CHECK(Path_IsLnkFile(path));
+    CHECK(TestGetLnkPath(path, NULL));
     TestSetShellMode(1);
     CHECK(Path_Reset(path, L"C:\\target\\file.txt") > 0);
     CHECK(Path_Reset(other, L"C:\\favorites") > 0);
@@ -895,9 +789,6 @@ int main(void)
     }
     CHECK(canonicalizeReachedEnd);
     CHECK(Path_Reset(path, L"one\\..\\two.txt") > 0);
-    CHECK(Path_NormalizeEx(path, other, false, false) > 0);
-    CHECK(wcscmp(Path_Get(path), expected) == 0);
-    CHECK(Path_Reset(path, L"one\\..\\two.txt") > 0);
     CHECK(TestNormalizeText(path, base, false, false) > 0);
     CHECK(wcscmp(Path_Get(path), expected) == 0);
     CHECK(Path_Reset(path, L"one\\..\\two.txt") > 0);
@@ -928,27 +819,9 @@ int main(void)
     CHECK(Path_Reset(empty, L"") > 0);
     CHECK(Path_Reset(path, L"%TEMP%\\subdir\\..\\item.txt") > 0);
     CHECK(Path_Reset(other, Path_Get(path)) > 0);
-    CHECK(Path_NormalizeEx(path, path, false, false) > 0);
-    CHECK(TestNormalizeText(other, Path_Get(other), false, false) > 0);
+    CHECK(TestNormalizeText(path, Path_Get(path), false, false) > 0);
+    CHECK(TestNormalizeText(other, L"%TEMP%\\subdir\\..\\item.txt", false, false) > 0);
     CHECK(wcscmp(Path_Get(path), Path_Get(other)) == 0);
-    struct TextBaseCase { LPCWSTR input; LPCWSTR base; } const textBaseCases[] = {
-        { L"relative\\..\\item.txt", L"C:\\module" },
-        { L"relative\\item.txt", L"D:\\working" },
-        { L"C:\\absolute\\..\\item.txt", L"D:\\working" },
-        { L"relative\\item.txt", L"" },
-        { L"relative\\item.txt", NULL },
-        { L"", L"C:\\module" }
-    };
-    for (size_t i = 0; i < ARRAYSIZE(textBaseCases); ++i) {
-        HPATHL const baseHandle = textBaseCases[i].base ? Path_Allocate(textBaseCases[i].base) : NULL;
-        CHECK(!textBaseCases[i].base || baseHandle);
-        CHECK(Path_Reset(path, textBaseCases[i].input) > 0);
-        CHECK(Path_Reset(other, textBaseCases[i].input) > 0);
-        size_t const handleLength = Path_NormalizeEx(path, baseHandle, false, false);
-        size_t const textLength = TestNormalizeText(other, textBaseCases[i].base, false, false);
-        CHECK(handleLength == textLength && wcscmp(Path_Get(path), Path_Get(other)) == 0);
-        Path_Release(baseHandle);
-    }
 
     struct RelativeCase {
         LPCWSTR from;
@@ -1012,68 +885,6 @@ int main(void)
 
     CHECK(SetEnvironmentVariableW(L"NP3_PATHLIB_EXPAND_TEST", L"C:\\fixture folder"));
     CHECK(SetEnvironmentVariableW(L"NP3_PATHLIB_EXPAND_UNKNOWN", NULL));
-    HSTRINGW const expansion = StrgCreate(L"  \"%NP3_PATHLIB_EXPAND_TEST%\\child\"  ");
-    CHECK(expansion != NULL);
-    if (expansion) {
-        ExpandEnvironmentStrgs(expansion, true);
-        CHECK(wcscmp(StrgGet(expansion), L"C:\\fixture folder\\child") == 0);
-        CHECK(StrgReset(expansion, L" \"\u3000value\U0001f600\" ") > 0);
-        ExpandEnvironmentStrgs(expansion, true);
-        CHECK(wcscmp(StrgGet(expansion), L"\u3000value\U0001f600") == 0);
-        CHECK(StrgReset(expansion, L" \t\" '%NP3_PATHLIB_EXPAND_TEST%\\child' \" \r\n") > 0);
-        ExpandEnvironmentStrgs(expansion, true);
-        CHECK(wcscmp(StrgGet(expansion), L"C:\\fixture folder\\child") == 0);
-        CHECK(StrgReset(expansion, L"\"%NP3_PATHLIB_EXPAND_TEST%\"") > 0);
-        ExpandEnvironmentStrgs(expansion, false);
-        CHECK(wcscmp(StrgGet(expansion), L"\"C:\\fixture folder\"") == 0);
-        CHECK(StrgReset(expansion, L"%NP3_PATHLIB_EXPAND_UNKNOWN%\\file") > 0);
-        ExpandEnvironmentStrgs(expansion, false);
-        CHECK(wcscmp(StrgGet(expansion), L"%NP3_PATHLIB_EXPAND_UNKNOWN%\\file") == 0);
-        CHECK(StrgReset(expansion, L"") > 0);
-        ExpandEnvironmentStrgs(expansion, true);
-        CHECK(StrgIsEmpty(expansion));
-
-        TestSetExpandMode(3);
-        CHECK(StrgReset(expansion, L"%NP3_PATHLIB_EXPAND_TEST%") > 0);
-        ExpandEnvironmentStrgs(expansion, false);
-        CHECK(TestExpandReads() == 2 && wcscmp(StrgGet(expansion), L"C:\\fixture folder") == 0);
-
-        for (int failure = 0; failure < 7; ++failure) {
-            int const mode = failure == 0 ? 1 : failure == 1 ? 2 : failure == 2 ? 4
-                : failure >= 5 ? failure : 0;
-            TestSetExpandMode(mode);
-            CHECK(StrgReset(expansion, L"\"%NP3_PATHLIB_EXPAND_TEST%\"") > 0);
-            int const before = TestDiagnosticCount();
-            if (failure == 3) TestFailNew(1);
-            if (failure == 4) TestFailLength();
-            ExpandEnvironmentStrgs(expansion, true);
-            CHECK(TestDiagnosticCount() == before + 1);
-            CHECK(wcscmp(StrgGet(expansion), L"%NP3_PATHLIB_EXPAND_TEST%") == 0);
-            CHECK(failure != 2 || TestExpandReads() == 3);
-            CHECK(failure != 3 || TestNewFailed());
-            CHECK(failure != 4 || TestLengthFailed());
-            CHECK(failure < 5 || TestHeapFailed());
-        }
-        TestSetExpandMode(1);
-        CHECK(StrgReset(expansion, L"\"%NP3_PATHLIB_EXPAND_TEST%\"") > 0);
-        ExpandEnvironmentStrgs(expansion, false);
-        CHECK(wcscmp(StrgGet(expansion), L"\"%NP3_PATHLIB_EXPAND_TEST%\"") == 0);
-        TestSetExpandMode(0);
-        StrgDestroy(expansion);
-    }
-    HSTRINGW const lazyExpansion = StrgCreate(NULL);
-    CHECK(lazyExpansion != NULL);
-    if (lazyExpansion) {
-        int const before = TestDiagnosticCount();
-        TestFailHeap(1);
-        ExpandEnvironmentStrgs(lazyExpansion, true);
-        CHECK(TestHeapFailed() && !StrgGet(lazyExpansion) && TestDiagnosticCount() == before + 1);
-        ExpandEnvironmentStrgs(lazyExpansion, true);
-        CHECK(StrgGet(lazyExpansion) && StrgIsEmpty(lazyExpansion));
-        ExpandEnvironmentStrgs(lazyExpansion, false);
-        CHECK(StrgGet(lazyExpansion) && StrgIsEmpty(lazyExpansion));
-        StrgDestroy(lazyExpansion);
-    }
     CHECK(Path_Reset(path, L"\"%NP3_PATHLIB_EXPAND_TEST%\\child\"") > 0);
     TestExpandPathChecked(path);
     CHECK(wcscmp(Path_Get(path), L"C:\\fixture folder\\child") == 0);
@@ -1083,33 +894,30 @@ int main(void)
     CHECK(shortPath != NULL);
     if (shortPath) {
         TestSetLongPathMode(1);
-        CHECK(Path_GetLongPathNameEx(shortPath) == wcslen(L"C:\\fixture folder\\long-file-name.txt"));
+        CHECK(TestLongPathName(shortPath, 0, false) == wcslen(L"C:\\fixture folder\\long-file-name.txt"));
         CHECK(TestLongPathCalls() == 2 && wcscmp(Path_Get(shortPath), L"C:\\fixture folder\\long-file-name.txt") == 0);
         TestSetLongPathMode(8);
-        CHECK(Path_GetLongPathNameEx(shortPath) == wcslen(L"\\\\server\\share\\very-long-name.txt"));
+        CHECK(TestLongPathName(shortPath, 0, false) == wcslen(L"\\\\server\\share\\very-long-name.txt"));
         CHECK(wcscmp(Path_Get(shortPath), L"\\\\server\\share\\very-long-name.txt") == 0);
         TestSetLongPathMode(9);
-        CHECK(Path_GetLongPathNameEx(shortPath) == 2);
+        CHECK(TestLongPathName(shortPath, 0, false) == 2);
         CHECK(wcscmp(Path_Get(shortPath), L"a:") == 0);
         CHECK(Path_Reset(shortPath, L"C:\\fixture\\name") > 0);
         TestSetLongPathMode(2);
         int const beforeQuery = TestDiagnosticCount();
-        CHECK(Path_GetLongPathNameEx(shortPath) == 0);
+        CHECK(TestLongPathName(shortPath, 0, false) == 0);
         CHECK(TestLongPathCalls() == 1 && wcscmp(Path_Get(shortPath), L"C:\\fixture\\name") == 0);
         CHECK(TestDiagnosticCount() == beforeQuery);
-        int const longFailureModes[] = { 3, 4, 5, 6, 7, 1, 1 };
-        for (int failure = 0; failure < 7; ++failure) {
+        int const longFailureModes[] = { 3, 4, 7, 1, 1 };
+        for (int failure = 0; failure < 5; ++failure) {
             CHECK(Path_Reset(shortPath, L"C:\\fixture\\name") > 0);
             TestSetLongPathMode(longFailureModes[failure]);
             int const before = TestDiagnosticCount();
-            if (failure == 5) TestFailNew(1);
-            if (failure == 6) TestFailLength();
-            CHECK(Path_GetLongPathNameEx(shortPath) == 0);
+            CHECK(TestLongPathName(shortPath, failure == 3 ? 1 : 0, failure == 4) == 0);
             CHECK(TestDiagnosticCount() == before + 1);
-            CHECK(TestLongPathCalls() == (failure >= 5 ? 1 : 2));
-            CHECK(failure != 5 || TestNewFailed());
-            CHECK(failure != 6 || TestLengthFailed());
-            CHECK((failure != 2 && failure != 3) || TestHeapFailed());
+            CHECK(TestLongPathCalls() == (failure >= 3 ? 1 : 2));
+            CHECK(failure != 3 || TestNewFailed());
+            CHECK(failure != 4 || TestLengthFailed());
             CHECK(wcscmp(Path_Get(shortPath), L"C:\\fixture\\name") == 0);
         }
         WCHAR prefixInput[320] = L"C:\\";
@@ -1117,15 +925,15 @@ int main(void)
         prefixInput[300] = L'\0';
         CHECK(Path_Reset(shortPath, prefixInput) > 0);
         TestSetLongPathMode(2);
-        CHECK(Path_GetLongPathNameEx(shortPath) == 0);
+        CHECK(TestLongPathName(shortPath, 0, false) == 0);
         WCHAR postPrefix[340];
         CHECK(SUCCEEDED(StringCchCopyW(postPrefix, ARRAYSIZE(postPrefix), Path_Get(shortPath))));
         CHECK(wcscmp(postPrefix, prefixInput) == 0 ||
             (wcsncmp(postPrefix, L"\\\\?\\", 4) == 0 && wcscmp(postPrefix + 4, prefixInput) == 0));
         CHECK(Path_Reset(shortPath, prefixInput) > 0);
         TestSetLongPathMode(1);
-        TestFailNew(1);
-        CHECK(Path_GetLongPathNameEx(shortPath) == 0 && TestNewFailed());
+        // A prefixed path allocates once for the prefix before the result buffer.
+        CHECK(TestLongPathName(shortPath, wcscmp(postPrefix, prefixInput) == 0 ? 1 : 2, false) == 0 && TestNewFailed());
         CHECK(wcscmp(Path_Get(shortPath), postPrefix) == 0);
         TestSetLongPathMode(0);
         Path_Release(shortPath);
@@ -1134,21 +942,21 @@ int main(void)
     for (int mode = 1; mode <= 3; mode += 2) {
         TestSetSearchMode(mode);
         CHECK(Path_Reset(path, L"needle.txt") > 0);
-        CHECK(Path_NormalizeEx(path, other, false, true) > 0);
+        CHECK(TestNormalizeText(path, Path_Get(other), false, true) > 0);
         CHECK(TestSearchCalls() == 1);
         CHECK(wcscmp(Path_Get(path), mode == 1 ? L"C:\\resolved\\needle.txt" : L"needle.txt") == 0);
     }
-    for (int failure = 0; failure < 5; ++failure) {
-        TestSetSearchMode(failure == 0 ? 2 : failure >= 3 ? failure + 1 : 1);
+    for (int failure = 0; failure < 4; ++failure) {
+        TestSetSearchMode(failure == 0 ? 2 : failure == 3 ? 4 : 1);
         CHECK(Path_Reset(path, L"needle.txt") > 0);
         int const before = TestDiagnosticCount();
         if (failure == 1) TestFailLargeNew();
         if (failure == 2) TestFailLargeLength();
-        CHECK(Path_NormalizeEx(path, other, false, true) > 0);
+        CHECK(TestNormalizeText(path, Path_Get(other), false, true) > 0);
         CHECK(TestDiagnosticCount() == before + 1);
         CHECK(TestSearchCalls() == (failure == 1 || failure == 2 ? 0 : 1));
         CHECK((failure != 1 || TestNewFailed()) && (failure != 2 || TestLengthFailed()));
-        CHECK(failure < 3 || TestHeapFailed());
+        CHECK(failure < 3 || TestNewFailed());
         CHECK(wcscmp(Path_Get(path), L"needle.txt") == 0);
     }
     TestSetSearchMode(0);
@@ -1168,7 +976,7 @@ int main(void)
                 LPWSTR const colon = wcschr(longExpected, L':');
                 if (longLength > 2 && colon && colon > longExpected) CharUpperBuffW(colon - 1, 1);
                 CHECK(Path_Reset(path, shortExpected) > 0);
-                CHECK(Path_GetLongPathNameEx(path) == longLength);
+                CHECK(TestLongPathName(path, 0, false) == longLength);
                 CHECK(wcscmp(Path_Get(path), longExpected) == 0);
             }
         }
@@ -1185,34 +993,33 @@ int main(void)
             }
             TestSetResolveToUNCPaths(true);
             CHECK(Path_Reset(path, tempFile) > 0);
-            CHECK(Path_NormalizeEx(path, other, false, false) > 0);
+            CHECK(TestNormalizeText(path, Path_Get(other), false, false) > 0);
             WCHAR normalized[MAX_PATH];
             CHECK(SUCCEEDED(StringCchCopyW(normalized, ARRAYSIZE(normalized), Path_Get(path))));
             TestSetFinalMode(1);
-            CHECK(Path_NormalizeEx(path, other, true, false) > 0);
+            CHECK(TestNormalizeText(path, Path_Get(other), true, false) > 0);
             CHECK(TestFinalCalls() == 1 && wcscmp(Path_Get(path), L"C:\\resolved\\final.txt") == 0);
             for (int mode = 6; mode <= 7; ++mode) {
                 CHECK(Path_Reset(path, tempFile) > 0);
                 TestSetFinalMode(mode);
-                CHECK(Path_NormalizeEx(path, other, true, false) > 0);
+                CHECK(TestNormalizeText(path, Path_Get(other), true, false) > 0);
                 CHECK(TestFinalCalls() == 1 && wcscmp(Path_Get(path), L"\\\\server\\share\\file.txt") == 0);
             }
-            for (int failure = 0; failure < 6; ++failure) {
+            for (int failure = 0; failure < 4; ++failure) {
                 CHECK(Path_Reset(path, tempFile) > 0);
-                TestSetFinalMode(failure == 0 ? 2 : failure == 1 ? 3 : failure >= 4 ? failure : 1);
+                TestSetFinalMode(failure == 0 ? 2 : failure == 1 ? 3 : 1);
                 int const before = TestDiagnosticCount();
                 if (failure == 2) TestFailLargeNew();
                 if (failure == 3) TestFailLargeLength();
-                CHECK(Path_NormalizeEx(path, other, true, false) > 0);
+                CHECK(TestNormalizeText(path, Path_Get(other), true, false) > 0);
                 CHECK(TestDiagnosticCount() == before + 1);
                 CHECK(TestFinalCalls() == (failure == 2 || failure == 3 ? 0 : 1));
                 CHECK((failure != 2 || TestNewFailed()) && (failure != 3 || TestLengthFailed()));
-                CHECK(failure < 4 || TestHeapFailed());
                 CHECK(wcscmp(Path_Get(path), normalized) == 0);
             }
             CHECK(Path_Reset(path, tempFile) > 0);
             TestSetFinalMode(0);
-            CHECK(Path_NormalizeEx(path, other, true, false) > 0);
+            CHECK(TestNormalizeText(path, Path_Get(other), true, false) > 0);
             CHECK(TestFinalCalls() == 1 && GetFileAttributesW(Path_Get(path)) != INVALID_FILE_ATTRIBUTES);
             TestSetResolveToUNCPaths(false);
             TestSetFinalMode(0);

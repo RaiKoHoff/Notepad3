@@ -68,6 +68,13 @@ static int TestMruEnum(LPMRULIST, int, LPWSTR output, int capacity)
 #define GetCommandLine TestGetCommandLine
 #undef MRU_Enum
 #define MRU_Enum TestMruEnum
+static bool failNormalize;
+static bool TestNormalizeText(std::wstring& path, LPCWSTR base, bool realPath, bool searchPathIfRelative)
+{
+    if (failNormalize) { failNormalize = false; return false; }
+    return Path_NormalizeText(path, base, realPath, searchPathIfRelative);
+}
+#define Path_NormalizeText TestNormalizeText
 
 #include "StartupMode.inc"
 #define FILE_LIST_SIZE 32
@@ -455,15 +462,15 @@ int main()
 #endif
 
     s_relaunchElevatedFile = L"old";
-    failHeapAt = 1;
-    CHECK(_PrepareElevatedStartupPath(L"C:\\startup\\recovery.tmp") == ERROR_OUTOFMEMORY && !failHeapAt);
+    failNormalize = true;
+    CHECK(_PrepareElevatedStartupPath(L"C:\\startup\\recovery.tmp") == ERROR_OUTOFMEMORY && !failNormalize);
     CHECK(s_relaunchElevatedFile == L"old");
     CHECK(_PrepareElevatedStartupPath(L"C:\\startup\\recovery.tmp") == ERROR_SUCCESS);
     CHECK(s_relaunchElevatedFile == L"C:\\startup\\recovery.tmp");
 
     commandLine = L"notepad3.exe C:\\startup\\file.txt";
-    failHeapAt = 1;
-    CHECK(ParseCommandLine() == ERROR_OUTOFMEMORY && !failHeapAt);
+    failNormalize = true;
+    CHECK(ParseCommandLine() == ERROR_OUTOFMEMORY && !failNormalize);
 #if STARTUP_ARGUMENT_TEXT
     CHECK(s_argFilePath == L"C:\\startup\\file.txt" && s_cFileList == 0);
 #else
@@ -506,8 +513,8 @@ int main()
     formatFails = false;
 
     commandLine = L"notepad3.exe /tmpfbuf=C:\\startup\\recovery.tmp";
-    failHeapAt = 1;
-    CHECK(ParseCommandLine() == ERROR_OUTOFMEMORY && !failHeapAt);
+    failNormalize = true;
+    CHECK(ParseCommandLine() == ERROR_OUTOFMEMORY && !failNormalize);
     CHECK(!s_IsThisAnElevatedRelaunch);
     CHECK(ParseCommandLine() == ERROR_SUCCESS && s_IsThisAnElevatedRelaunch);
     CHECK(s_relaunchElevatedFile == L"C:\\startup\\recovery.tmp");
@@ -528,8 +535,8 @@ int main()
         CHECK(runIniOption(L"f", quotedLongIni.c_str()) == ERROR_SUCCESS && Paths.IniFile == L"\\\\?\\" + longIni);
         CHECK(wcscmp(rest.data(), L"file.txt") == 0);
         Paths.IniFile = L"previous.ini";
-        failHeapAt = 1;
-        CHECK(runIniOption(L"f", L"C:\\config\\Notepad3.ini") == ERROR_OUTOFMEMORY && !failHeapAt);
+        failNormalize = true;
+        CHECK(runIniOption(L"f", L"C:\\config\\Notepad3.ini") == ERROR_OUTOFMEMORY && !failNormalize);
         CHECK(Paths.IniFile == L"previous.ini");
         int storeFailures = 0;
         for (int failure = 1; failure <= 32; ++failure) {
@@ -560,12 +567,12 @@ int main()
     s_argFilePath = L"C:\\startup\\file.txt";
     Flags.bSingleFileInstance = true;
     int const oldErrors = errors;
-    failHeapAt = 1;
-    CHECK(TestStartupNormalize(true) && !failHeapAt && errors == oldErrors + 1 && lastError == ERROR_OUTOFMEMORY);
+    failNormalize = true;
+    CHECK(TestStartupNormalize(true) && !failNormalize && errors == oldErrors + 1 && lastError == ERROR_OUTOFMEMORY);
     CHECK(s_argFilePath == L"C:\\startup\\file.txt" && lookups == 0);
     int const beforeMruError = diagnostics;
-    failHeapAt = 1;
-    CHECK(!TestStartupNormalize(false) && !failHeapAt && s_argFilePath.empty());
+    failNormalize = true;
+    CHECK(!TestStartupNormalize(false) && !failNormalize && s_argFilePath.empty());
     CHECK(diagnostics == beforeMruError + 1 && errors == oldErrors + 1 && lookups == 0);
     s_argFilePath = L"C:\\startup\\file.txt";
     CHECK(!TestStartupNormalize(true) && lookups == 1);

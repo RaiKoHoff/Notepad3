@@ -49,7 +49,7 @@ Before an approved vendored-library change, consult the [Lexilla patch registry]
 
 `StrgCreate(NULL)` can return a valid handle without allocating its text buffer; `StrgGet(h) == NULL` before initialization is normal, not proof of allocation failure. Initialize the fresh handle with `StrgReset(h, text)` and check its result (`> 0`) before using the text ([source](../../src/DynStrg.cpp#L243-L286): `StrgCreate`, `StrgReset`, `StrgGet`).
 
-Never use a pointer returned by `StrgWriteAccessBuf()` after an operation that may reallocate or swap the same handle's buffer. Examples include `Path_Canonicalize`, `Path_Swap` / `StrgSwap`, `ExpandEnvironmentStrgs`, `Path_Append` / `Path_Reset`, `StrgInsert` / `StrgReset`, and `Path_NormalizeEx`.
+Never use a pointer returned by `StrgWriteAccessBuf()` after an operation that may reallocate or swap the same handle's buffer. Examples include `Path_Canonicalize`, `Path_Swap` / `StrgSwap`, `Path_Append` / `Path_Reset`, and `StrgInsert` / `StrgReset`.
 
 - For read-only access afterward, use `Path_Get(h)` / `StrgGet(h)`.
 - A `Paths.CurrentFile.c_str()` pointer has the same lifetime: Save As in `FileSave` and every successful `FileLoad` replace the string through `_SetCurrentFile`, so read it after saving or copy it first.

@@ -198,7 +198,7 @@ DWORD TestRawBasicAttributes(LPCWSTR path) { return Path_GetFileAttributesPath(p
 LPCWSTR TestRawExtension(LPCWSTR path) { return Path_FindExtensionPath(path); }
 int TestCompareRawText(HPATHL first, LPCWSTR second, LPCWSTR base, bool normalize)
 {
-    return Path_StrgComparePathText(first, second, base, normalize);
+    return Path_StrgComparePathText(Path_Get(first) ? Path_Get(first) : L"", second ? second : L"", base, normalize);
 }
 #endif
 #if defined(HAS_RAW_ATTRIBUTES) && HAS_RAW_ATTRIBUTES
@@ -424,61 +424,6 @@ bool TestAppendText() {
     return true;
 }
 #endif
-#if HAS_TRANSFORM_TEXT
-static bool _ApplyTransform(int kind, HPATHL handle, std::wstring& text, bool* handleOk) {
-    switch (kind) {
-    case 0:
-        *handleOk = Path_CanonicalizeExText(handle, L"C:\\base");
-        return Path_CanonicalizeText(text, L"C:\\base");
-    case 1:
-        Path_NormalizeExText(handle, L"C:\\base", true, false);
-        *handleOk = true;
-        return Path_NormalizeText(text, L"C:\\base", true, false);
-    case 2:
-        *handleOk = Path_AbsoluteFromAppChecked(handle, true);
-        return Path_AbsoluteFromAppText(text, true);
-    default:
-        *handleOk = Path_RelativeToAppChecked(handle, true, true, true);
-        return Path_RelativeToAppText(text, true, true, true);
-    }
-}
-bool TestTransformText() {
-    for (LPCWSTR input : { L"", L"file.txt", L"..\\dir\\file.txt", L"C:\\a\\..\\b\\file.txt",
-            L"%SystemRoot%\\x.txt", L"\\\\server\\share\\x\\..\\y" }) {
-        for (int kind = 0; kind < 4; ++kind) {
-            HPATHL const handle = Path_Allocate(input);
-            std::wstring text(input);
-            bool handleOk = false;
-            bool const textOk = handle && _ApplyTransform(kind, handle, text, &handleOk);
-            bool const same = handle && textOk == handleOk &&
-                (!textOk || text == (Path_Get(handle) ? Path_Get(handle) : L""));
-            Path_Release(handle);
-            if (!same) { return false; }
-        }
-    }
-    std::wstring const source = L"C:\\long-fixture-directory\\..\\long-fixture-name.txt";
-    for (int kind = 0; kind < 4; ++kind) {
-        bool reachedEnd = false;
-        for (int failure = 1; failure <= 64 && !reachedEnd; ++failure) {
-            std::wstring text = source;
-            TestFailHeap(failure);
-            bool const complete = kind == 0 ? Path_CanonicalizeText(text, L"C:\\base")
-                : kind == 1 ? Path_NormalizeText(text, L"C:\\base", true, false)
-                : kind == 2 ? Path_AbsoluteFromAppText(text, true)
-                : Path_RelativeToAppText(text, true, true, true);
-            bool const consumed = TestHeapFailed();
-            TestFailHeap(0);
-            if (!complete && text != source) { return false; }
-            reachedEnd = !consumed;
-        }
-        if (!reachedEnd) { return false; }
-    }
-    // The app-relative transforms fill the module caches; later cases expect them empty.
-    Path_GetAppDirectory(NULL);
-    Path_GetModuleFilePath(NULL);
-    return true;
-}
-#endif
 #if HAS_INI_PATH_TEXT
 bool TestIniPathText() {
     for (LPCWSTR input : { L"", L"name", L"C:\\folder.name\\file.txt", L"C:\\folder\\.hidden", L"%SystemRoot%\\x.ini" }) {
@@ -599,7 +544,7 @@ DWORD WINAPI TestSearchPathW(LPCWSTR path, LPCWSTR file, LPCWSTR extension, DWOR
     if (searchMode == 3) { return 0; }
     LPCWSTR const value = L"C:\\resolved\\needle.txt";
     if (FAILED(StringCchCopyW(output, size, value))) { return size; }
-    if (searchMode >= 4 && searchMode <= 5) { failHeapAt = searchMode - 3; }
+    if (searchMode == 4) { failNewAt = 1; }
     return static_cast<DWORD>(wcslen(value));
 }
 
@@ -612,7 +557,6 @@ DWORD WINAPI TestFinalPathW(HANDLE file, LPWSTR output, DWORD size, DWORD flags)
     LPCWSTR const value = finalMode == 6 ? L"\\\\?\\UNC\\server\\share\\file.txt"
         : finalMode == 7 ? L"\\\\.\\UNC\\server\\share\\file.txt" : L"\\\\?\\C:\\resolved\\final.txt";
     if (FAILED(StringCchCopyW(output, size, value))) { return size; }
-    if (finalMode >= 4 && finalMode <= 5) { failHeapAt = finalMode - 3; }
     return static_cast<DWORD>(wcslen(value));
 }
 
@@ -629,7 +573,6 @@ DWORD WINAPI TestLongPathW(LPCWSTR input, LPWSTR output, DWORD size)
     if (longPathMode == 4) { output[0] = L'X'; return size + 1; }
     if (FAILED(StringCchCopyW(output, size, value))) { return length + 1; }
     if (longPathMode == 7) { output[2] = L'\0'; }
-    if (longPathMode >= 5 && longPathMode <= 6) { failHeapAt = longPathMode - 4; }
     return length;
 }
 
@@ -675,9 +618,51 @@ bool TestKnownFolderText()
 }
 #endif
 bool TestExpandPathChecked(HPATHL path) { return Path_ExpandEnvStringsChecked(path); }
-bool TestCanonicalizeText(HPATHL path, LPCWSTR base) { return Path_CanonicalizeExText(path, base); }
-size_t TestNormalizeText(HPATHL path, LPCWSTR base, bool realPath, bool search) { return Path_NormalizeExText(path, base, realPath, search); }
-int TestCompareText(HPATHL first, HPATHL second, LPCWSTR base, bool normalize) { return Path_StrgComparePathText(first, second, base, normalize); }
+// Text shims for handle fixtures: copy the handle text and write a successful result back.
+static LPCWSTR _HandleText(HPATHL path) { return Path_Get(path) ? Path_Get(path) : L""; }
+static bool _CopyHandleText(HPATHL path, std::wstring& text)
+{
+    try { text.assign(_HandleText(path)); return true; }
+    catch (const std::exception&) { return false; }
+}
+static bool _WriteBack(HPATHL path, const std::wstring& text)
+{
+    Path_Reset(path, text.c_str());
+    return wcscmp(_HandleText(path), text.c_str()) == 0;
+}
+bool TestCanonicalizeText(HPATHL path, LPCWSTR base)
+{
+    std::wstring text;
+    return _CopyHandleText(path, text) && Path_CanonicalizeText(text, base) && _WriteBack(path, text);
+}
+size_t TestNormalizeText(HPATHL path, LPCWSTR base, bool realPath, bool search)
+{
+    std::wstring text;
+    bool const complete = _CopyHandleText(path, text) && Path_NormalizeText(text, base, realPath, search) &&
+        _WriteBack(path, text);
+    return complete ? Path_GetLength(path) : 0;
+}
+int TestCompareText(HPATHL first, HPATHL second, LPCWSTR base, bool normalize)
+{
+    return Path_StrgComparePathText(_HandleText(first), _HandleText(second), base, normalize);
+}
+LPCWSTR TestFindFileName(HPATHL path) { return Path_Get(path) ? Path_FindFileNamePath(Path_Get(path)) : NULL; }
+LPCWSTR TestFindExtension(HPATHL path) { return Path_Get(path) ? Path_FindExtensionPath(Path_Get(path)) : NULL; }
+bool TestGetLnkPath(HPATHL link, HPATHL target)
+{
+    std::wstring text;
+    return Path_GetLnkPathText(Path_Get(link), target ? &text : nullptr) && (!target || _WriteBack(target, text));
+}
+// Arms the injected failure after the shim's own copy; the result is written back even on failure.
+size_t TestLongPathName(HPATHL path, int failNew, bool failLengthNext)
+{
+    std::wstring text(_HandleText(path));
+    if (failNew) { TestFailNew(failNew); }
+    if (failLengthNext) { TestFailLength(); }
+    bool const complete = Path_GetLongPathNameText(text);
+    Path_Reset(path, text.c_str());
+    return complete ? text.length() : 0;
+}
 bool TestRelativeText(LPCWSTR path) { return Path_IsRelativePath(path); }
 bool TestDirectoryText(LPCWSTR path, LPCWSTR expected) { return Path_DirectoryViewText(path) == expected; }
 bool TestRootText(LPCWSTR path, LPCWSTR expected) { return Path_RootViewText(path) == expected; }
@@ -696,10 +681,16 @@ HANDLE TestCreateFileText(LPCWSTR path, DWORD access, DWORD share, LPSECURITY_AT
                           DWORD creation, DWORD attributes, HANDLE templateFile) {
     return Path_CreateFilePath(path, access, share, sa, creation, attributes, templateFile);
 }
-bool TestAbsolutePathChecked(HPATHL path, bool expand) { return Path_AbsoluteFromAppChecked(path, expand); }
+bool TestAbsolutePathChecked(HPATHL path, bool expand)
+{
+    std::wstring text;
+    return _CopyHandleText(path, text) && Path_AbsoluteFromAppText(text, expand) && _WriteBack(path, text);
+}
 bool TestRelativePathChecked(HPATHL path, bool isFile, bool unexpandEnv, bool unexpandDocs)
 {
-    return Path_RelativeToAppChecked(path, isFile, unexpandEnv, unexpandDocs);
+    std::wstring text;
+    return _CopyHandleText(path, text) && Path_RelativeToAppText(text, isFile, unexpandEnv, unexpandDocs) &&
+        _WriteBack(path, text);
 }
 int TestIsPrefixText(LPCWSTR prefix, LPCWSTR path)
 {

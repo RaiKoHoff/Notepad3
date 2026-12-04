@@ -330,7 +330,7 @@ int main(void)
     CHECK(ResolveSelectionToPath(exePath, resolved, &isDir));
     CHECK(!isDir && TestComparePaths(resolved, currentFile, Path_Get(workingDirectory), true) == 0);
     isDir = true;
-    CHECK(ResolveSelectionToPath(Path_FindFileName(currentFile), resolved, &isDir));
+    CHECK(ResolveSelectionToPath(PathFindFileNameW(Path_Get(currentFile)), resolved, &isDir));
     CHECK(!isDir && TestComparePaths(resolved, currentFile, Path_Get(workingDirectory), true) == 0);
     WCHAR wrapped[MAX_PATH + 16];
     CHECK(SUCCEEDED(StringCchPrintfW(wrapped, ARRAYSIZE(wrapped), L" \t\"%s\"\t ", exePath)));
@@ -439,7 +439,7 @@ int main(void)
     CHECK(NewFaultsReportOnce(RunDocAnchor));
     Path_Release(alias);
     CHECK(TestSetCurrentFile(NULL));
-    CHECK(ResolveSelectionToPath(Path_FindFileName(currentFile), resolved, NULL));
+    CHECK(ResolveSelectionToPath(PathFindFileNameW(Path_Get(currentFile)), resolved, NULL));
     CHECK(TestComparePaths(resolved, currentFile, Path_Get(workingDirectory), true) == 0);
     CHECK(TestSetCurrentFile(Path_Get(currentFile)));
     isDir = false;

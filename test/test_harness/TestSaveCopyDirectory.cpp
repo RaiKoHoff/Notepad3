@@ -196,6 +196,13 @@ static LPCWSTR openDialogChoice;
     return true;
 }
 DEFINE_ENUM_FLAG_OPERATORS(FileLoadFlags) // as in Notepad3.cpp
+static bool failNormalize;
+static bool TestNormalizeText(std::wstring& path, LPCWSTR base, bool realPath, bool searchPathIfRelative)
+{
+    if (failNormalize) { failNormalize = false; return false; }
+    return Path_NormalizeText(path, base, realPath, searchPathIfRelative);
+}
+#define Path_NormalizeText TestNormalizeText
 #include "FileLoadPath.inc"
 
 static int failures;
@@ -633,11 +640,11 @@ int main()
     failNewAfter = 2;
     CHECK(!FileLoad(L"C:\\work\\next.txt", FLF_DontSave, 0, 0));
     CHECK(!failNewAfter && errors == 1 && reportedError == ERROR_OUTOFMEMORY);
-    // Normalization is best-effort: a failed PathLib allocation loads the path as given.
+    // Normalization is best-effort: a failed normalization loads the path as given.
     errors = 0;
-    failHeap = true;
+    failNormalize = true;
     CHECK(FileLoad(L"C:\\work\\next.txt", FLF_DontSave, 0, 0));
-    CHECK(!failHeap && errors == 0 && testLoadedPath == L"C:\\work\\next.txt");
+    CHECK(!failNormalize && errors == 0 && testLoadedPath == L"C:\\work\\next.txt");
 #else
     failHeap = true;
     CHECK(!FileLoad(L"C:\\work\\next.txt", FLF_DontSave, 0, 0));

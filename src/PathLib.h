@@ -34,18 +34,11 @@ DWORD Path_ExpandEnvironment(std::wstring& text);
 bool Path_ExpandEnvStringsChecked(HPATHL path);
 // Resolves folder tokens, strips quotes and expands variables; false and path unchanged on failure.
 bool Path_ExpandEnvStringsText(std::wstring& path);
-// Base text must remain valid during the call; normalization retains the handle API's best-effort failure reporting.
-bool Path_CanonicalizeExText(HPATHL path, LPCWSTR base);
-size_t Path_NormalizeExText(HPATHL path, LPCWSTR base, bool realPath, bool searchPathIfRelative);
-int Path_StrgComparePathText(HPATHL first, HPATHL second, LPCWSTR base, bool normalize);
-int Path_StrgComparePathText(HPATHL first, LPCWSTR second, LPCWSTR base, bool normalize);
-// Compares without normalizing, as the forms above do with normalize false; allocation-free.
+// Compares without normalizing, as the form below does with normalize false; allocation-free.
 int Path_StrgComparePathText(LPCWSTR first, LPCWSTR second);
 int Path_StrgComparePathText(LPCWSTR first, LPCWSTR second, LPCWSTR base, bool normalize);
-bool Path_AbsoluteFromAppChecked(HPATHL path, bool expand);
-bool Path_RelativeToAppChecked(HPATHL path, bool sourceIsFile, bool unexpandEnv, bool unexpandMyDocs);
-// Text forms of the four transforms above: same result as the handle form; false and path unchanged
-// on a detected failure. Path_NormalizeText detects only copy failures, and its assignment can throw.
+// Path transforms: false and path unchanged on a detected failure; base must remain valid during the call.
+// Path_NormalizeText is best-effort: a failed step logs and continues, so only allocation failures report false.
 bool Path_CanonicalizeText(std::wstring& path, LPCWSTR base);
 bool Path_NormalizeText(std::wstring& path, LPCWSTR base, bool realPath, bool searchPathIfRelative);
 bool Path_AbsoluteFromAppText(std::wstring& path, bool expand);
@@ -105,8 +98,12 @@ std::wstring_view Path_UnQuoteSpacesView(std::wstring_view path);
 // Reports invalid output or allocation failure; truncation retains legacy behavior.
 bool Path_GetDisplayNamePathChecked(LPWSTR display, DWORD capacity, LPCWSTR path, LPCWSTR replacement, bool stripPath);
 void Path_GetDisplayNamePath(LPWSTR display, DWORD capacity, LPCWSTR path, LPCWSTR replacement, bool stripPath);
-// Unvalidated links are left unchanged; allocation during string assignment can throw.
+// Unvalidated links are left unchanged.
 bool Path_ResolveShortcutText(std::wstring& path);
+// Replaces path with its long form; false on failure, possibly with the long-path prefix added.
+bool Path_GetLongPathNameText(std::wstring& path);
+// Writes the canonicalized target of link (unchanged on failure); a null target only validates the link.
+bool Path_GetLnkPathText(LPCWSTR link, std::wstring* target);
 }
 #endif
 
@@ -141,11 +138,6 @@ __forceinline bool IsExistingDirectory(const DWORD dwFileAttr)
 
 // ----------------------------------------------------------------------------
 
-__forceinline void PTHAPI Path_Sanitize(HPATHL hpth)
-{
-    StrgSanitize((HSTRINGW)hpth);
-}
-
 // ----------------------------------------------------------------------------
 // ----------------------------------------------------------------------------
 
@@ -171,24 +163,14 @@ bool PTHAPI            Path_Canonicalize(HPATHL hpth_in_out);
 bool PTHAPI            Path_IsEmpty(const HPATHL hpth);
 inline bool PTHAPI     Path_IsNotEmpty(const HPATHL hpth) { return !Path_IsEmpty(hpth); };
 
-bool PTHAPI            Path_StripPath(HPATHL hpth);
 bool PTHAPI            Path_RenameExtension(HPATHL hpth, LPCWSTR ext);
 void PTHAPI            Path_GetModuleFilePath(HPATHL hpth_out);
 void PTHAPI            Path_GetAppDirectory(HPATHL hpth_out);
-// Zero means either no common prefix or a detected failure; failure leaves the output unchanged.
-size_t PTHAPI          Path_CommonPrefix(const HPATHL hpth1, const HPATHL hpth2, HPATHL hpfx_out);
-LPCWSTR PTHAPI         Path_FindFileName(const HPATHL hpth);
-LPCWSTR PTHAPI         Path_FindExtension(const HPATHL hpth);
 bool PTHAPI            Path_GetCurrentDirectory(HPATHL hpth_out);
-size_t PTHAPI          Path_GetLongPathNameEx(HPATHL hpth_in_out);
 
-bool PTHAPI            Path_GetLnkPath(const HPATHL hLnkFilePth, HPATHL hResPath_out);
-bool PTHAPI            Path_IsLnkFile(const HPATHL hpth);
 bool PTHAPI            Path_CreateDeskLnk(LPCWSTR pszDocumentPath, LPCWSTR pszDescription);
-size_t PTHAPI          Path_NormalizeEx(HPATHL hpth_in_out, const HPATHL hpth_wrkdir, bool bRealPath, bool bSearchPathIfRelative);
 bool PTHAPI            Path_GetKnownFolder(REFKNOWNFOLDERID rfid, HPATHL hpth_out);
 
-void PTHAPI            ExpandEnvironmentStrgs(HSTRINGW hstr, bool bStripQ);
 
 
 // ============================================================================
@@ -199,7 +181,6 @@ bool PTHAPI Path_IsExistingDirectory(const HPATHL hpth);
 bool PTHAPI Path_IsExistingFile(const HPATHL hpth);
 bool PTHAPI PathIsExistingFile(LPCWSTR pszPath);
 
-void PTHAPI PathAbsoluteFromApp(LPWSTR lpszPath, const size_t cchPath, bool bExpandEnv);
 
 // ============================================================================
 // ============================================================================
