@@ -214,6 +214,7 @@ try {
         $helperSource.Substring($start, $body + $end.Index + 1 - $start)
     }
     $standardFileUrl = $source.Contains('static DWORD _PrepareFileUrlTooltip(')
+    $textFileUrl = [int]$source.Contains('static DWORD _PrepareFileUrlTooltip(const char* url, DocPos length, std::wstring& output)')
     if ($standardFileUrl) {
         $fileUrlFunctions = foreach ($signature in @('static bool _IsFileUrlForTooltip(', 'static DWORD _PrepareFileUrlTooltip(')) {
             $start = $source.IndexOf($signature, [StringComparison]::Ordinal)
@@ -246,7 +247,7 @@ try {
             'StringCchCopyA(lastTip, COUNTOF(lastTip), chCallTip); lastHighlight = cch; }'
         )
     }
-    & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl $nativeFlags /std:c++20 /EHsc `"$PSScriptRoot\TestFileUrlTooltip.cpp`" PathLib.obj DynStrg.obj /Fe:TestFileUrlTooltip.exe /link /OPT:REF shell32.lib shlwapi.lib ole32.lib uuid.lib user32.lib advapi32.lib gdi32.lib"
+    & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl $nativeFlags /DTEXT_FILE_URL_TOOLTIP=$textFileUrl /std:c++20 /EHsc `"$PSScriptRoot\TestFileUrlTooltip.cpp`" PathLib.obj DynStrg.obj /Fe:TestFileUrlTooltip.exe /link /OPT:REF shell32.lib shlwapi.lib ole32.lib uuid.lib user32.lib advapi32.lib gdi32.lib"
     if ($LASTEXITCODE -ne 0) { throw 'File URL tooltip test build failed' }
     & (Join-Path $temp 'TestFileUrlTooltip.exe')
     if ($LASTEXITCODE -ne 0) { throw "File URL tooltip tests failed: $LASTEXITCODE" }

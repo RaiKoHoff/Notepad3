@@ -9828,12 +9828,11 @@ static bool _IsFileUrlForTooltip(const char* url, DocPos length)
     return url && length >= 5 && StrCmpNIA(url, "file:", 5) == 0;
 }
 
-static DWORD _PrepareFileUrlTooltip(const char* url, DocPos length, HPATHL* output)
+// Leaves output unchanged on failure.
+static DWORD _PrepareFileUrlTooltip(const char* url, DocPos length, std::wstring& output)
 {
-    *output = NULL;
     if (!url || length <= 0 || length > INT_MAX) { return ERROR_INVALID_DATA; }
 
-    HPATHL path = NULL;
     try {
         int const required = MultiByteToWideChar(Encoding_SciCP, 0, url, (int)length, NULL, 0);
         if (required <= 0) { return ERROR_INVALID_DATA; }
@@ -9854,21 +9853,18 @@ static DWORD _PrepareFileUrlTooltip(const char* url, DocPos length, HPATHL* outp
             if (!wmemchr(converted.data(), L'\0', converted.size())) { return ERROR_INVALID_DATA; }
             candidate = converted.c_str();
         }
-        path = Path_Allocate(candidate);
-        if (!path || !Path_Get(path) || wcscmp(Path_Get(path), candidate) != 0) {
-            Path_Release(path);
+        std::wstring path(candidate);
+        // Normalization stays best-effort; only a failed internal copy is reported.
+        if (!Path_NormalizeText(path, Paths.WorkingDirectory.c_str(), true, false)) {
             return ERROR_OUTOFMEMORY;
         }
-        Path_NormalizeExText(path, Paths.WorkingDirectory.c_str(), true, false);
-        *output = path;
+        output.swap(path);
         return ERROR_SUCCESS;
     }
     catch (const std::bad_alloc&) {
-        Path_Release(path);
         return ERROR_OUTOFMEMORY;
     }
     catch (const std::length_error&) {
-        Path_Release(path);
         return ERROR_INSUFFICIENT_BUFFER;
     }
 }
@@ -9967,17 +9963,18 @@ void HandleDWellStartEnd(const DocPos position, const UINT uid)
 
                 size_t cch = 0;
                 if (_IsFileUrlForTooltip(pUrlBegin, length)) {
-                    HPATHL hurl_pth = NULL;
-                    DWORD const error = _PrepareFileUrlTooltip(pUrlBegin, length, &hurl_pth);
+                    std::wstring urlPath;
+                    DWORD const error = _PrepareFileUrlTooltip(pUrlBegin, length, urlPath);
                     if (error != ERROR_SUCCESS) {
                         DiagLog(L"File URL tooltip preparation failed: %lu\n", error);
                         return;
                     }
  
                     bool found = true;
-                    if (Path_IsExistingFile(hurl_pth)) {
+                    DWORD const attributes = Path_GetFileAttributesPath(urlPath.c_str());
+                    if (IsExistingFile(attributes)) {
                         GetLngStringW2MB(IDS_MUI_URL_FILE_EXISTS, chCallTip, (int)(COUNTOF(chCallTip) >> 1));
-                    } else if (Path_IsExistingDirectory(hurl_pth)) {
+                    } else if (IsExistingDirectory(attributes)) {
                         GetLngStringW2MB(IDS_MUI_URL_DIR_EXISTS, chCallTip, (int)(COUNTOF(chCallTip) >> 1));
                     } else {
                         found = false;
@@ -9987,7 +9984,6 @@ void HandleDWellStartEnd(const DocPos position, const UINT uid)
                         cch = StringCchLenA(chCallTip, COUNTOF(chCallTip));
                         GetLngStringW2MB(IDS_MUI_URL_OPEN_FILE, &chCallTip[cch], (int)(COUNTOF(chCallTip) - cch));
                     }
-                    Path_Release(hurl_pth);
 
                 } else { // Web URL
 
@@ -10237,9 +10233,11 @@ bool HandleHotSpotURLClicked(const DocPos position, const HYPERLINK_OPS operatio
                     StringCchCopy(szUnEscW, COUNTOF(szUnEscW), szTextW);
                 }
 
-                HPATHL hfile_pth = Path_Allocate(szUnEscW);
-                if (!hfile_pth || !Path_Get(hfile_pth) || wcscmp(Path_Get(hfile_pth), szUnEscW) != 0) {
-                    Path_Release(hfile_pth);
+                std::wstring hyperlinkPath;
+                try {
+                    hyperlinkPath.assign(szUnEscW);
+                }
+                catch (const std::bad_alloc&) {
                     InfoBoxLastError(L"Hyperlink", ERROR_OUTOFMEMORY);
                     return true;
                 }
@@ -10247,8 +10245,7 @@ bool HandleHotSpotURLClicked(const DocPos position, const HYPERLINK_OPS operatio
                 // document, falling back to the working directory. Never to
                 // Paths.ModuleDirectory — that resolves against Notepad3's
                 // install dir, which is rarely what the author intended.
-                if (!Path_CanonicalizeWithDocAnchor(hfile_pth)) {
-                    Path_Release(hfile_pth);
+                if (!Path_CanonicalizeWithDocAnchorText(hyperlinkPath)) {
                     return true;
                 }
 
@@ -10257,22 +10254,23 @@ bool HandleHotSpotURLClicked(const DocPos position, const HYPERLINK_OPS operatio
                 fLoadFlags |= Settings.SkipUnicodeDetection ? FLF_SkipUnicodeDetect : FLF_None;
                 fLoadFlags |= Settings.SkipANSICodePageDetection ? FLF_SkipANSICPDetection : FLF_None;
 
-                if (Path_IsExistingFile(hfile_pth)) {
+                DWORD const attributes = Path_GetFileAttributesPath(hyperlinkPath.c_str());
+                if (IsExistingFile(attributes)) {
                     if (bReuseWindow) {
-                        success = FileLoad(Path_Get(hfile_pth), fLoadFlags, 0, 0);
+                        success = FileLoad(hyperlinkPath.c_str(), fLoadFlags, 0, 0);
                     } else {
                         WCHAR wchParams[64];
                         StringCchPrintf(wchParams, COUNTOF(wchParams), L"%s /g %i", Flags.bSingleFileInstance ? L"/ns" : L"/n", lineNum);
-                        success = LaunchNewInstance(Globals.hwndMain, wchParams, Path_Get(hfile_pth));
+                        success = LaunchNewInstance(Globals.hwndMain, wchParams, hyperlinkPath.c_str());
                     }
                 }
-                else if (Path_IsExistingDirectory(hfile_pth)) {
+                else if (IsExistingDirectory(attributes)) {
                     if (bReuseWindow) {
-                        success = _OpenFileInDirectory(Path_Get(hfile_pth), fLoadFlags);
+                        success = _OpenFileInDirectory(hyperlinkPath.c_str(), fLoadFlags);
                     } else {
                         WCHAR wchParams[64];
                         StringCchPrintf(wchParams, COUNTOF(wchParams), L"%s", Flags.bSingleFileInstance ? L"/ns" : L"/n");
-                        success = LaunchNewInstance(Globals.hwndMain, wchParams, Path_Get(hfile_pth));
+                        success = LaunchNewInstance(Globals.hwndMain, wchParams, hyperlinkPath.c_str());
                     }
                 }
                 if (bReuseWindow && success && (lineNum >= 0)) {
@@ -10281,7 +10279,6 @@ bool HandleHotSpotURLClicked(const DocPos position, const HYPERLINK_OPS operatio
                     SciCall_PostMsg(SCI_GOTOLINE, (WPARAM)lineNum, 0);
                 }
                 bHandled = true;
-                Path_Release(hfile_pth);
 
             } else if (operation & OPEN_WITH_BROWSER) {  // open in web browser or associated application
 

@@ -1679,19 +1679,17 @@ extern "C++" bool ExtractSelectionOrTokenAtCaret(std::wstring& token)
 
 //=============================================================================
 //
-//  Path_CanonicalizeWithDocAnchor()
+//  Path_CanonicalizeWithDocAnchorText()
 //
 //  In-place canonicalisation using the document-anchor priority:
 //     1) directory of Paths.CurrentFile (when non-empty)
 //     2) Paths.WorkingDirectory (fallback)
 //     never Paths.ModuleDirectory.
 //
-//  Safe to call for both relative and absolute paths — Path_CanonicalizeEx
+//  Safe to call for both relative and absolute paths — Path_CanonicalizeText
 //  only joins the anchor when the path IS relative.
 //
-extern "C++" {
-template <typename Canonicalize>
-static bool _CanonicalizeWithDocAnchor(Canonicalize canonicalize)
+extern "C++" bool Path_CanonicalizeWithDocAnchorText(std::wstring& path)
 {
     try {
         std::wstring anchor;
@@ -1702,7 +1700,7 @@ static bool _CanonicalizeWithDocAnchor(Canonicalize canonicalize)
             }
         }
         LPCWSTR const base = anchor.empty() ? Paths.WorkingDirectory.c_str() : anchor.c_str();
-        if (canonicalize(base)) {
+        if (Path_CanonicalizeText(path, base)) {
             return true;
         }
     }
@@ -1716,17 +1714,6 @@ static bool _CanonicalizeWithDocAnchor(Canonicalize canonicalize)
     }
     InfoBoxLastError(L"Path_CanonicalizeWithDocAnchor", ERROR_INVALID_DATA);
     return false;
-}
-}
-
-bool Path_CanonicalizeWithDocAnchor(HPATHL hpth)
-{
-    return _CanonicalizeWithDocAnchor([hpth](LPCWSTR base) { return Path_CanonicalizeExText(hpth, base); });
-}
-
-extern "C++" bool Path_CanonicalizeWithDocAnchorText(std::wstring& path)
-{
-    return _CanonicalizeWithDocAnchor([&path](LPCWSTR base) { return Path_CanonicalizeText(path, base); });
 }
 
 

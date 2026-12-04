@@ -40,7 +40,9 @@ extern "C" bool TestHyperlinkPathPreparation(LPCWSTR szUnEscW, bool* prepared)
     *prepared = false;
 #include "HyperlinkPathPreparation.inc"
     *prepared = true;
+#if !HYPERLINK_PATH_TEXT
     Path_Release(hfile_pth);
+#endif
     return true;
 }
 
@@ -76,6 +78,21 @@ extern "C" void TestFailNextNew(void)
 {
     failNextNew = true;
 }
+
+#if !DOC_ANCHOR_HANDLE
+// An armed allocation failure is meant for the function under test, not for this copy.
+extern "C" bool TestCanonicalizeWithDocAnchor(HPATHL path)
+{
+    bool const failNew = failNextNew;
+    failNextNew = false;
+    std::wstring text(Path_Get(path));
+    failNextNew = failNew;
+    if (!Path_CanonicalizeWithDocAnchorText(text)) {
+        return false;
+    }
+    return Path_Reset(path, text.c_str()) > 0;
+}
+#endif
 
 void* operator new(size_t size)
 {

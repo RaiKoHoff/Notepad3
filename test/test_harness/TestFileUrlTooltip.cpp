@@ -44,6 +44,13 @@ static WCHAR checkedPath[PATHLONG_MAX_CCH];
 static char lastTip[512];
 static size_t lastHighlight;
 static int classification;
+#if TEXT_FILE_URL_TOOLTIP
+static DWORD TestFileAttributes(LPCWSTR path) {
+    StringCchCopyW(checkedPath, COUNTOF(checkedPath), path);
+    return classification == 1 ? FILE_ATTRIBUTE_NORMAL : classification == 2 ? FILE_ATTRIBUTE_DIRECTORY : INVALID_FILE_ATTRIBUTES;
+}
+#define Path_GetFileAttributesPath TestFileAttributes
+#else
 static bool TestExistingFile(HPATHL path) {
     StringCchCopyW(checkedPath, COUNTOF(checkedPath), Path_Get(path));
     return classification == 1;
@@ -51,6 +58,7 @@ static bool TestExistingFile(HPATHL path) {
 [[maybe_unused]] static bool TestExistingDirectory(HPATHL) { return classification == 2; }
 #define Path_IsExistingFile TestExistingFile
 #define Path_IsExistingDirectory TestExistingDirectory
+#endif
 [[maybe_unused]] static void GetLngStringW2MB(int id, char* output, int capacity) {
     StringCchPrintfA(output, capacity, "%d", id);
 }
@@ -78,6 +86,13 @@ static HRESULT TestPathCreateFromUrl(LPCWSTR url, LPWSTR path, DWORD* length, DW
 
 #include "FileUrlTooltip.inc"
 
+[[maybe_unused]] static bool IsSet(HPATHL path) { return path != nullptr; }
+[[maybe_unused]] static bool IsSet(const std::wstring& path) { return !path.empty(); }
+[[maybe_unused]] static size_t OutputLength(HPATHL path) { return Path_GetLength(path); }
+[[maybe_unused]] static size_t OutputLength(const std::wstring& path) { return path.size(); }
+[[maybe_unused]] static void ResetOutput(HPATHL& path) { Path_Release(path); path = nullptr; }
+[[maybe_unused]] static void ResetOutput(std::wstring& path) { path.clear(); }
+
 static int failures;
 #define CHECK(expr) do { if (!(expr)) { std::fprintf(stderr, "line %d: %s\n", __LINE__, #expr); ++failures; } } while (0)
 
@@ -103,7 +118,13 @@ int main()
 #if STANDARD_FILE_URL_TOOLTIP
     failUrlConversion = false;
     char const* const url = "file:///C:/a-long-tooltip-path.txt";
+#if TEXT_FILE_URL_TOOLTIP
+    std::wstring path;
+#define OUTPUT path
+#else
     HPATHL path = nullptr;
+#define OUTPUT &path
+#endif
     lastTip[0] = '\0';
     int const oldDiagnostics = diagnostics;
     failNewAt = 1;
@@ -111,36 +132,38 @@ int main()
     CHECK(!failNewAt && lastTip[0] == '\0' && diagnostics == oldDiagnostics + 1);
     for (int failure = 1; failure <= 2; ++failure) {
         failNewAt = failure;
-        CHECK(_PrepareFileUrlTooltip(url, strlen(url), &path) == ERROR_OUTOFMEMORY && !failNewAt && !path);
+        CHECK(_PrepareFileUrlTooltip(url, strlen(url), OUTPUT) == ERROR_OUTOFMEMORY && !failNewAt && !IsSet(path));
         failLengthAt = failure;
-        CHECK(_PrepareFileUrlTooltip(url, strlen(url), &path) == ERROR_INSUFFICIENT_BUFFER && !failLengthAt && !path);
+        CHECK(_PrepareFileUrlTooltip(url, strlen(url), OUTPUT) == ERROR_INSUFFICIENT_BUFFER && !failLengthAt && !IsSet(path));
     }
     failHeapAt = 1;
-    CHECK(_PrepareFileUrlTooltip(url, strlen(url), &path) == ERROR_OUTOFMEMORY && !failHeapAt && !path);
+    CHECK(_PrepareFileUrlTooltip(url, strlen(url), OUTPUT) == ERROR_OUTOFMEMORY && !failHeapAt && !IsSet(path));
     unterminatedUrlResult = true;
-    CHECK(_PrepareFileUrlTooltip(url, strlen(url), &path) == ERROR_INVALID_DATA && !path);
+    CHECK(_PrepareFileUrlTooltip(url, strlen(url), OUTPUT) == ERROR_INVALID_DATA && !IsSet(path));
     unterminatedUrlResult = false;
-    CHECK(_PrepareFileUrlTooltip(nullptr, 1, &path) == ERROR_INVALID_DATA && !path);
-    CHECK(_PrepareFileUrlTooltip(url, 0, &path) == ERROR_INVALID_DATA && !path);
+    CHECK(_PrepareFileUrlTooltip(nullptr, 1, OUTPUT) == ERROR_INVALID_DATA && !IsSet(path));
+    CHECK(_PrepareFileUrlTooltip(url, 0, OUTPUT) == ERROR_INVALID_DATA && !IsSet(path));
 #if defined(_WIN64)
-    CHECK(_PrepareFileUrlTooltip(url, (DocPos)INT_MAX + 1, &path) == ERROR_INVALID_DATA && !path);
+    CHECK(_PrepareFileUrlTooltip(url, (DocPos)INT_MAX + 1, OUTPUT) == ERROR_INVALID_DATA && !IsSet(path));
 #endif
     for (int failure = 1; failure <= 2; ++failure) {
         failTextConversionAt = failure;
-        CHECK(_PrepareFileUrlTooltip(url, strlen(url), &path) == ERROR_INVALID_DATA && !failTextConversionAt && !path);
+        CHECK(_PrepareFileUrlTooltip(url, strlen(url), OUTPUT) == ERROR_INVALID_DATA && !failTextConversionAt && !IsSet(path));
     }
     std::string boundaryUrl = "file:///C:/" + std::string(INTERNET_MAX_URL_LENGTH - 11, 'a');
     CHECK(boundaryUrl.size() == INTERNET_MAX_URL_LENGTH);
-    CHECK(_PrepareFileUrlTooltip(boundaryUrl.data(), (DocPos)boundaryUrl.size(), &path) == ERROR_SUCCESS && path);
-    Path_Release(path);
-    path = nullptr;
+    CHECK(_PrepareFileUrlTooltip(boundaryUrl.data(), (DocPos)boundaryUrl.size(), OUTPUT) == ERROR_SUCCESS && IsSet(path));
+#if TEXT_FILE_URL_TOOLTIP
+    std::wstring const prepared = path;
+    failNewAt = 1;
+    CHECK(_PrepareFileUrlTooltip(url, strlen(url), OUTPUT) == ERROR_OUTOFMEMORY && path == prepared);
+#endif
+    ResetOutput(path);
     std::string longUrl = "file:///C:/" + std::string(INTERNET_MAX_URL_LENGTH, 'a');
     failUrlConversion = true;
-    CHECK(_PrepareFileUrlTooltip(longUrl.data(), (DocPos)longUrl.size(), &path) == ERROR_SUCCESS && path);
-    if (path) {
-        CHECK(Path_GetLength(path) > INTERNET_MAX_URL_LENGTH);
-        Path_Release(path);
-    }
+    CHECK(_PrepareFileUrlTooltip(longUrl.data(), (DocPos)longUrl.size(), OUTPUT) == ERROR_SUCCESS && IsSet(path));
+    CHECK(OutputLength(path) > INTERNET_MAX_URL_LENGTH);
+    ResetOutput(path);
     failUrlConversion = false;
     SYSTEM_INFO info{};
     GetSystemInfo(&info);

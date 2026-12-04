@@ -536,7 +536,6 @@ extern "C++" bool ResolveSelectionToPath(LPCWSTR token, std::wstring& output, bo
 // Leaves path unchanged on failure, which is reported.
 extern "C++" bool Path_CanonicalizeWithDocAnchorText(std::wstring& path);
 #endif
-bool  Path_CanonicalizeWithDocAnchor(HPATHL hpth);
 
 bool StrLTrimI(LPWSTR pszSource,LPCWSTR pszTrimChars);
 bool StrRTrimI(LPWSTR pszSource,LPCWSTR pszTrimChars);

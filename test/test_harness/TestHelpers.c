@@ -23,6 +23,10 @@ bool TestResolveSelectionToPath(LPCWSTR token, HPATHL output, bool* isDir);
 #define ResolveSelectionToPath TestResolveSelectionToPath
 bool TestDirectoryView(HPATHL path, LPCWSTR expected);
 bool TestHyperlinkPathPreparation(LPCWSTR path, bool* prepared);
+#if !DOC_ANCHOR_HANDLE
+bool TestCanonicalizeWithDocAnchor(HPATHL path);
+#define Path_CanonicalizeWithDocAnchor TestCanonicalizeWithDocAnchor
+#endif
 
 #define UNEXPECTED() do { fprintf(stderr, "Unexpected application stub: %s\n", __func__); abort(); } while (0)
 static bool allowPathDiagnostics;
@@ -359,9 +363,17 @@ int main(void)
     CHECK(TestHyperlinkPathPreparation(L"file.txt", &prepared) && !prepared);
     CHECK(reportedErrors == 1 && reportedError == ERROR_OUTOFMEMORY);
     reportedErrors = 0;
+#if HYPERLINK_PATH_TEXT
+    allowPathDiagnostics = true;
+#endif
     failHeapSize = 1;
     CHECK(TestHyperlinkPathPreparation(L"file.txt", &prepared) && !prepared);
+#if HYPERLINK_PATH_TEXT
+    CHECK(!failHeapSize && reportedErrors == 1 && reportedError == ERROR_INVALID_DATA);
+    allowPathDiagnostics = false;
+#else
     CHECK(!failHeapSize && reportedErrors == 1 && reportedError == ERROR_OUTOFMEMORY);
+#endif
     CHECK(Path_Reset(alias, L"C:\\d\\file.txt") > 0 && TestSetCurrentFile(Path_Get(alias)));
     CHECK(Path_Reset(resolved, L"relative.txt") > 0);
     reportedErrors = 0;
