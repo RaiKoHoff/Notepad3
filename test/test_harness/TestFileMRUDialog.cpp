@@ -161,6 +161,12 @@ static HPATHL TestPathAllocate(LPCWSTR text) {
     if (failPathAllocation) { return nullptr; }
     return Path_Allocate(text);
 }
+#if MRU_TEXT_PATH
+static bool TestPathAbsolute(std::wstring& path, bool expand) {
+    if (throwAbsolute) { throw std::bad_alloc(); }
+    return !failAbsolute && Path_AbsoluteFromAppText(path, expand);
+}
+#else
 static HPATHL TestPathCopy(HPATHL path) {
     if (failPathCopy) { return nullptr; }
     return Path_Copy(path);
@@ -174,16 +180,21 @@ static bool TestPathAbsolute(HPATHL path, bool expand) {
     if (throwAbsolute) { throw std::bad_alloc(); }
     return !failAbsolute && Path_AbsoluteFromAppChecked(path, expand);
 }
+#endif
 static void TestPathRelease(HPATHL path) {
     if (path) { ++pathReleases; }
     Path_Release(path);
 }
 #define Path_Allocate TestPathAllocate
+#if MRU_TEXT_PATH
+#define Path_AbsoluteFromAppText TestPathAbsolute
+#else
 #define Path_Copy TestPathCopy
 #if !MRU_TEXT_RESULT
 #define Path_WriteAccessBuf TestPathWriteAccessBuf
 #endif
 #define Path_AbsoluteFromAppChecked TestPathAbsolute
+#endif
 #define Path_Release TestPathRelease
 
 static bool MRU_FindPath(LPMRULIST, LPCWSTR, int* item) { *item = currentRow; return currentRow >= 0; }
@@ -202,8 +213,16 @@ static void DialogEnableControl(HWND, int id, bool enabled) {
     if (id == IDC_REMOVE) { enabledRemove = enabled; }
 }
 static int parentChecks;
+#if MRU_TEXT_PATH
+using TestFolder = LPCWSTR;
+#define TEST_FOLDER(path) Path_Get(path)
+static bool _FindExistingParentDir(std::wstring&) { ++parentChecks; return true; }
+#else
+using TestFolder = HPATHL;
+#define TEST_FOLDER(path) (path)
 static bool _FindExistingParentDir(HPATHL) { ++parentChecks; return true; }
 static void _GetParentDir(HPATHL) {}
+#endif
 #include "ShellPathMode.inc"
 #if STANDARD_SHELL_PATH
 static int reveals, folderOpens, clipboardWrites;
@@ -212,7 +231,7 @@ static bool revealSuccess, failShellPreparation;
 static bool _ShellRevealInExplorer(LPCWSTR, DWORD* error) {
     ++reveals; *error = revealError; return revealSuccess;
 }
-static bool _ShellOpenFolderInExplorer(HWND, HPATHL, DWORD* error) {
+static bool _ShellOpenFolderInExplorer(HWND, TestFolder, DWORD* error) {
     ++folderOpens; *error = folderError; return folderError == ERROR_SUCCESS;
 }
 #else
@@ -270,7 +289,7 @@ static bool OpenFileDlg(HWND, std::wstring& path, LPCWSTR) {
     path = browseResult;
     return true;
 }
-#if MRU_TEXT_RESULT
+#if MRU_TEXT_RESULT && !MRU_TEXT_PATH
 static bool TestPathIsExistingFile(HPATHL path) {
     bool const result = Path_IsExistingFile(path);
     if (result && failPublication) { failPublication = false; failNew = 1; }
@@ -356,11 +375,11 @@ int main()
     parseSuccess = false;
     CHECK(!RealShellReveal(Path_Get(shellInput), &shellError) && shellError == ERROR_SUCCESS);
     parseSuccess = true;
-    CHECK(RealShellOpenFolder(nullptr, shellInput, &shellError) && shellError == ERROR_SUCCESS);
+    CHECK(RealShellOpenFolder(nullptr, TEST_FOLDER(shellInput), &shellError) && shellError == ERROR_SUCCESS);
     CHECK(shellCalls == 1 && shellArgument == L"changed");
     Path_Reset(shellInput, L"C:\\long-directory\\file.txt");
     failNew = 1;
-    CHECK(!RealShellOpenFolder(nullptr, shellInput, &shellError) && shellError == ERROR_OUTOFMEMORY && !failNew);
+    CHECK(!RealShellOpenFolder(nullptr, TEST_FOLDER(shellInput), &shellError) && shellError == ERROR_OUTOFMEMORY && !failNew);
     CHECK(shellCalls == 1);
     failNew = 1;
     CHECK(!RealShellReveal(Path_Get(shellInput), &shellError) && shellError == ERROR_OUTOFMEMORY && !failNew);
@@ -463,6 +482,51 @@ int main()
     CHECK(errors == beforeShellError + 3 && lastError == ERROR_OUTOFMEMORY);
     folderError = ERROR_SUCCESS;
 #endif
+#if MRU_TEXT_PATH
+    std::wstring path = L"unchanged";
+    int item = -1;
+    CHECK(_FileMRU_GetSelectedPath(nullptr, path, &item) == ERROR_SUCCESS && item == 0 && path == executable);
+    redirectGet = true;
+    CHECK(_FileMRU_GetSelectedPath(nullptr, path, &item) == ERROR_SUCCESS && path == executable);
+    redirectGet = false;
+    std::wstring const listed = rows[0];
+    rows[0] = L" \"" + listed + L"\" ";
+    CHECK(_FileMRU_GetSelectedPath(nullptr, path, &item) == ERROR_SUCCESS && path == executable);
+    rows[0] = L"\"\"";
+    path = L"unchanged";
+    CHECK(_FileMRU_GetSelectedPath(nullptr, path, &item) == ERROR_GEN_FAILURE && path == L"unchanged");
+    rows[0] = listed;
+    failGet = true;
+    CHECK(_FileMRU_GetSelectedPath(nullptr, path, &item) == ERROR_GEN_FAILURE && path == L"unchanged");
+    failGet = false;
+    failAbsolute = true;
+    CHECK(_FileMRU_GetSelectedPath(nullptr, path, &item) == ERROR_GEN_FAILURE && path == L"unchanged");
+    failAbsolute = false;
+    throwAbsolute = true;
+    CHECK(_FileMRU_GetSelectedPath(nullptr, path, &item) == ERROR_OUTOFMEMORY && path == L"unchanged");
+    throwAbsolute = false;
+    int outOfMemory = 0;
+    for (int failAt = 1;; ++failAt) {
+        path = L"unchanged";
+        failNew = failAt;
+        DWORD const result = _FileMRU_GetSelectedPath(nullptr, path, &item);
+        bool const reachedEnd = failNew != 0;
+        failNew = 0;
+        if (reachedEnd) {
+            CHECK(result == ERROR_SUCCESS && path == executable);
+            break;
+        }
+        CHECK((result == ERROR_OUTOFMEMORY || result == ERROR_GEN_FAILURE) && path == L"unchanged");
+        if (result == ERROR_OUTOFMEMORY) { ++outOfMemory; }
+    }
+    CHECK(outOfMemory > 0);
+    rows[0].assign(PATHLONG_MAX_CCH + 1, L'x');
+    CHECK(_FileMRU_GetSelectedPath(nullptr, path, &item) == ERROR_INSUFFICIENT_BUFFER && path == executable);
+    _FileMRU_UpdateView(nullptr, nullptr);
+
+    _FileMRU_HandleSelection(nullptr, nullptr, IDOK);
+    CHECK(ended == 1 && resultPath == executable);
+#else
     HPATHL path = nullptr;
     int item = -1;
     CHECK(_FileMRU_GetSelectedPath(nullptr, &path, &item) == ERROR_SUCCESS && item == 0);
@@ -510,6 +574,7 @@ int main()
 #else
     CHECK(ended == 1 && wcscmp(Path_Get(resultPath), executable) == 0);
 #endif
+#endif
 
     selectedRow = 1;
     reenterConfirmation = true;
@@ -526,9 +591,11 @@ int main()
     browseResult = first;
     reenterBrowse = true;
     CHECK(!_FileMRU_HandleContextCmd(nullptr, nullptr, IDC_MRU_BROWSE_RENAMED) && deleted == -1);
+#if !MRU_TEXT_PATH
     failPathCopy = true;
     CHECK(!_FileMRU_HandleContextCmd(nullptr, nullptr, IDC_MRU_BROWSE_RENAMED) && deleted == -1);
     failPathCopy = false;
+#endif
     CHECK(_FileMRU_HandleContextCmd(nullptr, nullptr, IDC_MRU_BROWSE_RENAMED) && deleted == 1);
 #if MRU_TEXT_RESULT
     CHECK(resultPath == executable);

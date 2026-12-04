@@ -99,9 +99,11 @@ try {
                 }
                 Set-Content -LiteralPath (Join-Path $temp 'ShellActions.inc') -Encoding utf8 -Value ($shellActions -join "`n")
             }
+            $mruTextPath = [int]$source.Contains('static DWORD _FileMRU_GetSelectedPath(HWND hwndLV, std::wstring& output')
+            $mruPathFunctions = if ($mruTextPath) { @('static void _GetParentDirText(') } else { @('static bool _FileMRU_PublishResult(') }
             $mruDialogFunctions = foreach ($signature in @(
-                'static FileMRUDialogData* _FileMRU_Data(', 'static DWORD _FileMRU_ReadEntry(', 'static DWORD _FileMRU_GetSelectedPath(',
-                'static bool _FileMRU_PublishResult(', 'static bool _FileMRU_HandleContextCmd(',
+                'static FileMRUDialogData* _FileMRU_Data(', 'static DWORD _FileMRU_ReadEntry(', 'static DWORD _FileMRU_GetSelectedPath(') +
+                $mruPathFunctions + @('static bool _FileMRU_HandleContextCmd(',
                 'static void _FileMRU_UpdateView(', 'static void _FileMRU_HandleSelection(')) {
                 $start = $source.IndexOf($signature, [StringComparison]::Ordinal)
                 if ($start -lt 0) { throw "Missing $signature" }
@@ -111,7 +113,7 @@ try {
                 $source.Substring($start, $body + $end.Index + 1 - $start)
             }
             $mruTextResult = [int]$mruData.Value.Contains('std::wstring* output')
-            Set-Content -LiteralPath (Join-Path $temp 'MRUDialogMode.inc') -Encoding utf8 -Value "#define MRU_TEXT_RESULT $mruTextResult"
+            Set-Content -LiteralPath (Join-Path $temp 'MRUDialogMode.inc') -Encoding utf8 -Value @("#define MRU_TEXT_RESULT $mruTextResult", "#define MRU_TEXT_PATH $mruTextPath")
             $mruWrapper = if ($mruTextResult) {
                 $start = $source.IndexOf('extern "C++" bool FileMRUDlg(', [StringComparison]::Ordinal)
                 if ($start -lt 0) { throw 'Missing FileMRUDlg wrapper' }
@@ -233,9 +235,11 @@ try {
     Set-Content -LiteralPath (Join-Path $temp 'RunExecuteMode.inc') -Encoding utf8 -Value "#define STANDARD_RUN_EXECUTE $([int](!$alternateSource -or $runExecute.Value.Contains('Path_ExpandCommandLine')))"
     Add-Content -LiteralPath (Join-Path $temp 'RunExecuteMode.inc') -Encoding utf8 -Value "#define RUN_USES_PARENT_DIR $([int]$runExecute.Value.Contains('_GetParentDir'))"
     Add-Content -LiteralPath (Join-Path $temp 'RunExecuteMode.inc') -Encoding utf8 -Value "#define RUN_MODULE_TEXT $([int]$runExecute.Value.Contains('Path_GetModuleFilePathText'))"
-    $parentDir = [regex]::Match($source, '(?ms)^static void _GetParentDir\(HPATHL hpth\)\r?\n\{.*?^\}')
-    if (!$parentDir.Success) { throw 'Missing _GetParentDir' }
-    Set-Content -LiteralPath (Join-Path $temp 'RunParentDir.inc') -Encoding utf8 -Value $parentDir.Value
+    if ($runExecute.Value.Contains('_GetParentDir')) {
+        $parentDir = [regex]::Match($source, '(?ms)^static void _GetParentDir\(HPATHL hpth\)\r?\n\{.*?^\}')
+        if (!$parentDir.Success) { throw 'Missing _GetParentDir' }
+        Set-Content -LiteralPath (Join-Path $temp 'RunParentDir.inc') -Encoding utf8 -Value $parentDir.Value
+    }
     $helpersSource = Get-Content -LiteralPath (Join-Path $root 'src\Helpers.cpp') -Raw
     $runHelpers = foreach ($signature in @('size_t UnSlashCharW(', 'bool ExtractFirstArgument(')) {
         $start = $helpersSource.IndexOf($signature, [StringComparison]::Ordinal)

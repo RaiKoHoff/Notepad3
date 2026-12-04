@@ -1521,14 +1521,12 @@ CASE_WM_CTLCOLOR_SET:
 
 
 // Strips the last path component; keeps the backslash of a drive root ("C:\foo" -> "C:\").
-static void _GetParentDir(HPATHL hpth)
+static void _GetParentDirText(std::wstring& path)
 {
-    Path_RemoveFileSpec(hpth);
-    LPCWSTR const psz = Path_Get(hpth);
-    if ((Path_GetLength(hpth) == 2) && (psz[1] == L':')) {
-        WCHAR const root[] = { psz[0], L':', L'\\', L'\0' };
-        Path_Reset(hpth, root);
-    }
+    std::wstring_view const parent = Path_DirectoryViewText(path.c_str());
+    bool const driveOnly = parent.size() == 2 && parent[1] == L':';
+    path.resize(parent.size()); // a prefix of path, so shrinking does not allocate
+    if (driveOnly) { path.push_back(L'\\'); }
 }
 
 
@@ -2587,10 +2585,10 @@ bool ShellRevealInExplorer(LPCWSTR path)
 }
 
 // Opens the given (existing) folder in Explorer.
-static bool _ShellOpenFolderInExplorer(HWND hwnd, const HPATHL hdir, DWORD* preparationError)
+static bool _ShellOpenFolderInExplorer(HWND hwnd, LPCWSTR directory, DWORD* preparationError)
 {
     std::wstring shellPath;
-    *preparationError = _PathForShell(Path_Get(hdir), shellPath);
+    *preparationError = _PathForShell(directory, shellPath);
     if (*preparationError != ERROR_SUCCESS) { return false; }
     return ((INT_PTR)ShellExecuteW(hwnd, L"explore", shellPath.c_str(), NULL, NULL, SW_SHOWNORMAL) > 32);
 }
@@ -2613,16 +2611,16 @@ static FileMRUDialogData* _FileMRU_Data(HWND hwnd)
     return reinterpret_cast<FileMRUDialogData*>(GetWindowLongPtr(hwnd, DWLP_USER));
 }
 
-// Replaces hpth (in/out) by its nearest existing parent directory.
-static bool _FindExistingParentDir(HPATHL hpth)
+// Replaces path (in/out) by its nearest existing parent directory.
+static bool _FindExistingParentDir(std::wstring& path)
 {
     for (;;) {
-        size_t const len = Path_GetLength(hpth);
-        _GetParentDir(hpth);
-        if (Path_IsEmpty(hpth) || (Path_GetLength(hpth) >= len)) {
+        size_t const len = path.size();
+        _GetParentDirText(path);
+        if (path.empty() || (path.size() >= len)) {
             return false; // no progress (root reached)
         }
-        if (Path_IsExistingDirectory(hpth)) {
+        if (IsExistingDirectory(Path_GetFileAttributesPath(path.c_str()))) {
             return true;
         }
     }
@@ -2646,13 +2644,11 @@ static DWORD _FileMRU_ReadEntry(int index, std::wstring& text)
     }
 }
 
-// Gets an owned, absolute path for the selected MRU list entry.
-static DWORD _FileMRU_GetSelectedPath(HWND hwndLV, HPATHL* output, int* selected)
+// Gets the absolute path of the selected MRU list entry; output is unchanged on failure.
+static DWORD _FileMRU_GetSelectedPath(HWND hwndLV, std::wstring& output, int* selected)
 {
-    *output = NULL;
     int const item = ListView_GetNextItem(hwndLV, -1, LVNI_ALL | LVNI_SELECTED);
     if (item < 0) { return ERROR_NOT_FOUND; }
-    HPATHL path = NULL;
     try {
         std::wstring buffer(PATHLONG_MAX_CCH + 2, L'\0');
         LV_ITEM lvi = { 0 };
@@ -2663,43 +2659,19 @@ static DWORD _FileMRU_GetSelectedPath(HWND hwndLV, HPATHL* output, int* selected
         if (!ListView_GetItem(hwndLV, &lvi) || !lvi.pszText) { return ERROR_GEN_FAILURE; }
         size_t const length = wcsnlen_s(lvi.pszText, buffer.size());
         if (length >= buffer.size() - 1) { return ERROR_INSUFFICIENT_BUFFER; }
-        path = Path_Allocate(lvi.pszText);
-        if (!path || !Path_Get(path) || wcscmp(Path_Get(path), lvi.pszText) != 0) {
-            Path_Release(path);
-            return ERROR_OUTOFMEMORY;
-        }
-        Path_UnQuoteSpaces(path);
-        if (Path_IsEmpty(path) || !Path_AbsoluteFromAppChecked(path, true)) {
-            Path_Release(path);
+        std::wstring path(Path_UnQuoteSpacesView(std::wstring_view(lvi.pszText, length)));
+        if (path.empty() || !Path_AbsoluteFromAppText(path, true)) {
             return ERROR_GEN_FAILURE;
         }
-        *output = path;
+        output.swap(path);
         if (selected) { *selected = item; }
         return ERROR_SUCCESS;
     }
     catch (const std::bad_alloc&) {
-        Path_Release(path);
         return ERROR_OUTOFMEMORY;
     }
     catch (const std::length_error&) {
-        Path_Release(path);
         return ERROR_OUTOFMEMORY;
-    }
-}
-
-static bool _FileMRU_PublishResult(std::wstring* output, HPATHL path)
-{
-    if (!output || !path || !Path_Get(path)) { return false; }
-    try {
-        std::wstring result(Path_Get(path));
-        output->swap(result);
-        return true;
-    }
-    catch (const std::bad_alloc&) {
-        return false;
-    }
-    catch (const std::length_error&) {
-        return false;
     }
 }
 
@@ -2768,10 +2740,9 @@ static bool _FileMRU_HandleContextCmd(HWND hwnd, HWND hwndLV, UINT idCmd)
     bool bLoadNew = false;
     int  item     = -1;
 
-    HPATHL hpth = NULL;
-    DWORD const selected = _FileMRU_GetSelectedPath(hwndLV, &hpth, &item);
+    std::wstring path;
+    DWORD const selected = _FileMRU_GetSelectedPath(hwndLV, path, &item);
     if (data->closed || data->generation != generation) {
-        Path_Release(hpth);
         if (!data->closed) { InfoBoxLastError(L"FileMRUDlg", ERROR_RETRY); }
         return false;
     }
@@ -2780,14 +2751,14 @@ static bool _FileMRU_HandleContextCmd(HWND hwnd, HWND hwndLV, UINT idCmd)
         switch (idCmd) {
         case IDC_MRU_OPEN_FOLDER: {
             DWORD error = ERROR_SUCCESS;
-            if (Path_IsExistingFile(hpth) && _ShellRevealInExplorer(Path_Get(hpth), &error)) {
+            if (IsExistingFile(Path_GetFileAttributesPath(path.c_str())) && _ShellRevealInExplorer(path.c_str(), &error)) {
                 break;
             }
             if (error != ERROR_SUCCESS) {
                 InfoBoxLastError(L"FileMRUDlg", error);
                 break;
             }
-            if (!_FindExistingParentDir(hpth) || !_ShellOpenFolderInExplorer(hwnd, hpth, &error)) {
+            if (!_FindExistingParentDir(path) || !_ShellOpenFolderInExplorer(hwnd, path.c_str(), &error)) {
                 if (error != ERROR_SUCCESS) {
                     InfoBoxLastError(L"FileMRUDlg", error);
                     break;
@@ -2797,19 +2768,12 @@ static bool _FileMRU_HandleContextCmd(HWND hwnd, HWND hwndLV, UINT idCmd)
         } break;
 
         case IDC_MRU_BROWSE_RENAMED: {
-            HPATHL const hdir = Path_Copy(hpth);
-            if (!hdir || !Path_Get(hdir) || wcscmp(Path_Get(hdir), Path_Get(hpth)) != 0) {
-                Path_Release(hdir);
-                InfoBoxLastError(L"FileMRUDlg", ERROR_OUTOFMEMORY);
-                break;
-            }
-            if (!_FindExistingParentDir(hdir)) {
-                Path_Empty(hdir, false); // let OpenFileDlg choose a reasonable directory
+            if (!_FindExistingParentDir(path)) {
+                path.clear(); // let OpenFileDlg choose a reasonable directory
             }
             std::wstring renamed;
-            if (OpenFileDlg(hwnd, renamed, Path_Get(hdir)) && !renamed.empty()) {
+            if (OpenFileDlg(hwnd, renamed, path.c_str()) && !renamed.empty()) {
                 if (data->closed || data->generation != generation) {
-                    Path_Release(hdir);
                     if (!data->closed) { InfoBoxLastError(L"FileMRUDlg", ERROR_RETRY); }
                     break;
                 }
@@ -2824,16 +2788,15 @@ static bool _FileMRU_HandleContextCmd(HWND hwnd, HWND hwndLV, UINT idCmd)
                 }
                 bLoadNew = true;
             }
-            Path_Release(hdir);
         } break;
 
         case IDC_MRU_COPY_FULLPATH:
         case IDC_MRU_COPY_DIRPATH: {
             if (idCmd == IDC_MRU_COPY_DIRPATH) {
-                _GetParentDir(hpth);
+                _GetParentDirText(path);
             }
             std::wstring shellPath;
-            DWORD const error = _PathForShell(Path_Get(hpth), shellPath);
+            DWORD const error = _PathForShell(path.c_str(), shellPath);
             if (error != ERROR_SUCCESS) {
                 InfoBoxLastError(L"FileMRUDlg", error);
                 break;
@@ -2842,7 +2805,7 @@ static bool _FileMRU_HandleContextCmd(HWND hwnd, HWND hwndLV, UINT idCmd)
         } break;
 
         case IDC_MRU_COPY_FILENAME: {
-            LPCWSTR const pszName = Path_FindFileName(hpth);
+            LPCWSTR const pszName = Path_FindFileNamePath(path.c_str());
             SetClipboardText(hwnd, pszName, StringCchLen(pszName, 0));
         } break;
 
@@ -2852,7 +2815,6 @@ static bool _FileMRU_HandleContextCmd(HWND hwnd, HWND hwndLV, UINT idCmd)
     } else if (selected != ERROR_NOT_FOUND) {
         InfoBoxLastError(L"FileMRUDlg", selected);
     }
-    Path_Release(hpth);
     return bLoadNew;
 }
 
@@ -2961,11 +2923,10 @@ static void _FileMRU_HandleSelection(HWND hwnd, HWND hwndLV, UINT command)
     }
     unsigned long const generation = data->generation;
     if (!ListView_GetSelectedCount(hwndLV)) { return; }
-    HPATHL path = NULL;
+    std::wstring path;
     int item = -1;
-    DWORD const error = _FileMRU_GetSelectedPath(hwndLV, &path, &item);
+    DWORD const error = _FileMRU_GetSelectedPath(hwndLV, path, &item);
     if (data->closed || data->generation != generation) {
-        Path_Release(path);
         if (!data->closed) { InfoBoxLastError(L"FileMRUDlg", ERROR_RETRY); }
         return;
     }
@@ -2973,26 +2934,20 @@ static void _FileMRU_HandleSelection(HWND hwnd, HWND hwndLV, UINT command)
         if (error != ERROR_NOT_FOUND) { InfoBoxLastError(L"FileMRUDlg", error); }
         return;
     }
-    if (!Path_IsExistingFile(path) || command == IDC_REMOVE) {
+    if (!IsExistingFile(Path_GetFileAttributesPath(path.c_str())) || command == IDC_REMOVE) {
         int current = 0;
         if (!MRU_FindPath(Globals.pFileMRU, Paths.CurrentFile.c_str(), &current)) { current = -1; }
         LONG const answer = IsYesOkay(command) ? InfoBoxLng(MB_YESNO | MB_ICONWARNING, NULL, IDS_MUI_ERR_MRUDLG)
                             : ((current == item) ? IDNO : IDYES);
         if (data->closed || data->generation != generation) {
-            Path_Release(path);
             if (!data->closed) { InfoBoxLastError(L"FileMRUDlg", ERROR_RETRY); }
             return;
         }
         if (IsYesOkay(answer)) { MRU_Delete(Globals.pFileMRU, item); }
     } else {
-        if (!_FileMRU_PublishResult(data->output, path)) {
-            Path_Release(path);
-            InfoBoxLastError(L"FileMRUDlg", ERROR_OUTOFMEMORY);
-            return;
-        }
+        data->output->swap(path);
         EndDialog(hwnd, IDOK);
     }
-    Path_Release(path);
     if (!data->closed && data->generation == generation) {
         SendWMCommand(hwnd, IDC_FILEMRU_UPDATE_VIEW);
     }
@@ -7839,15 +7794,6 @@ void CleanupDlgResources()
     std::wstring().swap(s_wchCachedFilePath);
 }
 
-
-// Text form of _GetParentDir.
-static void _GetParentDirText(std::wstring& path)
-{
-    std::wstring_view const parent = Path_DirectoryViewText(path.c_str());
-    bool const driveOnly = parent.size() == 2 && parent[1] == L':';
-    path.resize(parent.size()); // a prefix of path, so shrinking does not allocate
-    if (driveOnly) { path.push_back(L'\\'); }
-}
 
 //=============================================================================
 //
