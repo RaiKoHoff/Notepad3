@@ -185,7 +185,10 @@ try {
     }
     if (!$source.Contains('bool DialogNewWindow(')) { throw 'Missing DialogNewWindow' }
     Set-Content -LiteralPath (Join-Path $temp 'NewWindow.inc') -Encoding utf8 -Value ($newWindowFunctions -join "`n")
-    Set-Content -LiteralPath (Join-Path $temp 'NewWindowMode.inc') -Encoding utf8 -Value "#define NEW_WINDOW_MODULE_TEXT $([int]$source.Contains('Path_GetModuleFilePathText'))"
+    $dialogPathText = [int]$source.Contains('std::wstring grepWinIniPath;')
+    Set-Content -LiteralPath (Join-Path $temp 'NewWindowMode.inc') -Encoding utf8 -Value @(
+        "#define NEW_WINDOW_MODULE_TEXT $([int]$source.Contains('Path_GetModuleFilePathText'))",
+        "#define DIALOG_PATH_TEXT $dialogPathText")
     $notepadSource = Get-Content -LiteralPath (Join-Path $root 'src\Notepad3.cpp') -Raw
     $reload = [regex]::Match($notepadSource, '(?m)^\s*if \(FileSave\(FSF_Ask\) && DialogNewWindow\(Globals\.hwndMain, false, Paths\.CurrentFile\.c_str\(\), NULL\)\) \{\s*CloseApplication\(\);\s*\}')
     if (!$reload.Success) { throw 'Missing conditional new-window reload' }
@@ -276,6 +279,7 @@ try {
     Add-Content -LiteralPath (Join-Path $temp 'GrepWinMode.inc') -Encoding utf8 -Value "#define GREP_DIRECTORY_TEXT $([int]$source.Contains('std::wstring grepWinDir;'))"
     $grepExeText = $source.Contains('Path_FindFileNamePath(exe.c_str())')
     Add-Content -LiteralPath (Join-Path $temp 'GrepWinMode.inc') -Encoding utf8 -Value "#define GREP_EXE_TEXT $([int]$grepExeText)"
+    Add-Content -LiteralPath (Join-Path $temp 'GrepWinMode.inc') -Encoding utf8 -Value "#define DIALOG_PATH_TEXT $dialogPathText"
     $languageHelper = $source.IndexOf('static DWORD _UpdateGrepWinLanguage(', [StringComparison]::Ordinal)
     if ($languageHelper -ge 0) {
         $body = $source.IndexOf('{', $languageHelper)
@@ -306,7 +310,12 @@ try {
     if (!$grepFlags.Success) { throw 'Missing grepWin option construction' }
     Set-Content -LiteralPath (Join-Path $temp 'GrepWinOptions.inc') -Encoding utf8 -Value $grepFlags.Value
     $grepLaunchStart = $source.IndexOf('        // search directory', $grepStart, [StringComparison]::Ordinal)
-    $grepLaunchEnd = $source.IndexOf('        Path_Release(hGrepWinIniPath);', $grepLaunchStart, [StringComparison]::Ordinal)
+    $grepLaunchEnd = if ($dialogPathText) {
+        $match = [regex]::Match($source.Substring($grepLaunchStart), '(?m)^    \}')
+        if ($match.Success) { $grepLaunchStart + $match.Index } else { -1 }
+    } else {
+        $source.IndexOf('        Path_Release(hGrepWinIniPath);', $grepLaunchStart, [StringComparison]::Ordinal)
+    }
     if ($grepLaunchStart -lt 0 -or $grepLaunchEnd -lt 0) { throw 'Missing grepWin launch' }
     Set-Content -LiteralPath (Join-Path $temp 'GrepWinLaunch.inc') -Encoding utf8 -Value $source.Substring($grepLaunchStart, $grepLaunchEnd - $grepLaunchStart)
     $hasBackupText = $source.Contains('std::wstring directory(Paths.WorkingDirectory);')

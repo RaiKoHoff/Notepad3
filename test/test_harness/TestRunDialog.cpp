@@ -289,7 +289,9 @@ static DWORD TestGrepLanguage(bool known, bool portable) {
     return _UpdateGrepWinLanguage(L"global", known ? L"de-DE" : nullptr, L"C:\\grepWin", portable);
 }
 static bool TestGrepLanguageCaller(bool known, bool portable) {
+#if !DIALOG_PATH_TEXT
     HPATHL hGrepWinIniPath = nullptr;
+#endif
     LPCWSTR const globalSection = L"global";
     std::wstring const grepWinDir = L"C:\\grepWin";
     bool const bIsPortableApps = portable;
@@ -333,9 +335,14 @@ static bool TestGrepOptions(std::wstring& options) {
     return optionsReady;
 }
 static bool grepIniExists;
+#if DIALOG_PATH_TEXT
+static DWORD TestGrepIniAttributes(LPCWSTR) { return grepIniExists ? FILE_ATTRIBUTE_NORMAL : INVALID_FILE_ATTRIBUTES; }
+#define Path_GetFileAttributesPath TestGrepIniAttributes
+#else
 static bool TestGrepIniExists(HPATHL) { return grepIniExists; }
-static int TestGrepInfoBox(UINT, LPCWSTR, UINT) { return 0; }
 #define Path_IsExistingFile TestGrepIniExists
+#endif
+static int TestGrepInfoBox(UINT, LPCWSTR, UINT) { return 0; }
 #define InfoBoxLng TestGrepInfoBox
 #define IDS_MUI_ERR_GREPWIN_PORTAPPS 4
 #define IDS_MUI_ERR_GREPWIN 5
@@ -344,7 +351,11 @@ static void TestGrepLaunch(bool optionsReady, bool failSearchAllocation = false)
     bool bIsPortableApps = false;
     LPCWSTR searchPattern = L"pattern";
     std::wstring options = L"/custom";
+#if DIALOG_PATH_TEXT
+    static const std::wstring grepWinIniPath = L"C:\\grepWin\\grepwin.ini";
+#else
     HPATHL hGrepWinIniPath = Path_Allocate(L"C:\\grepWin\\grepwin.ini");
+#endif
 #if GREP_EXE_TEXT
     static const std::wstring exe = L"C:\\grepWin\\grepWin.exe";
 #else
@@ -357,7 +368,9 @@ static void TestGrepLaunch(bool optionsReady, bool failSearchAllocation = false)
 #endif
     if (failSearchAllocation) { failAllocationAt = 1; }
 #include "GrepWinLaunch.inc"
+#if !DIALOG_PATH_TEXT
     Path_Release(hGrepWinIniPath);
+#endif
 #if !GREP_EXE_TEXT
     Path_Release(hExeFilePath);
 #endif
@@ -366,6 +379,7 @@ static void TestGrepLaunch(bool optionsReady, bool failSearchAllocation = false)
 #endif
 }
 #undef Path_IsExistingFile
+#undef Path_GetFileAttributesPath
 #undef InfoBoxLng
 static std::wstring TestGrepArguments(bool bIsPortableApps, bool iniExists, LPCWSTR searchPattern) {
     std::wstring result;
@@ -412,6 +426,16 @@ static DWORD TestAdminSearchPath(LPCWSTR, LPCWSTR, LPCWSTR, DWORD capacity, LPWS
 #define IDM_FILE_EXPLORE_DIR 8
 #define SearchPathW TestAdminSearchPath
 #include "FileBrowserMode.inc"
+#if DIALOG_PATH_TEXT
+static DWORD TestBrowserAttributes(LPCWSTR path) {
+    if (!browserExistsOverride) { return Path_GetFileAttributesPath(path); }
+    browserCandidate = path;
+    return browserExistsResult ? FILE_ATTRIBUTE_NORMAL : INVALID_FILE_ATTRIBUTES;
+}
+#define Path_GetFileAttributesPath TestBrowserAttributes
+#include "DialogFileBrowse.inc"
+#undef Path_GetFileAttributesPath
+#else
 static bool TestBrowserExists(HPATHL path) {
     if (!browserExistsOverride) { return Path_IsExistingFile(path); }
     browserCandidate = Path_Get(path) ? Path_Get(path) : L"";
@@ -420,6 +444,7 @@ static bool TestBrowserExists(HPATHL path) {
 #define Path_IsExistingFile TestBrowserExists
 #include "DialogFileBrowse.inc"
 #undef Path_IsExistingFile
+#endif
 #include "DialogAdminExe.inc"
 #undef SearchPathW
 static bool TestGrepExecutableExists(HPATHL) {
@@ -464,9 +489,14 @@ static void TestGrepIni(LPCWSTR executable) {
     grepIniPath.clear();
     grepPortable = false;
 #include "GrepWinIni.inc"
+#if DIALOG_PATH_TEXT
+        grepIniPath = grepWinIniPath;
+        grepPortable = bIsPortableApps;
+#else
         grepIniPath = Path_Get(hGrepWinIniPath);
         grepPortable = bIsPortableApps;
         Path_Release(hGrepWinIniPath);
+#endif
     }
 }
 #undef InfoBoxLng
@@ -706,6 +736,24 @@ int main() {
 #endif
     Paths.CurrentFile.clear();
     launches = browserWarnings = toolErrors = 0;
+#if DIALOG_PATH_TEXT
+    std::wstring language = L"language.ini";
+    CHECK(_PrepareGrepWinLanguagePath(language, L"C:\\grepWin", false) && language == L"C:\\grepWin\\language.ini");
+    language = L"language.ini";
+    CHECK(_PrepareGrepWinLanguagePath(language, L"C:\\grepWin", true) && language == L"C:\\grepWin\\App\\GrepWin\\language.ini");
+    language = L"language.ini";
+    failAllocationAt = 1;
+    CHECK(!_PrepareGrepWinLanguagePath(language, L"C:\\grepWin", true) && !failAllocationAt && language == L"language.ini");
+    failNewAt = 1;
+    try {
+        _PrepareGrepWinLanguagePath(language, L"C:\\a-directory-long-enough-to-allocate", true);
+        CHECK(false);
+    }
+    catch (const std::bad_alloc&) {
+        CHECK(!failNewAt && language == L"language.ini");
+    }
+    CHECK(!_PrepareGrepWinLanguagePath(language, nullptr, false) && language == L"language.ini");
+#else
     HPATHL language = Path_Allocate(L"language.ini");
     HPATHL languageDir = Path_Allocate(L"C:\\grepWin");
 #if GREP_DIRECTORY_TEXT
@@ -731,6 +779,7 @@ int main() {
     CHECK(wcscmp(Path_Get(language), L"language.ini") == 0);
     Path_Release(language);
     Path_Release(languageDir);
+#endif
     languageSettingPresent = false;
     languageWrites = languageDeletes = 0;
     CHECK(TestGrepLanguage(true, false) == ERROR_SUCCESS);

@@ -636,6 +636,25 @@ bool TestKnownFolderCpp(HPATHL path)
 {
     return Path_GetKnownFolder(FOLDERID_Profile, path);
 }
+#if HAS_KNOWN_FOLDER_FAILURE
+// Runs under persistence mode 1 and restores it.
+bool TestKnownFolderText()
+{
+    std::wstring folder = L"unchanged";
+    bool failed = true;
+    bool const found = Path_GetKnownFolderText(FOLDERID_Documents, folder, &failed) && !failed &&
+        folder == L"D:\\users\\documents";
+    folder = L"unchanged";
+    TestSetPersistenceMode(2);
+    bool const unavailable = !Path_GetKnownFolderText(FOLDERID_Documents, folder, &failed) && !failed &&
+        folder == L"unchanged";
+    TestSetPersistenceMode(3);
+    bool const outOfMemory = !Path_GetKnownFolderText(FOLDERID_Documents, folder, &failed) && failed &&
+        folder == L"unchanged";
+    TestSetPersistenceMode(1);
+    return found && unavailable && outOfMemory && Path_GetKnownFolderText(FOLDERID_Documents, folder);
+}
+#endif
 bool TestExpandPathChecked(HPATHL path) { return Path_ExpandEnvStringsChecked(path); }
 bool TestCanonicalizeText(HPATHL path, LPCWSTR base) { return Path_CanonicalizeExText(path, base); }
 size_t TestNormalizeText(HPATHL path, LPCWSTR base, bool realPath, bool search) { return Path_NormalizeExText(path, base, realPath, search); }

@@ -161,6 +161,13 @@ static bool injectQuoteFailure;
 static int resolveCalls;
 static std::wstring* mutateDuringDialog;
 static std::wstring* mutateCurrentDuringDialog;
+#if DIALOG_PATH_TEXT
+static std::wstring_view Path_DirectoryViewText(LPCWSTR text) {
+    std::wstring_view const path(text);
+    auto const pos = path.find_last_of(L"\\/");
+    return path.substr(0, pos == std::wstring_view::npos ? path.size() : pos);
+}
+#else
 static bool Path_RemoveFileSpec(HPATHL path) {
     if (!path) { return false; }
     auto& text = AsPath(path)->text;
@@ -168,6 +175,7 @@ static bool Path_RemoveFileSpec(HPATHL path) {
     text.resize(pos == std::wstring::npos ? text.size() : pos);
     return true;
 }
+#endif
 static void Path_GetDisplayNamePath(LPWSTR display, DWORD capacity, LPCWSTR path, LPCWSTR, bool) {
     StringCchCopyW(display, capacity, path);
 }
@@ -541,12 +549,27 @@ int main()
     resolveFailure = true;
     CHECK(!OpenWithDlg(nullptr, L"C:\\document.txt") && launches == 0 && reportedError == ERROR_GEN_FAILURE);
     resolveFailure = false;
+#if DIALOG_PATH_TEXT
+    Paths.CurrentFile = L"C:\\a-directory-long-enough-to-allocate\\document.txt";
+    CHECK(OpenWithDlg(nullptr, L"\"quoted.txt\"") && launchedDirectory == L"C:\\a-directory-long-enough-to-allocate");
+    Paths.CurrentFile.clear();
+    CHECK(OpenWithDlg(nullptr, L"\"quoted.txt\"") && launchedDirectory.empty());
+    // A quoted argument needs no insertion, so the injected failure hits the directory copy.
+    Paths.CurrentFile = L"C:\\a-directory-long-enough-to-allocate\\document.txt";
+    injectQuoteFailure = true;
+    resolveCalls = 0;
+    launches = 0;
+    CHECK(!OpenWithDlg(nullptr, L"\"quoted.txt\"") && launches == 0 && reportedError == ERROR_OUTOFMEMORY);
+    injectQuoteFailure = false;
+    Paths.CurrentFile = L"C:\\Work\\document.txt";
+#else
     failPathAllocation = true;
     CHECK(!OpenWithDlg(nullptr, L"C:\\document.txt") && launches == 0 && reportedError == ERROR_OUTOFMEMORY);
     failPathAllocation = false;
     failPathCopy = true;
     CHECK(!OpenWithDlg(nullptr, L"C:\\document.txt") && launches == 0 && reportedError == ERROR_OUTOFMEMORY);
     failPathCopy = false;
+#endif
     injectQuoteFailure = true;
     resolveCalls = 0;
     CHECK(!OpenWithDlg(nullptr, L"C:\\a document requiring quoted argument allocation.txt") && launches == 0 && reportedError == ERROR_OUTOFMEMORY);

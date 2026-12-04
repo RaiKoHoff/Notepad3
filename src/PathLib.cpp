@@ -3014,10 +3014,12 @@ extern "C++" bool Path_GetKnownFolderChecked(REFKNOWNFOLDERID rfid, HPATHL outpu
     return result;
 }
 
-extern "C++" bool Path_GetKnownFolderText(REFKNOWNFOLDERID rfid, std::wstring& output)
+extern "C++" bool Path_GetKnownFolderText(REFKNOWNFOLDERID rfid, std::wstring& output, bool* failed)
 {
     PWSTR folder = NULL;
-    bool const found = SUCCEEDED(SHGetKnownFolderPath(rfid, KF_FLAG_NO_ALIAS, NULL, &folder)) && folder;
+    HRESULT const hr = SHGetKnownFolderPath(rfid, KF_FLAG_NO_ALIAS, NULL, &folder);
+    bool const found = SUCCEEDED(hr) && folder;
+    if (failed) { *failed = (hr == E_OUTOFMEMORY || hr == HRESULT_FROM_WIN32(ERROR_NOT_ENOUGH_MEMORY)); }
     try {
         if (found) { output.assign(folder); }
     }

@@ -21,13 +21,11 @@ Snapshot: `cpp_dev_master` at `1aaea5579`, clean worktree, 2026-12-03. Stage 6 (
 
 ## Remaining handle inventory
 
-`HPATHL` uses at the snapshot, by file (`grep -c HPATHL`): `Notepad3.cpp` 34, `Config\Config.cpp` 27, `Dialogs.cpp` 10, `Styles.cpp` 4, `Helpers.cpp` 3, `Dlapi.cpp` 2, `MuiLanguage.cpp` 1, plus `PathLib.cpp` itself. `HSTRINGW` has no user outside DynStrg and PathLib. `Paths.CurrentFile` and `Paths.IniFile` are already `std::wstring`; `TypeDefs.h` only declares the handle types.
+`HPATHL` uses at the snapshot, by file (`grep -c HPATHL`): `Notepad3.cpp` 34, `Config\Config.cpp` 27, `Styles.cpp` 4, `Helpers.cpp` 3, `Dlapi.cpp` 2, `MuiLanguage.cpp` 1, plus `PathLib.cpp` itself. `HSTRINGW` has no user outside DynStrg and PathLib. `Paths.CurrentFile` and `Paths.IniFile` are already `std::wstring`; `TypeDefs.h` only declares the handle types.
 
 These candidate batches have not been selected or approved:
 
-- **Small `Dialogs.cpp` remainders:** the Open With working directory (`hpthDirectory`), `DialogFileBrowse`'s `hTemp` and the administration-tool fallback path.
 - **INI resolution** (`Config.cpp`): `_CheckAndSetIniFile`, the redirect chain (`_HandleIniFileRedirect`, `_ReadIniRedirect`), `_CopyIniFile`/`_StoreIniFile`, `_CreateIniFilePath` and the known-folder search. This is the largest batch, with high startup impact; `TestPathLib.ps1` covers the redirects.
-- **grepWin paths** (`Dialogs.cpp`): `_PrepareGrepWinLanguagePath`, the executable candidates and the INI path.
 - **Notepad3.cpp remainder**, as separate domains:
   - The startup snapshots in `InitInstance` and `_LoadStartupFile`. `InitInstance` has `__try`, so it cannot own C++ objects (C2712); move the work into a helper.
   - The drop dispatch handles (`_OnDropOneFile`, `_RegisterDropForDispatch`, the comparisons).

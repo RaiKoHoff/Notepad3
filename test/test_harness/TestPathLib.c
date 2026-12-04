@@ -56,6 +56,9 @@ bool TestAppendText(void);
 #if HAS_TRANSFORM_TEXT
 bool TestTransformText(void);
 #endif
+#if HAS_KNOWN_FOLDER_FAILURE
+bool TestKnownFolderText(void);
+#endif
 void TestObservePath(LPCWSTR path, LPCWSTR expected);
 int TestObservedPathCalls(void);
 int TestObservedPathChanges(void);
@@ -275,6 +278,9 @@ int main(void)
 #endif
 
     TestSetPersistenceMode(1);
+#if HAS_KNOWN_FOLDER_FAILURE
+    CHECK(TestKnownFolderText());
+#endif
     CHECK(Path_Reset(path, L"docs\\item.txt") > 0);
     Path_AbsoluteFromApp(path, false);
     CHECK(wcscmp(Path_Get(path), L"D:\\app\\docs\\item.txt") == 0);
