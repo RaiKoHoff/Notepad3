@@ -5777,11 +5777,18 @@ void EditSortLines(HWND hwnd, int iSortFlags)
         if (bSelEmpty) {
             SciCall_SetSel(iResetPos, iResetPos);
         }
-        //~return;
-        __leave;
+        return;
     }
 
     DocLn const iLineCount = iLineEnd - iLineStart + 1;
+
+    SORTLINE* const pLines = (SORTLINE*)AllocMem(sizeof(SORTLINE) * iLineCount, HEAP_ZERO_MEMORY);
+    if (!pLines) {
+        if (bSelEmpty) {
+            SciCall_SetSel(iResetPos, iResetPos);
+        }
+        return;
+    }
 
     BeginWaitCursorUID((iLineCount > 10000), IDS_MUI_SB_SORTING_LINES);
 
@@ -5797,15 +5804,6 @@ void EditSortLines(HWND hwnd, int iSortFlags)
         iAnchorPos = SciCall_GetRectangularSelectionAnchor();
         iCurPosVS = SciCall_GetRectangularSelectionCaretVirtualSpace();
         iAnchorPosVS = SciCall_GetRectangularSelectionAnchorVirtualSpace();
-    }
-
-    SORTLINE* const pLines = (SORTLINE*)AllocMem(sizeof(SORTLINE) * iLineCount, HEAP_ZERO_MEMORY);
-    if (!pLines) {
-        if (bSelEmpty) {
-            SciCall_SetSel(iResetPos, iResetPos);
-        }
-        //~return;
-        __leave;
     }
 
     DocPos      iMaxLineLen = Sci_GetRangeMaxLineLength(iLineStart, iLineEnd);

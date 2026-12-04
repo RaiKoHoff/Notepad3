@@ -412,9 +412,10 @@ try {
         '}'
     )
     $fileLoadStart = $source.IndexOf('static bool _FileLoad(LPCWSTR path,', [StringComparison]::Ordinal)
-    $openPathText = $source.Contains('static bool _PrepareOpenPath(')
+    $fileLoadLocal = $source.Contains('    // Reserved before the save prompt, so that storing the loaded path')
+    $openPathText = $fileLoadLocal -or $source.Contains('static bool _PrepareOpenPath(')
     $fileLoadText = if ($fileLoadStart -ge 0) {
-        $copySignature = if ($openPathText) { 'static bool _PrepareOpenPath(' } else { 'static HPATHL _CopyPathText(' }
+        $copySignature = if ($fileLoadLocal) { '' } elseif ($openPathText) { 'static bool _PrepareOpenPath(' } else { 'static HPATHL _CopyPathText(' }
         $dialogSignature = if ($openPathText) { '' } else { 'static bool _OpenFileDlgPath(' }
         $functions = foreach ($signature in @('static bool _ReservePathText(', 'static void _SetCurrentFile(',
                                               $copySignature, 'bool FileIO(bool fLoad, LPCWSTR path,',
@@ -429,16 +430,27 @@ try {
         }
         # Fragments stay in production order: the path is read only after the save prompt.
         $prepareEnd = if ($openPathText) { '    if (!bReloadFile && Path_StrgComparePathText(' } else { '    Path_NormalizeExText(hopen_file' }
-        $fragments = foreach ($range in @(
+        $ranges = @(
             @('    if (!(fLoadFlags & FLF_DontSave)) {', '    EditBookmarkResetNavigation();'),
-            @('    // Read only after the save prompt', $prepareEnd))) {
+            @('    // Read only after the save prompt', $prepareEnd))
+        if ($fileLoadLocal) { $ranges = @(, @('    // Reserved before the save prompt', '    bool fSuccess = false;')) + $ranges }
+        $fragments = foreach ($range in $ranges) {
             $start = $source.IndexOf($range[0], $fileLoadStart, [StringComparison]::Ordinal)
             $end = if ($start -ge 0) { $source.IndexOf($range[1], $start, [StringComparison]::Ordinal) } else { -1 }
             if ($start -lt 0 -or $end -lt 0) { throw "Missing FileLoad fragment $($range[0])" }
             $source.Substring($start, $end - $start)
         }
         # The public FileLoad/FileReload wrappers call a _FileLoad that records the prepared path.
-        if ($openPathText) {
+        if ($fileLoadLocal) {
+        @('#define STANDARD_FILE_LOAD_TEXT 1', '#define OPEN_PATH_TEXT 1') + $functions[0..4] + @(
+            'static std::wstring testLoadedPath;',
+            'static size_t testReservedCapacity;',
+            'static bool TestLoadPath(LPCWSTR path, FileLoadFlags fLoadFlags) {',
+            'bool const bReloadFile = (fLoadFlags & FLF_Reload);') + $fragments + @(
+            'testReservedCapacity = loadedPath.capacity(); testLoadedPath = openPath; return true;', '}',
+            'static bool _FileLoad(LPCWSTR path, const FileLoadFlags fLoadFlags, const DocPos, const DocLn) {',
+            'testLoadedPath.clear(); return TestLoadPath(path, fLoadFlags); }') + $functions[5..6]
+        } elseif ($openPathText) {
         @('#define STANDARD_FILE_LOAD_TEXT 1', '#define OPEN_PATH_TEXT 1') + $functions[0..4] + @(
             'static bool TestLoadPath(LPCWSTR path, FileLoadFlags fLoadFlags, std::wstring& openPath) {',
             'bool const bReloadFile = (fLoadFlags & FLF_Reload);') + $fragments + @('return true;', '}',

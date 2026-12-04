@@ -181,14 +181,44 @@ LRESULT MsgUahMenuBar(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam);
 int  DisableDocChangeNotification();
 void EnableDocChangeNotification(const int evm);
 
-#define LimitNotifyEvents()     { int _evm_ = 0; __try { _evm_ = DisableDocChangeNotification(); SendMessage(Globals.hwndEdit, WM_SETREDRAW, FALSE, 0);
-#define RestoreNotifyEvents()   ;} __finally { EnableDocChangeNotification(_evm_); SendMessage(Globals.hwndEdit, WM_SETREDRAW, TRUE, 0); InvalidateRect(Globals.hwndEdit, NULL, TRUE); } }
+// The guard macros open a block holding an RAII guard, so a guarded function may own C++ objects.
+class NotifyEventsGuard
+{
+public:
+    NotifyEventsGuard() : _evm(DisableDocChangeNotification()) { SendMessage(Globals.hwndEdit, WM_SETREDRAW, FALSE, 0); }
+    ~NotifyEventsGuard()
+    {
+        EnableDocChangeNotification(_evm);
+        SendMessage(Globals.hwndEdit, WM_SETREDRAW, TRUE, 0);
+        InvalidateRect(Globals.hwndEdit, NULL, TRUE);
+    }
+    NotifyEventsGuard(const NotifyEventsGuard&) = delete;
+    NotifyEventsGuard& operator=(const NotifyEventsGuard&) = delete;
+
+private:
+    int const _evm;
+};
+
+#define LimitNotifyEvents()     { NotifyEventsGuard const _evm_;
+#define RestoreNotifyEvents()   ;}
 
 // ----------------------------------------------------------------------------
 
 // undo/redo transaction wrapper (selection history handled by Scintilla)
-#define UndoTransActionBegin()  { LONG _token_ = 0L; __try { _token_ = BeginUndoActionSelection();
-#define EndUndoTransAction()    ;} __finally { EndUndoActionSelection(_token_); } }
+class UndoTransactionGuard
+{
+public:
+    UndoTransactionGuard() : _token(BeginUndoActionSelection()) {}
+    ~UndoTransactionGuard() { EndUndoActionSelection(_token); }
+    UndoTransactionGuard(const UndoTransactionGuard&) = delete;
+    UndoTransactionGuard& operator=(const UndoTransactionGuard&) = delete;
+
+private:
+    LONG const _token;
+};
+
+#define UndoTransActionBegin()  { UndoTransactionGuard const _token_;
+#define EndUndoTransAction()    ;}
 
 // ----------------------------------------------------------------------------
 

@@ -2190,38 +2190,7 @@ static VOID CALLBACK _DeferMinimizeTimerProc(HWND hwnd, UINT uMsg, UINT_PTR idEv
 }
 
 
-// An elevated relaunch loads its snapshot but keeps the original path as the current file;
-// that path is copied before loading, so nothing fails afterwards.
-static bool _LoadStartupFile(FileLoadFlags fLoadFlags)
-{
-    if (!s_IsThisAnElevatedRelaunch) {
-        return FileLoad(s_argFilePath.c_str(), fLoadFlags, 0, 0);
-    }
-    std::wstring originalPath;
-    if (!s_argFilePath.empty()) {
-        try {
-            originalPath.assign(s_argFilePath);
-            Path_NormalizeText(originalPath, Paths.WorkingDirectory.c_str(), true, false);
-        }
-        catch (const std::bad_alloc&) {
-            InfoBoxLastError(L"Relaunch", ERROR_OUTOFMEMORY);
-            return false;
-        }
-        catch (const std::length_error&) {
-            InfoBoxLastError(L"Relaunch", ERROR_INSUFFICIENT_BUFFER);
-            return false;
-        }
-    }
-    if (!FileLoad(s_relaunchElevatedFile.c_str(), fLoadFlags, 0, 0)) {
-        return false;
-    }
-    InstallFileWatching(false);
-    Paths.CurrentFile.swap(originalPath);
-    return true;
-}
-
 // Best-effort: on failure the path stays as given.
-// Kept out of InitInstance and _FileLoad, whose __try guards rule out C++ objects (C2712).
 static void _CanonicalizeWorkingPath(std::wstring& path)
 {
     try {
@@ -2231,27 +2200,6 @@ static void _CanonicalizeWorkingPath(std::wstring& path)
     catch (const std::length_error&) {}
 }
 
-// Deletes the elevated relaunch snapshot and its possible ".tmp" guard; false if there was none.
-// Kept out of InitInstance, whose __try guards rule out C++ objects (C2712).
-static bool _DeleteElevatedSnapshot()
-{
-    LPCWSTR const snapshot = s_relaunchElevatedFile.c_str();
-    if (!IsExistingFile(Path_GetFileAttributesPath(snapshot))) {
-        return false;
-    }
-    Path_DeleteFilePath(snapshot);
-    try {
-        LPCWSTR const extension = Path_FindExtensionPath(snapshot);
-        std::wstring guard(snapshot, extension ? static_cast<size_t>(extension - snapshot) : wcslen(snapshot));
-        guard.append(L".tmp");
-        if (IsExistingFile(Path_GetFileAttributesPath(guard.c_str()))) {
-            Path_DeleteFilePath(guard.c_str());
-        }
-    }
-    catch (const std::bad_alloc&) {}
-    catch (const std::length_error&) {}
-    return true;
-}
 
 //=============================================================================
 //
@@ -2430,17 +2378,50 @@ HWND InitInstance(const HINSTANCE hInstance, int nCmdShow)
         if (!s_IsThisAnElevatedRelaunch && IsExistingDirectory(Path_GetFileAttributesPath(s_argFilePath.c_str()))) {
             bOpened = _OpenFileInDirectory(s_argFilePath.c_str(), fLoadFlags);
         } else {
-            bOpened = _LoadStartupFile(fLoadFlags);
+            // An elevated relaunch loads its snapshot but keeps the original path as the current file;
+            // that path is copied before loading, so nothing fails afterwards.
+            std::wstring originalPath;
+            bool bCopied = true;
+            if (s_IsThisAnElevatedRelaunch && !s_argFilePath.empty()) {
+                try {
+                    originalPath.assign(s_argFilePath);
+                    Path_NormalizeText(originalPath, Paths.WorkingDirectory.c_str(), true, false);
+                }
+                catch (const std::bad_alloc&) {
+                    InfoBoxLastError(L"Relaunch", ERROR_OUTOFMEMORY);
+                    bCopied = false;
+                }
+                catch (const std::length_error&) {
+                    InfoBoxLastError(L"Relaunch", ERROR_INSUFFICIENT_BUFFER);
+                    bCopied = false;
+                }
+            }
+            LPCWSTR const loadPath = s_IsThisAnElevatedRelaunch ? s_relaunchElevatedFile.c_str() : s_argFilePath.c_str();
+            bOpened = bCopied && FileLoad(loadPath, fLoadFlags, 0, 0);
             if (bOpened) {
                 if (s_IsThisAnElevatedRelaunch) {
+                    InstallFileWatching(false);
+                    Paths.CurrentFile.swap(originalPath);
                     ResetFileObservationData(true);
                     InstallFileWatching(true);
                     if (!s_flagLexerSpecified) {
                         Style_SetLexerFromFile(Globals.hwndEdit, Paths.CurrentFile.c_str());
                     }
 
-                    // check for temp file and delete
-                    if (s_IsThisAnElevatedRelaunch && _DeleteElevatedSnapshot()) {
+                    // check for temp file and delete, with its possible ".tmp" guard
+                    LPCWSTR const snapshot = s_relaunchElevatedFile.c_str();
+                    if (IsExistingFile(Path_GetFileAttributesPath(snapshot))) {
+                        Path_DeleteFilePath(snapshot);
+                        try {
+                            LPCWSTR const extension = Path_FindExtensionPath(snapshot);
+                            std::wstring guard(snapshot, extension ? static_cast<size_t>(extension - snapshot) : wcslen(snapshot));
+                            guard.append(L".tmp");
+                            if (IsExistingFile(Path_GetFileAttributesPath(guard.c_str()))) {
+                                Path_DeleteFilePath(guard.c_str());
+                            }
+                        }
+                        catch (const std::bad_alloc&) {}
+                        catch (const std::length_error&) {}
                         SetSaveNeeded(true);
                     }
 
@@ -8811,21 +8792,6 @@ static bool _HandleHelpCommands(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lPar
 }
 
 
-// Kept out of _HandleCmdCommands, whose __try guards rule out C++ objects (C2712).
-static void _OpenIniFile()
-{
-    std::wstring iniPath;
-    try {
-        iniPath.assign(Paths.IniFile);
-    }
-    catch (const std::bad_alloc&) {
-        InfoBoxLastError(L"Open settings file", ERROR_OUTOFMEMORY);
-        return;
-    }
-    SaveAllSettings(false);
-    FileLoad(iniPath.c_str(), FLF_SkipANSICPDetection, 0, 0);
-}
-
 //=============================================================================
 //
 //  _HandleCmdCommands() - Handler for MsgCommand()
@@ -9338,7 +9304,16 @@ static bool _HandleCmdCommands(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lPara
 
     case CMD_OPENINIFILE:
         if (!Paths.IniFile.empty()) {
-            _OpenIniFile();
+            std::wstring iniPath;
+            try {
+                iniPath.assign(Paths.IniFile);
+            }
+            catch (const std::bad_alloc&) {
+                InfoBoxLastError(L"Open settings file", ERROR_OUTOFMEMORY);
+                break;
+            }
+            SaveAllSettings(false);
+            FileLoad(iniPath.c_str(), FLF_SkipANSICPDetection, 0, 0);
         }
         break;
 
@@ -13167,39 +13142,6 @@ static inline void _ResetFileWatchingMode() {
     FileWatching.FileWatchingMode = Settings.FileWatchingMode;
 }
 
-// Stores source in openPath, or the Open dialog's selection when source is empty, then normalizes it
-// best-effort. Kept out of _FileLoad, whose __try guards rule out C++ objects (C2712).
-static bool _PrepareOpenPath(std::wstring& openPath, LPCWSTR source)
-{
-    assert(source);
-    try {
-        if (*source) {
-            openPath.assign(source);
-        }
-        else if (!OpenFileDlg(Globals.hwndMain, openPath, L"")) {
-            return false;
-        }
-    }
-    catch (const std::bad_alloc&) {
-        InfoBoxLastError(L"FileLoad", ERROR_OUTOFMEMORY);
-        return false;
-    }
-    catch (const std::length_error&) {
-        InfoBoxLastError(L"FileLoad", ERROR_INSUFFICIENT_BUFFER);
-        return false;
-    }
-    try {
-        Path_NormalizeText(openPath, Paths.WorkingDirectory.c_str(), true, Flags.bSearchPathIfRelative);
-    }
-    catch (const std::bad_alloc&) {
-        DiagLog(L"FileLoad path normalization failed: out of memory\n");
-    }
-    catch (const std::length_error&) {
-        DiagLog(L"FileLoad path normalization failed: length limit exceeded\n");
-    }
-    return true;
-}
-
 // Shows the Open dialog in directory and loads the selected file.
 static bool _OpenFileInDirectory(LPCWSTR directory, FileLoadFlags fLoadFlags)
 {
@@ -13208,10 +13150,15 @@ static bool _OpenFileInDirectory(LPCWSTR directory, FileLoadFlags fLoadFlags)
 }
 
 // A reload ignores path and reads Paths.CurrentFile after the save prompt.
-// loadedPath is reserved by _ReservePathText; _FileLoad's __try guards rule out owning it or openPath (C2712).
-static bool _FileLoad(LPCWSTR path, const FileLoadFlags fLoadFlags, const DocPos curPos, const DocLn visLn,
-                      std::wstring& loadedPath, std::wstring& openPath)
+static bool _FileLoad(LPCWSTR path, const FileLoadFlags fLoadFlags, const DocPos curPos, const DocLn visLn)
 {
+    // Reserved before the save prompt, so that storing the loaded path cannot fail after file I/O.
+    std::wstring loadedPath;
+    if (!_ReservePathText(loadedPath)) {
+        InfoBoxLastError(L"FileLoad", ERROR_OUTOFMEMORY);
+        return false;
+    }
+
     bool fSuccess = false;
     bool const bReloadFile = (fLoadFlags & FLF_Reload);
 
@@ -13284,8 +13231,32 @@ static bool _FileLoad(LPCWSTR path, const FileLoadFlags fLoadFlags, const DocPos
 
     // Read only after the save prompt: Save As swaps the current-file buffer.
     LPCWSTR const source = bReloadFile ? Paths.CurrentFile.c_str() : path;
-    if (!_PrepareOpenPath(openPath, source)) {
+    std::wstring openPath;
+    try {
+        if (*source) {
+            openPath.assign(source);
+        }
+        else if (!OpenFileDlg(Globals.hwndMain, openPath, L"")) {
+            return false;
+        }
+    }
+    catch (const std::bad_alloc&) {
+        InfoBoxLastError(L"FileLoad", ERROR_OUTOFMEMORY);
         return false;
+    }
+    catch (const std::length_error&) {
+        InfoBoxLastError(L"FileLoad", ERROR_INSUFFICIENT_BUFFER);
+        return false;
+    }
+    // best-effort
+    try {
+        Path_NormalizeText(openPath, Paths.WorkingDirectory.c_str(), true, Flags.bSearchPathIfRelative);
+    }
+    catch (const std::bad_alloc&) {
+        DiagLog(L"FileLoad path normalization failed: out of memory\n");
+    }
+    catch (const std::length_error&) {
+        DiagLog(L"FileLoad path normalization failed: length limit exceeded\n");
     }
 
     if (!bReloadFile && Path_StrgComparePathText(openPath.c_str(), Paths.CurrentFile.c_str(), Paths.WorkingDirectory.c_str(), true) == 0) {
@@ -13540,24 +13511,12 @@ bool FileLoad(LPCWSTR path, const FileLoadFlags fLoadFlags, const DocPos curPos,
         DiagLog(L"FileLoad: path must be non-null; reloads use FileReload\n");
         return false;
     }
-    std::wstring loadedPath;
-    if (!_ReservePathText(loadedPath)) {
-        InfoBoxLastError(L"FileLoad", ERROR_OUTOFMEMORY);
-        return false;
-    }
-    std::wstring openPath;
-    return _FileLoad(path, fLoadFlags, curPos, visLn, loadedPath, openPath);
+    return _FileLoad(path, fLoadFlags, curPos, visLn);
 }
 
 bool FileReload(const FileLoadFlags fLoadFlags, const DocPos curPos, const DocLn visLn)
 {
-    std::wstring loadedPath;
-    if (!_ReservePathText(loadedPath)) {
-        InfoBoxLastError(L"FileLoad", ERROR_OUTOFMEMORY);
-        return false;
-    }
-    std::wstring openPath;
-    return _FileLoad(L"", fLoadFlags | FLF_Reload, curPos, visLn, loadedPath, openPath);
+    return _FileLoad(L"", fLoadFlags | FLF_Reload, curPos, visLn);
 }
 
 
