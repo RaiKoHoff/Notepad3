@@ -778,8 +778,19 @@ int main() {
     language = L"language.ini";
     CHECK(_PrepareGrepWinLanguagePath(language, L"C:\\grepWin", true) && language == L"C:\\grepWin\\App\\GrepWin\\language.ini");
     language = L"language.ini";
-    failAllocationAt = 1;
-    CHECK(!_PrepareGrepWinLanguagePath(language, L"C:\\grepWin", true) && !failAllocationAt && language == L"language.ini");
+    // After the base copy, PathLib catches every failure and leaves language unchanged.
+    for (int failure = 2;; ++failure) {
+        failNewAt = failure;
+        bool const prepared = _PrepareGrepWinLanguagePath(language, L"C:\\grepWin", true);
+        bool const reachedEnd = failNewAt != 0;
+        failNewAt = 0;
+        if (reachedEnd) {
+            CHECK(prepared);
+            language = L"language.ini";
+            break;
+        }
+        CHECK(!prepared && language == L"language.ini");
+    }
     failNewAt = 1;
     try {
         _PrepareGrepWinLanguagePath(language, L"C:\\a-directory-long-enough-to-allocate", true);
@@ -846,15 +857,22 @@ int main() {
     CHECK(!TestGrepLanguageCaller(false, false));
     CHECK(toolErrors == 1 && toolError == ERROR_INSUFFICIENT_BUFFER && languageResets == 1);
     languageSetting = L"language.ini";
-    for (int failure = 1; failure <= 2; ++failure) {
-        failAllocationAt = failure;
-        CHECK(TestGrepLanguage(true, false) == ERROR_OUTOFMEMORY && !failAllocationAt);
-    }
-    failNewAt = 1;
-    CHECK(TestGrepLanguage(true, false) == ERROR_OUTOFMEMORY && !failNewAt);
     failLength = true;
     CHECK(TestGrepLanguage(true, false) == ERROR_OUTOFMEMORY && !failLength);
     CHECK(languageWrites == 0 && languageDeletes == 0);
+    // The last failure can land in the write fake, after it counted the write.
+    for (int failure = 1;; ++failure) {
+        failNewAt = failure;
+        DWORD const result = TestGrepLanguage(true, false);
+        bool const reachedEnd = failNewAt != 0;
+        failNewAt = 0;
+        if (reachedEnd) {
+            CHECK(result == ERROR_SUCCESS && failure > 2);
+            break;
+        }
+        CHECK(result == ERROR_OUTOFMEMORY);
+    }
+    languageWrites = 0;
     CHECK(TestGrepLanguageCaller(true, false) && languageWrites == 1);
     toolErrors = 0;
 #endif

@@ -45,11 +45,18 @@ int Path_StrgComparePathText(LPCWSTR first, LPCWSTR second, LPCWSTR base, bool n
 bool Path_AbsoluteFromAppChecked(HPATHL path, bool expand);
 bool Path_RelativeToAppChecked(HPATHL path, bool sourceIsFile, bool unexpandEnv, bool unexpandMyDocs);
 // Text forms of the four transforms above: same result as the handle form; false and path unchanged
-// on a detected failure (Path_NormalizeText detects only copy failures). Assignment can throw.
+// on a detected failure. Path_NormalizeText detects only copy failures, and its assignment can throw.
 bool Path_CanonicalizeText(std::wstring& path, LPCWSTR base);
 bool Path_NormalizeText(std::wstring& path, LPCWSTR base, bool realPath, bool searchPathIfRelative);
 bool Path_AbsoluteFromAppText(std::wstring& path, bool expand);
 bool Path_RelativeToAppText(std::wstring& path, bool sourceIsFile, bool unexpandEnv, bool unexpandMyDocs);
+// Steps of Path_RelativeToAppText, exported for tests; false reports a failed preparation.
+bool Path_IsPrefixText(LPCWSTR prefix, LPCWSTR path, bool* result);
+// recv gets the relative path (true) or, for different roots, the target (false); failed reports a failure.
+bool Path_RelativePathToText(std::wstring& recv, LPCWSTR from, DWORD attr_from, LPCWSTR to, DWORD attr_to, bool* failed);
+// For each known variable whose value starts path, replaces every occurrence with %VAR%; earlier
+// replacements stay when a later one fails.
+bool Path_UnExpandEnvStringsText(std::wstring& path);
 bool Path_GetKnownFolderChecked(REFKNOWNFOLDERID folder, HPATHL output, bool* failed);
 // Leaves output unchanged when the folder is unavailable; failed reports an out-of-memory lookup.
 // Assignment can throw.
@@ -166,10 +173,8 @@ inline bool PTHAPI     Path_IsNotEmpty(const HPATHL hpth) { return !Path_IsEmpty
 
 bool PTHAPI            Path_StripPath(HPATHL hpth);
 bool PTHAPI            Path_RenameExtension(HPATHL hpth, LPCWSTR ext);
-void PTHAPI            Path_UnExpandEnvStrings(HPATHL hpth);
 void PTHAPI            Path_GetModuleFilePath(HPATHL hpth_out);
 void PTHAPI            Path_GetAppDirectory(HPATHL hpth_out);
-bool PTHAPI            Path_IsPrefix(const HPATHL hprefix, const HPATHL hpth);
 // Zero means either no common prefix or a detected failure; failure leaves the output unchanged.
 size_t PTHAPI          Path_CommonPrefix(const HPATHL hpth1, const HPATHL hpth2, HPATHL hpfx_out);
 LPCWSTR PTHAPI         Path_FindFileName(const HPATHL hpth);
@@ -181,7 +186,6 @@ bool PTHAPI            Path_GetLnkPath(const HPATHL hLnkFilePth, HPATHL hResPath
 bool PTHAPI            Path_IsLnkFile(const HPATHL hpth);
 bool PTHAPI            Path_CreateDeskLnk(LPCWSTR pszDocumentPath, LPCWSTR pszDescription);
 size_t PTHAPI          Path_NormalizeEx(HPATHL hpth_in_out, const HPATHL hpth_wrkdir, bool bRealPath, bool bSearchPathIfRelative);
-bool PTHAPI            Path_RelativePathTo(HPATHL hrecv, const HPATHL hfrom, DWORD attr_from, const HPATHL hto, DWORD attr_to);
 bool PTHAPI            Path_GetKnownFolder(REFKNOWNFOLDERID rfid, HPATHL hpth_out);
 
 void PTHAPI            ExpandEnvironmentStrgs(HSTRINGW hstr, bool bStripQ);

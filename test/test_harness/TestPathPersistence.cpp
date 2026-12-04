@@ -172,10 +172,18 @@ int main()
     CHECK(setting == L"previous" && defaultSetting == L"old-default");
     TestSetPersistenceMode(1);
     settingValue = L"relative\\folder";
-    for (int fault = 1; fault <= 3; ++fault) {
-        TestFailHeap(fault);
-        CHECK(!_LoadDirectorySetting(setting, defaultSetting, FOLDERID_Desktop, Paths.ModuleDirectory.c_str(), L"test", L"OpenWithDir"));
-        CHECK(TestHeapFailed() && setting == L"previous" && defaultSetting == L"old-default");
+    for (int fault = 1; fault <= 32; ++fault) {
+        TestFailNew(fault);
+        bool const loaded = _LoadDirectorySetting(setting, defaultSetting, FOLDERID_Desktop, Paths.ModuleDirectory.c_str(), L"test", L"OpenWithDir");
+        bool const consumed = TestNewFailed();
+        TestFailNew(0);
+        if (!consumed) {
+            CHECK(loaded);
+            setting = L"previous";
+            defaultSetting = L"old-default";
+            break;
+        }
+        CHECK(!loaded && setting == L"previous" && defaultSetting == L"old-default");
     }
     TestSetExpandMode(1);
     CHECK(!_LoadDirectorySetting(setting, defaultSetting, FOLDERID_Desktop, Paths.ModuleDirectory.c_str(), L"test", L"OpenWithDir"));
@@ -244,9 +252,18 @@ int main()
     int const logsBeforeOversized = diagnostics;
     CHECK(!_PrepareDefaultDirectory(directorySetting, oversized.c_str(), L"DefaultDirectory", true, false, true));
     CHECK(directorySetting == L"previous" && diagnostics == logsBeforeOversized + 1);
-    TestFailHeap(1);
-    CHECK(!_PrepareDefaultDirectory(directorySetting, L"child\\folder", L"DefaultDirectoryOverride", true, true, false));
-    CHECK(TestHeapFailed() && directorySetting == L"previous");
+    for (int fault = 1; fault <= 32; ++fault) {
+        TestFailNew(fault);
+        bool const prepared = _PrepareDefaultDirectory(directorySetting, L"child\\folder", L"DefaultDirectoryOverride", true, true, false);
+        bool const consumed = TestNewFailed();
+        TestFailNew(0);
+        if (!consumed) {
+            CHECK(prepared);
+            directorySetting = L"previous";
+            break;
+        }
+        CHECK(!prepared && directorySetting == L"previous");
+    }
     TestSetExpandMode(1);
     CHECK(!_PrepareDefaultDirectory(directorySetting, L"child\\folder", L"DefaultDirectoryOverride", true, true, false));
     CHECK(directorySetting == L"previous");
@@ -344,9 +361,9 @@ int main()
         CHECK(list.pszItems[0] == oldItem && list.pszBookMarks[0] == oldMarks);
         CHECK(list.iCaretPos[0] == 30 && wcscmp(list.pszItems[1], L"D:\\app\\second.txt") == 0);
     }
-    TestFailHeap(1);
+    TestFailNew(1);
     CHECK(!MRU_AddPathChecked(&list, Path_Get(path), false, false, 4, 40, 41, list.pszBookMarks[0], &already));
-    CHECK(TestHeapFailed());
+    CHECK(TestNewFailed());
     CHECK(list.iCaretPos[0] == 30 && wcscmp(list.pszBookMarks[0], L"first") == 0);
     int index = -1;
     CHECK(!MRU_AddPathChecked(&list, NULL, false, false, 5, 50, 51, NULL, &already));
@@ -361,13 +378,18 @@ int main()
     AddFilePathToRecentDocs(NULL);
     CHECK(recentDocs == 1);
     // A null path would clear the user's whole recent-documents list.
-    for (int fault = 1; fault <= 2; ++fault) {
+    for (int fault = 1; fault <= 32; ++fault) {
         int const logs = diagnostics;
-        TestFailHeap(fault);
+        TestFailNew(fault);
         AddFilePathToRecentDocs(L"D:\\app\\first.txt");
-        CHECK(TestHeapFailed() && recentDocs == 1 && diagnostics == logs + 1);
+        bool const consumed = TestNewFailed();
+        TestFailNew(0);
+        if (!consumed) {
+            CHECK(recentDocs == 2);
+            break;
+        }
+        CHECK(recentDocs == 1 && diagnostics == logs + 1);
     }
-    TestFailHeap(0);
     Flags.ShellUseSystemMRU = false;
 
     CopyList(diskList, list);

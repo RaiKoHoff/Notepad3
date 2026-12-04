@@ -21,6 +21,11 @@ HANDLE TestCreateFileText(LPCWSTR path, DWORD access, DWORD share, LPSECURITY_AT
                           DWORD creation, DWORD attributes, HANDLE templateFile);
 bool TestAbsolutePathChecked(HPATHL path, bool expand);
 bool TestRelativePathChecked(HPATHL path, bool isFile, bool unexpandEnv, bool unexpandDocs);
+int TestIsPrefixText(LPCWSTR prefix, LPCWSTR path);
+bool TestIsPrefixFaults(void);
+bool TestRelativePathTo(HPATHL recv, LPCWSTR from, DWORD fromAttributes, LPCWSTR to, DWORD toAttributes);
+bool TestRelativePathToFaults(void);
+void TestUnExpandText(HPATHL path, int failNew, bool failLengthNext);
 void TestSetEnvMode(int mode);
 void TestSetSearchMode(int mode);
 void TestSetFinalMode(int mode);
@@ -406,7 +411,7 @@ int main(void)
     for (size_t i = 0; i < ARRAYSIZE(prefixCases); ++i) {
         CHECK(Path_Reset(path, prefixCases[i].prefix) > 0);
         CHECK(Path_Reset(other, prefixCases[i].target) > 0);
-        CHECK(Path_IsPrefix(path, other) == prefixCases[i].result);
+        CHECK(TestIsPrefixText(Path_Get(path), Path_Get(other)) == prefixCases[i].result);
     }
     struct CommonCase { LPCWSTR first; LPCWSTR second; LPCWSTR result; } const commonCases[] = {
         { L"C:\\Folder\\one", L"c:\\folder\\two", L"C:\\Folder\\" },
@@ -432,8 +437,7 @@ int main(void)
     }
     HPATHL const lazyPrefix = Path_Allocate(NULL);
     CHECK(lazyPrefix != NULL);
-    CHECK(!Path_IsPrefix(lazyPrefix, path));
-    CHECK(!Path_IsPrefix(NULL, path));
+    CHECK(TestIsPrefixText(Path_Get(lazyPrefix), Path_Get(path)) == 0);
     CHECK(Path_CommonPrefix(lazyPrefix, NULL, empty) == 0 && Path_IsEmpty(empty));
     Path_Release(lazyPrefix);
     CHECK(Path_Reset(path, L"C:\\long-prefix-directory\\one") > 0);
@@ -464,13 +468,7 @@ int main(void)
             CHECK(wcscmp(Path_Get(destination), original) == 0);
         }
     }
-    for (int failure = 1; failure <= 4; ++failure) {
-        TestFailHeap(failure);
-        CHECK(!Path_IsPrefix(path, path));
-        CHECK(TestHeapFailed());
-        CHECK(wcscmp(Path_Get(path), commonSource) == 0);
-    }
-    CHECK(Path_IsPrefix(path, path));
+    CHECK(TestIsPrefixFaults());
     CHECK(Path_Reset(empty, L"") > 0);
     CHECK(Path_Reset(path, L"C:\\work\\folder") > 0);
     CHECK(Path_Append(path, L"..\\file name.txt"));
@@ -979,80 +977,35 @@ int main(void)
         for (size_t i = 0; i < ARRAYSIZE(relativeCases); ++i) {
             CHECK(Path_Reset(path, relativeCases[i].from) > 0);
             CHECK(Path_Reset(other, relativeCases[i].to) > 0);
-            CHECK(Path_RelativePathTo(relative, path, relativeCases[i].fromAttributes,
-                other, relativeCases[i].toAttributes) == relativeCases[i].sameRoot);
+            CHECK(TestRelativePathTo(relative, Path_Get(path), relativeCases[i].fromAttributes, Path_Get(other), relativeCases[i].toAttributes) == relativeCases[i].sameRoot);
             CHECK(StrgGet((HSTRINGW)relative) && wcscmp(Path_Get(relative), relativeCases[i].result) == 0);
         }
         CHECK(Path_Reset(path, L"C:\\base\\dir") > 0);
         CHECK(Path_Reset(other, L"C:\\base\\dir\\file.txt") > 0);
-        CHECK(Path_RelativePathTo(path, path, FILE_ATTRIBUTE_DIRECTORY, other, FILE_ATTRIBUTE_NORMAL));
+        CHECK(TestRelativePathTo(path, Path_Get(path), FILE_ATTRIBUTE_DIRECTORY, Path_Get(other), FILE_ATTRIBUTE_NORMAL));
         CHECK(wcscmp(Path_Get(path), L"file.txt") == 0);
         CHECK(Path_Reset(path, L"C:\\base\\dir") > 0);
-        CHECK(Path_RelativePathTo(other, path, FILE_ATTRIBUTE_DIRECTORY, other, FILE_ATTRIBUTE_NORMAL));
+        CHECK(TestRelativePathTo(other, Path_Get(path), FILE_ATTRIBUTE_DIRECTORY, Path_Get(other), FILE_ATTRIBUTE_NORMAL));
         CHECK(wcscmp(Path_Get(other), L"file.txt") == 0);
         CHECK(Path_Reset(path, L"C:\\base\\dir") > 0);
         CHECK(Path_Reset(other, L"D:\\other\\file.txt") > 0);
-        CHECK(!Path_RelativePathTo(path, path, FILE_ATTRIBUTE_DIRECTORY, other, FILE_ATTRIBUTE_NORMAL));
+        CHECK(!TestRelativePathTo(path, Path_Get(path), FILE_ATTRIBUTE_DIRECTORY, Path_Get(other), FILE_ATTRIBUTE_NORMAL));
         CHECK(wcscmp(Path_Get(path), L"D:\\other\\file.txt") == 0);
         CHECK(Path_Reset(path, L"C:\\base\\dir") > 0);
-        CHECK(!Path_RelativePathTo(other, path, FILE_ATTRIBUTE_DIRECTORY, other, FILE_ATTRIBUTE_NORMAL));
+        CHECK(!TestRelativePathTo(other, Path_Get(path), FILE_ATTRIBUTE_DIRECTORY, Path_Get(other), FILE_ATTRIBUTE_NORMAL));
         CHECK(wcscmp(Path_Get(other), L"D:\\other\\file.txt") == 0);
-        CHECK(Path_RelativePathTo(path, path, FILE_ATTRIBUTE_DIRECTORY, path, FILE_ATTRIBUTE_DIRECTORY));
+        CHECK(TestRelativePathTo(path, Path_Get(path), FILE_ATTRIBUTE_DIRECTORY, Path_Get(path), FILE_ATTRIBUTE_DIRECTORY));
         CHECK(wcscmp(Path_Get(path), L"") == 0);
 
         CHECK(Path_Reset(relative, L"previous") > 0);
-        CHECK(!Path_RelativePathTo(relative, empty, FILE_ATTRIBUTE_NORMAL, other, FILE_ATTRIBUTE_NORMAL));
-        CHECK(!Path_RelativePathTo(relative, path, FILE_ATTRIBUTE_NORMAL, NULL, FILE_ATTRIBUTE_NORMAL));
+        CHECK(!TestRelativePathTo(relative, Path_Get(empty), FILE_ATTRIBUTE_NORMAL, Path_Get(other), FILE_ATTRIBUTE_NORMAL));
+        CHECK(!TestRelativePathTo(relative, Path_Get(path), FILE_ATTRIBUTE_NORMAL, NULL, FILE_ATTRIBUTE_NORMAL));
         CHECK(Path_Reset(path, L"\"\"") > 0);
-        CHECK(!Path_RelativePathTo(relative, path, FILE_ATTRIBUTE_NORMAL, other, FILE_ATTRIBUTE_NORMAL));
-        CHECK(!Path_RelativePathTo(relative, other, FILE_ATTRIBUTE_NORMAL, path, FILE_ATTRIBUTE_NORMAL));
+        CHECK(!TestRelativePathTo(relative, Path_Get(path), FILE_ATTRIBUTE_NORMAL, Path_Get(other), FILE_ATTRIBUTE_NORMAL));
+        CHECK(!TestRelativePathTo(relative, Path_Get(other), FILE_ATTRIBUTE_NORMAL, Path_Get(path), FILE_ATTRIBUTE_NORMAL));
         CHECK(wcscmp(Path_Get(relative), L"previous") == 0);
 
-        CHECK(Path_Reset(path, L"C:\\source\\file.txt") > 0);
-        CHECK(Path_Reset(other, L"C:\\target\\a-long-destination-name.txt") > 0);
-        for (int failure = 1; failure <= 6; ++failure) {
-            CHECK(Path_Reset(relative, L"previous") > 0);
-            int const before = TestDiagnosticCount();
-            TestFailHeap(failure);
-            CHECK(!Path_RelativePathTo(relative, path, FILE_ATTRIBUTE_NORMAL, other, FILE_ATTRIBUTE_NORMAL));
-            CHECK(TestHeapFailed() && TestDiagnosticCount() == before + 1);
-            CHECK(wcscmp(Path_Get(relative), L"previous") == 0);
-        }
-        for (int failure = 0; failure < 2; ++failure) {
-            CHECK(Path_Reset(relative, L"previous") > 0);
-            int const before = TestDiagnosticCount();
-            if (failure == 0) TestFailNew(1);
-            else TestFailLength();
-            CHECK(!Path_RelativePathTo(relative, path, FILE_ATTRIBUTE_NORMAL, other, FILE_ATTRIBUTE_NORMAL));
-            CHECK((failure ? TestLengthFailed() : TestNewFailed()) && TestDiagnosticCount() == before + 1);
-            CHECK(wcscmp(Path_Get(relative), L"previous") == 0);
-        }
-        for (int failure = 1; failure <= 2; ++failure) {
-            CHECK(Path_Reset(relative, L"previous") > 0);
-            int const before = TestDiagnosticCount();
-            TestFailNew(failure);
-            CHECK(!Path_RelativePathTo(relative, path, FILE_ATTRIBUTE_DIRECTORY, other, FILE_ATTRIBUTE_DIRECTORY));
-            CHECK(TestNewFailed() && TestDiagnosticCount() == before + 1);
-            CHECK(wcscmp(Path_Get(relative), L"previous") == 0);
-        }
-        CHECK(Path_Reset(other, L"D:\\target\\a-long-destination-name.txt") > 0);
-        CHECK(Path_Reset(relative, L"previous") > 0);
-        int const before = TestDiagnosticCount();
-        TestFailRealloc();
-        CHECK(!Path_RelativePathTo(relative, path, FILE_ATTRIBUTE_NORMAL, other, FILE_ATTRIBUTE_DIRECTORY));
-        CHECK(TestReallocFailed() && TestDiagnosticCount() == before + 1);
-        CHECK(wcscmp(Path_Get(relative), L"previous") == 0);
-
-        CHECK(Path_Reset(path, L"C:\\1234") > 0);
-        CHECK(Path_Reset(other, L"D:\\5678") > 0);
-        for (int failure = 1; failure <= 2; ++failure) {
-            CHECK(Path_Reset(relative, L"previous") > 0);
-            int const beforeGrowth = TestDiagnosticCount();
-            TestFailNew(failure);
-            CHECK(!Path_RelativePathTo(relative, path, FILE_ATTRIBUTE_DIRECTORY, other, FILE_ATTRIBUTE_DIRECTORY));
-            CHECK(TestNewFailed() && TestDiagnosticCount() == beforeGrowth + 1);
-            CHECK(wcscmp(Path_Get(relative), L"previous") == 0);
-        }
+        CHECK(TestRelativePathToFaults());
         Path_Release(relative);
     }
     CHECK(Path_Reset(other, base) > 0);
@@ -1286,65 +1239,55 @@ int main(void)
     CHECK(wcscmp(Path_Get(path), Path_Get(other)) == 0);
 
     CHECK(Path_Reset(path, L"C:\\fixture\\dir\\C:\\fixture") > 0);
-    Path_UnExpandEnvStrings(path);
+    TestUnExpandText(path, 0, false);
     CHECK(wcscmp(Path_Get(path), L"%ALLUSERSPROFILE%\\dir\\%ALLUSERSPROFILE%") == 0);
     CHECK(Path_Reset(path, L"D:\\fixture\\file") > 0);
-    Path_UnExpandEnvStrings(path);
+    TestUnExpandText(path, 0, false);
     CHECK(wcscmp(Path_Get(path), L"%APPDATA%\\file") == 0);
     CHECK(Path_Reset(path, L"c:\\fixture\\file") > 0);
-    Path_UnExpandEnvStrings(path);
+    TestUnExpandText(path, 0, false);
     CHECK(wcscmp(Path_Get(path), L"c:\\fixture\\file") == 0);
     CHECK(Path_Reset(path, L"C:\\fixture") > 0);
-    Path_UnExpandEnvStrings(path);
+    TestUnExpandText(path, 0, false);
     CHECK(wcscmp(Path_Get(path), L"C:\\fixture") == 0);
     CHECK(Path_Reset(path, L"C:\\fixtureX\\C:\\fixture") > 0);
-    Path_UnExpandEnvStrings(path);
+    TestUnExpandText(path, 0, false);
     CHECK(wcscmp(Path_Get(path), L"%ALLUSERSPROFILE%X\\%ALLUSERSPROFILE%") == 0);
     CHECK(Path_Reset(path, L"prefix\\C:\\fixture") > 0);
-    Path_UnExpandEnvStrings(path);
+    TestUnExpandText(path, 0, false);
     CHECK(wcscmp(Path_Get(path), L"prefix\\C:\\fixture") == 0);
 
     for (int mode = 1; mode <= 2; ++mode) {
         TestSetEnvMode(mode);
         CHECK(Path_Reset(path, L"C:\\fixture\\file") > 0);
-        Path_UnExpandEnvStrings(path);
+        TestUnExpandText(path, 0, false);
         CHECK(wcscmp(Path_Get(path), L"C:\\fixture\\file") == 0);
         CHECK(Path_Reset(path, L"D:\\fixture\\file") > 0);
-        Path_UnExpandEnvStrings(path);
+        TestUnExpandText(path, 0, false);
         CHECK(wcscmp(Path_Get(path), L"%APPDATA%\\file") == 0);
     }
     TestSetEnvMode(0);
     CHECK(Path_Reset(path, L"C:\\fixture\\file") > 0);
     int const previousDiagnostics = TestDiagnosticCount();
-    TestFailNew(1);
     SetLastError(ERROR_ACCESS_DENIED);
-    Path_UnExpandEnvStrings(path);
+    TestUnExpandText(path, 1, false);
     CHECK(TestNewFailed() && TestDiagnosticCount() == previousDiagnostics + 1);
     CHECK(GetLastError() == ERROR_ACCESS_DENIED);
     CHECK(wcscmp(Path_Get(path), L"C:\\fixture\\file") == 0);
-    TestFailNew(2);
-    Path_UnExpandEnvStrings(path);
+    TestUnExpandText(path, 2, false);
     CHECK(TestNewFailed() && TestDiagnosticCount() == previousDiagnostics + 2);
     CHECK(wcscmp(Path_Get(path), L"C:\\fixture\\file") == 0);
-    TestFailNew(4);
-    Path_UnExpandEnvStrings(path);
+    TestUnExpandText(path, 4, false);
     CHECK(TestNewFailed() && TestDiagnosticCount() == previousDiagnostics + 3);
     CHECK(wcscmp(Path_Get(path), L"%ALLUSERSPROFILE%\\file") == 0);
 
     HPATHL const replacement = Path_Allocate(L"C:\\fixture\\C:\\fixture\\C:\\fixture\\C:\\fixture");
     CHECK(replacement != NULL);
     if (replacement) {
-        TestFailLength();
-        Path_UnExpandEnvStrings(replacement);
+        TestUnExpandText(replacement, 0, true);
         CHECK(TestLengthFailed() && TestDiagnosticCount() == previousDiagnostics + 4);
         CHECK(wcscmp(Path_Get(replacement), L"C:\\fixture\\C:\\fixture\\C:\\fixture\\C:\\fixture") == 0);
-        for (int failure = 1; failure <= 2; ++failure) {
-            TestFailHeap(failure);
-            Path_UnExpandEnvStrings(replacement);
-            CHECK(TestHeapFailed() && TestDiagnosticCount() == previousDiagnostics + 4 + failure);
-            CHECK(wcscmp(Path_Get(replacement), L"C:\\fixture\\C:\\fixture\\C:\\fixture\\C:\\fixture") == 0);
-        }
-        Path_UnExpandEnvStrings(replacement);
+        TestUnExpandText(replacement, 0, false);
         CHECK(wcscmp(Path_Get(replacement), L"%ALLUSERSPROFILE%\\%ALLUSERSPROFILE%\\%ALLUSERSPROFILE%\\%ALLUSERSPROFILE%") == 0);
         Path_Release(replacement);
     }

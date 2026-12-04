@@ -14,6 +14,8 @@ bool TestSetCurrentFile(LPCWSTR text);
 bool TestSetWorkingDirectory(LPCWSTR text);
 HANDLE g_hndlScintilla;
 void TestFailNextNew(void);
+void TestFailNewAt(int at);
+bool TestNewFailed(void);
 #if defined(BACKGROUND_WORKER)
 int TestBackgroundWorker(void);
 #endif
@@ -159,6 +161,71 @@ static void CheckExtraction(const char* input, DocPos length, DocPos start, DocP
     CHECK(wcscmp(token, expected) == 0);
 }
 
+// Fails each operator new of run in turn: every failure reports once, and one fails inside PathLib canonicalization.
+static bool NewFaultsReportOnce(bool (*run)(void))
+{
+    bool canonicalizationFailed = false;
+    bool reportedOnce = true;
+    allowPathDiagnostics = true;
+    for (int at = 1; at < 100; ++at) {
+        reportedErrors = 0;
+        TestFailNewAt(at);
+        bool const ok = run();
+        if (!TestNewFailed()) {
+            allowPathDiagnostics = false;
+            reportedErrors = 0;
+            return ok && reportedOnce && canonicalizationFailed;
+        }
+        reportedOnce = reportedOnce && !ok && reportedErrors == 1 &&
+                       (reportedError == ERROR_OUTOFMEMORY || reportedError == ERROR_INVALID_DATA);
+        canonicalizationFailed = canonicalizationFailed || reportedError == ERROR_INVALID_DATA;
+    }
+    allowPathDiagnostics = false;
+    return false;
+}
+
+#if SELECTION_PATH_TEXT
+static bool RunSelectionForOpen(void)
+{
+    int line = -1;
+    bool isDir = true;
+    HPATHL const selected = TestResolveSelectionForOpen(&line, &isDir);
+    if (!selected) {
+        return false;
+    }
+    Path_Release(selected);
+    return true;
+}
+
+static LPCWSTR resolveToken;
+static bool RunResolveSelection(void)
+{
+    HPATHL const path = Path_Allocate(NULL);
+    bool isDir = true;
+    bool const ok = ResolveSelectionToPath(resolveToken, path, &isDir);
+    CHECK(ok || !isDir);
+    Path_Release(path);
+    return ok;
+}
+#endif
+
+#if HYPERLINK_PATH_TEXT
+static bool RunHyperlinkPreparation(void)
+{
+    bool prepared = false;
+    return TestHyperlinkPathPreparation(L"file.txt", &prepared) && prepared;
+}
+#endif
+
+static bool RunDocAnchor(void)
+{
+    HPATHL const path = Path_Allocate(L"relative.txt");
+    bool const ok = Path_CanonicalizeWithDocAnchor(path);
+    CHECK(ok || wcscmp(Path_Get(path), L"relative.txt") == 0);
+    Path_Release(path);
+    return ok;
+}
+
 int main(void)
 {
     Globals.hndlProcessHeap = GetProcessHeap();
@@ -251,13 +318,10 @@ int main(void)
     CHECK(selectedLine == -1 && reportedErrors == 1 && reportedError == ERROR_INVALID_DATA);
     failRange = false;
     reportedErrors = 0;
-    failHeapSize = 1;
 #if SELECTION_PATH_TEXT
-    allowPathDiagnostics = true;
-    CHECK(!TestResolveSelectionForOpen(&selectedLine, &selectedIsDir));
-    allowPathDiagnostics = false;
-    CHECK(!failHeapSize && reportedErrors == 1 && reportedError == ERROR_INVALID_DATA);
+    CHECK(NewFaultsReportOnce(RunSelectionForOpen));
 #else
+    failHeapSize = 1;
     CHECK(!TestResolveSelectionForOpen(&selectedLine, &selectedIsDir));
     CHECK(!failHeapSize && reportedErrors == 1 && reportedError == ERROR_OUTOFMEMORY);
 #endif
@@ -365,26 +429,14 @@ int main(void)
     CHECK(reportedErrors == 1 && reportedError == ERROR_OUTOFMEMORY);
     reportedErrors = 0;
 #if HYPERLINK_PATH_TEXT
-    allowPathDiagnostics = true;
-#endif
+    CHECK(NewFaultsReportOnce(RunHyperlinkPreparation));
+#else
     failHeapSize = 1;
     CHECK(TestHyperlinkPathPreparation(L"file.txt", &prepared) && !prepared);
-#if HYPERLINK_PATH_TEXT
-    CHECK(!failHeapSize && reportedErrors == 1 && reportedError == ERROR_INVALID_DATA);
-    allowPathDiagnostics = false;
-#else
     CHECK(!failHeapSize && reportedErrors == 1 && reportedError == ERROR_OUTOFMEMORY);
 #endif
     CHECK(Path_Reset(alias, L"C:\\d\\file.txt") > 0 && TestSetCurrentFile(Path_Get(alias)));
-    CHECK(Path_Reset(resolved, L"relative.txt") > 0);
-    reportedErrors = 0;
-    allowPathDiagnostics = true;
-    failHeapSize = 1;
-    CHECK(!Path_CanonicalizeWithDocAnchor(resolved));
-    CHECK(!failHeapSize && reportedErrors == 1 && reportedError == ERROR_INVALID_DATA);
-    CHECK(wcscmp(Path_Get(resolved), L"relative.txt") == 0);
-    allowPathDiagnostics = false;
-    reportedErrors = 0;
+    CHECK(NewFaultsReportOnce(RunDocAnchor));
     Path_Release(alias);
     CHECK(TestSetCurrentFile(NULL));
     CHECK(ResolveSelectionToPath(Path_FindFileName(currentFile), resolved, NULL));
@@ -403,15 +455,11 @@ int main(void)
     CHECK(!ResolveSelectionToPath(exePath, resolved, &isDir));
     CHECK(!isDir && Path_IsEmpty(resolved));
     CHECK(reportedErrors == 1 && reportedError == ERROR_OUTOFMEMORY);
-    failHeapSize = (wcslen(exePath) + 1) * sizeof(WCHAR);
 #if SELECTION_PATH_TEXT
-    // The path is only copied to a handle inside canonicalization, which reports that failure as invalid data.
-    allowPathDiagnostics = true;
-    CHECK(!ResolveSelectionToPath(exePath, resolved, &isDir));
-    allowPathDiagnostics = false;
-    CHECK(!failHeapSize && !isDir && wcscmp(Path_Get(resolved), exePath) == 0);
-    CHECK(reportedErrors == 2 && reportedError == ERROR_INVALID_DATA);
+    resolveToken = exePath;
+    CHECK(NewFaultsReportOnce(RunResolveSelection));
 #else
+    failHeapSize = (wcslen(exePath) + 1) * sizeof(WCHAR);
     CHECK(!ResolveSelectionToPath(exePath, resolved, &isDir));
     CHECK(!failHeapSize && !isDir && Path_IsEmpty(resolved));
     CHECK(reportedErrors == 2 && reportedError == ERROR_OUTOFMEMORY);

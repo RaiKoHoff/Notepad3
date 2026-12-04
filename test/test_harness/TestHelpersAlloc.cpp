@@ -89,10 +89,26 @@ extern "C" int TestComparePaths(HPATHL first, HPATHL second, LPCWSTR base, bool 
 }
 
 static bool failNextNew;
+static int failNewAt;
+static int newCalls;
 
 extern "C" void TestFailNextNew(void)
 {
     failNextNew = true;
+}
+
+extern "C" void TestFailNewAt(int at)
+{
+    failNewAt = at;
+    newCalls = 0;
+}
+
+// Disarms the counted fault and reports whether it fired.
+extern "C" bool TestNewFailed(void)
+{
+    bool const failed = failNewAt == 0;
+    failNewAt = 0;
+    return failed;
 }
 
 #if !DOC_ANCHOR_HANDLE
@@ -100,9 +116,12 @@ extern "C" void TestFailNextNew(void)
 extern "C" bool TestCanonicalizeWithDocAnchor(HPATHL path)
 {
     bool const failNew = failNextNew;
+    int const failAt = failNewAt;
     failNextNew = false;
+    failNewAt = 0;
     std::wstring text(Path_Get(path));
     failNextNew = failNew;
+    failNewAt = failAt;
     if (!Path_CanonicalizeWithDocAnchorText(text)) {
         return false;
     }
@@ -114,6 +133,10 @@ void* operator new(size_t size)
 {
     if (failNextNew) {
         failNextNew = false;
+        throw std::bad_alloc();
+    }
+    if (failNewAt && ++newCalls == failNewAt) {
+        failNewAt = 0;
         throw std::bad_alloc();
     }
     if (void* memory = std::malloc(size ? size : 1)) {

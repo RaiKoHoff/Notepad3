@@ -359,14 +359,25 @@ int main()
     failNew = true;
     CHECK(!CheckAutoLoadMostRecent() && !failNew && s_argFilePath.empty());
     CHECK(diagnostics == oldDiagnostics + 1);
-    failHeapAt = 1;
-    CHECK(!CheckAutoLoadMostRecent() && !failHeapAt && s_argFilePath.empty());
-    CHECK(diagnostics == oldDiagnostics + 2);
+    for (int failure = 2;; ++failure) {
+        int const before = diagnostics;
+        failNewAt = failure;
+        bool const loaded = CheckAutoLoadMostRecent();
+        bool const reachedEnd = failNewAt != 0;
+        failNewAt = 0;
+        if (reachedEnd) {
+            CHECK(loaded);
+            s_argFilePath.clear();
+            break;
+        }
+        CHECK(!loaded && s_argFilePath.empty() && diagnostics == before + 1);
+    }
     recentFile.assign(PATHLONG_MAX_CCH, L'x');
     int const previousReads = mruReads;
-    failHeapAt = 1;
+    int const longDiagnostics = diagnostics;
+    failNewAt = 3; // after the buffer and its growth
     CHECK(!CheckAutoLoadMostRecent() && s_argFilePath.empty());
-    CHECK(!failHeapAt && diagnostics == oldDiagnostics + 3 && mruReads == previousReads + 2);
+    CHECK(!failNewAt && diagnostics == longDiagnostics + 1 && mruReads == previousReads + 2);
     recentFile = L"\"C:\\startup\\recent.txt\"";
     Globals.CmdLnFlag_SingleFileInstance = 1;
     CHECK(!CheckAutoLoadMostRecent() && s_argFilePath.empty());

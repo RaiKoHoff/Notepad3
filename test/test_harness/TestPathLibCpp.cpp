@@ -701,6 +701,74 @@ bool TestRelativePathChecked(HPATHL path, bool isFile, bool unexpandEnv, bool un
 {
     return Path_RelativeToAppChecked(path, isFile, unexpandEnv, unexpandDocs);
 }
+int TestIsPrefixText(LPCWSTR prefix, LPCWSTR path)
+{
+    bool result = false;
+    return Path_IsPrefixText(prefix ? prefix : L"", path ? path : L"", &result) ? result : -1;
+}
+bool TestIsPrefixFaults()
+{
+    std::wstring const path(L"C:\\long-prefix-directory\\one");
+    bool reachedEnd = false;
+    for (int failure = 1; failure <= 32 && !reachedEnd; ++failure) {
+        bool result = false;
+        int const before = diagnostics;
+        TestFailNew(failure);
+        bool const complete = Path_IsPrefixText(path.c_str(), path.c_str(), &result);
+        bool const consumed = TestNewFailed();
+        TestFailNew(0);
+        if (consumed ? complete || diagnostics != before + 1 : !complete || !result) { return false; }
+        reachedEnd = !consumed;
+    }
+    return reachedEnd;
+}
+// Writes the result back unless the call failed; recv may alias from or to.
+bool TestRelativePathTo(HPATHL recv, LPCWSTR from, DWORD fromAttributes, LPCWSTR to, DWORD toAttributes)
+{
+    std::wstring text(Path_Get(recv) ? Path_Get(recv) : L"");
+    bool failed = false;
+    bool const sameRoot = Path_RelativePathToText(text, from ? from : L"", fromAttributes, to ? to : L"", toAttributes, &failed);
+    if (!failed) { Path_Reset(recv, text.c_str()); }
+    return sameRoot;
+}
+// Each injected failure leaves the receiver unchanged and emits one diagnostic.
+bool TestRelativePathToFaults()
+{
+    struct { LPCWSTR from; DWORD fromAttributes; LPCWSTR to; DWORD toAttributes; } const cases[] = {
+        { L"C:\\source\\file.txt", FILE_ATTRIBUTE_NORMAL, L"C:\\target\\a-long-destination-name.txt", FILE_ATTRIBUTE_NORMAL },
+        { L"C:\\source\\file.txt", FILE_ATTRIBUTE_DIRECTORY, L"C:\\target\\a-long-destination-name.txt", FILE_ATTRIBUTE_DIRECTORY },
+        { L"C:\\source\\file.txt", FILE_ATTRIBUTE_NORMAL, L"D:\\target\\a-long-destination-name.txt", FILE_ATTRIBUTE_DIRECTORY },
+        { L"C:\\1234", FILE_ATTRIBUTE_DIRECTORY, L"D:\\5678", FILE_ATTRIBUTE_DIRECTORY }
+    };
+    for (const auto& c : cases) {
+        bool reachedEnd = false;
+        for (int failure = 0; failure <= 32 && !reachedEnd; ++failure) {
+            std::wstring recv(L"previous");
+            bool failed = false;
+            int const before = diagnostics;
+            if (failure == 0) { TestFailLength(); }
+            else { TestFailNew(failure); }
+            bool const sameRoot = Path_RelativePathToText(recv, c.from, c.fromAttributes, c.to, c.toAttributes, &failed);
+            bool const consumed = failure == 0 ? TestLengthFailed() : TestNewFailed();
+            failLength = false;
+            TestFailNew(0);
+            if (consumed && (sameRoot || !failed || recv != L"previous" || diagnostics != before + 1)) { return false; }
+            if (!consumed && failed) { return false; }
+            reachedEnd = failure > 0 && !consumed;
+        }
+        if (!reachedEnd) { return false; }
+    }
+    return true;
+}
+// Arms the injected failure after the shim's own copy; partial replacements are written back.
+void TestUnExpandText(HPATHL path, int failNew, bool failLengthNext)
+{
+    std::wstring text(Path_Get(path) ? Path_Get(path) : L"");
+    if (failNew) { TestFailNew(failNew); }
+    if (failLengthNext) { TestFailLength(); }
+    Path_UnExpandEnvStringsText(text);
+    Path_Reset(path, text.c_str());
+}
 }
 
 void* operator new(size_t size)
