@@ -241,10 +241,15 @@ int main()
 #endif
 
     HPATHL loadPath = Path_Copy(outerPath);
-    int const previousFrees = heapFrees;
+    [[maybe_unused]] int const previousFrees = heapFrees;
     failHeapAt = 1;
     CHECK(!TestLoadLookup(loadPath));
+#if OPEN_LOOKUP_TEXT
+    CHECK(!failHeapAt);
+    Path_Release(loadPath);
+#else
     CHECK(!failHeapAt && heapFrees >= previousFrees + 2);
+#endif
     failHeapAt = 1;
     CHECK(TestStartupLookup(outerPath) && !failHeapAt);
     Flags.bSingleFileInstance = true;

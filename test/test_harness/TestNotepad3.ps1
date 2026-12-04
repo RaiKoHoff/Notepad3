@@ -278,15 +278,17 @@ try {
     }
     $instanceLookupText = $source.Contains('static InstanceLookupResult FindOtherInstance(HWND* phwnd, LPCWSTR path)')
     $dropLookupText = $source.Contains('LPCWSTR const effective = entry.eff.c_str();')
+    $openLookupText = $source.Contains('FindOtherInstance(&hwnd, openPath.c_str())')
     Set-Content -LiteralPath (Join-Path $temp 'InstanceLookupMode.inc') -Encoding utf8 -Value @(
         "#define SCOPED_INSTANCE_LOOKUP $([int]$standardInstance)",
         "#define STANDARD_INSTANCE_TEXT $([int]$instanceState.Contains('std::wstring'))",
         "#define INSTANCE_LOOKUP_TEXT $([int]$instanceLookupText)",
-        "#define DROP_LOOKUP_TEXT $([int]$dropLookupText)"
+        "#define DROP_LOOKUP_TEXT $([int]$dropLookupText)",
+        "#define OPEN_LOOKUP_TEXT $([int]$openLookupText)"
     )
     Set-Content -LiteralPath (Join-Path $temp 'InstanceLookup.inc') -Encoding utf8 -Value @($instanceState, ($instanceFunctions -join "`n"))
     if ($standardInstance) {
-        $loadMarker = if ($instanceLookupText) { '        LPCWSTR const openPath = Path_Get(hopen_file);' } else { '        InstanceLookupResult const lookup = FindOtherInstance(&hwnd, hopen_file);' }
+        $loadMarker = if ($openLookupText) { '        InstanceLookupResult const lookup = FindOtherInstance(&hwnd, openPath.c_str());' } elseif ($instanceLookupText) { '        LPCWSTR const openPath = Path_Get(hopen_file);' } else { '        InstanceLookupResult const lookup = FindOtherInstance(&hwnd, hopen_file);' }
         $loadStart = $source.IndexOf($loadMarker, [StringComparison]::Ordinal)
         $loadEnd = $source.IndexOf('        if (lookup == InstanceLookupResult::Found) {', $loadStart, [StringComparison]::Ordinal)
         $startupPathName = if ($instanceLookupText) { 's_argFilePath.c_str()' } elseif ($standardStartup) { 'hStartupPath' } else { 's_pthArgFilePath' }
@@ -303,7 +305,7 @@ try {
         }
         if (!$dropEnd.Success) { throw 'Missing drop instance lookup end' }
         Set-Content -LiteralPath (Join-Path $temp 'InstanceCallers.inc') -Encoding utf8 -Value @(
-            'static bool TestLoadLookup(HPATHL hopen_file) { HWND hwnd = NULL;',
+            $(if ($openLookupText) { 'static bool TestLoadLookup(HPATHL hopen_file) { std::wstring const openPath(Path_Get(hopen_file)); HWND hwnd = NULL;' } else { 'static bool TestLoadLookup(HPATHL hopen_file) { HWND hwnd = NULL;' }),
             $source.Substring($loadStart, $loadEnd - $loadStart), 'return true; }',
             $startupWrapper,
             $source.Substring($startupStart, $startupEnd - $startupStart).Replace('        Path_Release(hStartupPath);', ''), 'return false; }',
@@ -410,10 +412,14 @@ try {
         '}'
     )
     $fileLoadStart = $source.IndexOf('static bool _FileLoad(LPCWSTR path,', [StringComparison]::Ordinal)
+    $openPathText = $source.Contains('static bool _PrepareOpenPath(')
     $fileLoadText = if ($fileLoadStart -ge 0) {
+        $copySignature = if ($openPathText) { 'static bool _PrepareOpenPath(' } else { 'static HPATHL _CopyPathText(' }
+        $dialogSignature = if ($openPathText) { '' } else { 'static bool _OpenFileDlgPath(' }
         $functions = foreach ($signature in @('static bool _ReservePathText(', 'static void _SetCurrentFile(',
-                                              'static HPATHL _CopyPathText(', 'bool FileIO(bool fLoad, LPCWSTR path,',
-                                              'static bool _OpenFileDlgPath(', 'bool FileLoad(LPCWSTR path,', 'bool FileReload(')) {
+                                              $copySignature, 'bool FileIO(bool fLoad, LPCWSTR path,',
+                                              $dialogSignature, 'bool FileLoad(LPCWSTR path,', 'bool FileReload(')) {
+            if (!$signature) { ''; continue }
             $start = $source.IndexOf($signature, [StringComparison]::Ordinal)
             if ($start -lt 0) { throw "Missing $signature" }
             $body = $source.IndexOf('{', $start)
@@ -422,16 +428,28 @@ try {
             $source.Substring($start, $body + $end.Index + 1 - $start)
         }
         # Fragments stay in production order: the path is read only after the save prompt.
+        $prepareEnd = if ($openPathText) { '    if (!bReloadFile && Path_StrgComparePathText(' } else { '    Path_NormalizeExText(hopen_file' }
         $fragments = foreach ($range in @(
             @('    if (!(fLoadFlags & FLF_DontSave)) {', '    EditBookmarkResetNavigation();'),
-            @('    // Read only after the save prompt', '    Path_NormalizeExText(hopen_file'))) {
+            @('    // Read only after the save prompt', $prepareEnd))) {
             $start = $source.IndexOf($range[0], $fileLoadStart, [StringComparison]::Ordinal)
             $end = if ($start -ge 0) { $source.IndexOf($range[1], $start, [StringComparison]::Ordinal) } else { -1 }
             if ($start -lt 0 -or $end -lt 0) { throw "Missing FileLoad fragment $($range[0])" }
             $source.Substring($start, $end - $start)
         }
         # The public FileLoad/FileReload wrappers call a _FileLoad that records the prepared path.
-        @('#define STANDARD_FILE_LOAD_TEXT 1') + $functions[0..4] + @(
+        if ($openPathText) {
+        @('#define STANDARD_FILE_LOAD_TEXT 1', '#define OPEN_PATH_TEXT 1') + $functions[0..4] + @(
+            'static bool TestLoadPath(LPCWSTR path, FileLoadFlags fLoadFlags, std::wstring& openPath) {',
+            'bool const bReloadFile = (fLoadFlags & FLF_Reload);') + $fragments + @('return true;', '}',
+            'static std::wstring testLoadedPath;',
+            'static size_t testReservedCapacity;',
+            'static bool _FileLoad(LPCWSTR path, const FileLoadFlags fLoadFlags, const DocPos, const DocLn, std::wstring& loadedPath, std::wstring& openPath) {',
+            'testReservedCapacity = loadedPath.capacity();',
+            'bool const ok = TestLoadPath(path, fLoadFlags, openPath);',
+            'testLoadedPath = ok ? openPath : L""; return ok; }') + $functions[5..6]
+        } else {
+        @('#define STANDARD_FILE_LOAD_TEXT 1', '#define OPEN_PATH_TEXT 0') + $functions[0..4] + @(
             'static bool TestLoadPath(LPCWSTR path, FileLoadFlags fLoadFlags, HPATHL* result) {',
             'bool const bReloadFile = (fLoadFlags & FLF_Reload);') + $fragments + @('*result = hopen_file; return true;', '}',
             'static std::wstring testLoadedPath;',
@@ -440,7 +458,8 @@ try {
             'testReservedCapacity = loadedPath.capacity();',
             'HPATHL loaded = nullptr; bool const ok = TestLoadPath(path, fLoadFlags, &loaded);',
             'testLoadedPath = (ok && loaded) ? Path_Get(loaded) : L""; Path_Release(loaded); return ok; }') + $functions[5..6]
-    } else { @('#define STANDARD_FILE_LOAD_TEXT 0') }
+        }
+    } else { @('#define STANDARD_FILE_LOAD_TEXT 0', '#define OPEN_PATH_TEXT 0') }
     Set-Content -LiteralPath (Join-Path $temp 'FileLoadPath.inc') -Encoding utf8 -Value $fileLoadText
     $editSource = Get-Content -LiteralPath (Join-Path $root 'src\Edit.cpp') -Raw
     $atomic = [regex]::Match($editSource, '(?ms)^static bool _PrepareAtomicSaveTemporaryFile\(.*?^\}')

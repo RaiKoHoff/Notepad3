@@ -926,17 +926,6 @@ static bool                  s_flagLexerSpecified = false;
 static bool                  s_flagDisplayHelp = false;
 static int                   s_iCaretPolicyV = CARET_EVEN;
 
-static HPATHL _CopyPathText(LPCWSTR text)
-{
-    assert(text);
-    HPATHL const path = Path_Allocate(text);
-    if (!path || !Path_Get(path) || wcscmp(Path_Get(path), text) != 0) {
-        Path_Release(path);
-        return NULL;
-    }
-    return path;
-}
-
 // Reserves room for the longest path, so that storing one after file I/O does not allocate.
 static bool _ReservePathText(std::wstring& text)
 {
@@ -2231,12 +2220,12 @@ static bool _LoadStartupFile(FileLoadFlags fLoadFlags)
     return true;
 }
 
-// Best-effort: on failure the command-line path stays as given.
-// Kept out of InitInstance, whose __try guards rule out C++ objects (C2712).
-static void _CanonicalizeStartupPath()
+// Best-effort: on failure the path stays as given.
+// Kept out of InitInstance and _FileLoad, whose __try guards rule out C++ objects (C2712).
+static void _CanonicalizeWorkingPath(std::wstring& path)
 {
     try {
-        Path_CanonicalizeText(s_argFilePath, Paths.WorkingDirectory.c_str());
+        Path_CanonicalizeText(path, Paths.WorkingDirectory.c_str());
     }
     catch (const std::bad_alloc&) {}
     catch (const std::length_error&) {}
@@ -2436,7 +2425,7 @@ HWND InitInstance(const HINSTANCE hInstance, int nCmdShow)
         fLoadFlags |= Settings.SkipANSICodePageDetection ? FLF_SkipANSICPDetection : FLF_None;
 
         // Open from Directory
-        _CanonicalizeStartupPath();
+        _CanonicalizeWorkingPath(s_argFilePath);
 
         if (!s_IsThisAnElevatedRelaunch && IsExistingDirectory(Path_GetFileAttributesPath(s_argFilePath.c_str()))) {
             bOpened = _OpenFileInDirectory(s_argFilePath.c_str(), fLoadFlags);
@@ -13178,20 +13167,36 @@ static inline void _ResetFileWatchingMode() {
     FileWatching.FileWatchingMode = Settings.FileWatchingMode;
 }
 
-// Shows the Open dialog in its default directory and stores the selection in path.
-static bool _OpenFileDlgPath(HPATHL path)
+// Stores source in openPath, or the Open dialog's selection when source is empty, then normalizes it
+// best-effort. Kept out of _FileLoad, whose __try guards rule out C++ objects (C2712).
+static bool _PrepareOpenPath(std::wstring& openPath, LPCWSTR source)
 {
-    std::wstring file;
-    if (!OpenFileDlg(Globals.hwndMain, file, L"")) {
+    assert(source);
+    try {
+        if (*source) {
+            openPath.assign(source);
+        }
+        else if (!OpenFileDlg(Globals.hwndMain, openPath, L"")) {
+            return false;
+        }
+    }
+    catch (const std::bad_alloc&) {
+        InfoBoxLastError(L"FileLoad", ERROR_OUTOFMEMORY);
         return false;
     }
-    HPATHL const selected = _CopyPathText(file.c_str());
-    if (!selected) {
-        InfoBoxLastError(L"OpenFileDlg", ERROR_OUTOFMEMORY);
+    catch (const std::length_error&) {
+        InfoBoxLastError(L"FileLoad", ERROR_INSUFFICIENT_BUFFER);
         return false;
     }
-    Path_Swap(path, selected);
-    Path_Release(selected);
+    try {
+        Path_NormalizeText(openPath, Paths.WorkingDirectory.c_str(), true, Flags.bSearchPathIfRelative);
+    }
+    catch (const std::bad_alloc&) {
+        DiagLog(L"FileLoad path normalization failed: out of memory\n");
+    }
+    catch (const std::length_error&) {
+        DiagLog(L"FileLoad path normalization failed: length limit exceeded\n");
+    }
     return true;
 }
 
@@ -13203,9 +13208,9 @@ static bool _OpenFileInDirectory(LPCWSTR directory, FileLoadFlags fLoadFlags)
 }
 
 // A reload ignores path and reads Paths.CurrentFile after the save prompt.
-// loadedPath is reserved by _ReservePathText; _FileLoad's __try guards rule out owning it (C2712).
+// loadedPath is reserved by _ReservePathText; _FileLoad's __try guards rule out owning it or openPath (C2712).
 static bool _FileLoad(LPCWSTR path, const FileLoadFlags fLoadFlags, const DocPos curPos, const DocLn visLn,
-                      std::wstring& loadedPath)
+                      std::wstring& loadedPath, std::wstring& openPath)
 {
     bool fSuccess = false;
     bool const bReloadFile = (fLoadFlags & FLF_Reload);
@@ -13279,32 +13284,18 @@ static bool _FileLoad(LPCWSTR path, const FileLoadFlags fLoadFlags, const DocPos
 
     // Read only after the save prompt: Save As swaps the current-file buffer.
     LPCWSTR const source = bReloadFile ? Paths.CurrentFile.c_str() : path;
-    HPATHL hopen_file = _CopyPathText(source);
-    if (!hopen_file) {
-        InfoBoxLastError(L"FileLoad", ERROR_OUTOFMEMORY);
+    if (!_PrepareOpenPath(openPath, source)) {
         return false;
     }
 
-    if (Path_IsEmpty(hopen_file)) {
-        if (!_OpenFileDlgPath(hopen_file)) {
-            Path_Release(hopen_file);
-            return false;
-        }
-    }
-
-    Path_NormalizeExText(hopen_file, Paths.WorkingDirectory.c_str(), true, Flags.bSearchPathIfRelative);
-
-    if (!bReloadFile && Path_StrgComparePathText(hopen_file, Paths.CurrentFile.c_str(), Paths.WorkingDirectory.c_str(), true) == 0) {
-        Path_Release(hopen_file);
+    if (!bReloadFile && Path_StrgComparePathText(openPath.c_str(), Paths.CurrentFile.c_str(), Paths.WorkingDirectory.c_str(), true) == 0) {
         return false;
     }
     if (!bReloadFile && Flags.bSingleFileInstance) {
 
         HWND hwnd = NULL;
-        LPCWSTR const openPath = Path_Get(hopen_file);
-        InstanceLookupResult const lookup = FindOtherInstance(&hwnd, openPath ? openPath : L"");
+        InstanceLookupResult const lookup = FindOtherInstance(&hwnd, openPath.c_str());
         if (lookup == InstanceLookupResult::Failed) {
-            Path_Release(hopen_file);
             return false;
         }
         if (lookup == InstanceLookupResult::Found) {
@@ -13319,27 +13310,26 @@ static bool _FileLoad(LPCWSTR path, const FileLoadFlags fLoadFlags, const DocPos
                 LockSetForegroundWindow(LSFW_UNLOCK);
                 SetForegroundWindow(hwnd);
             }
-            Path_Release(hopen_file);
             return false;
         }
     }
 
     // Ask to create a new file...
-    if (!bReloadFile && !Path_IsExistingFile(hopen_file)) {
+    if (!bReloadFile && !IsExistingFile(Path_GetFileAttributesPath(openPath.c_str()))) {
         bool bCreateFile = s_flagQuietCreate;
         if (!bCreateFile) {
 
             WCHAR szDisplayName[MAX_PATH_EXPLICIT] = { L'\0' };
             GetLngString(IDS_MUI_UNTITLED, szDisplayName, COUNTOF(szDisplayName));
-            Path_GetDisplayName(szDisplayName, COUNTOF(szDisplayName), hopen_file, NULL, false); //~Path_FindFileName(hopen_file)
+            Path_GetDisplayNamePath(szDisplayName, COUNTOF(szDisplayName), openPath.c_str(), NULL, false);
 
             if (IsYesOkay(InfoBoxLng(MB_YESNO | MB_ICONQUESTION, NULL, IDS_MUI_ASK_CREATE, szDisplayName))) {
-                Path_CanonicalizeExText(hopen_file, Paths.WorkingDirectory.c_str());
+                _CanonicalizeWorkingPath(openPath);
                 bCreateFile = true;
             }
         }
         if (bCreateFile) {
-            HANDLE hFile = Path_CreateFile(hopen_file,
+            HANDLE hFile = Path_CreateFilePath(openPath.c_str(),
                     GENERIC_READ | GENERIC_WRITE,
                     FILE_SHARE_READ | FILE_SHARE_WRITE,
                     NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
@@ -13369,13 +13359,12 @@ static bool _FileLoad(LPCWSTR path, const FileLoadFlags fLoadFlags, const DocPos
             }
         }
         else {
-            Path_Release(hopen_file);
             return false;
         }
     }
     else {
         int idx = 0;
-        if (!bReloadFile && MRU_FindPath(Globals.pFileMRU, Path_Get(hopen_file), &idx)) {
+        if (!bReloadFile && MRU_FindPath(Globals.pFileMRU, openPath.c_str(), &idx)) {
             fioStatus.iEncoding = Globals.pFileMRU->iEncoding[idx];
             if (Encoding_IsValid(fioStatus.iEncoding)) {
                 Encoding_SrcWeak(fioStatus.iEncoding);
@@ -13385,7 +13374,7 @@ static bool _FileLoad(LPCWSTR path, const FileLoadFlags fLoadFlags, const DocPos
             fioStatus.iEncoding = Encoding_GetCurrent();
         }
 
-        fSuccess = FileIO(true, Path_Get(hopen_file), &fioStatus, fLoadFlags, FSF_None, !(bReloadFile || s_IsThisAnElevatedRelaunch));
+        fSuccess = FileIO(true, openPath.c_str(), &fioStatus, fLoadFlags, FSF_None, !(bReloadFile || s_IsThisAnElevatedRelaunch));
     }
 
     bool bUnknownLexer = s_flagLexerSpecified;
@@ -13402,7 +13391,7 @@ static bool _FileLoad(LPCWSTR path, const FileLoadFlags fLoadFlags, const DocPos
         }
 
         InstallFileWatching(false); // terminate previous before changing the current path
-        _SetCurrentFile(loadedPath, Path_Get(hopen_file));
+        _SetCurrentFile(loadedPath, openPath.c_str());
 
         _SetEnumWindowsItems(Globals.hwndMain);
 
@@ -13445,7 +13434,7 @@ static bool _FileLoad(LPCWSTR path, const FileLoadFlags fLoadFlags, const DocPos
         }
 
         // consistent settings file handling (if loaded in editor)
-        Flags.bSettingsFileSoftLocked = (Path_StrgComparePathText(hopen_file, Paths.IniFile.c_str(), Paths.WorkingDirectory.c_str(), true) == 0);
+        Flags.bSettingsFileSoftLocked = (Path_StrgComparePathText(openPath.c_str(), Paths.IniFile.c_str(), Paths.WorkingDirectory.c_str(), true) == 0);
 
         // the .LOG feature ... (initial open only)
         if (!bReloadFile && IsFileVarLogFile()) {
@@ -13518,13 +13507,11 @@ static bool _FileLoad(LPCWSTR path, const FileLoadFlags fLoadFlags, const DocPos
     }
     else if (!(Flags.bHugeFileLoadState || fioStatus.bUnknownExt)) {
         WCHAR displayName[80];
-        Path_GetDisplayName(displayName, 80, hopen_file, L"<unknown>", false);
+        Path_GetDisplayNamePath(displayName, 80, openPath.c_str(), L"<unknown>", false);
         InfoBoxLng(MB_ICONWARNING, NULL, IDS_MUI_ERR_LOADFILE, displayName);
         Flags.bHugeFileLoadState = false; // reset
     }
 
-
-    Path_Release(hopen_file);
 
     InstallFileWatchingImpl(fSuccess, true, fioStatus.hasLoadedFileSnapshot ? &fioStatus.loadedFileSnapshot : NULL);
 
@@ -13558,7 +13545,8 @@ bool FileLoad(LPCWSTR path, const FileLoadFlags fLoadFlags, const DocPos curPos,
         InfoBoxLastError(L"FileLoad", ERROR_OUTOFMEMORY);
         return false;
     }
-    return _FileLoad(path, fLoadFlags, curPos, visLn, loadedPath);
+    std::wstring openPath;
+    return _FileLoad(path, fLoadFlags, curPos, visLn, loadedPath, openPath);
 }
 
 bool FileReload(const FileLoadFlags fLoadFlags, const DocPos curPos, const DocLn visLn)
@@ -13568,7 +13556,8 @@ bool FileReload(const FileLoadFlags fLoadFlags, const DocPos curPos, const DocLn
         InfoBoxLastError(L"FileLoad", ERROR_OUTOFMEMORY);
         return false;
     }
-    return _FileLoad(L"", fLoadFlags | FLF_Reload, curPos, visLn, loadedPath);
+    std::wstring openPath;
+    return _FileLoad(L"", fLoadFlags | FLF_Reload, curPos, visLn, loadedPath, openPath);
 }
 
 

@@ -623,17 +623,32 @@ int main()
     CHECK(FileLoad(L"", FLF_DontSave, 0, 0));
     CHECK(openDialogs == 2 && testLoadedPath == L"C:\\work\\chosen.txt");
     errors = 0;
+#if OPEN_PATH_TEXT
+    failNewAfter = 2; // after the loaded-path reservation: the selection's copy
+#else
     failHeapAfter = 3; // after the empty load path's handle and buffer: the selection's copy
+#endif
     CHECK(!FileLoad(L"", FLF_DontSave, 0, 0));
-    CHECK(openDialogs == 3 && errors == 1 && reportedError == ERROR_OUTOFMEMORY && !failHeapAfter);
+    CHECK(openDialogs == 3 && errors == 1 && reportedError == ERROR_OUTOFMEMORY && !failHeapAfter && !failNewAfter);
     openDialogChoice = nullptr;
     saveResult = false;
     CHECK(!FileLoad(L"C:\\work\\next.txt", FLF_None, 0, 0) && saves == 2);
     saveResult = true;
     errors = 0;
+#if OPEN_PATH_TEXT
+    failNewAfter = 2;
+    CHECK(!FileLoad(L"C:\\work\\next.txt", FLF_DontSave, 0, 0));
+    CHECK(!failNewAfter && errors == 1 && reportedError == ERROR_OUTOFMEMORY);
+    // Normalization is best-effort: a failed PathLib allocation loads the path as given.
+    errors = 0;
+    failHeap = true;
+    CHECK(FileLoad(L"C:\\work\\next.txt", FLF_DontSave, 0, 0));
+    CHECK(!failHeap && errors == 0 && testLoadedPath == L"C:\\work\\next.txt");
+#else
     failHeap = true;
     CHECK(!FileLoad(L"C:\\work\\next.txt", FLF_DontSave, 0, 0));
     CHECK(!failHeap && errors == 1 && reportedError == ERROR_OUTOFMEMORY);
+#endif
     CHECK(testReservedCapacity >= PATHLONG_MAX_CCH);
     {
         // A failed reservation aborts before the save prompt.
