@@ -269,8 +269,9 @@ __forceinline wchar_t _wcsgetnext(LPCWSTR c)
     return (c && *c) ? *(c + 1) : L'\0';
 }
 
-static void _PathFixBackslashes(LPWSTR pstrg)
+static bool _PathFixBackslashes(LPWSTR pstrg)
 {
+    bool fixed = false;
     LPWSTR c = wcschr(pstrg, L'/');
     while (c) {
         if ((_wcsgetprev(pstrg, c) == L':') && (_wcsgetnext(c) == L'/')) {
@@ -278,9 +279,11 @@ static void _PathFixBackslashes(LPWSTR pstrg)
         }
         else {
             *c = L'\\';
+            fixed = true;
         }
         c = wcschr(c, L'/'); // next
     }
+    return fixed;
 }
 // ----------------------------------------------------------------------------
 
@@ -289,7 +292,26 @@ static bool _PathTrimSpace(wchar_t ch)
     return (unsigned int)ch <= UCHAR_MAX && isspace((unsigned char)ch) != 0;
 }
 
-static bool _PathTrim(HSTRINGW string, wchar_t ch, bool trimLeft, bool trimRight)
+extern "C++" static std::wstring_view _PathTrimView(std::wstring_view text, wchar_t ch)
+{
+    while (!text.empty() && (_PathTrimSpace(text.back()) || text.back() == ch)) {
+        text.remove_suffix(1);
+    }
+    while (!text.empty() && (_PathTrimSpace(text.front()) || text.front() == ch)) {
+        text.remove_prefix(1);
+    }
+    return text;
+}
+
+static void _PathTrimText(std::wstring& text, wchar_t ch)
+{
+    std::wstring_view const trimmed = _PathTrimView(text, ch);
+    size_t const leading = static_cast<size_t>(trimmed.data() - text.data());
+    text.erase(leading + trimmed.size());
+    text.erase(0, leading);
+}
+
+static bool _PathTrim(HSTRINGW string, wchar_t ch)
 {
     if (!string) { return false; }
     LPCWSTR text = StrgGet(string);
@@ -299,17 +321,7 @@ static bool _PathTrim(HSTRINGW string, wchar_t ch, bool trimLeft, bool trimRight
     }
 
     std::wstring_view const original(text);
-    std::wstring_view result = original;
-    if (trimRight) {
-        while (!result.empty() && (_PathTrimSpace(result.back()) || result.back() == ch)) {
-            result.remove_suffix(1);
-        }
-    }
-    if (trimLeft) {
-        while (!result.empty() && (_PathTrimSpace(result.front()) || result.front() == ch)) {
-            result.remove_prefix(1);
-        }
-    }
+    std::wstring_view const result = _PathTrimView(original, ch);
     size_t const leading = static_cast<size_t>(result.data() - original.data());
     size_t const length = result.size();
     StrgDelete(string, 0, leading);
@@ -362,33 +374,50 @@ static bool HasOptInToRemoveMaxPathLimit()
 // External code should use PathLib wrapper functions (Path_CreateFilePath, Path_DeleteFilePath,
 // Path_GetFileAttributesPath, etc.) rather than calling Win32 APIs directly — the wrappers
 // apply the prefix internally via the copy-prefix-call-release pattern.
+// Returns the long-path prefix that replaces the first *replaced characters, or NULL when none applies.
+extern "C++" static LPCWSTR _LongPathPrefix(std::wstring_view path, size_t* replaced)
+{
+    if (HasOptInToRemoveMaxPathLimit() || path.size() < MAX_PATH_EXPLICIT) {
+        return NULL;
+    }
+    // already has long-path prefix (\\?\...) — skip
+    if (path.starts_with(PATHLONG_PREFIX)) {
+        return NULL;
+    }
+    if (path.starts_with(NETSHARE_PREFIX)) {
+        // skip device paths (\\.\...) — they already have a prefix
+        if (path[2] == L'.') {
+            return NULL;
+        }
+        // UNC path -- replace leading \\ with \\?\UNC\ prefix
+        *replaced = wcslen(NETSHARE_PREFIX);
+        return PATHUNC_PREFIX1;
+    }
+    // drive letter path -- prepend long-path prefix
+    *replaced = 0;
+    return PATHLONG_PREFIX;
+}
+
+static void _PrependLongPathPrefixText(std::wstring& path)
+{
+    size_t replaced = 0;
+    LPCWSTR const prefix = _LongPathPrefix(path, &replaced);
+    if (prefix) {
+        path.replace(0, replaced, prefix);
+    }
+}
+
 static void PrependLongPathPrefix(HPATHL hpth_in_out)
 {
     HSTRINGW hstr_io = ToHStrgW(hpth_in_out); // in place
-    if (!hstr_io)
+    if (!hstr_io || !StrgGet(hstr_io))
         return;
 
-    if (!HasOptInToRemoveMaxPathLimit()) {
-        if (StrgGetLength(hstr_io) >= MAX_PATH_EXPLICIT) {
-            // already has long-path prefix (\\?\...) — skip
-            if (StrgFind(hstr_io, PATHLONG_PREFIX, 0) == 0) {
-                return;
-            }
-            if (StrgFind(hstr_io, NETSHARE_PREFIX, 0) == 0) {
-                // skip device paths (\\.\...) — they already have a prefix
-                LPCWSTR const path = StrgGet(hstr_io);
-                if (path[2] == L'.') {
-                    return;
-                }
-                // UNC path -- replace leading \\ with \\?\UNC\ prefix
-                StrgDelete(hstr_io, 0, wcslen(NETSHARE_PREFIX));
-                StrgInsert(hstr_io, 0, PATHUNC_PREFIX1);
-            }
-            else {
-                // drive letter path -- prepend long-path prefix 
-                StrgInsert(hstr_io, 0, PATHLONG_PREFIX);
-            }
-        }
+    size_t replaced = 0;
+    LPCWSTR const prefix = _LongPathPrefix(StrgGet(hstr_io), &replaced);
+    if (prefix) {
+        StrgDelete(hstr_io, 0, replaced);
+        StrgInsert(hstr_io, 0, prefix);
     }
 }
 // ----------------------------------------------------------------------------
@@ -432,24 +461,43 @@ struct PathDeleter {
 };
 using OwnedPath = std::unique_ptr<void, PathDeleter>;
 
-static bool _PathAppendChecked(HPATHL path, LPCWSTR more)
+// Applies a text transform to a copy of the handle's text and publishes the result only on success.
+extern "C++" {
+template <typename Transform>
+static bool _TransformPathHandle(HPATHL path, Transform transform)
 {
-    if (!path || !more) { return false; }
+    if (!path) { return false; }
+    try {
+        std::wstring text(PathGet(path) ? PathGet(path) : L"");
+        if (!transform(text)) { return false; }
+        if (_PathReplaceWithCopy(path, text.c_str())) { return true; }
+        _LogPathFailure(L"Path transform: result copy failed\n");
+    }
+    catch (const std::bad_alloc&) {
+        _LogPathFailure(L"Path transform: allocation failed\n");
+    }
+    catch (const std::length_error&) {
+        _LogPathFailure(L"Path transform: length limit exceeded\n");
+    }
+    return false;
+}
+}
+
+static bool _PathCanonicalizeText(std::wstring& path);
+
+static bool _PathAppendText(std::wstring& path, LPCWSTR more)
+{
+    if (!more) { return false; }
     if (!*more) { return true; }
     try {
-        std::wstring joined(PathGet(path) ? PathGet(path) : L"");
+        std::wstring joined(path);
         if (!joined.empty() && joined.back() != L'/' && joined.back() != L'\\' &&
             more[0] != L'/' && more[0] != L'\\') {
             joined.push_back(L'\\');
         }
         joined.append(more);
-        OwnedPath const candidate(Path_Allocate(joined.c_str()));
-        if (!candidate || !PathGet(candidate.get()) || wcscmp(PathGet(candidate.get()), joined.c_str()) != 0 ||
-            !Path_Canonicalize(candidate.get())) {
-            _LogPathFailure(L"Path append: preparation failed\n");
-            return false;
-        }
-        Path_Swap(path, candidate.get());
+        if (!_PathCanonicalizeText(joined)) { return false; }
+        path.swap(joined);
         return true;
     }
     catch (const std::bad_alloc&) {
@@ -459,6 +507,13 @@ static bool _PathAppendChecked(HPATHL path, LPCWSTR more)
         _LogPathFailure(L"Path append: length limit exceeded\n");
     }
     return false;
+}
+
+static bool _PathAppendChecked(HPATHL path, LPCWSTR more)
+{
+    if (!path || !more) { return false; }
+    if (!*more) { return true; }
+    return _TransformPathHandle(path, [more](std::wstring& text) { return _PathAppendText(text, more); });
 }
 
 static bool _UnExpandEnvStrgs(HSTRINGW hstr_in_out)
@@ -526,16 +581,11 @@ static bool _UnExpandEnvStrgs(HSTRINGW hstr_in_out)
 // ----------------------------------------------------------------------------
 
 
-static bool _PathCanonicalize(HSTRINGW hstr_in_out)
+// Resolves "." and ".." in place; the result never outgrows the input.
+static void _PathCanonicalizeBuffer(LPWSTR const path)
 {
-    if (!hstr_in_out) {
-        return false;
-    }
-
-    LPCWSTR start = _Path_SkipLPPrefix(hstr_in_out);
-
-    LPWSTR const path = StrgWriteAccessBuf(hstr_in_out, 0);
-    size_t const   cch = StrgGetAllocLength(hstr_in_out);
+    size_t const cch = wcslen(path) + 1;
+    LPCWSTR const start = _Path_SkipLPPrefixText(path);
 
     // Replace forward slashes with backslashes
     _PathFixBackslashes(path);
@@ -653,10 +703,30 @@ static bool _PathCanonicalize(HSTRINGW hstr_in_out)
 
     // Properly terminate the string with a NULL character
     path[k] = L'\0';
+}
 
-    StrgSanitize(hstr_in_out);
-
-    return true;
+// With untrusted input, this function by itself, cannot be used to convert
+// paths into a form that can be compared with other paths for sub-path or identity.
+// Callers that need that ability should convert forward to back slashes before
+// using this function.
+static bool _PathCanonicalizeText(std::wstring& path)
+{
+    try {
+        std::wstring candidate(path);
+        _PathTrimText(candidate, L'"');
+        _PathCanonicalizeBuffer(candidate.data());
+        candidate.resize(wcslen(candidate.c_str()));
+        _PrependLongPathPrefixText(candidate);
+        path.swap(candidate);
+        return true;
+    }
+    catch (const std::bad_alloc&) {
+        _LogPathFailure(L"Path canonicalization: allocation failed\n");
+    }
+    catch (const std::length_error&) {
+        _LogPathFailure(L"Path canonicalization: length limit exceeded\n");
+    }
+    return false;
 }
 // ----------------------------------------------------------------------------
 
@@ -894,8 +964,7 @@ static bool _TransformPathText(std::wstring& path, Transform transform)
 
 extern "C++" bool Path_AppendText(std::wstring& path, LPCWSTR more)
 {
-    if (!more || !*more) { return true; }
-    return _TransformPathText(path, [more](HPATHL joined) { return _PathAppendChecked(joined, more); });
+    return !more || _PathAppendText(path, more);
 }
 // ----------------------------------------------------------------------------
 
@@ -923,57 +992,28 @@ bool PTHAPI Path_FixBackslashes(HPATHL hpth_in_out)
         return false;
 
     LPWSTR const lpsz = StrgWriteAccessBuf(hstr_io, 0);
-    if (!lpsz) {
-        return false;
-    }
-
-    WCHAR* c = lpsz;
-    bool   bFixed = false;
-    while ((c = StrChr(c, L'/')) != NULL) {
-        if (c != lpsz && c[-1] == L':' && c[1] == L'/') {
-            c += 2;
-        }
-        else {
-            *c++ = L'\\';
-            bFixed = true;
-        }
-    }
-    //~StrgSanitize(hstr_io); : '/' replaced by '\' only
-    return bFixed;
+    return lpsz && _PathFixBackslashes(lpsz);
 }
 
 
 //=============================================================================
 
 
-// With untrusted input, this function by itself, cannot be used to convert
-// paths into a form that can be compared with other paths for sub-path or identity.
-// Callers that need that ability should convert forward to back slashes before
-// using this function.
-
 bool PTHAPI Path_Canonicalize(HPATHL hpth_in_out)
 {
-    if (!hpth_in_out) {
+    HSTRINGW hstr_io = ToHStrgW(hpth_in_out);
+    if (!hstr_io) {
         return false;
     }
-
-    HSTRINGW hstr_io = ToHStrgW(hpth_in_out);
-
-    Path_FixBackslashes(hpth_in_out);
-
     // remove quotes
-    if (!StrgGet(hstr_io) || !_PathTrim(hstr_io, L'"', true, true)) {
+    if (!_PathTrim(hstr_io, L'"')) {
         _LogPathFailure(L"Path canonicalization: input preparation failed\n");
         return false;
     }
-
-    bool const res = _PathCanonicalize(hstr_io);
+    _PathCanonicalizeBuffer(StrgWriteAccessBuf(hstr_io, 0));
     StrgSanitize(hstr_io);
-
-    // canonicalize prefix
     PrependLongPathPrefix(hpth_in_out);
-
-    return res;
+    return true;
 }
 // ----------------------------------------------------------------------------
 
@@ -1180,9 +1220,8 @@ bool PTHAPI Path_RenameExtension(HPATHL hpth_in_out, LPCWSTR ext)
 static bool _PathGetFolderWithFallback(REFKNOWNFOLDERID folder, HPATHL output, bool currentFallback);
 
 // In prefix-only mode, a token at the start still triggers replacement of all its occurrences.
-static bool _Path_ResolveCsidlTokens(HSTRINGW hstr_io, bool bPrefixOnly)
+static bool _Path_ResolveCsidlTokensText(std::wstring& path, bool bPrefixOnly)
 {
-    if (!hstr_io) { return false; }
     struct KnownFolderToken {
         LPCWSTR token;
         const KNOWNFOLDERID* folder;
@@ -1195,8 +1234,7 @@ static bool _Path_ResolveCsidlTokens(HSTRINGW hstr_io, bool bPrefixOnly)
     };
 
     try {
-        LPCWSTR const text = StrgGet(hstr_io);
-        std::wstring_view const input(text ? text : L"");
+        std::wstring_view const input(path);
         std::wstring result;
         bool changed = false;
         for (const auto& entry : tokens) {
@@ -1219,10 +1257,7 @@ static bool _Path_ResolveCsidlTokens(HSTRINGW hstr_io, bool bPrefixOnly)
             } while (pos != std::wstring::npos);
             changed = true;
         }
-        if (changed && !_PathReplaceWithCopy((HPATHL)hstr_io, result.c_str())) {
-            _LogPathFailure(L"Path token: result copy failed\n");
-            return false;
-        }
+        if (changed) { path.swap(result); }
         return true;
     }
     catch (const std::bad_alloc&) {
@@ -1233,31 +1268,40 @@ static bool _Path_ResolveCsidlTokens(HSTRINGW hstr_io, bool bPrefixOnly)
     }
     return false;
 }
+
+static bool _Path_ResolveCsidlTokens(HPATHL path, bool bPrefixOnly)
+{
+    return _TransformPathHandle(path, [bPrefixOnly](std::wstring& text) { return _Path_ResolveCsidlTokensText(text, bPrefixOnly); });
+}
 // ----------------------------------------------------------------------------
 
 
+static bool _ExpandEnvironmentText(std::wstring& text);
 static bool _ExpandEnvironmentStrgs(HSTRINGW hstr_in_out, bool bStripQ);
 
 extern "C++" bool Path_ExpandEnvStringsChecked(HPATHL hpth_in_out)
 {
-    if (!hpth_in_out) { return false; }
-    LPCWSTR const input = PathGet(hpth_in_out) ? PathGet(hpth_in_out) : L"";
-    OwnedPath const candidate(Path_Allocate(input));
-    if (!candidate || !PathGet(candidate.get()) || wcscmp(PathGet(candidate.get()), input) != 0) {
-        _LogPathFailure(L"Path expansion: input copy failed\n");
-        return false;
-    }
-    if (!_Path_ResolveCsidlTokens(ToHStrgW(candidate.get()), false) ||
-        !_ExpandEnvironmentStrgs(ToHStrgW(candidate.get()), true)) {
-        return false;
-    }
-    Path_Swap(hpth_in_out, candidate.get());
-    return true;
+    return _TransformPathHandle(hpth_in_out, [](std::wstring& text) { return Path_ExpandEnvStringsText(text); });
 }
 
 extern "C++" bool Path_ExpandEnvStringsText(std::wstring& path)
 {
-    return _TransformPathText(path, [](HPATHL handle) { return Path_ExpandEnvStringsChecked(handle); });
+    try {
+        std::wstring candidate(path);
+        if (!_Path_ResolveCsidlTokensText(candidate, false)) { return false; }
+        _PathTrimText(candidate, L'"');
+        _PathTrimText(candidate, L'\'');
+        if (!_ExpandEnvironmentText(candidate)) { return false; }
+        path.swap(candidate);
+        return true;
+    }
+    catch (const std::bad_alloc&) {
+        _LogPathFailure(L"Path expansion: allocation failed\n");
+    }
+    catch (const std::length_error&) {
+        _LogPathFailure(L"Path expansion: length limit exceeded\n");
+    }
+    return false;
 }
 
 // ----------------------------------------------------------------------------
@@ -2413,7 +2457,7 @@ static bool _PathCanonicalizeEx(HPATHL hpth_in_out, const HPATHL hdir_rel_base, 
     }
 
     Path_FixBackslashes(candidate.get());
-    if (!_Path_ResolveCsidlTokens(ToHStrgW(candidate.get()), true) ||
+    if (!_Path_ResolveCsidlTokens(candidate.get(), true) ||
         !_ExpandEnvironmentStrgs(ToHStrgW(candidate.get()), true)) {
         return false;
     }
@@ -2899,31 +2943,17 @@ bool PTHAPI Path_GetKnownFolder(REFKNOWNFOLDERID rfid, HPATHL hpth_out)
 //
 //  (Path_)ExpandEnvironmentStrings()
 //
-static bool _ExpandEnvironmentStrgs(HSTRINGW hstr_in_out, bool bStripQ)
+static bool _ExpandEnvironmentText(std::wstring& text)
 {
-    if (!hstr_in_out) {
-        return false;
-    }
-    if (bStripQ) {
-        if (!_PathTrim(hstr_in_out, L'"', true, true) ||
-            !_PathTrim(hstr_in_out, L'\'', true, true)) {
-            _LogPathFailure(L"Path environment expansion: input preparation failed\n");
-            return false;
-        }
-    }
-    LPCWSTR const input = StrgGet(hstr_in_out) ? StrgGet(hstr_in_out) : L"";
     try {
         std::wstring expanded;
-        DWORD const error = _ExpandEnvironment(input, expanded);
+        DWORD const error = _ExpandEnvironment(text.c_str(), expanded);
         if (error != ERROR_SUCCESS) {
             SetLastError(error);
             _LogPathFailure(L"Path environment expansion: expansion failed\n");
             return false;
         }
-        if (!_PathReplaceWithCopy((HPATHL)hstr_in_out, expanded.c_str())) {
-            _LogPathFailure(L"Path environment expansion: result copy failed\n");
-            return false;
-        }
+        text.swap(expanded);
         return true;
     }
     catch (const std::bad_alloc&) {
@@ -2933,6 +2963,21 @@ static bool _ExpandEnvironmentStrgs(HSTRINGW hstr_in_out, bool bStripQ)
         _LogPathFailure(L"Path environment expansion: buffer length exceeded\n");
     }
     return false;
+}
+
+static bool _ExpandEnvironmentStrgs(HSTRINGW hstr_in_out, bool bStripQ)
+{
+    if (!hstr_in_out) {
+        return false;
+    }
+    // Strips in place: on a failed expansion the void callers continue with the quote-stripped input.
+    if (bStripQ) {
+        if (!_PathTrim(hstr_in_out, L'"') || !_PathTrim(hstr_in_out, L'\'')) {
+            _LogPathFailure(L"Path environment expansion: input preparation failed\n");
+            return false;
+        }
+    }
+    return _TransformPathHandle((HPATHL)hstr_in_out, [](std::wstring& text) { return _ExpandEnvironmentText(text); });
 }
 
 void PTHAPI ExpandEnvironmentStrgs(HSTRINGW hstr_in_out, bool bStripQ)
@@ -3004,7 +3049,7 @@ extern "C++" bool Path_AbsoluteFromAppChecked(HPATHL hpth_in_out, bool bExpandEn
         return false;
     }
 
-    if (!_Path_ResolveCsidlTokens(ToHStrgW(candidate.get()), true) ||
+    if (!_Path_ResolveCsidlTokens(candidate.get(), true) ||
         (bExpandEnv && !Path_ExpandEnvStringsChecked(candidate.get()))) {
         return false;
     }

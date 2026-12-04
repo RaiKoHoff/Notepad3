@@ -392,17 +392,16 @@ int main()
     CHECK(s_argFilePath == L"C:\\long path\\file.txt");
 #if STARTUP_ARGUMENT_TEXT
     failHeapAt = 1;
+    CHECK(_PrepareStartupArgument(L"\\folder\\file.txt") == ERROR_SUCCESS && failHeapAt == 1);
+    failHeapAt = 0;
 #else
     failHeapAt = 3;
-#endif
     CHECK(_PrepareStartupArgument(L"\\folder\\file.txt") == ERROR_OUTOFMEMORY && !failHeapAt);
     CHECK(s_argFilePath == L"C:\\long path\\file.txt");
     CHECK(_PrepareStartupArgument(L"\\folder\\file.txt") == ERROR_SUCCESS);
+#endif
     CHECK(s_argFilePath == L"C:\\folder\\file.txt");
 #if STARTUP_ARGUMENT_TEXT
-    failHeapAt = 2;
-    CHECK(_PrepareStartupArgument(L"\\folder\\file.txt") == ERROR_OUTOFMEMORY && !failHeapAt);
-    CHECK(s_argFilePath == L"C:\\folder\\file.txt");
     failNew = true;
     CHECK(_PrepareStartupArgument(L"\\a-directory-long-enough-to-allocate\\file.txt") == ERROR_OUTOFMEMORY && !failNew);
     CHECK(s_argFilePath == L"C:\\folder\\file.txt");

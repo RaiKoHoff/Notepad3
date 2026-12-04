@@ -22,10 +22,12 @@ CONSTANTS_T const Constants{};
 }
 
 static bool failNew;
+static int failNewAt;
 static int failHeapAt;
 void* operator new(size_t size)
 {
     if (failNew) { failNew = false; throw std::bad_alloc(); }
+    if (failNewAt && --failNewAt == 0) { throw std::bad_alloc(); }
     if (void* p = std::malloc(size ? size : 1)) { return p; }
     throw std::bad_alloc();
 }
@@ -68,7 +70,17 @@ static UINT TestDragQueryFile(HDROP, UINT index, LPWSTR output, UINT capacity)
     StringCchCopyW(output, capacity, sources[index].c_str());
     return length;
 }
-static void TestDragFinish(HDROP) { finished = true; ++finishCount; failHeapAt = failAfterFinish; failAfterFinish = 0; }
+static void TestDragFinish(HDROP)
+{
+    finished = true;
+    ++finishCount;
+#if DROP_DISPATCH_TEXT
+    failNewAt = failAfterFinish;
+#else
+    failHeapAt = failAfterFinish;
+#endif
+    failAfterFinish = 0;
+}
 static DWORD TestGetTempPath(DWORD capacity, LPWSTR output)
 {
     LPCWSTR const path = L"C:\\Temp\\";
@@ -220,13 +232,15 @@ int main()
     HPATHL orphan = Path_Allocate(snapshot.eff.c_str());
     deleted.clear();
     finished = true;
-    failHeapAt = 1;
 #if DROP_DISPATCH_TEXT
+    failNew = true;
     CHECK(!_RegisterDropForDispatch(Path_Get(orphan), true));
+    CHECK(!failNew && deleted.size() == 1 && reports == 1 && lastReport == ERROR_OUTOFMEMORY);
 #else
+    failHeapAt = 1;
     CHECK(!_RegisterDropForDispatch(orphan, true));
-#endif
     CHECK(!failHeapAt && deleted.size() == 1 && reports == 1 && lastReport == ERROR_OUTOFMEMORY);
+#endif
     Path_Release(orphan);
 
     reports = 0;
@@ -248,6 +262,20 @@ int main()
 
     sources = { L"C:\\Temp\\archive.txt" };
     copyError = 0;
+#if DROP_DISPATCH_TEXT
+    // Allocations 1-5 after DragFinish belong to snapshot registration; the next one is the deletion fake's.
+    for (int failure = 1; failure <= 5; ++failure) {
+        int const finishesBefore = finishCount;
+        int const reportsBefore = reports;
+        finished = false;
+        failAfterFinish = failure;
+        deleted.clear();
+        MsgDropFiles(nullptr, reinterpret_cast<WPARAM>(drop), 0);
+        CHECK(!failNewAt && finishCount == finishesBefore + 1 && !reportBeforeFinish);
+        CHECK(reports == reportsBefore + 1 && lastReport == ERROR_OUTOFMEMORY);
+        CHECK(deleted.size() == 1 && opened == 1 && launched == 1 && s_dropSnapshots.empty());
+    }
+#else
     finished = false;
     failAfterFinish = 1;
     deleted.clear();
@@ -256,16 +284,12 @@ int main()
     CHECK(deleted.size() == 1 && opened == 1 && launched == 1);
 
     finished = false;
-#if DROP_DISPATCH_TEXT
-    // The last allocation after DragFinish, still inside snapshot registration.
-    failAfterFinish = 4;
-#else
     failAfterFinish = 5;
-#endif
     deleted.clear();
     MsgDropFiles(nullptr, reinterpret_cast<WPARAM>(drop), 0);
     CHECK(!failHeapAt && finishCount == 4 && reports == 4 && lastReport == ERROR_OUTOFMEMORY && !reportBeforeFinish);
     CHECK(deleted.size() == 1 && opened == 1 && launched == 1 && s_dropSnapshots.empty());
+#endif
 
     std::printf("Drop path checks: %d failures\n", failures);
     return failures ? 1 : 0;

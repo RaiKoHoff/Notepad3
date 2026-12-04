@@ -46,6 +46,9 @@ static int refocused;
 static int diagnostics;
 static int failAllocationAt;
 static int failNewAt;
+// Armed by the grepWin wrappers around the extracted code only; their own copies must not fail.
+static int grepFailNewAt;
+static bool grepFailUnused;
 static int failExpansionAt;
 static bool failKnownFolder;
 static bool fallbackKnownFolder;
@@ -459,7 +462,10 @@ static DWORD TestGrepExecutableAttributes(LPCWSTR) {
 #define Path_IsExistingFile TestGrepExecutableExists
 static void TestGrepPrepare() {
     grepExecutableChecks = 0;
+    bool const armed = grepFailNewAt != 0;
+    if (armed) { failNewAt = grepFailNewAt; grepFailNewAt = 0; }
 #include "GrepWinPrepare.inc"
+    if (armed) { grepFailUnused = failNewAt != 0; failNewAt = 0; }
 #if GREP_EXE_TEXT
     grepExecutable = exe;
 #else
@@ -488,7 +494,10 @@ static void TestGrepIni(LPCWSTR executable) {
     grepExecutableChecks = 0;
     grepIniPath.clear();
     grepPortable = false;
+    bool const armed = grepFailNewAt != 0;
+    if (armed) { failNewAt = grepFailNewAt; grepFailNewAt = 0; }
 #include "GrepWinIni.inc"
+        if (armed) { grepFailUnused = failNewAt != 0; failNewAt = 0; }
 #if DIALOG_PATH_TEXT
         grepIniPath = grepWinIniPath;
         grepPortable = bIsPortableApps;
@@ -560,10 +569,21 @@ int main() {
     Settings2.FileBrowserPath = L"C:\\Tools\\browser.exe";
 #if FILE_BROWSER_TEXT
     Settings2.FileBrowserPath = L"browser.exe";
-#endif
+    bool browserReachedEnd = false;
+    for (int failure = 1; failure <= 32 && !browserReachedEnd; ++failure) {
+        failNewAt = failure;
+        DialogFileBrowse(nullptr);
+        browserReachedEnd = failNewAt != 0;
+        failNewAt = 0;
+        CHECK(browserReachedEnd ? launches == 3 : launches == 2 && toolError == ERROR_OUTOFMEMORY);
+    }
+    CHECK(browserReachedEnd);
+    launches = 2;
+#else
     failAllocationAt = 1;
     DialogFileBrowse(nullptr);
     CHECK(launches == 2 && toolError == ERROR_OUTOFMEMORY && !failAllocationAt);
+#endif
     Settings2.FileBrowserPath = L"C:\\Tools\\browser.exe";
     failNewAt = 1;
     DialogFileBrowse(nullptr);
@@ -612,12 +632,16 @@ int main() {
     adminSearchMode = 1;
     DialogAdminExe(nullptr, true);
     CHECK(launches == 2 && launchedFile.find(L"admin.exe") != std::wstring::npos);
-    failAllocationAt = 1;
-    DialogAdminExe(nullptr, true);
-    CHECK(launches == 2 && toolError == ERROR_OUTOFMEMORY && !failAllocationAt);
-    failNewAt = 1;
-    DialogAdminExe(nullptr, true);
-    CHECK(launches == 2 && toolError == ERROR_OUTOFMEMORY && !failNewAt);
+    bool adminReachedEnd = false;
+    for (int failure = 1; failure <= 32 && !adminReachedEnd; ++failure) {
+        failNewAt = failure;
+        DialogAdminExe(nullptr, true);
+        adminReachedEnd = failNewAt != 0;
+        failNewAt = 0;
+        CHECK(adminReachedEnd ? launches == 3 : launches == 2 && toolError == ERROR_OUTOFMEMORY);
+    }
+    CHECK(adminReachedEnd);
+    launches = 2;
     int const searchesBefore = adminSearchCalls;
     DialogAdminExe(nullptr, false);
     CHECK(launches == 3 && adminSearchCalls == searchesBefore);
@@ -659,12 +683,16 @@ int main() {
     CHECK(toolErrors == 1 && toolError == ERROR_INSUFFICIENT_BUFFER);
 #if GREP_EXE_TEXT
     Settings2.GrepWinPath.clear();
-    for (int failure = 1; failure <= 2; ++failure) {
+    bool grepDefaultReachedEnd = false;
+    for (int failure = 1; failure <= 32 && !grepDefaultReachedEnd; ++failure) {
         toolErrors = 0;
-        failAllocationAt = failure;
+        grepFailNewAt = failure;
+        grepFailUnused = false;
         TestGrepPrepare();
-        CHECK(toolErrors == 1 && toolError == ERROR_OUTOFMEMORY && !failAllocationAt);
+        grepDefaultReachedEnd = grepFailUnused;
+        CHECK(grepDefaultReachedEnd ? toolErrors == 0 : toolErrors == 1 && toolError == ERROR_OUTOFMEMORY);
     }
+    CHECK(grepDefaultReachedEnd);
     Settings2.GrepWinPath = L"C:\\a-directory-long-enough-to-allocate\\grepWin.exe";
     for (int failure = 1; failure <= 3; ++failure) {
         toolErrors = 0;
@@ -685,12 +713,16 @@ int main() {
     CHECK(toolErrors == 1 && toolError == ERROR_OUTOFMEMORY);
     failKnownFolder = false;
     browserKnownFolder = true;
-    for (int failure = 1; failure <= 2; ++failure) {
+    bool grepFolderReachedEnd = false;
+    for (int failure = 1; failure <= 32 && !grepFolderReachedEnd; ++failure) {
         toolErrors = 0;
-        failAllocationAt = failure;
+        grepFailNewAt = failure;
+        grepFailUnused = false;
         TestGrepPrepare();
-        CHECK(toolErrors == 1 && toolError == ERROR_OUTOFMEMORY && !failAllocationAt);
+        grepFolderReachedEnd = grepFailUnused;
+        CHECK(grepFolderReachedEnd ? toolErrors == 0 : toolErrors == 1 && toolError == ERROR_OUTOFMEMORY);
     }
+    CHECK(grepFolderReachedEnd);
     browserKnownFolder = false;
     grepExecutableExists = true;
     TestGrepIni(L"C:\\grepWin\\grepWin.exe");
@@ -699,12 +731,16 @@ int main() {
     CHECK(grepPortable && grepIniPath == L"C:\\Apps\\Data\\settings\\grepwin.ini");
     TestGrepIni(L"grepWin.exe");
     CHECK(!grepPortable && grepIniPath == L"grepWin.exe\\grepwin.ini");
-    for (int failure = 1; failure <= 2; ++failure) {
+    bool grepIniReachedEnd = false;
+    for (int failure = 1; failure <= 32 && !grepIniReachedEnd; ++failure) {
         toolErrors = 0;
-        failAllocationAt = failure;
+        grepFailNewAt = failure;
+        grepFailUnused = false;
         TestGrepIni(L"C:\\grepWin\\grepWin.exe");
-        CHECK(toolErrors == 1 && toolError == ERROR_OUTOFMEMORY && !failAllocationAt);
+        grepIniReachedEnd = grepFailUnused;
+        CHECK(grepIniReachedEnd ? toolErrors == 0 : toolErrors == 1 && toolError == ERROR_OUTOFMEMORY);
     }
+    CHECK(grepIniReachedEnd);
 #else
     Settings2.GrepWinPath = L"C:\\missing\\grepWin.exe /custom";
     failAllocationAt = 1;

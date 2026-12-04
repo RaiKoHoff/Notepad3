@@ -22,6 +22,7 @@ PATHS_T Paths{};
 #define IDM_THEMES_STD_CFG 37002
 
 static bool failNew;
+static int failNewAt;
 static int failHeapAt;
 static int diagnostics, errors, resets, imports, exports, findClosed, findPosition;
 static bool directoryExists = true;
@@ -37,6 +38,7 @@ static bool concurrentFileTruncated;
 
 void* operator new(size_t size) {
     if (failNew) { failNew = false; throw std::bad_alloc(); }
+    if (failNewAt && --failNewAt == 0) { throw std::bad_alloc(); }
     if (void* memory = std::malloc(size ? size : 1)) { return memory; }
     throw std::bad_alloc();
 }
@@ -184,10 +186,10 @@ int main() {
     _FillThemesMenuTable();
     CHECK(Theme_Files[0].styleFilePath.empty());
     CHECK(Theme_Files[1].styleFilePath == L"C:\\Fallback\\themes\\First.ini");
-    failHeapAt = 2;
+    failNewAt = 2; // the join inside Path_AppendText
     int const beforeFallbackFailure = diagnostics;
     _FillThemesMenuTable();
-    CHECK(!failHeapAt && diagnostics == beforeFallbackFailure + 1 && ThemesItems_MaxIndex() == 0);
+    CHECK(!failNewAt && diagnostics == beforeFallbackFailure + 1 && ThemesItems_MaxIndex() == 0);
     Paths.IniFileDefault.clear();
     int const beforeEmptyFallback = diagnostics;
     _FillThemesMenuTable();
@@ -207,10 +209,10 @@ int main() {
     _FillThemesMenuTable();
     CHECK(ThemesItems_MaxIndex() == 0 && Theme_Files[1].styleFilePath.empty());
     directoryExists = true;
-    failHeapAt = 1;
+    failNewAt = 2; // the join inside Path_AppendText
     int const beforeDirectoryFailure = diagnostics;
     _FillThemesMenuTable();
-    CHECK(!failHeapAt && diagnostics == beforeDirectoryFailure + 1 && ThemesItems_MaxIndex() == 0);
+    CHECK(!failNewAt && diagnostics == beforeDirectoryFailure + 1 && ThemesItems_MaxIndex() == 0);
     _FillThemesMenuTable();
 
     Settings.SaveSettings = true;
