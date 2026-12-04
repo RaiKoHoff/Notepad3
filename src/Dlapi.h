@@ -122,10 +122,6 @@ int DirList_GetItemEx(HWND hwnd,int iItem,LPWIN32_FIND_DATA pfd);
 bool DirList_PropertyDlg(HWND hwnd,int iItem);
 
 
-//==== DlGetLongPathName() ====================================================
-
-//bool DirList_GetLongPathName(HWND hwnd,LPWSTR lpszLongPath,int length);
-
 //==== DlCreateFilter() and DlMatchFilter() ===================================
 
 #define DL_FILTER_BUFSIZE 128
@@ -140,19 +136,6 @@ typedef struct tagDL_FILTER { //dlf
 void DirList_CreateFilter(PDL_FILTER pdlf,LPCWSTR lpszFileSpec,bool);
 
 bool DirList_MatchFilter(LPSHELLFOLDER lpsf,LPCITEMIDLIST pidl,PDL_FILTER pdlf);
-
-
-
-//==== DriveBox ===============================================================
-
-//bool DriveBox_Init(HWND hwnd);
-//int  DriveBox_Fill(HWND hwnd);
-//bool DriveBox_GetSelDrive(HWND hwnd,LPWSTR lpszDrive,int nDrive,bool);
-//bool DriveBox_SelectDrive(HWND hwnd,LPCWSTR lpszPath);
-//bool DriveBox_PropertyDlg(HWND hwnd);
-
-//LRESULT DriveBox_DeleteItem(HWND hwnd,LPARAM lParam);
-//LRESULT DriveBox_GetDispInfo(HWND hwnd,LPARAM lParam);
 
 
 

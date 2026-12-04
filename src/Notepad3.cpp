@@ -2687,7 +2687,6 @@ LRESULT CALLBACK MainWndProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam)
         return MsgDrawItem(hwnd, wParam, lParam);
 
     case WM_DROPFILES:
-        // see SCN_URIDROPPED
         return MsgDropFiles(hwnd, wParam, lParam);
 
     case WM_COPYDATA:
@@ -11146,18 +11145,6 @@ static LRESULT _MsgNotifyFromEdit(HWND hwnd, const SCNotification* const scn)
         UpdateToolbar();
         UpdateMargins(true);
         break;
-
-#if 0
-    case SCN_URIDROPPED: {
-        HPATHL         hfile_pth = Path_Allocate(NULL);
-        wchar_t* const file_buf = Path_WriteAccessBuf(hfile_pth, STRINGW_MAX_URL_LENGTH);
-        int const      cnt = MultiByteToWideChar(CP_UTF8, 0, scn->text, -1, file_buf, (int)Path_GetBufCount(hfile_pth));
-        Path_Sanitize(hfile_pth);
-        LRESULT const  result = (cnt > 0) ? _OnDropOneFile(hwnd, hfile_pth, NULL) : FALSE;
-        Path_Release(hfile_pth);
-        return result;
-    }
-#endif
 
     default:
         return FALSE; // not swallowed

@@ -21,13 +21,11 @@ Snapshot: `cpp_dev_master` at `1aaea5579`, clean worktree, 2026-12-03. Stage 6 (
 
 ## Remaining handle inventory
 
-`HPATHL` uses at the snapshot, by file (`grep -c HPATHL`): `Notepad3.cpp` 1 (inside `#if 0`), `Config\Config.cpp` 27, `Dlapi.cpp` 2 (both inside `#if 0`), plus `PathLib.cpp` itself. `HSTRINGW` has no user outside DynStrg and PathLib. `Paths.CurrentFile` and `Paths.IniFile` are already `std::wstring`; `TypeDefs.h` only declares the handle types.
+`HPATHL` uses at the snapshot, by file (`grep -c HPATHL`): `Config\Config.cpp` 18, plus `PathLib.cpp` itself. `HSTRINGW` has no user outside DynStrg and PathLib. `Paths.CurrentFile` and `Paths.IniFile` are already `std::wstring`; `TypeDefs.h` only declares the handle types.
 
 These candidate batches have not been selected or approved:
 
 - **INI resolution** (`Config.cpp`): `_CheckAndSetIniFile`, the redirect chain (`_HandleIniFileRedirect`, `_ReadIniRedirect`), `_CopyIniFile`/`_StoreIniFile`, `_CreateIniFilePath` and the known-folder search. This is the largest batch, with high startup impact; `TestPathLib.ps1` covers the redirects.
-
-Before migrating a `Path_WriteAccessBuf` example (`Dlapi.cpp`, `Config.cpp`), check whether it sits in active code or inside `#if 0`.
 
 ## Patterns established in this phase
 

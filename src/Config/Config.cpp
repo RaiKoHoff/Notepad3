@@ -921,18 +921,22 @@ extern "C" void AddFilePathToRecentDocs(LPCWSTR path)
     if (StrIsEmpty(path)) {
         return;
     }
-    HPATHL const hpth = Path_Allocate(path);
-    // SHAddToRecentDocs(NULL) clears the user's whole recent-documents list.
-    if (!Path_Get(hpth)) {
-        Path_Release(hpth);
-        DiagLog(L"Recent documents: path allocation failed\n");
+    std::wstring canonical;
+    bool prepared = false;
+    try {
+        canonical.assign(path);
+        prepared = Path_CanonicalizeText(canonical, NULL);
+    }
+    catch (const std::bad_alloc&) {}
+    catch (const std::length_error&) {}
+    if (!prepared) {
+        DiagLog(L"Recent documents: path preparation failed\n");
         return;
     }
-    Path_CanonicalizeEx(hpth, NULL);
 
     if (Flags.ShellUseSystemMRU) {
 #if TRUE
-        SHAddToRecentDocs(SHARD_PATHW, Path_Get(hpth));
+        SHAddToRecentDocs(SHARD_PATHW, canonical.c_str());
 #else
         (void)CoInitializeEx(NULL, COINIT_APARTMENTTHREADED | COINIT_SPEED_OVER_MEMORY | COINIT_DISABLE_OLE1DDE);
 
@@ -949,7 +953,6 @@ extern "C" void AddFilePathToRecentDocs(LPCWSTR path)
         CoUninitialize();
 #endif
     }
-    Path_Release(hpth);
 }
 
 
@@ -1060,7 +1063,6 @@ static bool _CheckAndSetIniFile(HPATHL hpth_in_out)
 static bool _PrepareDefaultDirectory(std::wstring& target, LPCWSTR source, LPCWSTR key,
                                      bool trimQuotes, bool canonicalize, bool keepEmpty)
 {
-    HPATHL path = NULL;
     bool prepared = false;
     try {
         size_t length = 0;
@@ -1075,14 +1077,9 @@ static bool _PrepareDefaultDirectory(std::wstring& target, LPCWSTR source, LPCWS
                 prepared = true;
             }
             else if (canonicalize) {
-                path = Path_Allocate(value.c_str());
-                if (path && Path_Get(path) && wcscmp(Path_Get(path), value.c_str()) == 0 &&
-                    Path_CanonicalizeExText(path, Paths.ModuleDirectory.c_str()) && Path_Get(path)) {
-                    value.assign(Path_Get(path));
-                    if (value.size() < PATHLONG_MAX_CCH) {
-                        target.swap(value);
-                        prepared = true;
-                    }
+                if (Path_CanonicalizeText(value, Paths.ModuleDirectory.c_str()) && value.size() < PATHLONG_MAX_CCH) {
+                    target.swap(value);
+                    prepared = true;
                 }
             }
             else if (Path_ExpandToolSetting(value) == ERROR_SUCCESS && value.size() < PATHLONG_MAX_CCH) {
@@ -1093,7 +1090,6 @@ static bool _PrepareDefaultDirectory(std::wstring& target, LPCWSTR source, LPCWS
     }
     catch (const std::bad_alloc&) {}
     catch (const std::length_error&) {}
-    Path_Release(path);
     if (!prepared) { DiagLog(L"Settings: unable to prepare %s\n", key); }
     return prepared;
 }
@@ -1439,24 +1435,14 @@ static bool _LoadToolSetting(std::wstring& target, LPCWSTR section, LPCWSTR key)
     return false;
 }
 
-struct SettingsPathDeleter {
-    using pointer = HPATHL;
-    void operator()(HPATHL path) const noexcept { Path_Release(path); }
-};
-
 static bool _LoadDirectorySetting(std::wstring& target, std::wstring& defaultTarget,
                                   REFKNOWNFOLDERID folder, LPCWSTR fallback,
                                   LPCWSTR section, LPCWSTR key)
 {
-    using OwnedPath = std::unique_ptr<void, SettingsPathDeleter>;
-    OwnedPath const path(Path_Allocate(NULL));
-    if (!path) {
-        DiagLog(L"Settings: unable to prepare %s\n", key);
-        return false;
-    }
     try {
         bool failed = false;
-        if (!Path_GetKnownFolderChecked(folder, path.get(), &failed)) {
+        std::wstring defaultValue;
+        if (!Path_GetKnownFolderText(folder, defaultValue, &failed)) {
             if (failed || !fallback || !*fallback) {
                 DiagLog(L"Settings: unable to prepare %s\n", key);
                 return false;
@@ -1466,7 +1452,6 @@ static bool _LoadDirectorySetting(std::wstring& target, std::wstring& defaultTar
             return true;
         }
 
-        std::wstring defaultValue(Path_Get(path.get()));
         LPCWSTR const source = s_INI.GetValue(section, key, defaultValue.c_str());
         size_t length = 0;
         if (!source || FAILED(StringCchLengthW(source, PATHLONG_MAX_CCH, &length))) {
@@ -1478,15 +1463,9 @@ static bool _LoadDirectorySetting(std::wstring& target, std::wstring& defaultTar
             StrTrimW(value.data(), L"\"'");
             value.resize(wcslen(value.c_str()));
         }
-        if (!value.empty()) {
-            OwnedPath const candidate(Path_Allocate(value.c_str()));
-            if (!candidate || !Path_Get(candidate.get()) ||
-                wcscmp(Path_Get(candidate.get()), value.c_str()) != 0 ||
-                !Path_AbsoluteFromAppChecked(candidate.get(), true) || !Path_Get(candidate.get())) {
-                DiagLog(L"Settings: unable to prepare %s\n", key);
-                return false;
-            }
-            value.assign(Path_Get(candidate.get()));
+        if (!value.empty() && !Path_AbsoluteFromAppText(value, true)) {
+            DiagLog(L"Settings: unable to prepare %s\n", key);
+            return false;
         }
         defaultTarget.swap(defaultValue);
         target.swap(value);
@@ -2364,15 +2343,17 @@ void LoadSettings()
 
 static bool _SavePathSettingText(LPCWSTR section, LPCWSTR key, LPCWSTR value, bool relative)
 {
-    LPCWSTR const text = value ? value : L"";
-    HPATHL const path = Path_Allocate(text);
-    bool const copied = path && Path_Get(path) && wcscmp(Path_Get(path), text) == 0;
-    bool const prepared = copied && (relative
-        ? Path_RelativeToAppChecked(path, false, true, Flags.PortableMyDocs)
-        : Path_CanonicalizeExText(path, Paths.ModuleDirectory.c_str()));
-    bool const saved = prepared && IniSectionSetString(section, key, Path_Get(path));
+    std::wstring path;
+    bool prepared = false;
+    try {
+        path.assign(value ? value : L"");
+        prepared = relative ? Path_RelativeToAppText(path, false, true, Flags.PortableMyDocs)
+                            : Path_CanonicalizeText(path, Paths.ModuleDirectory.c_str());
+    }
+    catch (const std::bad_alloc&) {}
+    catch (const std::length_error&) {}
+    bool const saved = prepared && IniSectionSetString(section, key, path.c_str());
     if (!saved) { DiagLog(L"Settings path: unable to prepare or store %s\n", key); }
-    Path_Release(path);
     return saved;
 }
 
@@ -3005,29 +2986,31 @@ static bool _MRU_FindPathChecked(LPMRULIST pmru, LPCWSTR path, int* iIndex, bool
     *found = false;
     if (!pmru) { return true; }
     if (!path) { return false; }
-    HPATHL const hcpy = Path_Allocate(path);
-    HPATHL const hcmp = Path_Allocate(NULL);
-    bool complete = hcpy && hcmp && Path_Get(hcpy) && wcscmp(Path_Get(hcpy), path) == 0 &&
-        Path_AbsoluteFromAppChecked(hcpy, true);
-    if (complete) {
-        int i = 0;
-        for (; i < pmru->iSize; ++i) {
-            LPCWSTR const item = pmru->pszItems[i];
-            if (!item) { break; }
-            if (Path_Reset(hcmp, item) <= 0 || !Path_Get(hcmp) || wcscmp(Path_Get(hcmp), item) != 0 ||
-                !Path_AbsoluteFromAppChecked(hcmp, true)) {
-                complete = false;
-                break;
+    bool complete = false;
+    try {
+        std::wstring target(path);
+        complete = Path_AbsoluteFromAppText(target, true);
+        if (complete) {
+            std::wstring candidate;
+            int i = 0;
+            for (; i < pmru->iSize; ++i) {
+                LPCWSTR const item = pmru->pszItems[i];
+                if (!item) { break; }
+                candidate.assign(item);
+                if (!Path_AbsoluteFromAppText(candidate, true)) {
+                    complete = false;
+                    break;
+                }
+                if (StringCchCompareXI(candidate.c_str(), target.c_str()) == 0) {
+                    *found = true;
+                    break;
+                }
             }
-            if (StringCchCompareXI(Path_Get(hcmp), Path_Get(hcpy)) == 0) {
-                *found = true;
-                break;
-            }
+            *iIndex = i;
         }
-        *iIndex = i;
     }
-    Path_Release(hcmp);
-    Path_Release(hcpy);
+    catch (const std::bad_alloc&) { complete = false; }
+    catch (const std::length_error&) { complete = false; }
     if (!complete) { DiagLog(L"MRU path: lookup preparation failed\n"); }
     return complete;
 }
@@ -3044,12 +3027,14 @@ static bool _MRU_StorePath(LPMRULIST pmru, int i, LPCWSTR text, bool bRelativePa
 {
     LPWSTR newItem = NULL;
     if (bRelativePath) {
-        HPATHL const hpth_cpy = Path_Allocate(text);
-        if (Path_Get(hpth_cpy) && wcscmp(Path_Get(hpth_cpy), text) == 0 &&
-            Path_RelativeToAppChecked(hpth_cpy, true, true, bUnexpandMyDocs)) {
-            newItem = StrDupW(Path_Get(hpth_cpy));
+        try {
+            std::wstring relativePath(text);
+            if (Path_RelativeToAppText(relativePath, true, true, bUnexpandMyDocs)) {
+                newItem = StrDupW(relativePath.c_str());
+            }
         }
-        Path_Release(hpth_cpy);
+        catch (const std::bad_alloc&) {}
+        catch (const std::length_error&) {}
     } else {
         newItem = StrDupW(text);
     }
@@ -3352,30 +3337,34 @@ bool MRU_MergeSave(LPMRULIST pmru, bool bAddFiles, bool bRelativePath, bool bUne
             }
 
             if (bAddFiles) {
-                HPATHL hpth = Path_Allocate(NULL);
+                std::wstring item;
                 for (int i = pmru->iSize - 1; i >= 0; i--) {
                     if (pmru->pszItems[i]) {
-                        if (!hpth || Path_Reset(hpth, pmru->pszItems[i]) <= 0 || !Path_Get(hpth) ||
-                            wcscmp(Path_Get(hpth), pmru->pszItems[i]) != 0 ||
-                            !Path_AbsoluteFromAppChecked(hpth, true)) {
+                        bool prepared = false;
+                        try {
+                            item.assign(pmru->pszItems[i]);
+                            prepared = Path_AbsoluteFromAppText(item, true);
+                        }
+                        catch (const std::bad_alloc&) {}
+                        catch (const std::length_error&) {}
+                        if (!prepared) {
                             DiagLog(L"MRU path: merge preparation failed\n");
                             continue;
                         }
 
                         int  idxInBase  = 0;
                         bool bInBase = false;
-                        if (!_MRU_FindPathChecked(pmruBase, Path_Get(hpth), &idxInBase, &bInBase)) { continue; }
+                        if (!_MRU_FindPathChecked(pmruBase, item.c_str(), &idxInBase, &bInBase)) { continue; }
 
                         // Preserve metadata from the INI if this session did not visit the file.
                         bool const useBase = bInBase && !pmru->bDirty[i];
                         LPMRULIST const props = useBase ? pmruBase : pmru;
                         int const slot = useBase ? idxInBase : i;
-                        _MRU_StorePath(pmruBase, idxInBase, Path_Get(hpth), bRelativePath, bUnexpandMyDocs,
+                        _MRU_StorePath(pmruBase, idxInBase, item.c_str(), bRelativePath, bUnexpandMyDocs,
                                        props->iEncoding[slot], props->iCaretPos[slot],
                                        props->iSelAnchPos[slot], props->pszBookMarks[slot]);
                     }
                 }
-                Path_Release(hpth);
             }
             else {
                 for (int i = pmru->iSize - 1; i >= 0; i--) {

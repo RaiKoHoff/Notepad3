@@ -45,10 +45,12 @@ try {
 
     $config = Get-Content -LiteralPath (Join-Path $root 'src\Config\Config.cpp') -Raw
     $deleterStart = $config.IndexOf('struct SettingsPathDeleter {', [StringComparison]::Ordinal)
-    if ($deleterStart -lt 0) { throw 'Missing SettingsPathDeleter' }
-    $deleterEnd = $config.IndexOf('};', $deleterStart, [StringComparison]::Ordinal)
-    if ($deleterEnd -lt 0) { throw 'Missing SettingsPathDeleter end' }
-    $deleter = $config.Substring($deleterStart, $deleterEnd + 2 - $deleterStart)
+    $deleter = ''
+    if ($deleterStart -ge 0) {
+        $deleterEnd = $config.IndexOf('};', $deleterStart, [StringComparison]::Ordinal)
+        if ($deleterEnd -lt 0) { throw 'Missing SettingsPathDeleter end' }
+        $deleter = $config.Substring($deleterStart, $deleterEnd + 2 - $deleterStart)
+    }
     $functions = @('static bool _PrepareDefaultDirectory(', 'static void _LoadRedirectDefaultDirectory(', 'static bool _LoadToolSetting(', 'static bool _LoadDirectorySetting(', 'static bool _SavePathSettingText(', 'static bool _MRU_FindPathChecked(', 'bool MRU_FindPath(',
         'static bool _MRU_StorePath(', 'extern "C++" bool MRU_AddPathChecked(', 'bool MRU_AddPath(',
         'bool MRU_Load(', 'bool MRU_MergeSave(', 'extern "C" void AddFilePathToRecentDocs(')
