@@ -68,6 +68,7 @@ try {
     $snapshot = $source.Substring($start, $body + $end.Index + 1 - $start)
     Set-Content -LiteralPath (Join-Path $temp 'DoElevatedRelaunch.inc') -Encoding utf8 -Value $snapshot
     Set-Content -LiteralPath (Join-Path $temp 'SnapshotMode.inc') -Encoding utf8 -Value "#define STANDARD_ELEVATED_SNAPSHOT $([int]$snapshot.Contains('std::wstring'))"
+    Add-Content -LiteralPath (Join-Path $temp 'SnapshotMode.inc') -Encoding utf8 -Value "#define SNAPSHOT_FILE_TEXT $([int]$snapshot.Contains('Path_CreateFilePath'))"
     $helperSource = Get-Content -LiteralPath (Join-Path $root 'src\Helpers.cpp') -Raw
     $helpers = foreach ($signature in @('WCHAR* StrCutIW(', 'size_t UnSlashCharW(', 'bool ExtractFirstArgument(')) {
         $start = $helperSource.IndexOf($signature, [StringComparison]::Ordinal)
@@ -355,9 +356,11 @@ try {
 
     if ($source.Contains('static void _RememberSaveCopyDirectory(')) {
     $hasDefaultDirectoryHelper = $source.Contains('static DWORD _SetDefaultDirectoryFromFile(')
-    $standardSaveDialog = $source.Contains('static HPATHL _SaveDialogSelectedPath(')
+    $saveSelectionHandle = $source.Contains('static HPATHL _SaveDialogSelectedPath(')
+    $saveCopyText = $source.Contains('static void _RememberSaveCopyDirectory(std::wstring& lastCopyDirectory, LPCWSTR file)')
+    $standardSaveDialog = $saveSelectionHandle -or $saveCopyText
     $saveCopySignatures = @('static void _PrepareSaveDialogDirectory(', 'static void _RememberSaveCopyDirectory(')
-    if ($standardSaveDialog) { $saveCopySignatures += 'static HPATHL _SaveDialogSelectedPath(' }
+    if ($saveSelectionHandle) { $saveCopySignatures += 'static HPATHL _SaveDialogSelectedPath(' }
     if ($hasDefaultDirectoryHelper) { $saveCopySignatures += 'static DWORD _SetDefaultDirectoryFromFile(' }
     $saveCopyFunctions = foreach ($signature in $saveCopySignatures) {
         $start = $source.IndexOf($signature, [StringComparison]::Ordinal)
@@ -371,6 +374,7 @@ try {
         "#define HAS_DEFAULT_DIRECTORY_HELPER $([int]$hasDefaultDirectoryHelper)",
         "#define STANDARD_DIRECTORY_CACHE $([int]$saveCopyFunctions[1].Contains('Path_DirectoryView'))",
         "#define STANDARD_SAVE_DIALOG_TEXT $([int]$standardSaveDialog)",
+        "#define SAVE_COPY_DIRECTORY_TEXT $([int]$saveCopyText)",
         ($saveCopyFunctions -join "`n")
     )
     $launchStart = $source.IndexOf('    case IDM_FILE_LAUNCH: {', [StringComparison]::Ordinal)

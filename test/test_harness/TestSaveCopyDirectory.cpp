@@ -45,6 +45,12 @@ extern "C" LPVOID WINAPI TestHeapReAlloc(HANDLE heap, DWORD flags, LPVOID ptr, S
 extern "C" BOOL WINAPI TestHeapFree(HANDLE heap, DWORD flags, LPVOID ptr) { return HeapFree(heap, flags, ptr); }
 
 #include "SaveCopyDirectory.inc"
+#if SAVE_COPY_DIRECTORY_TEXT
+static void _RememberSaveCopyDirectory(std::wstring& lastCopyDirectory, HPATHL file)
+{
+    _RememberSaveCopyDirectory(lastCopyDirectory, Path_Get(file));
+}
+#endif
 
 static int saves;
 static bool saveResult;
@@ -444,6 +450,7 @@ int main()
     CHECK(dialogDirectory == L"C:\\copies");
     _PrepareSaveDialogDirectory(dialogDirectory, lastCopyDirectory, false);
     CHECK(dialogDirectory == L"C:\\work");
+#if !SAVE_COPY_DIRECTORY_TEXT
     const std::wstring selectedPath = L"D:\\selected long directory\\selected file.txt";
     HPATHL selected = _SaveDialogSelectedPath(selectedPath);
     CHECK(selected && wcscmp(Path_Get(selected), selectedPath.c_str()) == 0);
@@ -452,6 +459,7 @@ int main()
     CHECK(!_SaveDialogSelectedPath(selectedPath) && failHeapAfter == 0);
     failHeapAfter = 2;
     CHECK(!_SaveDialogSelectedPath(selectedPath) && failHeapAfter == 0);
+#endif
     Paths.CurrentFile = L"C:\\";
     _PrepareSaveDialogDirectory(dialogDirectory, lastCopyDirectory, false);
     CHECK(dialogDirectory == L"C:\\");
@@ -496,6 +504,11 @@ int main()
     Path_Reset(file, L"folder\\/file.txt");
     _RememberSaveCopyDirectory(lastCopyDirectory, file);
     CHECK(lastCopyDirectory == L"folder\\");
+#if SAVE_COPY_DIRECTORY_TEXT
+    lastCopyDirectory = L"previous";
+    _RememberSaveCopyDirectory(lastCopyDirectory, L"");
+    CHECK(lastCopyDirectory.empty());
+#else
     HPATHL const lazyFile = Path_Allocate(NULL);
     CHECK(lazyFile);
     lastCopyDirectory = L"previous";
@@ -504,6 +517,7 @@ int main()
     _RememberSaveCopyDirectory(lastCopyDirectory, lazyFile);
     CHECK(lastCopyDirectory.empty());
     Path_Release(lazyFile);
+#endif
 
     std::wstring longFile = L"C:\\" + std::wstring(200, L'x') + L"\\file.txt";
     Path_Reset(file, longFile.c_str());

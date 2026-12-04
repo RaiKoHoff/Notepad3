@@ -21,13 +21,12 @@ Snapshot: `cpp_dev_master` at `1aaea5579`, clean worktree, 2026-12-03. Stage 6 (
 
 ## Remaining handle inventory
 
-`HPATHL` uses at the snapshot, by file (`grep -c HPATHL`): `Notepad3.cpp` 11 (one inside `#if 0`), `Config\Config.cpp` 27, `Dlapi.cpp` 2 (both inside `#if 0`), plus `PathLib.cpp` itself. `HSTRINGW` has no user outside DynStrg and PathLib. `Paths.CurrentFile` and `Paths.IniFile` are already `std::wstring`; `TypeDefs.h` only declares the handle types.
+`HPATHL` uses at the snapshot, by file (`grep -c HPATHL`): `Notepad3.cpp` 6 (one inside `#if 0`), `Config\Config.cpp` 27, `Dlapi.cpp` 2 (both inside `#if 0`), plus `PathLib.cpp` itself. `HSTRINGW` has no user outside DynStrg and PathLib. `Paths.CurrentFile` and `Paths.IniFile` are already `std::wstring`; `TypeDefs.h` only declares the handle types.
 
 These candidate batches have not been selected or approved:
 
 - **INI resolution** (`Config.cpp`): `_CheckAndSetIniFile`, the redirect chain (`_HandleIniFileRedirect`, `_ReadIniRedirect`), `_CopyIniFile`/`_StoreIniFile`, `_CreateIniFilePath` and the known-folder search. This is the largest batch, with high startup impact; `TestPathLib.ps1` covers the redirects.
-- **Notepad3.cpp remainder**, as separate domains:
-  - `FileLoad`'s `hopen_file`, `_OpenFileDlgPath`, `_SaveDialogSelectedPath` and the Save As remainder.
+- **Notepad3.cpp Open path:** `_FileLoad`'s `hopen_file`, `_OpenFileDlgPath` and `_CopyPathText`. `_FileLoad` has `__try` (C2712), so reserve the string outside it, as `loadedPath` is.
 
 Before migrating a `Path_WriteAccessBuf` example (`Dlapi.cpp`, `Config.cpp`), check whether it sits in active code or inside `#if 0`.
 
@@ -40,7 +39,7 @@ Before migrating a `Path_WriteAccessBuf` example (`Dlapi.cpp`, `Config.cpp`), ch
   - Queries: `Path_FindFileNamePath`, `Path_FindExtensionPath`, `Path_IsRelativePath`, `Path_IsRootRelativePath`.
   - Existence: `IsExistingFile`/`IsExistingDirectory(Path_GetFileAttributesPath(text))`.
   - Other text forms: `Path_IsDirectoryWritablePath`, `Path_GetKnownFolderText`, and the text-text `Path_StrgComparePathText(first, second)` (allocation-free, no normalization).
-- **Startup helpers in `Notepad3.cpp`:** `_NormalizeStartupPath(destination, text, base, searchPath)` stores a normalized string and leaves the destination unchanged on failure; `_StoreStartupPath`/`_CopyStartupPath` remain for the handle callers.
+- **Startup helpers in `Notepad3.cpp`:** `_NormalizeStartupPath(destination, text, base, searchPath)` stores a normalized string and leaves the destination unchanged on failure.
 - **Error mapping:** `std::bad_alloc` becomes `ERROR_OUTOFMEMORY` and `std::length_error` becomes `ERROR_INSUFFICIENT_BUFFER`, caught at the function that returns the Win32 error. Exceptions must not escape callbacks such as `EnumWindows` procedures.
 
 ## Verification recipe

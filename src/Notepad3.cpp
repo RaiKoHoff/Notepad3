@@ -13655,7 +13655,7 @@ bool DoElevatedRelaunch(EditFileIOStatus* pFioStatus, bool bAutoSaveOnRelaunch)
 
     WCHAR wchTempFileName[MAX_PATH_EXPLICIT + 1] = { L'\0' };
     WCHAR wchTempPathBuffer[MAX_PATH_EXPLICIT + 1] = { L'\0' };
-    HPATHL snapshot = NULL;
+    std::wstring snapshot;
     bool guardCreated = false;
     bool snapshotCreated = false;
     bool sameAsGuard = false;
@@ -13674,21 +13674,16 @@ bool DoElevatedRelaunch(EditFileIOStatus* pFioStatus, bool bAutoSaveOnRelaunch)
                 return GetLastError();
             }
             guardCreated = true;
-            std::wstring snapshotName(wchTempFileName);
-            size_t const dot = snapshotName.find_last_of(L'.');
+            snapshot.assign(wchTempFileName);
+            size_t const dot = snapshot.find_last_of(L'.');
             if (dot == std::wstring::npos) {
                 return ERROR_INVALID_NAME;
             }
-            snapshotName.resize(dot);
-            snapshotName += !Paths.CurrentFile.empty() ? Path_FindExtensionPath(Paths.CurrentFile.c_str()) : L".txt";
-            snapshot = Path_Allocate(NULL);
-            if (!snapshot || Path_Reset(snapshot, snapshotName.c_str()) <= 0 ||
-                wcscmp(Path_Get(snapshot), snapshotName.c_str()) != 0) {
-                return ERROR_OUTOFMEMORY;
-            }
-            sameAsGuard = CompareStringOrdinal(snapshotName.c_str(), -1, wchTempFileName, -1, TRUE) == CSTR_EQUAL;
+            snapshot.resize(dot);
+            snapshot += !Paths.CurrentFile.empty() ? Path_FindExtensionPath(Paths.CurrentFile.c_str()) : L".txt";
+            sameAsGuard = CompareStringOrdinal(snapshot.c_str(), -1, wchTempFileName, -1, TRUE) == CSTR_EQUAL;
             if (!sameAsGuard) {
-                HANDLE const file = Path_CreateFile(snapshot, GENERIC_WRITE, 0, NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
+                HANDLE const file = Path_CreateFilePath(snapshot.c_str(), GENERIC_WRITE, 0, NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
                 if (file == INVALID_HANDLE_VALUE) {
                     return GetLastError();
                 }
@@ -13698,7 +13693,7 @@ bool DoElevatedRelaunch(EditFileIOStatus* pFioStatus, bool bAutoSaveOnRelaunch)
                 }
             }
             Globals.dwLastError = ERROR_SUCCESS;
-            if (!FileIO(false, Path_Get(snapshot), pFioStatus, FLF_None, FSF_SaveCopy, true)) {
+            if (!FileIO(false, snapshot.c_str(), pFioStatus, FLF_None, FSF_SaveCopy, true)) {
                 return Globals.dwLastError ? Globals.dwLastError : ERROR_WRITE_FAULT;
             }
             WCHAR encoding[80] = { L'\0' };
@@ -13714,7 +13709,7 @@ bool DoElevatedRelaunch(EditFileIOStatus* pFioStatus, bool bAutoSaveOnRelaunch)
             args += L" ";
             args += position;
             args += L"/" RELAUNCH_ELEVATED_BUF_ARG L"\"";
-            args += snapshotName;
+            args += snapshot;
             args += L"\" ";
             if (!Paths.CurrentFile.empty() && !StrStrI(args.c_str(), Path_FindFileNamePath(Paths.CurrentFile.c_str()))) {
                 args += L" \"";
@@ -13738,7 +13733,7 @@ bool DoElevatedRelaunch(EditFileIOStatus* pFioStatus, bool bAutoSaveOnRelaunch)
     }
     if (!launched) {
         if (snapshotCreated) {
-            Path_DeleteFile(snapshot);
+            Path_DeleteFilePath(snapshot.c_str());
         }
         if (guardCreated) {
             DeleteFileW(wchTempFileName);
@@ -13746,7 +13741,6 @@ bool DoElevatedRelaunch(EditFileIOStatus* pFioStatus, bool bAutoSaveOnRelaunch)
         Globals.dwLastError = error ? error : ERROR_GEN_FAILURE;
         Flags.bDoRelaunchElevated = false;
     }
-    Path_Release(snapshot);
     return Flags.bDoRelaunchElevated;
 }
 
@@ -13797,23 +13791,11 @@ static void _PrepareSaveDialogDirectory(std::wstring& directory, const std::wstr
     }
 }
 
-static HPATHL _SaveDialogSelectedPath(const std::wstring& filePath)
+static void _RememberSaveCopyDirectory(std::wstring& lastCopyDirectory, LPCWSTR file)
 {
-    HPATHL const path = Path_Allocate(filePath.c_str());
-    if (!path || !Path_Get(path) || wcscmp(Path_Get(path), filePath.c_str()) != 0) {
-        Path_Release(path);
-        return NULL;
-    }
-    return path;
-}
-
-static void _RememberSaveCopyDirectory(std::wstring& lastCopyDirectory, HPATHL file)
-{
-    if (!file) {
-        return;
-    }
+    assert(file);
     try {
-        std::wstring_view const directory = Path_DirectoryView(file);
+        std::wstring_view const directory = Path_DirectoryViewText(file);
         if (directory.empty()) {
             lastCopyDirectory.clear();
         } else {
@@ -13944,16 +13926,9 @@ bool FileSave(FileSaveFlags fSaveFlags)
         }
 
         bool const ok = SaveFileDlg(Globals.hwndMain, filePath, directory);
-        HPATHL hfile_pth = NULL;
         std::wstring savedPath;
         if (ok) {
-            hfile_pth = _SaveDialogSelectedPath(filePath);
-            if (!hfile_pth) {
-                InfoBoxLastError(L"FileSave", ERROR_OUTOFMEMORY);
-                return false;
-            }
             if (!(fSaveFlags & FSF_SaveCopy) && !_ReservePathText(savedPath)) {
-                Path_Release(hfile_pth);
                 InfoBoxLastError(L"FileSave", ERROR_OUTOFMEMORY);
                 return false;
             }
@@ -13964,13 +13939,21 @@ bool FileSave(FileSaveFlags fSaveFlags)
                 InstallFileWatching(false); // terminate
                 fSaveFlags |= FSF_EndSession;
             }
-            fSuccess = FileIO(false, Path_Get(hfile_pth), &fioStatus, FLF_None, fSaveFlags, true);
+            fSuccess = FileIO(false, filePath.c_str(), &fioStatus, FLF_None, fSaveFlags, true);
             
             if (fSuccess) {
                 if (!(fSaveFlags & FSF_SaveCopy)) {
-                    // normalize for consistency with FileLoad (resolve long names, real path)
-                    Path_NormalizeExText(hfile_pth, Paths.WorkingDirectory.c_str(), true, false);
-                    _SetCurrentFile(savedPath, Path_Get(hfile_pth));
+                    // normalize for consistency with FileLoad (resolve long names, real path); best-effort
+                    try {
+                        Path_NormalizeText(filePath, Paths.WorkingDirectory.c_str(), true, false);
+                    }
+                    catch (const std::bad_alloc&) {
+                        DiagLog(L"Save As path normalization failed: out of memory\n");
+                    }
+                    catch (const std::length_error&) {
+                        DiagLog(L"Save As path normalization failed: length limit exceeded\n");
+                    }
+                    _SetCurrentFile(savedPath, filePath.c_str());
                     Flags.bDocViewOnlyFromFileAttr = IsFileReadOnly();
                     UpdateDocumentReadOnlyState();
                     UpdateTitlebar(Globals.hwndMain);
@@ -13980,11 +13963,10 @@ bool FileSave(FileSaveFlags fSaveFlags)
                     }
                     Style_SetLexerFromFile(Globals.hwndEdit, Paths.CurrentFile.c_str());
                 } else {
-                    _RememberSaveCopyDirectory(lastSaveCopyDir, hfile_pth);
+                    _RememberSaveCopyDirectory(lastSaveCopyDir, filePath.c_str());
                 }
             }
         }
-        Path_Release(hfile_pth);
         if (!ok) {
             return false;
         }

@@ -125,7 +125,15 @@ static UINT WINAPI TestGetTempFileNameW(LPCWSTR, LPCWSTR, UINT, LPWSTR output) {
 static BOOL TestPathIsExistingFile(LPCWSTR) { return FALSE; }
 #endif
 static BOOL WINAPI TestDeleteFileW(LPCWSTR) { ++deletedFiles; return TRUE; }
-#if STANDARD_ELEVATED_SNAPSHOT
+#if SNAPSHOT_FILE_TEXT
+static HANDLE TestSnapshotCreateFile(LPCWSTR, DWORD, DWORD, LPSECURITY_ATTRIBUTES, DWORD, DWORD, HANDLE) {
+    ++snapshotReservations;
+    if (!snapshotReservationSuccess) { SetLastError(ERROR_FILE_EXISTS); return INVALID_HANDLE_VALUE; }
+    return reinterpret_cast<HANDLE>(1);
+}
+static bool TestSnapshotDeleteFile(LPCWSTR) { ++deletedSnapshots; return true; }
+static BOOL WINAPI TestCloseHandle(HANDLE) { return TRUE; }
+#elif STANDARD_ELEVATED_SNAPSHOT
 static HANDLE TestSnapshotCreateFile(HPATHL, DWORD, DWORD, LPSECURITY_ATTRIBUTES, DWORD, DWORD, HANDLE) {
     ++snapshotReservations;
     if (!snapshotReservationSuccess) { SetLastError(ERROR_FILE_EXISTS); return INVALID_HANDLE_VALUE; }
@@ -145,7 +153,12 @@ static BOOL WINAPI TestCloseHandle(HANDLE) { return TRUE; }
 #endif
 #define RelaunchElevated TestRelaunch
 #define RELAUNCH_ELEVATED_BUF_ARG L"tmpfbuf="
-#if STANDARD_ELEVATED_SNAPSHOT
+#if SNAPSHOT_FILE_TEXT
+#undef CloseHandle
+#define Path_CreateFilePath TestSnapshotCreateFile
+#define Path_DeleteFilePath TestSnapshotDeleteFile
+#define CloseHandle TestCloseHandle
+#elif STANDARD_ELEVATED_SNAPSHOT
 #undef CloseHandle
 #define Path_CreateFile TestSnapshotCreateFile
 #define Path_DeleteFile TestSnapshotDeleteFile
@@ -263,10 +276,12 @@ int main() {
     CHECK(!DoElevatedRelaunch(&status, true));
     CHECK(!failNew && Globals.dwLastError == ERROR_OUTOFMEMORY && deletedFiles == beforeDeleted + 1);
     CHECK(snapshotSaves == 3 && snapshotLaunches == 2);
+#if !SNAPSHOT_FILE_TEXT
     failHeapAt = 1;
     CHECK(!DoElevatedRelaunch(&status, true));
     CHECK(!failHeapAt && Globals.dwLastError == ERROR_OUTOFMEMORY && deletedFiles == beforeDeleted + 2);
     CHECK(snapshotSaves == 3 && snapshotLaunches == 2);
+#endif
     Paths.CurrentFile = L"C:\\Work\\document.tmp";
     int const previousReservations = snapshotReservations;
     snapshotSaveSuccess = false;

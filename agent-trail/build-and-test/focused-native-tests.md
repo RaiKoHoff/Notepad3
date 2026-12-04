@@ -19,7 +19,7 @@ pwsh -NoProfile -File "$tests\TestTinyExpr.ps1" -Architecture x64
 pwsh -NoProfile -File Build\scripts\Test-Docs.ps1
 ```
 
-For a bounded change, skip `RunModuleTests.ps1`: search `test\test_harness` for the changed signatures, headers and source text, and run the matching runners. Search for the old text too: a `$source.Contains('…')` marker silently disables its test group when that text changes.
+For a bounded change, skip `RunModuleTests.ps1`: search `test\test_harness` for the changed signatures, headers and source text, and run the matching runners. Search for the old text too: a `$source.Contains('…')` marker silently disables its test group when that text changes. Keep `(` out of a marker written inside a double-quoted string: `"… $([int]$source.Contains('Name('))"` is a PowerShell ParserError, while the same marker without the bracket parses.
 
 In fault-injection runners, make a fixture that allocates `static` or build it before arming `failNewAt`. Otherwise the fixture takes the injected `std::bad_alloc` outside the code under test, and the runner exits with 0xC0000409 without printing a failure line. To locate such a crash, rebuild the test with `/Zi` and `/link /DEBUG`, then run `cdb -g -c "kp; q"`. Example: the `static const` fixtures in `TestGrepLaunch` (`test\test_harness\TestRunDialog.cpp`).
 
