@@ -426,6 +426,7 @@ int main()
     CHECK(s_argFilePath == L"C:\\a-long-aliased-startup-argument.txt");
 #endif
     CHECK(_PrepareStartupArgument(L"C:\\long path\\file.txt") == ERROR_SUCCESS);
+#if !STARTUP_SNAPSHOT_TEXT
     HPATHL snapshot = _CopyStartupPath(s_argFilePath);
     CHECK(snapshot && wcscmp(Path_Get(snapshot), s_argFilePath.c_str()) == 0);
     Path_Release(snapshot);
@@ -441,6 +442,7 @@ int main()
     CHECK(_StoreStartupPath(s_argFilePath, longPath) == ERROR_INSUFFICIENT_BUFFER && !failLength);
     CHECK(s_argFilePath == L"previous");
     Path_Release(longPath);
+#endif
 
     s_relaunchElevatedFile = L"old";
     failHeapAt = 1;
@@ -558,6 +560,12 @@ int main()
     s_argFilePath = L"C:\\startup\\file.txt";
     CHECK(!TestStartupNormalize(true) && lookups == 1);
 
+#if STARTUP_SNAPSHOT_TEXT
+    // InitInstance reads the startup paths in place; there is no snapshot to fail.
+    int const snapshotErrors = 0;
+    s_argFilePath.clear();
+#else
+    int const snapshotErrors = 2;
     failHeapAt = 1;
     CHECK(!TestStartupSnapshot(false) && !failHeapAt && errors == oldErrors + 2);
     int const beforeMruSnapshot = diagnostics;
@@ -568,9 +576,10 @@ int main()
     failHeapAt = 3;
     CHECK(!TestStartupSnapshot(false) && !failHeapAt && errors == oldErrors + 3);
     s_IsThisAnElevatedRelaunch = false;
+#endif
 
     failAppAllocAt = 1;
-    CHECK(!_AllocateStartupParams(sizeof(np3params), true) && !failAppAllocAt && errors == oldErrors + 4);
+    CHECK(!_AllocateStartupParams(sizeof(np3params), true) && !failAppAllocAt && errors == oldErrors + snapshotErrors + 2);
     int const beforeMruHandoff = diagnostics;
     failAppAllocAt = 1;
     CHECK(!_AllocateStartupParams(sizeof(np3params), false) && !failAppAllocAt && diagnostics == beforeMruHandoff + 1);

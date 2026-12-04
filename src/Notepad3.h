@@ -84,7 +84,7 @@ np3params, *LPnp3params;
 //==== Function Declarations ==================================================
 bool InitApplication(const HINSTANCE hInstance);
 //~bool InitToolbarWndClass(const HINSTANCE hInstance);
-HWND InitInstance(const HINSTANCE hInstance, int nCmdShow, bool bAutoLoadMostRecent);
+HWND InitInstance(const HINSTANCE hInstance, int nCmdShow);
 void CreateBars(HWND hwnd, HINSTANCE hInstance);
 WININFO GetFactoryDefaultWndPos(HWND hwnd, const int flagsPos);
 WININFO GetWinInfoByFlag(HWND hwnd, const int flagsPos);

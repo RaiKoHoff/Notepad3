@@ -90,8 +90,11 @@ try {
         if (!$end.Success) { throw "Missing end of $signature" }
         $source.Substring($start, $body + $end.Index + 1 - $start)
     }
+    $startupSnapshotText = [int]!$source.Contains('static HPATHL _CopyStartupPath(')
+    $snapshotHelpers = @('static HPATHL _CopyPathText(', 'static HPATHL _CopyStartupPath(', 'static DWORD _StoreStartupPath(')
     $startupPathHelpers = if ($standardStartup) {
         foreach ($signature in @('static HPATHL _CopyPathText(', 'static HPATHL _CopyStartupPath(', 'static DWORD _StoreStartupPath(', 'static DWORD _PrepareStartupArgument(', 'static DWORD _NormalizeStartupPath(', 'static DWORD _PrepareElevatedStartupPath(', 'static DWORD _PrepareIniFileArgument(', 'static LPnp3params _AllocateStartupParams(')) {
+            if ($startupSnapshotText -and $snapshotHelpers -contains $signature) { continue }
             $start = $source.IndexOf($signature, [StringComparison]::Ordinal)
             if ($start -lt 0) { throw "Missing $signature" }
             $body = $source.IndexOf('{', $start)
@@ -114,6 +117,7 @@ try {
     Add-Content -LiteralPath (Join-Path $temp 'StartupMode.inc') -Encoding utf8 -Value "#define STARTUP_LOOKUP_TEXT $([int]$source.Contains('FindOtherInstance(HWND* phwnd, LPCWSTR path)'))"
     Add-Content -LiteralPath (Join-Path $temp 'StartupMode.inc') -Encoding utf8 -Value "#define STARTUP_APP_TEXT $([int]$source.Contains('Path_GetAppDirectoryText'))"
     Add-Content -LiteralPath (Join-Path $temp 'StartupMode.inc') -Encoding utf8 -Value "#define STARTUP_CURRENT_TEXT $([int]$source.Contains('Path_GetCurrentDirectoryText'))"
+    Add-Content -LiteralPath (Join-Path $temp 'StartupMode.inc') -Encoding utf8 -Value "#define STARTUP_SNAPSHOT_TEXT $startupSnapshotText"
     Set-Content -LiteralPath (Join-Path $temp 'StartupPaths.inc') -Encoding utf8 -Value @($startupPathHelpers, $startupFunctions)
     Set-Content -LiteralPath (Join-Path $temp 'StartupHelpers.inc') -Encoding utf8 -Value ($startupHelpers -join "`n")
     $directoryStart = $source.IndexOf('static DWORD _InitializeStartupDirectories(', [StringComparison]::Ordinal)
@@ -140,8 +144,14 @@ try {
         $paramsType = [regex]::Match($header, '(?ms)^typedef struct np3params \{.*?^np3params, \*LPnp3params;')
         if (!$paramsType.Success) { throw 'Missing startup COPYDATA type' }
         Set-Content -LiteralPath (Join-Path $temp 'StartupParams.inc') -Encoding utf8 -Value $paramsType.Value
-        $initStart = $source.IndexOf('    HPATHL hfile_pth = _CopyStartupPath(s_argFilePath);', [StringComparison]::Ordinal)
-        $initEnd = $source.IndexOf('    // manual (not automatic) reset', $initStart, [StringComparison]::Ordinal)
+        $startupSnapshot = ''
+        if (!$startupSnapshotText) {
+            $initStart = $source.IndexOf('    HPATHL hfile_pth = _CopyStartupPath(s_argFilePath);', [StringComparison]::Ordinal)
+            $initEnd = $source.IndexOf('    // manual (not automatic) reset', $initStart, [StringComparison]::Ordinal)
+            if ($initStart -lt 0 -or $initEnd -lt 0) { throw 'Missing startup snapshot' }
+            $startupSnapshot = 'static HWND TestStartupSnapshot(bool bAutoLoadMostRecent) {' + "`n" + $source.Substring($initStart, $initEnd - $initStart) +
+                "`n" + 'Path_Release(hfile_pth); Path_Release(elevatedPath); return reinterpret_cast<HWND>(1); }'
+        }
         $lookupStart = $source.IndexOf('    if (Flags.bSingleFileInstance && !s_argFilePath.empty()) {', [StringComparison]::Ordinal)
         $lookupEnd = $source.IndexOf('        if (lookup == InstanceLookupResult::Found) {', $lookupStart, [StringComparison]::Ordinal)
         $optionStart = $source.IndexOf('    else if (StrCmpNI(lp1, RELAUNCH_ELEVATED_BUF_ARG,', [StringComparison]::Ordinal)
@@ -163,7 +173,7 @@ try {
         $handoffFirstEnd = $source.IndexOf('                params->flagChangeNotify', $handoffFirst, [StringComparison]::Ordinal)
         $handoffSecond = $source.IndexOf('                LPnp3params params = _AllocateStartupParams(cb, bSetForground);', $handoffFirstEnd, [StringComparison]::Ordinal)
         $handoffSecondEnd = $source.IndexOf('                params->flagChangeNotify', $handoffSecond, [StringComparison]::Ordinal)
-        if ($initStart -lt 0 -or $initEnd -lt 0 -or $lookupStart -lt 0 -or $lookupEnd -lt 0 -or
+        if ($lookupStart -lt 0 -or $lookupEnd -lt 0 -or
             $optionStart -lt 0 -or $optionEnd -lt 0 -or $multiStart -lt 0 -or !$multiEnd.Success -or
             $reportStart -lt 0 -or !$reportEnd.Success -or $earlyStart -lt 0 -or $earlyEnd -lt 0 -or
             $handoffFirst -lt 0 -or $handoffFirstEnd -lt 0 -or $handoffSecond -lt 0 -or $handoffSecondEnd -lt 0) { throw 'Missing startup caller' }
@@ -181,9 +191,7 @@ try {
             'static int TestIniStartup() {',
             $source.Substring($iniStartupStart, $iniStartupEnd - $iniStartupStart),
             'return 0; }',
-            'static HWND TestStartupSnapshot(bool bAutoLoadMostRecent) {',
-            $source.Substring($initStart, $initEnd - $initStart),
-            'Path_Release(hfile_pth); Path_Release(elevatedPath); return reinterpret_cast<HWND>(1); }',
+            $startupSnapshot,
             'static bool TestStartupNormalize(bool bSetForground) { HWND hwnd = NULL;',
             $source.Substring($lookupStart, $lookupEnd - $lookupStart),
             '} return false; }',
@@ -314,6 +322,8 @@ try {
         'static bool _RegisterDropSnapshot(', 'static void _CleanupDropSnapshots(',
         'LRESULT MsgDropFiles('
     )) {
+        # Keep the slot so the index ranges below stay valid.
+        if ($startupSnapshotText -and $snapshotHelpers -contains $signature) { ''; continue }
         $start = $source.IndexOf($signature, [StringComparison]::Ordinal)
         if ($signature -eq 'static bool _IsDropSnapshotPath(') {
             $start = $source.IndexOf($signature, $source.IndexOf('static std::vector<std::wstring> s_dropSnapshots;', [StringComparison]::Ordinal), [StringComparison]::Ordinal)
@@ -484,12 +494,15 @@ try {
         if ($recentStart -lt 0 -or $recentEnd -lt 0) { throw 'Missing recent file command' }
         $recentCommand = $source.Substring($recentStart, $recentEnd - $recentStart)
         $recentText = [int]!$recentCommand.Contains('_CopyStartupPath(filePath)')
-        # _CopyPathText directly precedes _CopyStartupPath; take both.
-        $copyStart = $source.IndexOf('static HPATHL _CopyPathText(', [StringComparison]::Ordinal)
-        $copyBody = $source.IndexOf('{', $source.IndexOf('static HPATHL _CopyStartupPath(', [StringComparison]::Ordinal))
-        $copyEnd = [regex]::Match($source.Substring($copyBody), '(?m)^}')
-        if ($copyStart -lt 0 -or !$copyEnd.Success) { throw 'Missing recent file copy helpers' }
-        $copyHelpers = if ($recentText) { '' } else { $source.Substring($copyStart, $copyBody + $copyEnd.Index + 1 - $copyStart) }
+        $copyHelpers = ''
+        if (!$recentText) {
+            # _CopyPathText directly precedes _CopyStartupPath; take both.
+            $copyStart = $source.IndexOf('static HPATHL _CopyPathText(', [StringComparison]::Ordinal)
+            $copyBody = $source.IndexOf('{', $source.IndexOf('static HPATHL _CopyStartupPath(', [StringComparison]::Ordinal))
+            $copyEnd = [regex]::Match($source.Substring($copyBody), '(?m)^}')
+            if ($copyStart -lt 0 -or !$copyEnd.Success) { throw 'Missing recent file copy helpers' }
+            $copyHelpers = $source.Substring($copyStart, $copyBody + $copyEnd.Index + 1 - $copyStart)
+        }
         Set-Content -LiteralPath (Join-Path $temp 'RecentFileCommand.inc') -Encoding utf8 -Value @(
             $copyHelpers,
             'static void TestRecentFileCommand(HWND hwnd) { switch (IDM_FILE_RECENT) {',

@@ -937,11 +937,6 @@ static HPATHL _CopyPathText(LPCWSTR text)
     return path;
 }
 
-static HPATHL _CopyStartupPath(const std::wstring& text)
-{
-    return _CopyPathText(text.c_str());
-}
-
 // Reserves room for the longest path, so that storing one after file I/O does not allocate.
 static bool _ReservePathText(std::wstring& text)
 {
@@ -972,23 +967,6 @@ static void _SetCurrentFile(std::wstring& reserved, LPCWSTR path)
     catch (const std::length_error&) {
         Paths.CurrentFile.clear();
         InfoBoxLastError(L"CurrentFile", ERROR_OUTOFMEMORY);
-    }
-}
-
-static DWORD _StoreStartupPath(std::wstring& destination, HPATHL path)
-{
-    if (!path || !Path_Get(path)) {
-        return ERROR_OUTOFMEMORY;
-    }
-    try {
-        destination.assign(Path_Get(path));
-        return ERROR_SUCCESS;
-    }
-    catch (const std::bad_alloc&) {
-        return ERROR_OUTOFMEMORY;
-    }
-    catch (const std::length_error&) {
-        return ERROR_INSUFFICIENT_BUFFER;
     }
 }
 
@@ -1718,7 +1696,7 @@ int WINAPI wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance, 
         return 1;
     }
 
-    HWND const hwnd = InitInstance(Globals.hInstance, nShowCmd, bIsAutoLoadMostRecent);
+    HWND const hwnd = InitInstance(Globals.hInstance, nShowCmd);
     if (!hwnd) {
         _CleanUpResources(hwnd, true);
         return 1;
@@ -2225,22 +2203,27 @@ static VOID CALLBACK _DeferMinimizeTimerProc(HWND hwnd, UINT uMsg, UINT_PTR idEv
 
 // An elevated relaunch loads its snapshot but keeps the original path as the current file;
 // that path is copied before loading, so nothing fails afterwards.
-// Kept out of InitInstance, whose __try guards rule out C++ objects (C2712).
-static bool _LoadStartupFile(HPATHL hfile_pth, HPATHL elevatedPath, FileLoadFlags fLoadFlags)
+static bool _LoadStartupFile(FileLoadFlags fLoadFlags)
 {
     if (!s_IsThisAnElevatedRelaunch) {
-        return FileLoad(Path_Get(hfile_pth), fLoadFlags, 0, 0);
+        return FileLoad(s_argFilePath.c_str(), fLoadFlags, 0, 0);
     }
     std::wstring originalPath;
-    if (Path_IsNotEmpty(hfile_pth)) {
-        Path_NormalizeExText(hfile_pth, Paths.WorkingDirectory.c_str(), true, false);
-        DWORD const error = _StoreStartupPath(originalPath, hfile_pth);
-        if (error) {
-            InfoBoxLastError(L"Relaunch", error);
+    if (!s_argFilePath.empty()) {
+        try {
+            originalPath.assign(s_argFilePath);
+            Path_NormalizeText(originalPath, Paths.WorkingDirectory.c_str(), true, false);
+        }
+        catch (const std::bad_alloc&) {
+            InfoBoxLastError(L"Relaunch", ERROR_OUTOFMEMORY);
+            return false;
+        }
+        catch (const std::length_error&) {
+            InfoBoxLastError(L"Relaunch", ERROR_INSUFFICIENT_BUFFER);
             return false;
         }
     }
-    if (!FileLoad(Path_Get(elevatedPath), fLoadFlags, 0, 0)) {
+    if (!FileLoad(s_relaunchElevatedFile.c_str(), fLoadFlags, 0, 0)) {
         return false;
     }
     InstallFileWatching(false);
@@ -2248,32 +2231,49 @@ static bool _LoadStartupFile(HPATHL hfile_pth, HPATHL elevatedPath, FileLoadFlag
     return true;
 }
 
+// Best-effort: on failure the command-line path stays as given.
+// Kept out of InitInstance, whose __try guards rule out C++ objects (C2712).
+static void _CanonicalizeStartupPath()
+{
+    try {
+        Path_CanonicalizeText(s_argFilePath, Paths.WorkingDirectory.c_str());
+    }
+    catch (const std::bad_alloc&) {}
+    catch (const std::length_error&) {}
+}
+
+// Deletes the elevated relaunch snapshot and its possible ".tmp" guard; false if there was none.
+// Kept out of InitInstance, whose __try guards rule out C++ objects (C2712).
+static bool _DeleteElevatedSnapshot()
+{
+    LPCWSTR const snapshot = s_relaunchElevatedFile.c_str();
+    if (!IsExistingFile(Path_GetFileAttributesPath(snapshot))) {
+        return false;
+    }
+    Path_DeleteFilePath(snapshot);
+    try {
+        LPCWSTR const extension = Path_FindExtensionPath(snapshot);
+        std::wstring guard(snapshot, extension ? static_cast<size_t>(extension - snapshot) : wcslen(snapshot));
+        guard.append(L".tmp");
+        if (IsExistingFile(Path_GetFileAttributesPath(guard.c_str()))) {
+            Path_DeleteFilePath(guard.c_str());
+        }
+    }
+    catch (const std::bad_alloc&) {}
+    catch (const std::length_error&) {}
+    return true;
+}
+
 //=============================================================================
 //
 //  InitInstance() - DarkMode already initialized !
 //
-HWND InitInstance(const HINSTANCE hInstance, int nCmdShow, bool bAutoLoadMostRecent)
+HWND InitInstance(const HINSTANCE hInstance, int nCmdShow)
 {
-    HPATHL hfile_pth = _CopyStartupPath(s_argFilePath);
-    if (!hfile_pth && bAutoLoadMostRecent) {
-        DiagLog(L"Startup: unable to prepare recent file path\n");
-        s_argFilePath.clear();
-        hfile_pth = _CopyStartupPath(s_argFilePath);
-    }
-    HPATHL const elevatedPath = s_IsThisAnElevatedRelaunch ? _CopyStartupPath(s_relaunchElevatedFile) : NULL;
-    if (!hfile_pth || (s_IsThisAnElevatedRelaunch && !elevatedPath)) {
-        Path_Release(hfile_pth);
-        Path_Release(elevatedPath);
-        InfoBoxLastError(L"Startup path", ERROR_OUTOFMEMORY);
-        return NULL;
-    }
-
     // manual (not automatic) reset & initial state: not signaled (TRUE, FALSE)
     s_hEventAppIsClosing = CreateEvent(NULL, TRUE, FALSE, NULL);
     if (!IS_VALID_HANDLE(s_hEventAppIsClosing)) {
         InfoBoxLastError(L"CreateEvent(s_hEventAppIsClosing)", GetLastError());
-        Path_Release(hfile_pth);
-        Path_Release(elevatedPath);
         return NULL;
     }
 
@@ -2436,12 +2436,12 @@ HWND InitInstance(const HINSTANCE hInstance, int nCmdShow, bool bAutoLoadMostRec
         fLoadFlags |= Settings.SkipANSICodePageDetection ? FLF_SkipANSICPDetection : FLF_None;
 
         // Open from Directory
-        Path_CanonicalizeExText(hfile_pth, Paths.WorkingDirectory.c_str());
+        _CanonicalizeStartupPath();
 
-        if (!s_IsThisAnElevatedRelaunch && Path_IsExistingDirectory(hfile_pth)) {
-            bOpened = _OpenFileInDirectory(Path_Get(hfile_pth), fLoadFlags);
+        if (!s_IsThisAnElevatedRelaunch && IsExistingDirectory(Path_GetFileAttributesPath(s_argFilePath.c_str()))) {
+            bOpened = _OpenFileInDirectory(s_argFilePath.c_str(), fLoadFlags);
         } else {
-            bOpened = _LoadStartupFile(hfile_pth, elevatedPath, fLoadFlags);
+            bOpened = _LoadStartupFile(fLoadFlags);
             if (bOpened) {
                 if (s_IsThisAnElevatedRelaunch) {
                     ResetFileObservationData(true);
@@ -2451,15 +2451,7 @@ HWND InitInstance(const HINSTANCE hInstance, int nCmdShow, bool bAutoLoadMostRec
                     }
 
                     // check for temp file and delete
-                    if (s_IsThisAnElevatedRelaunch && Path_IsExistingFile(elevatedPath)) {
-                        
-                        Path_DeleteFile(elevatedPath);
-                        
-                        // delete possible .tmp guard
-                        Path_RenameExtension(elevatedPath, L".tmp");
-                        if (Path_IsExistingFile(elevatedPath)) {
-                            Path_DeleteFile(elevatedPath);
-                        }
+                    if (s_IsThisAnElevatedRelaunch && _DeleteElevatedSnapshot()) {
                         SetSaveNeeded(true);
                     }
 
@@ -2623,9 +2615,6 @@ HWND InitInstance(const HINSTANCE hInstance, int nCmdShow, bool bAutoLoadMostRec
     if (Globals.CmdLnFlag_PrintFileAndLeave || IsAppClosing()) {
         CloseApplication();
     }
-
-    Path_Release(hfile_pth);
-    Path_Release(elevatedPath);
 
     // Clean up stale drag-and-drop snapshots left behind by crashed/killed
     // child instances (older than 24 h).

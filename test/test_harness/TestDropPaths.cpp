@@ -198,7 +198,7 @@ int main()
     DropEntry longLeaf;
     CHECK(_PrepareDropEntry(drop, 0, longLeaf) == ERROR_INSUFFICIENT_BUFFER && !longLeaf.isOk);
 
-    HPATHL current = _CopyStartupPath(snapshot.eff);
+    HPATHL current = Path_Allocate(snapshot.eff.c_str());
     Paths.CurrentFile = snapshot.eff;
     CHECK(_RegisterDropSnapshot(Path_Get(current)) && _RegisterDropSnapshot(Path_Get(current)) && s_dropSnapshots.size() == 1);
     failNormalizedCompare = true;
@@ -217,7 +217,7 @@ int main()
     Path_Release(current);
     Paths.CurrentFile.clear();
 
-    HPATHL orphan = _CopyStartupPath(snapshot.eff);
+    HPATHL orphan = Path_Allocate(snapshot.eff.c_str());
     deleted.clear();
     finished = true;
     failHeapAt = 1;
