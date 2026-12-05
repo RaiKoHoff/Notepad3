@@ -1865,8 +1865,10 @@ bool EditSaveFile(
             bool bReplaced = false;
 
             // Try ReplaceFileW first — preserves ACLs, alternate data streams, creation time
-            DWORD const dwOrigAttribs = Path_GetFileAttributesPath(path);
-            if (dwOrigAttribs != INVALID_FILE_ATTRIBUTES) {
+            // A failed query tries ReplaceFile too: only a missing target needs the move.
+            WIN32_FILE_ATTRIBUTE_DATA original;
+            if (Path_QueryAttributesPath(path, &original) != ERROR_SUCCESS ||
+                original.dwFileAttributes != INVALID_FILE_ATTRIBUTES) {
                 bReplaced = Path_ReplaceFilePath(path, wchTempFile);
             }
 

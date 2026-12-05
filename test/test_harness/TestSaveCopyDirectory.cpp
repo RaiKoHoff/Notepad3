@@ -498,13 +498,24 @@ int main()
 
     EditFileIOStatus status = {};
     CHECK(FileIO(true, L"C:\\work\\loaded.txt", &status, FLF_None, FSF_None, true));
-    CHECK(editLoads == 1 && editPath == L"C:\\work\\loaded.txt");
+    CHECK(editLoads == 1 && editPath == L"C:\\work\\loaded.txt" && !Flags.bDocViewOnlyFromFileAttr);
+    {
+        // A failed query keeps the previous view-only state.
+        int const logsBefore = logs;
+        Flags.bDocViewOnlyFromFileAttr = true;
+        queryError = ERROR_ACCESS_DENIED;
+        CHECK(FileIO(true, L"C:\\work\\loaded.txt", &status, FLF_None, FSF_None, true));
+        CHECK(Flags.bDocViewOnlyFromFileAttr && logs == logsBefore + 1);
+        queryError = 0;
+        CHECK(FileIO(true, L"C:\\work\\loaded.txt", &status, FLF_None, FSF_None, true));
+        CHECK(!Flags.bDocViewOnlyFromFileAttr && editLoads == 3);
+    }
     CHECK(FileIO(false, L"C:\\work\\saved.txt", &status, FLF_None, FSF_None, true));
     CHECK(editSaves == 1 && editPath == L"C:\\work\\saved.txt");
     {
         // A NULL path is a caller error, not an allocation failure.
         int const logsBefore = logs;
-        CHECK(!FileIO(true, nullptr, &status, FLF_None, FSF_None, true) && editLoads == 1);
+        CHECK(!FileIO(true, nullptr, &status, FLF_None, FSF_None, true) && editLoads == 3);
         CHECK(Globals.dwLastError == ERROR_INVALID_PARAMETER && logs == logsBefore + 1);
     }
 

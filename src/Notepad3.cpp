@@ -533,9 +533,25 @@ static void CALLBACK MQ_ExecuteNext(HWND hwnd, UINT uMsg, UINT_PTR idEvent, DWOR
 //
 // IsFileReadOnly
 //
+// Sets *readOnly only when the query succeeds.
+static DWORD _QueryFileReadOnly(LPCWSTR path, bool* readOnly)
+{
+    WIN32_FILE_ATTRIBUTE_DATA attributes;
+    DWORD const queried = Path_QueryAttributesPath(path, &attributes);
+    if (queried != ERROR_SUCCESS) {
+        DiagLog(L"Read-only attribute query failed: %lu\n", queried);
+        return queried;
+    }
+    *readOnly = IsReadOnly(attributes.dwFileAttributes);
+    return ERROR_SUCCESS;
+}
+
+// False also when the query fails.
 static bool IsFileReadOnly()
 {
-    return (!Paths.CurrentFile.empty() ? IsReadOnly(Path_GetFileAttributesPath(Paths.CurrentFile.c_str())) : false);
+    bool readOnly = false;
+    if (!Paths.CurrentFile.empty()) { (void)_QueryFileReadOnly(Paths.CurrentFile.c_str(), &readOnly); }
+    return readOnly;
 }
 
 void UpdateDocumentReadOnlyState()
@@ -6435,7 +6451,13 @@ static bool _HandleFileCommands(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lPar
 
     case IDM_FILE_READONLY:
         if (!Paths.CurrentFile.empty()) {
-            DWORD dwFileAttributes = Path_GetFileAttributesPath(Paths.CurrentFile.c_str());
+            WIN32_FILE_ATTRIBUTE_DATA attributes;
+            DWORD const queried = Path_QueryAttributesPath(Paths.CurrentFile.c_str(), &attributes);
+            if (queried != ERROR_SUCCESS) {
+                InfoBoxLastError(Paths.CurrentFile.c_str(), queried);
+                break;
+            }
+            DWORD dwFileAttributes = attributes.dwFileAttributes;
             if (IsReadOnly(dwFileAttributes)) {
                 dwFileAttributes = (dwFileAttributes & ~FILE_ATTRIBUTE_READONLY);
             } else {
@@ -6446,7 +6468,7 @@ static bool _HandleFileCommands(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lPar
                 Path_GetDisplayNamePath(szDisplayName, COUNTOF(szDisplayName), Paths.CurrentFile.c_str(), NULL, false);
                 InfoBoxLng(MB_ICONWARNING, NULL, IDS_MUI_READONLY_MODIFY, szDisplayName);
             } else {
-                Flags.bDocViewOnlyFromFileAttr = IsFileReadOnly();
+                (void)_QueryFileReadOnly(Paths.CurrentFile.c_str(), &Flags.bDocViewOnlyFromFileAttr);
                 UpdateDocumentReadOnlyState();
             }
             if (Flags.bSettingsFileSoftLocked) {
@@ -13070,7 +13092,8 @@ bool FileIO(bool fLoad, LPCWSTR path, EditFileIOStatus* status,
     if (fLoad) {
         bSuccess = EditLoadFile(Globals.hwndEdit, path, status, fLoadFlags, bSetSavePoint);
         if (bSuccess) {
-            Flags.bDocViewOnlyFromFileAttr = IsReadOnly(Path_GetFileAttributesPath(path));
+            // A failed query keeps the previous view-only state.
+            (void)_QueryFileReadOnly(path, &Flags.bDocViewOnlyFromFileAttr);
         }
         UpdateDocumentReadOnlyState();
     }
@@ -13921,7 +13944,7 @@ bool FileSave(FileSaveFlags fSaveFlags)
                         DiagLog(L"Save As path normalization failed: length limit exceeded\n");
                     }
                     _SetCurrentFile(savedPath, filePath.c_str());
-                    Flags.bDocViewOnlyFromFileAttr = IsFileReadOnly();
+                    (void)_QueryFileReadOnly(Paths.CurrentFile.c_str(), &Flags.bDocViewOnlyFromFileAttr);
                     UpdateDocumentReadOnlyState();
                     UpdateTitlebar(Globals.hwndMain);
                     _SetEnumWindowsItems(Globals.hwndMain);

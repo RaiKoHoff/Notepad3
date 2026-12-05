@@ -324,7 +324,7 @@ try {
     )
     $fileLoadStart = $source.IndexOf('static bool _FileLoad(LPCWSTR path,', [StringComparison]::Ordinal)
     if ($fileLoadStart -lt 0) { throw 'Missing _FileLoad' }
-    $functions = foreach ($signature in @('static bool _ReservePathText(', 'static void _SetCurrentFile(',
+    $functions = foreach ($signature in @('static DWORD _QueryFileReadOnly(', 'static bool _ReservePathText(', 'static void _SetCurrentFile(',
                                           'bool FileIO(bool fLoad, LPCWSTR path,', 'bool FileLoad(LPCWSTR path,', 'bool FileReload(')) {
         $start = $source.IndexOf($signature, [StringComparison]::Ordinal)
         if ($start -lt 0) { throw "Missing $signature" }
@@ -345,14 +345,14 @@ try {
         $source.Substring($start, $end - $start)
     }
     # The public FileLoad/FileReload wrappers call a _FileLoad that records the prepared path.
-    $fileLoadText = $functions[0..2] + @(
+    $fileLoadText = $functions[0..3] + @(
         'static std::wstring testLoadedPath;',
         'static size_t testReservedCapacity;',
         'static bool TestLoadPath(LPCWSTR path, FileLoadFlags fLoadFlags) {',
         'bool const bReloadFile = (fLoadFlags & FLF_Reload);') + $fragments + @(
         'testReservedCapacity = loadedPath.capacity(); testLoadedPath = openPath; return true;', '}',
         'static bool _FileLoad(LPCWSTR path, const FileLoadFlags fLoadFlags, const DocPos, const DocLn) {',
-        'testLoadedPath.clear(); return TestLoadPath(path, fLoadFlags); }') + $functions[3..4]
+        'testLoadedPath.clear(); return TestLoadPath(path, fLoadFlags); }') + $functions[4..5]
     $queryStart = $source.IndexOf('    // A failed query must not offer to create', $fileLoadStart, [StringComparison]::Ordinal)
     $queryEnd = if ($queryStart -ge 0) { $source.IndexOf('    // Ask to create a new file...', $queryStart, [StringComparison]::Ordinal) } else { -1 }
     if ($queryStart -lt 0 -or $queryEnd -lt 0) { throw 'Missing FileLoad create query' }
