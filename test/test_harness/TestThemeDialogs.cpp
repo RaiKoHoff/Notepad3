@@ -73,9 +73,7 @@ static bool FileSaveDlg(HWND, std::wstring& path, LPCWSTR initial, LPCWSTR filte
     if (dialogResult) { path = L"C:\\Themes\\theme.ini"; }
     return dialogResult;
 }
-static bool _Style_ImportFromFile(LPCWSTR path, bool* preparationFailed) {
-    *preparationFailed = failPathCopy;
-    if (failPathCopy) { return false; }
+static bool Style_ImportFromFile(LPCWSTR path) {
     wcscpy_s(operationPath, path);
     ++imports;
     return operationResult;
@@ -119,12 +117,10 @@ int main() {
     operationResult = false;
     CHECK(!Style_Export(nullptr));
     CHECK(saves == 1 && exports == 1 && errors == 1);
-    for (bool save : { false, true }) {
-        Reset();
-        failPathCopy = true;
-        CHECK(!(save ? Style_Export(nullptr) : Style_Import(nullptr)));
-        CHECK(opens + saves == 1 && imports == 0 && exports == 0 && errors == 1 && reportedError == ERROR_OUTOFMEMORY);
-    }
+    Reset();
+    failPathCopy = true;
+    CHECK(!Style_Export(nullptr));
+    CHECK(saves == 1 && exports == 0 && errors == 1 && reportedError == ERROR_OUTOFMEMORY);
     Reset();
     maximumFilter = true;
     CHECK(Style_Import(nullptr));

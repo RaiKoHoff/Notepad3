@@ -86,11 +86,11 @@ try {
         if (!$end.Success) { throw "Missing end of $signature" }
         $source.Substring($start, $body + $end.Index + 1 - $start)
     }
-    $importStart = $source.IndexOf('static bool _Style_ImportFromFile(LPCWSTR path, bool* preparationFailed)', $source.IndexOf('bool Style_ImportFromFile(', [StringComparison]::Ordinal), [StringComparison]::Ordinal)
+    $importStart = $source.IndexOf('bool Style_ImportFromFile(LPCWSTR path)', [StringComparison]::Ordinal)
     $importBody = $source.IndexOf('{', $importStart)
     $importEnd = [regex]::Match($source.Substring($importBody), '(?m)^}')
     if ($importStart -lt 0 -or !$importEnd.Success) { throw 'Missing theme file import' }
-    $importFunction = $source.Substring($importStart, $importBody + $importEnd.Index + 1 - $importStart).Replace('static bool _Style_ImportFromFile(', 'static bool TestRealImport(')
+    $importFunction = $source.Substring($importStart, $importBody + $importEnd.Index + 1 - $importStart).Replace('bool Style_ImportFromFile(', 'static bool TestRealImport(')
     $exportStart = $source.IndexOf('static bool _Style_ExportToFile(LPCWSTR path, bool bForceAll, bool* preparationFailed)', $source.IndexOf('bool Style_ExportToFile(', [StringComparison]::Ordinal), [StringComparison]::Ordinal)
     $exportBody = $source.IndexOf('{', $exportStart)
     $exportEnd = [regex]::Match($source.Substring($exportBody), '(?m)^}')

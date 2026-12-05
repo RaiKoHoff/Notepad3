@@ -443,7 +443,6 @@ static bool _BuildThemesDirectoryPath(std::wstring& themesDir)
     return false;
 }
 
-static bool _Style_ImportFromFile(LPCWSTR path, bool* preparationFailed);
 static bool _Style_ExportToFile(LPCWSTR path, bool bForceAll, bool* preparationFailed);
 
 
@@ -492,7 +491,13 @@ static void _FillThemesMenuTable()
 
     /// names are filled by Style_InsertThemesMenu()
 
-    if (!IsExistingDirectory(Path_GetFileAttributesPath(themesDir.c_str()))) {
+    WIN32_FILE_ATTRIBUTE_DATA attributes;
+    DWORD const queried = Path_QueryAttributesPath(themesDir.c_str(), &attributes);
+    if (queried != ERROR_SUCCESS) {
+        DiagLog(L"Themes: unable to query themes directory\n");
+        return;
+    }
+    if (!IsExistingDirectory(attributes.dwFileAttributes)) {
         return;
     }
 
@@ -647,9 +652,18 @@ bool Style_DynamicThemesMenuCmd(int cmd)
                 }
             }
         } else {
+            // A failed query abandons the switch rather than drop the current theme's changes.
             LPCWSTR const current = Theme_Files[Globals.uCurrentThemeIndex].styleFilePath.c_str();
-            if (*current && IsExistingFile(Path_GetFileAttributesPath(current))) {
-                _Style_ExportToFile(current, true, &preparationFailed);
+            if (*current) {
+                WIN32_FILE_ATTRIBUTE_DATA attributes;
+                DWORD const error = Path_QueryAttributesPath(current, &attributes);
+                if (error != ERROR_SUCCESS) {
+                    InfoBoxLastError(L"Theme path", error);
+                    return false;
+                }
+                if (IsExistingFile(attributes.dwFileAttributes)) {
+                    _Style_ExportToFile(current, true, &preparationFailed);
+                }
             }
         }
         if (preparationFailed) {
@@ -660,11 +674,18 @@ bool Style_DynamicThemesMenuCmd(int cmd)
 
     ResetIniFileCache();
     LPCWSTR const selected = iThemeIdx >= 0 ? Theme_Files[iThemeIdx].styleFilePath.c_str() : L"";
-    bool preparationFailed = false;
-    bool const result = iThemeIdx < 0 ? Style_ImportTheme(iThemeIdx) :
-        (*selected && IsExistingFile(Path_GetFileAttributesPath(selected)) && _Style_ImportFromFile(selected, &preparationFailed));
-    if (preparationFailed) {
-        InfoBoxLastError(L"Theme path", ERROR_OUTOFMEMORY);
+    bool result = false;
+    if (iThemeIdx < 0) {
+        result = Style_ImportTheme(iThemeIdx);
+    }
+    else if (*selected) {
+        WIN32_FILE_ATTRIBUTE_DATA attributes;
+        DWORD const error = Path_QueryAttributesPath(selected, &attributes);
+        if (error != ERROR_SUCCESS) {
+            InfoBoxLastError(L"Theme path", error);
+            return false;
+        }
+        result = IsExistingFile(attributes.dwFileAttributes) && Style_ImportFromFile(selected);
     }
 
     if (result) {
@@ -814,11 +835,7 @@ bool Style_Import(HWND hwnd)
     if (FileOpenDlg(hwnd, filePath, themesDir.c_str(), filter.c_str(), L"ini",
             FOS_FILEMUSTEXIST | FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR |
             FOS_DONTADDTORECENT | FOS_SHAREAWARE)) {
-        bool preparationFailed = false;
-        result = _Style_ImportFromFile(filePath.c_str(), &preparationFailed);
-        if (preparationFailed) {
-            InfoBoxLastError(L"Style_Import", ERROR_OUTOFMEMORY);
-        }
+        result = Style_ImportFromFile(filePath.c_str());
     }
 
     return result;
@@ -1206,12 +1223,6 @@ static void _ReadFromIniCache() {
 //
 bool Style_ImportFromFile(LPCWSTR path)
 {
-    return _Style_ImportFromFile(path, NULL);
-}
-
-static bool _Style_ImportFromFile(LPCWSTR path, bool* preparationFailed)
-{
-    if (preparationFailed) { *preparationFailed = false; }
     if (!path) {
         assert("Style_ImportFromFile: path must be non-null" && false);
         return false;
@@ -1243,7 +1254,13 @@ bool Style_ImportTheme(const int iThemeIdx) {
     default:
         if ((iThemeIdx >= 0) && (iThemeIdx < (int)ThemeItems_CountOf()) && !Theme_Files[iThemeIdx].styleFilePath.empty()) {
             LPCWSTR const path = Theme_Files[iThemeIdx].styleFilePath.c_str();
-            return IsExistingFile(Path_GetFileAttributesPath(path)) && Style_ImportFromFile(path);
+            WIN32_FILE_ATTRIBUTE_DATA attributes;
+            DWORD const error = Path_QueryAttributesPath(path, &attributes);
+            if (error != ERROR_SUCCESS) {
+                InfoBoxLastError(L"Theme path", error);
+                return false;
+            }
+            return IsExistingFile(attributes.dwFileAttributes) && Style_ImportFromFile(path);
         }
         break;
     }
@@ -1462,6 +1479,11 @@ static bool _Style_ExportToFile(LPCWSTR path, bool bForceAll, bool* preparationF
         exportPath.assign(path);
     }
     catch (const std::bad_alloc&) {
+        if (preparationFailed) { *preparationFailed = true; }
+        DiagLog(L"Themes: unable to prepare theme export path\n");
+        return false;
+    }
+    catch (const std::length_error&) {
         if (preparationFailed) { *preparationFailed = true; }
         DiagLog(L"Themes: unable to prepare theme export path\n");
         return false;

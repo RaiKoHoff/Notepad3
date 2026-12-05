@@ -235,6 +235,10 @@ Stage 6 batches in recorded order. Limitations still open are tracked in the [pl
   - `DialogGrepWin` reports a failed query of the configured or `%APPDATA%` executable, of the final executable check and of the INI file through `InfoBoxLastError` and does not launch, instead of "grepWin not found" or a launch with the arguments for a missing INI file.
   - `TestOpenDialogDirectory` covers failed and out-of-memory queries for the history and fallback directories; `TestRunDialog` covers a failed query at each grepWin probe.
   - The two-way Debug Win32/x64 symbol check is clean, Release Win32/x64 `ClCompile` passed without warnings, and `test\RunTests.ps1 -Suite all -Architecture x86,x64` passed all 44 runs. The linked Notepad3 build remains unverified.
+- Checked attribute query, themes, approved: `Style_DynamicThemesMenuCmd` and `Style_ImportTheme` report a failed query through `InfoBoxLastError` and abandon the switch, so a failed probe of the current theme no longer skips saving its changes. Startup's `Style_ImportTheme` call can show that error too. `_FillThemesMenuTable` logs a failed directory query and lists no themes; `Style_ExportToFile`'s pre-create probe stays, since its `OPEN_ALWAYS` create cannot overwrite.
+  - `_Style_ImportFromFile` never set `*preparationFailed`, and it allocates nothing it could report (its normalized comparison absorbs allocation failures), so its parameter, the `Style_Import` out-of-memory report and the private function go; callers use `Style_ImportFromFile`. `_Style_ExportToFile` also catches `std::length_error` for its path copy.
+  - `TestThemePaths` covers failed queries for the scan, both switch probes and `Style_ImportTheme`, and the export path's length failure; `TestStyles.ps1` extracts `Style_ImportFromFile`, and `TestThemeDialogs` drops the dead import case.
+  - The two-way Debug Win32/x64 symbol check is clean, Release Win32/x64 `ClCompile` passed without warnings, and `test\RunTests.ps1 -Suite all -Architecture x86,x64` passed all 44 runs. The linked Notepad3 build remains unverified.
 
 ## Completed conversion and integration stages
 
