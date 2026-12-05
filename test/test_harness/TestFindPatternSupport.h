@@ -19,7 +19,6 @@ void* operator new(size_t size) {
 void operator delete(void* p) noexcept { std::free(p); }
 void operator delete(void* p, size_t) noexcept { std::free(p); }
 
-extern "C" {
 #include "TestFindReplaceSupport.h"
 #include "FindReplace.h"
 #include "../../language/common_res.h"
@@ -52,10 +51,10 @@ SETTINGS_T Settings;
 PATHS_T Paths;
 HANDLE g_hndlScintilla;
 
-int timsort(void*, size_t, size_t, int (*)(const void*, const void*)) { std::abort(); }
-extern "C++" DWORD InfoBoxLastError(LPCWSTR, DWORD) { std::abort(); }
-extern "C++" DWORD GetWindowsBuildNumber(LPDWORD, LPDWORD) { std::abort(); }
-LRESULT WINAPI Scintilla_DirectFunction(HANDLE, UINT, WPARAM, LPARAM) { std::abort(); }
+extern "C" int timsort(void*, size_t, size_t, int (*)(const void*, const void*)) { std::abort(); }
+DWORD InfoBoxLastError(LPCWSTR, DWORD) { std::abort(); }
+DWORD GetWindowsBuildNumber(LPDWORD, LPDWORD) { std::abort(); }
+extern "C" LRESULT WINAPI Scintilla_DirectFunction(HANDLE, UINT, WPARAM, LPARAM) { std::abort(); }
 
 static int diagnostics;
 void TestPatternDiagLog(const wchar_t*, ...) { ++diagnostics; }
@@ -82,10 +81,10 @@ size_t SciCall_GetSelText(const char* text) {
 }
 void EditSelectWordAtPos(DocPos, bool) { std::abort(); }
 #ifndef TEST_FIND_PREPARE
-extern "C++" LPEDITFINDREPLACE FindReplacePrepare() { ++prepared; return &selectionData; }
-extern "C++" void ReleaseEFR(LPEDITFINDREPLACE) {}
+LPEDITFINDREPLACE FindReplacePrepare() { ++prepared; return &selectionData; }
+void ReleaseEFR(LPEDITFINDREPLACE) {}
 #else
-extern "C++" { int g_flagMatchText; }
+int g_flagMatchText;
 #endif
 
 static LPCWSTR clipboardText = L"";
@@ -227,4 +226,3 @@ static void _DelayMarkAll(int) { ++dialogMarkRequests; }
 #define MRU_Add TestSyncMRUAdd
 #define ComboBox_SetTextW TestSyncComboBoxSetText
 #endif
-}

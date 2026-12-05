@@ -16,7 +16,6 @@
 
 #include "TypeDefs.h"
 
-extern "C++" {
 
 typedef struct {
     RECT windowRect;
@@ -53,6 +52,5 @@ void EditClearAllOccurrenceMarkers(HWND hwnd);
 void EditSelectionMultiSelectAll(void);
 void EditSelectionMultiSelectAllEx(HWND hwnd, CLPCEDITFINDREPLACE edFndRpl);
 
-} // extern "C++"
 
 #endif //_NP3_FINDREPLACE_H_

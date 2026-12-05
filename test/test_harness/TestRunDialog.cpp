@@ -8,18 +8,14 @@
 #include <new>
 #include <stdexcept>
 #include <climits>
-extern "C" {
 #include "..\..\src\Helpers.h"
 #include "..\..\src\PathLib.h"
 #include "..\..\src\VersionEx.h"
-}
 
-extern "C" {
 SETTINGS_T Settings{};
 GLOBALS_T Globals{};
 PATHS_T Paths{};
 SETTINGS2_T Settings2{};
-}
 
 #include "RunHelpers.inc"
 #include "RunFilter.inc"
@@ -91,7 +87,7 @@ void* operator new(size_t size) {
 void operator delete(void* memory) noexcept { std::free(memory); }
 void operator delete(void* memory, size_t) noexcept { std::free(memory); }
 
-extern "C" DWORD WINAPI TestRunExpandEnvironmentStringsW(LPCWSTR input, LPWSTR output, DWORD size) {
+DWORD WINAPI TestRunExpandEnvironmentStringsW(LPCWSTR input, LPWSTR output, DWORD size) {
     if (failExpansionAt && --failExpansionAt == 0) {
         SetLastError(ERROR_NOT_ENOUGH_MEMORY);
         return 0;
@@ -102,7 +98,7 @@ extern "C" DWORD WINAPI TestRunExpandEnvironmentStringsW(LPCWSTR input, LPWSTR o
     }
     return ExpandEnvironmentStringsW(input, output, size);
 }
-extern "C" HRESULT WINAPI TestRunGetKnownFolderPath(REFKNOWNFOLDERID folder, DWORD flags, HANDLE token, PWSTR* output) {
+HRESULT WINAPI TestRunGetKnownFolderPath(REFKNOWNFOLDERID folder, DWORD flags, HANDLE token, PWSTR* output) {
     if (failKnownFolder) {
         *output = nullptr;
         return E_OUTOFMEMORY;
@@ -121,14 +117,14 @@ extern "C" HRESULT WINAPI TestRunGetKnownFolderPath(REFKNOWNFOLDERID folder, DWO
     }
     return SHGetKnownFolderPath(folder, flags, token, output);
 }
-extern "C" DWORD WINAPI TestRunGetCurrentDirectoryW(DWORD size, LPWSTR output) {
+DWORD WINAPI TestRunGetCurrentDirectoryW(DWORD size, LPWSTR output) {
     if (failCurrentDirectory) {
         SetLastError(failCurrentDirectory == 1 ? ERROR_OUTOFMEMORY : ERROR_PATH_NOT_FOUND);
         return 0;
     }
     return GetCurrentDirectoryW(size, output);
 }
-extern "C" DWORD WINAPI TestRunGetModuleFileNameW(HMODULE module, LPWSTR output, DWORD size) {
+DWORD WINAPI TestRunGetModuleFileNameW(HMODULE module, LPWSTR output, DWORD size) {
     if (failModuleFileName) {
         SetLastError(ERROR_OUTOFMEMORY);
         return 0;

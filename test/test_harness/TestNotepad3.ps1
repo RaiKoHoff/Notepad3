@@ -33,13 +33,11 @@ try {
     $extracted = Join-Path $temp ('Notepad3Formatting' + [IO.Path]::GetExtension($Notepad3Source))
     Set-Content -LiteralPath $extracted -Encoding utf8 -Value @(
         '#include "TestNotepad3Support.h"',
-        'extern "C" {',
         $mode.Value,
         'static TE_OUT_MODE_T s_iTinyExprOutMode = TE_OUT_DEC;',
         ($constants -join "`n"),
         ($functions -join "`n"),
-        'void TestSetTinyExprMode(int mode) { s_iTinyExprOutMode = (TE_OUT_MODE_T)mode; }',
-        '}'
+        'void TestSetTinyExprMode(int mode) { s_iTinyExprOutMode = (TE_OUT_MODE_T)mode; }'
     )
     $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
     $vs = & $vswhere -latest -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
@@ -445,11 +443,11 @@ try {
     & (Join-Path $temp 'TestToolbarPaths.exe')
     if ($LASTEXITCODE -ne 0) { throw "Toolbar path tests failed: $LASTEXITCODE" }
 
-    $definitions = [regex]::Match($source, '(?ms)^extern "C\+\+" \{\r?\nstd::wstring g_tchToolbarBitmap;\r?\nstd::wstring g_tchToolbarBitmapHot;\r?\nstd::wstring g_tchToolbarBitmapDisabled;\r?\n\}')
+    $definitions = [regex]::Match($source, '(?m)^std::wstring g_tchToolbarBitmap;\r?\nstd::wstring g_tchToolbarBitmapHot;\r?\nstd::wstring g_tchToolbarBitmapDisabled;')
     $declarations = [regex]::Match($config, '(?ms)^extern std::wstring g_tchToolbarBitmap;\r?\nextern std::wstring g_tchToolbarBitmapHot;\r?\nextern std::wstring g_tchToolbarBitmapDisabled;')
     if (!$definitions.Success -or !$declarations.Success) { throw 'Missing toolbar cross-unit declarations' }
     Set-Content -LiteralPath (Join-Path $temp 'ToolbarDefinitions.cpp') -Encoding utf8 -Value @(
-        '#include <string>', 'extern "C" {', $definitions.Value, '}'
+        '#include <string>', $definitions.Value
     )
     Set-Content -LiteralPath (Join-Path $temp 'ToolbarDeclarations.cpp') -Encoding utf8 -Value @(
         '#include <string>', $declarations.Value,

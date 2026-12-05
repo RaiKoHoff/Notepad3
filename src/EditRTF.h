@@ -21,13 +21,11 @@
 
 #include <windows.h>
 
-extern "C++" {
 
 // Copy current selection as RTF + UTF-16 plain text to clipboard.
 // If selection is empty, falls back to the whole document.
 // No-op on empty document.
 void EditCopyAsRTF(HWND hwnd);
 
-} // extern "C++"
 
 #endif // _NP3_EDIT_RTF_H_

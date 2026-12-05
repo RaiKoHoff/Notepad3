@@ -9,7 +9,6 @@
 #include <string>
 #include "..\..\language\common_res.h"
 
-extern "C" {
 #include "..\..\src\Helpers.h"
 #include "..\..\src\PathLib.h"
 GLOBALS_T Globals{};
@@ -17,7 +16,6 @@ PATHS_T Paths{};
 FLAGS_T Flags{};
 SETTINGS_T Settings{};
 SETTINGS2_T Settings2{};
-}
 
 static bool failNew;
 static int failNewAfter;

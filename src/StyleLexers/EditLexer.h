@@ -3,7 +3,6 @@
 #include "TypeDefs.h"
 #include "Scintilla.h"
 
-extern "C++" {
 
 // -----------------------------------------------------------------------------
 
@@ -197,4 +196,3 @@ void Lexer_SetLexerSpecificProperties(const int lexerId);
 
 // -----------------------------------------------------------------------------
 
-} // extern "C++"

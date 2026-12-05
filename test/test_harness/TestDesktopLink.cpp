@@ -6,14 +6,12 @@
 #include <string>
 #include <new>
 #include <stdexcept>
-extern "C" {
 #include "PathLib.h"
 SETTINGS_T Settings{};
 void TestFailNew(int at);
 bool TestNewFailed();
 void TestFailLength();
 bool TestLengthFailed();
-}
 
 static IShellLinkWVtbl linkVtbl{};
 static IPersistFileVtbl persistVtbl{};

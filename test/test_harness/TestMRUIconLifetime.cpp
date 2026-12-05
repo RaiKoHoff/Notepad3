@@ -1,10 +1,8 @@
 #include "TestMRUIconSupport.h"
 #include <cstdio>
 #include <cstdlib>
-extern "C" {
 #include "Dlapi.h"
 GLOBALS_T Globals{};
-}
 
 static int failNewAt;
 static bool failLength;
@@ -36,7 +34,7 @@ void operator delete(void* memory) noexcept {
 void operator delete(void* memory, size_t) noexcept { operator delete(memory); }
 
 void DiagLog(const wchar_t*, ...) { ++diagnostics; }
-extern "C" DWORD_PTR WINAPI TestMRUGetFileInfo(LPCWSTR path, DWORD, SHFILEINFOW* info, UINT, UINT) {
+DWORD_PTR WINAPI TestMRUGetFileInfo(LPCWSTR path, DWORD, SHFILEINFOW* info, UINT, UINT) {
     lookupValid = path && wcscmp(path, expectedPath) == 0;
     SetEvent(lookupStarted);
     if (WaitForSingleObject(finishLookup, 5000) != WAIT_OBJECT_0) { lookupValid = false; }

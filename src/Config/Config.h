@@ -21,7 +21,6 @@
 #include "PathLib.h"
 #include "Helpers.h"
 
-extern "C++" {
 
 //==== Ini-File Handling =============================================
 
@@ -107,7 +106,7 @@ bool      MRU_Destroy(LPMRULIST pmru);
 bool      MRU_Add(LPMRULIST pmru, LPCWSTR pszNew, cpi_enc_t iEnc, DocPos iPos, DocPos iSelAnc, LPCWSTR pszBookMarks);
 bool      MRU_FindPath(LPMRULIST pmru, LPCWSTR path, int* iIndex);
 bool      MRU_AddPath(LPMRULIST pmru, LPCWSTR path, bool bRelativePath, bool bUnexpandMyDocs, cpi_enc_t iEnc, DocPos iPos, DocPos iSelAnc, LPCWSTR pszBookMarks);
-extern "C++" bool MRU_AddPathChecked(LPMRULIST pmru, LPCWSTR path, bool bRelativePath, bool bUnexpandMyDocs, cpi_enc_t iEnc, DocPos iPos, DocPos iSelAnc, LPCWSTR pszBookMarks, bool* alreadyInList);
+bool MRU_AddPathChecked(LPMRULIST pmru, LPCWSTR path, bool bRelativePath, bool bUnexpandMyDocs, cpi_enc_t iEnc, DocPos iPos, DocPos iSelAnc, LPCWSTR pszBookMarks, bool* alreadyInList);
 bool      MRU_Delete(LPMRULIST pmru, int iIndex);
 bool      MRU_Empty(LPMRULIST pmru, bool bExceptLeast, bool bDelete);
 int       MRU_Enum(LPMRULIST pmru, int iIndex, LPWSTR pszItem, int cchItem);
@@ -121,12 +120,8 @@ bool      MRU_MergeSave(LPMRULIST pmru, bool bAddFiles, bool bRelativePath, bool
 extern const WCHAR* const g_CodeFontPrioList[10];
 extern const WCHAR* const g_TextFontPrioList[7];
 
-}
 
-//==== Ini-File Handling (C++ linkage) ========================================
-
-// Explicit: some includers wrap their includes in extern "C".
-extern "C++" {
+//==== Ini-File Handling ======================================================
 
 // An empty or null INI path means "no settings file".
 // Return a Win32 error only when Paths.IniFile cannot be copied or stored; a missing file is not an error.
@@ -168,7 +163,6 @@ bool IniFileDelete(LPCWSTR iniPath, LPCWSTR lpSectionName, LPCWSTR lpKeyName, bo
 typedef void (CALLBACK* IterSectionFunc_t)(LPCWSTR key, LPCWSTR value);
 bool IniFileIterateSection(LPCWSTR iniPath, LPCWSTR lpSectionName, IterSectionFunc_t callBack);
 
-}
 
 
 #endif //_NP3_CONFIG_H_

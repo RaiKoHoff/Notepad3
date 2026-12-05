@@ -10,7 +10,6 @@
 #include <string>
 #include <vector>
 
-extern "C" {
 #include "..\..\src\Helpers.h"
 #include "..\..\src\PathLib.h"
 GLOBALS_T Globals{};
@@ -19,7 +18,6 @@ FLAGS_T Flags{};
 SETTINGS_T Settings{};
 SETTINGS2_T Settings2{};
 CONSTANTS_T const Constants{};
-}
 
 static bool failNew;
 static int failNewAt;

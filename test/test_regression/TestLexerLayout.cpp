@@ -2,9 +2,7 @@
 #include <string.h>
 #include <wchar.h>
 
-extern "C" {
 #include "StyleLexers\StyleLexers.h"
-}
 
 #define COUNTOF(value) ARRAYSIZE(value)
 

@@ -7,7 +7,6 @@
 #include <new>
 #include <stdexcept>
 #include <vector>
-extern "C" {
 #include "..\..\src\Helpers.h"
 #include "..\..\src\PathLib.h"
 #include "..\..\src\Encoding.h"
@@ -18,7 +17,6 @@ FLAGS_T Flags{};
 SETTINGS_T Settings{};
 SETTINGS2_T Settings2{};
 CONSTANTS_T const Constants{};
-}
 
 static bool failNew;
 static int failNewAt;

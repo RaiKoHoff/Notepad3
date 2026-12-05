@@ -28,7 +28,6 @@
 #include <stdexcept>
 #include <string>
 
-extern "C" {
 
 #include "Helpers.h"
 
@@ -43,7 +42,6 @@ extern "C" {
 #include "Version.h"
 
 #include "Scintilla.h"
-} // extern "C"
 
 
 //=============================================================================
@@ -611,7 +609,6 @@ bool IsRunAsAdmin()
 }
 
 #if defined(BACKGROUND_WORKER)
-extern "C++" {
 void BackgroundWorker_Init(BackgroundWorker* worker, HWND hwnd, LPCWSTR filePath)
 {
     if (worker) {
@@ -675,7 +672,6 @@ void BackgroundWorker_Destroy(BackgroundWorker* worker)
 }
 
 // inline bool BackgroundWorker_Continue(BackgroundWorker* worker);
-}
 #endif
 
 //=============================================================================
@@ -1598,7 +1594,7 @@ static bool _TryMarkdownLinkSpan(DocPos pos, DocPos lineStart, DocPos lineEnd,
 //  grabs `url` rather than expanding outward.
 //  Returns false after reporting an extraction failure.
 //
-extern "C++" bool ExtractSelectionOrTokenAtCaret(std::wstring& token)
+bool ExtractSelectionOrTokenAtCaret(std::wstring& token)
 {
     token.clear();
 
@@ -1690,7 +1686,7 @@ extern "C++" bool ExtractSelectionOrTokenAtCaret(std::wstring& token)
 //  Safe to call for both relative and absolute paths — Path_CanonicalizeText
 //  only joins the anchor when the path IS relative.
 //
-extern "C++" bool Path_CanonicalizeWithDocAnchorText(std::wstring& path)
+bool Path_CanonicalizeWithDocAnchorText(std::wstring& path)
 {
     try {
         std::wstring anchor;
@@ -1735,7 +1731,7 @@ extern "C++" bool Path_CanonicalizeWithDocAnchorText(std::wstring& path)
 //  Returns true iff the resolved path exists. output is always populated
 //  with the best-effort resolution (caller may inspect on false).
 //
-extern "C++" bool ResolveSelectionToPath(LPCWSTR token, std::wstring& output, bool* isDir)
+bool ResolveSelectionToPath(LPCWSTR token, std::wstring& output, bool* isDir)
 {
     if (isDir) {
         *isDir = false;

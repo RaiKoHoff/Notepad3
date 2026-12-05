@@ -11,9 +11,7 @@
 #include <stdexcept>
 #include "..\..\src\TypeDefs.h"
 DEFINE_ENUM_FLAG_OPERATORS(FileLoadFlags)
-extern "C" {
 #include "..\..\src\Dlapi.h"
-}
 
 #define COUNTOF(value) _countof(value)
 constexpr size_t PATHLONG_MAX_CCH = 0x8000;

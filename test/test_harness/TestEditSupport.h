@@ -15,7 +15,6 @@ static __forceinline int wcscoll_s(const wchar_t* a, const wchar_t* b) {
     return (a && b) ? wcscoll(a, b) : (a ? 1 : (b ? -1 : 0));
 }
 
-extern "C" {
 LONG BeginUndoActionSelection(void);
 void EndUndoActionSelection(LONG token);
 bool TestSelectionEmpty(void);
@@ -39,7 +38,6 @@ void TestFailTimestampAllocation(int allocation);
 void EditUpdateTimestamps(void);
 void EditEscapeCChars(HWND hwnd);
 void EditUnescapeCChars(HWND hwnd);
-}
 
 #define UndoTransActionBegin() { LONG _token_ = 0L; __try { _token_ = BeginUndoActionSelection();
 #define EndUndoTransAction() ;} __finally { EndUndoActionSelection(_token_); } }

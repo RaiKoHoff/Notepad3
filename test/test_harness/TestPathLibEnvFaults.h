@@ -6,20 +6,20 @@
 #include <shlwapi.h>
 #include <shobjidl.h>
 
-extern "C" DWORD WINAPI TestPathGetEnvironmentVariableW(LPCWSTR, LPWSTR, DWORD);
-extern "C" void WINAPI TestPathOutputDebugStringW(LPCWSTR);
-extern "C" DWORD WINAPI TestSearchPathW(LPCWSTR, LPCWSTR, LPCWSTR, DWORD, LPWSTR, LPWSTR*);
-extern "C" DWORD WINAPI TestFinalPathW(HANDLE, LPWSTR, DWORD, DWORD);
-extern "C" DWORD WINAPI TestLongPathW(LPCWSTR, LPWSTR, DWORD);
-extern "C" DWORD WINAPI TestExpandEnvironmentStringsW(LPCWSTR, LPWSTR, DWORD);
-extern "C" DWORD WINAPI TestPathGetModuleFileNameW(HMODULE, LPWSTR, DWORD);
-extern "C" DWORD WINAPI TestPathGetCurrentDirectoryW(DWORD, LPWSTR);
-extern "C" HRESULT WINAPI TestPathGetKnownFolderPath(REFKNOWNFOLDERID, DWORD, HANDLE, PWSTR*);
-extern "C" BOOL WINAPI TestPathIsRelativeW(LPCWSTR);
-extern "C" HRESULT WINAPI TestPathCoCreateInstance(REFCLSID, LPUNKNOWN, DWORD, REFIID, LPVOID*);
-extern "C" DWORD WINAPI TestPathGetFileAttributesW(LPCWSTR);
-extern "C" BOOL WINAPI TestPathGetFileAttributesExW(LPCWSTR, GET_FILEEX_INFO_LEVELS, LPVOID);
-extern "C" HRESULT WINAPI TestPathCreateItem(LPCWSTR, IBindCtx*, REFIID, void**);
+extern DWORD WINAPI TestPathGetEnvironmentVariableW(LPCWSTR, LPWSTR, DWORD);
+extern void WINAPI TestPathOutputDebugStringW(LPCWSTR);
+extern DWORD WINAPI TestSearchPathW(LPCWSTR, LPCWSTR, LPCWSTR, DWORD, LPWSTR, LPWSTR*);
+extern DWORD WINAPI TestFinalPathW(HANDLE, LPWSTR, DWORD, DWORD);
+extern DWORD WINAPI TestLongPathW(LPCWSTR, LPWSTR, DWORD);
+extern DWORD WINAPI TestExpandEnvironmentStringsW(LPCWSTR, LPWSTR, DWORD);
+extern DWORD WINAPI TestPathGetModuleFileNameW(HMODULE, LPWSTR, DWORD);
+extern DWORD WINAPI TestPathGetCurrentDirectoryW(DWORD, LPWSTR);
+extern HRESULT WINAPI TestPathGetKnownFolderPath(REFKNOWNFOLDERID, DWORD, HANDLE, PWSTR*);
+extern BOOL WINAPI TestPathIsRelativeW(LPCWSTR);
+extern HRESULT WINAPI TestPathCoCreateInstance(REFCLSID, LPUNKNOWN, DWORD, REFIID, LPVOID*);
+extern DWORD WINAPI TestPathGetFileAttributesW(LPCWSTR);
+extern BOOL WINAPI TestPathGetFileAttributesExW(LPCWSTR, GET_FILEEX_INFO_LEVELS, LPVOID);
+extern HRESULT WINAPI TestPathCreateItem(LPCWSTR, IBindCtx*, REFIID, void**);
 #define GetEnvironmentVariableW TestPathGetEnvironmentVariableW
 #define OutputDebugStringW TestPathOutputDebugStringW
 #define SearchPathW TestSearchPathW

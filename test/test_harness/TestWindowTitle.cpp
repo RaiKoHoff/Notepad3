@@ -7,7 +7,6 @@
 #include <cstdarg>
 #include <new>
 #include <stdexcept>
-extern "C" {
 #include "..\..\src\Helpers.h"
 #include "..\..\src\PathLib.h"
 #include "..\..\src\Dialogs.h"
@@ -15,7 +14,6 @@ extern "C" {
 SETTINGS2_T Settings2{};
 GLOBALS_T Globals{};
 PATHS_T Paths{};
-}
 
 static bool failNew;
 static bool failLength;

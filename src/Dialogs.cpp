@@ -14,9 +14,7 @@
 *                                                                             *
 *******************************************************************************/
 #define CINTERFACE
-extern "C" {
 #include "Helpers.h"
-}
 
 #include <windowsx.h>
 #include <commctrl.h>
@@ -41,7 +39,6 @@ extern "C" {
 #include <richedit.h>
 #pragma warning( pop )
 
-extern "C" {
 
 #include "VersionEx.h"
 #include "PathLib.h"
@@ -53,7 +50,6 @@ extern "C" {
 #include "Config/Config.h"
 #include "DarkMode/DarkMode.h"
 #include "Dialogs.h"
-} // extern "C"
 
 //=============================================================================
 
@@ -2273,7 +2269,7 @@ CASE_WM_CTLCOLOR_SET:
 //
 //  FavoritesDlg()
 //
-extern "C++" bool FavoritesDlg(HWND hwnd, std::wstring& path)
+bool FavoritesDlg(HWND hwnd, std::wstring& path)
 {
     try {
         std::wstring filename(PATHLONG_MAX_CCH, L'\0');
@@ -3227,7 +3223,7 @@ CASE_WM_CTLCOLOR_SET:
 //  FileMRUDlg()
 //
 //
-extern "C++" bool FileMRUDlg(HWND hwnd, std::wstring& filePath)
+bool FileMRUDlg(HWND hwnd, std::wstring& filePath)
 {
     FileMRUDialogData data = { &filePath, NULL, 0, false, false };
     return (IsYesOkay(ThemedDialogBoxParam(Globals.hLngResContainer, MAKEINTRESOURCE(IDD_MUI_FILEMRU),
@@ -8064,7 +8060,7 @@ static bool _ShowFileSaveDialog(
 //  General-purpose IFileDialog wrappers for use across modules.
 //  An empty initial directory leaves the dialog's own default.
 //
-extern "C++" bool FileOpenDlg(HWND hwnd, std::wstring& filePath, LPCWSTR lpInitialDir,
+bool FileOpenDlg(HWND hwnd, std::wstring& filePath, LPCWSTR lpInitialDir,
                               LPCWSTR lpFilter, LPCWSTR lpDefExt, DWORD dwFosOptions)
 {
     if (!lpInitialDir) {
@@ -8074,7 +8070,7 @@ extern "C++" bool FileOpenDlg(HWND hwnd, std::wstring& filePath, LPCWSTR lpIniti
     return _ShowFileOpenDialog(hwnd, filePath, lpInitialDir, lpFilter, lpDefExt, dwFosOptions);
 }
 
-extern "C++" bool FileSaveDlg(HWND hwnd, std::wstring& filePath, LPCWSTR lpInitialDir,
+bool FileSaveDlg(HWND hwnd, std::wstring& filePath, LPCWSTR lpInitialDir,
                               LPCWSTR lpFilter, LPCWSTR lpDefExt, DWORD dwFosOptions)
 {
     if (!lpInitialDir) {
@@ -8089,7 +8085,7 @@ extern "C++" bool FileSaveDlg(HWND hwnd, std::wstring& filePath, LPCWSTR lpIniti
 //  OpenFileDlg()
 //  An empty initial directory selects a reasonable default.
 //
-extern "C++" bool OpenFileDlg(HWND hwnd, std::wstring& filePath, LPCWSTR initialDir)
+bool OpenFileDlg(HWND hwnd, std::wstring& filePath, LPCWSTR initialDir)
 {
     if (!initialDir) {
         assert("OpenFileDlg: initialDir must be non-null" && false);
@@ -8119,7 +8115,7 @@ extern "C++" bool OpenFileDlg(HWND hwnd, std::wstring& filePath, LPCWSTR initial
 //  SaveFileDlg()
 //  An empty initial directory selects a reasonable default.
 //
-extern "C++" bool SaveFileDlg(HWND hwnd, std::wstring& filePath, const std::wstring& initialDir)
+bool SaveFileDlg(HWND hwnd, std::wstring& filePath, const std::wstring& initialDir)
 {
     WCHAR szDefExt[64] = { L'\0' };
     WCHAR szFilter[EXTENSIONS_FILTER_BUFFER];

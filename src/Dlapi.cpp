@@ -14,9 +14,7 @@
 *                                                                             *
 *******************************************************************************/
 #define CINTERFACE
-extern "C" {
 #include "Helpers.h"
-}
 
 #include <commctrl.h>
 #include <shlobj.h>
@@ -29,12 +27,10 @@ extern "C" {
 #include <stdexcept>
 #include <string>
 
-extern "C" {
 
 #include "PathLib.h"
 #include "Dlapi.h"
 
-} // extern "C"
 
 struct ListIconEntry {
     void* input;

@@ -2,11 +2,11 @@
 
 The remaining work and decision gates are in [cpp-migration.md](cpp-migration.md); finished batches, including every string-migration batch, are recorded in [cpp-migration-done.md](cpp-migration-done.md#string-migration-progress). Read `AGENTS.md` and the relevant agent-trail guidance before continuing. This handoff is a snapshot, not permission to bypass decision gates.
 
-Snapshot: `cpp_dev_master` at `cc2032ae9`, 2026-12-05, with the pinned-header linkage stage 7 batch uncommitted in the worktree (see "Worktree and safety"). Stage 6 (retire `HPATHL`/`HSTRINGW` owners and interfaces) is complete; stage 7 (internal C++ linkage) is in progress; stages 8 and 9 remain.
+Snapshot: `cpp_dev_master` at `14fe79ce4`, 2026-12-05, with the stage 7 end-state batch uncommitted in the worktree (see "Worktree and safety"). Stages 6 (retire `HPATHL`/`HSTRINGW` owners and interfaces) and 7 (internal C++ linkage) are complete in code; stage 7's linked builds, the PathLib failure tiers and stages 8 and 9 remain.
 
 ## Next session
 
-1. Recheck `git status`, HEAD and the plan; preserve all tracked and untracked work. If HEAD is still `cc2032ae9` and the pinned-header linkage batch is uncommitted, ask the user to commit it before starting new work (suggested subject: "Gave the pinned headers C++ linkage and converted the last C harnesses."; its done entry is the last one under "String migration progress").
+1. Recheck `git status`, HEAD and the plan; preserve all tracked and untracked work. If HEAD is still `14fe79ce4` and the stage 7 end-state batch is uncommitted, ask the user to commit it before starting new work (suggested subject: "Removed the transitional linkage blocks from production and harnesses."; its done entry is the last one under "String migration progress").
 2. The user drives the work with "next in plan". Each time:
    1. Inventory the current stage's remaining work (see "Stage state" below) and propose the next cohesive batch with `AskUserQuestion`: three or four candidates, the recommended one first, and the shaping decision stated in the question.
    2. Implement the whole approved scope.
@@ -25,11 +25,11 @@ Snapshot: `cpp_dev_master` at `cc2032ae9`, 2026-12-05, with the pinned-header li
 
 Stage 6 is complete: no first-party code uses `HPATHL`, `HSTRINGW` or DynStrg, and every PathLib function takes or returns `std::wstring`/`LPCWSTR` (C++ linkage), except `Path_CreateDeskLnk`. `Path_ReleaseCaches()` empties the module, app-directory and current-directory caches for tests.
 
-The PathLib failure-reporting tiers are decided (see the plan's stage 7 paragraph). Stage 7 converted all 13 C test drivers, MiniPath's four C files and `src\crypto\crypto.c` to C++, and gave C++ linkage to the shared DarkMode interface, all of MiniPath, the module headers, whose `.cpp` files wrap only their includes, and the style lexers, whose `styleLex*.cpp` files have no wrapper. Next in the plan's order: the end-state cleanup, which removes the include-only wrappers, the `extern "C++"` blocks and markers, the remaining `__cplusplus` guards and the harnesses' `extern "C"` blocks toward the plan's stage 7 end state; the PathLib tier implementation is a separate candidate. Propose each batch with `AskUserQuestion`.
+Stage 7 converted all 13 C test drivers, MiniPath's four C files and `src\crypto\crypto.c` to C++ and reached its end state: no wrappers or `extern "C++"` blocks remain, and `extern "C"` marks only real interop (the plan's "Current state" lists it). Its linked Notepad3 and MiniPath builds are the user's. Next in the plan's order: the decided PathLib failure-reporting tiers (the plan's "Next" paragraph), then stage 8. Propose each batch with `AskUserQuestion`.
 
 ## Patterns established in this phase
 
-- **PathLib text forms:** `Path_XxxPath(LPCWSTR)`/`Path_XxxText(...)` are declared in the `extern "C++"` block of `PathLib.h` and defined in `PathLib.cpp`, whose `extern "C++"` markers and blocks are redundant since its wrapper covers only its includes; the end-state cleanup removes them.
+- **PathLib text forms:** `Path_XxxPath(LPCWSTR)`/`Path_XxxText(...)` are declared in `PathLib.h` and defined in `PathLib.cpp`.
 - **`std::wstring&` in/out transforms:** the body works on a candidate string and swaps it in on success. Win32 file wrappers go through `_CallWithLongPath`, which copies the path only when a long-path prefix applies and keeps the call's last error. `Path_NormalizeText` stays best-effort: a failed step logs and continues, and only an allocation failure outside the steps returns false.
 - **Views and lookups:**
   - Views: `Path_DirectoryViewText`, `Path_RootViewText`, `Path_UnQuoteSpacesView`.

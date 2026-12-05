@@ -47,12 +47,10 @@
 
 //~#include <future>                 // async detection
 
-extern "C" {
 #include "Helpers.h"
 #include "PathLib.h"
 #include "Encoding.h"
 #include "SciCall.h"
-}
 
 // CED - Compact Encoding Detection (by Google)
 //~#include "compact_enc_det/compact_enc_det.h" ~ deprecated

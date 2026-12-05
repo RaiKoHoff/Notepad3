@@ -44,12 +44,10 @@
 #include <commdlg.h>
 #include <string_view>
 
-extern "C" {
 #include "Helpers.h"
 #include "MuiLanguage.h"
 #include "Dialogs.h"
 #include "SciCall.h"
-}
 #include "DarkMode/DarkMode.h"
 
 

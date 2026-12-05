@@ -1,9 +1,7 @@
 #include <stdio.h>
 #include <string.h>
 
-extern "C" {
 #include "..\..\src\TypeDefs.h"
-}
 
 #include "..\..\src\Resample.h"
 

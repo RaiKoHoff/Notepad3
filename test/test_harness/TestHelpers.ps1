@@ -57,7 +57,7 @@ try {
     Set-Content -LiteralPath $diagnosticSource -Encoding utf8 -Value @(
         '#include <windows.h>', '#include <strsafe.h>', '#include <stdarg.h>',
         '#define COUNTOF(ar) ARRAYSIZE(ar)', '#define CONSTSTRGLEN(s) (COUNTOF(s)-1)',
-        'extern "C" void WINAPI TestOutputDebugStringW(LPCWSTR);',
+        'void WINAPI TestOutputDebugStringW(LPCWSTR);',
         '#define OutputDebugStringW TestOutputDebugStringW',
         ($diagnosticFunctions -join "`n")
     )

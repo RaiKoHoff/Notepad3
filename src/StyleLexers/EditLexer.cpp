@@ -1,12 +1,10 @@
 
 #include <assert.h>
-extern "C" {
 #include "Helpers.h"
 #include "lexers_x/SciXLexer.h"
 
 #include "SciCall.h"
 #include "EditLexer.h"
-} // extern "C"
 
 
 void Lexer_GetStreamCommentStrgs(LPWSTR beg_out, LPWSTR end_out, size_t maxlen)

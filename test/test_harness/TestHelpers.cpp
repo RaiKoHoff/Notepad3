@@ -12,7 +12,7 @@
 GLOBALS_T Globals;
 bool TestSetCurrentFile(LPCWSTR text);
 bool TestSetWorkingDirectory(LPCWSTR text);
-extern "C" HANDLE g_hndlScintilla = nullptr;
+HANDLE g_hndlScintilla = nullptr;
 void TestFailNextNew(void);
 void TestFailNewAt(int at);
 bool TestNewFailed(void);
@@ -33,7 +33,7 @@ bool TestCanonicalizeWithDocAnchor(WCHAR* path, size_t capacity);
 
 #define UNEXPECTED() do { fprintf(stderr, "Unexpected application stub: %s\n", __func__); abort(); } while (0)
 static bool allowPathDiagnostics;
-extern "C" void WINAPI TestOutputDebugStringW(LPCWSTR message) { (void)message; if (!allowPathDiagnostics) UNEXPECTED(); }
+void WINAPI TestOutputDebugStringW(LPCWSTR message) { (void)message; if (!allowPathDiagnostics) UNEXPECTED(); }
 extern "C" int timsort(void* base, size_t count, size_t width, int (*compare)(const void*, const void*))
 { (void)base; (void)count; (void)width; (void)compare; UNEXPECTED(); }
 static int reportedErrors;
@@ -56,7 +56,7 @@ static DocPos caret;
 static bool failRange;
 static int failConversionCall;
 static int conversionCalls;
-extern "C" int WINAPI TestMultiByteToWideChar(UINT codePage, DWORD flags, LPCCH input, int inputLength,
+int WINAPI TestMultiByteToWideChar(UINT codePage, DWORD flags, LPCCH input, int inputLength,
                                    LPWSTR output, int outputLength)
 {
     if (++conversionCalls == failConversionCall) {
@@ -99,7 +99,7 @@ static volatile LONG failThreadWait;
 static jmp_buf failFastTarget;
 static unsigned int failFastCode;
 
-extern "C" DWORD WINAPI TestWaitForSingleObject(HANDLE handle, DWORD milliseconds)
+DWORD WINAPI TestWaitForSingleObject(HANDLE handle, DWORD milliseconds)
 {
     if (InterlockedExchange(&failThreadWait, 0)) {
         SetLastError(ERROR_INVALID_HANDLE);
@@ -108,7 +108,7 @@ extern "C" DWORD WINAPI TestWaitForSingleObject(HANDLE handle, DWORD millisecond
     return WaitForSingleObject(handle, milliseconds);
 }
 
-extern "C" __declspec(noreturn) void TestFastFail(unsigned int code)
+__declspec(noreturn) void TestFastFail(unsigned int code)
 {
     failFastCode = code;
     longjmp(failFastTarget, 1);

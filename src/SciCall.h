@@ -61,16 +61,11 @@
 //
 //  Scintilla Window Handle
 //
-#if defined(__cplusplus)
-extern "C" HWND   g_hwndEditWindow;
-extern "C" HANDLE g_hndlScintilla;
-#else
 extern HWND   g_hwndEditWindow;
 extern HANDLE g_hndlScintilla;
-#endif
 
 
-__forceinline void InitScintillaHandle(HWND hwnd) {
+inline void InitScintillaHandle(HWND hwnd) {
     g_hwndEditWindow = hwnd;
     g_hndlScintilla = (HANDLE)SendMessage(hwnd, SCI_GETDIRECTPOINTER, 0, 0);
 }
@@ -82,10 +77,10 @@ __forceinline void InitScintillaHandle(HWND hwnd) {
 //
 #ifdef SCI_DIRECTFUNCTION_INTERFACE
 
-LRESULT WINAPI Scintilla_DirectFunction(HANDLE, UINT, WPARAM, LPARAM);
+extern "C" LRESULT WINAPI Scintilla_DirectFunction(HANDLE, UINT, WPARAM, LPARAM);
 #define SciCall(m, w, l) Scintilla_DirectFunction(g_hndlScintilla, (m), (w), (l))
 
-LRESULT WINAPI Scintilla_DirectStatusFunction(HANDLE, UINT, WPARAM, LPARAM, LPINT);
+extern "C" LRESULT WINAPI Scintilla_DirectStatusFunction(HANDLE, UINT, WPARAM, LPARAM, LPINT);
 #define SciCallEx(m, w, l, i) Scintilla_DirectStatusFunction(g_hndlScintilla, (m), (w), (l), (i))
 
 #else
@@ -104,7 +99,7 @@ LRESULT WINAPI Scintilla_DirectStatusFunction(HANDLE, UINT, WPARAM, LPARAM, LPIN
 //=============================================================================
 
 // PCRE2 RegEx search (exported from PCRE2RegExEngine.cxx)
-ptrdiff_t WINAPI RegExFind(const char* pchPattern, const char* pchText,
+extern "C" ptrdiff_t WINAPI RegExFind(const char* pchPattern, const char* pchText,
                            const bool caseSensitive, int *matchLen_out);
 
 //=============================================================================
@@ -119,36 +114,36 @@ ptrdiff_t WINAPI RegExFind(const char* pchPattern, const char* pchText,
 //  0-2: Number of parameters to define
 //
 #define DeclareSciCallR0(fn, msg, ret)                             \
-__forceinline ret SciCall_##fn() {                                 \
+inline ret SciCall_##fn() {                                 \
   return((ret)SciCall(SCI_##msg, 0, 0));                           \
 }
 #define DeclareSciCallR1(fn, msg, ret, type1, var1)                \
-__forceinline ret SciCall_##fn(type1 var1) {                       \
+inline ret SciCall_##fn(type1 var1) {                       \
   return((ret)SciCall(SCI_##msg, (WPARAM)(var1), 0));              \
 }
 #define DeclareSciCallR01(fn, msg, ret, type2, var2)               \
-__forceinline ret SciCall_##fn(type2 var2) {                       \
+inline ret SciCall_##fn(type2 var2) {                       \
   return((ret)SciCall(SCI_##msg, 0, (LPARAM)(var2)));              \
 }
 #define DeclareSciCallR2(fn, msg, ret, type1, var1, type2, var2)   \
-__forceinline ret SciCall_##fn(type1 var1, type2 var2) {           \
+inline ret SciCall_##fn(type1 var1, type2 var2) {           \
   return((ret)SciCall(SCI_##msg, (WPARAM)(var1), (LPARAM)(var2))); \
 }
 
 #define DeclareSciCallV0(fn, msg)                                  \
-__forceinline LRESULT SciCall_##fn() {                             \
+inline LRESULT SciCall_##fn() {                             \
   return(SciCall(SCI_##msg, 0, 0));                                \
 }
 #define DeclareSciCallV1(fn, msg, type1, var1)                     \
-__forceinline LRESULT SciCall_##fn(type1 var1) {                   \
+inline LRESULT SciCall_##fn(type1 var1) {                   \
   return(SciCall(SCI_##msg, (WPARAM)(var1), 0));                   \
 }
 #define DeclareSciCallV01(fn, msg, type2, var2)                    \
-__forceinline LRESULT SciCall_##fn(type2 var2) {                   \
+inline LRESULT SciCall_##fn(type2 var2) {                   \
   return(SciCall(SCI_##msg, 0, (LPARAM)(var2)));                   \
 }
 #define DeclareSciCallV2(fn, msg, type1, var1, type2, var2)        \
-__forceinline LRESULT SciCall_##fn(type1 var1, type2 var2) {       \
+inline LRESULT SciCall_##fn(type1 var1, type2 var2) {       \
   return(SciCall(SCI_##msg, (WPARAM)(var1), (LPARAM)(var2)));      \
 }
 
@@ -1249,7 +1244,7 @@ DeclareSciCallR0(IsSelectionRectangle, SELECTIONISRECTANGLE, bool);
 
 // ----------------------------------------------------------------------------
 
-__forceinline bool Sci_IsPosValid(const DocPos pos)
+inline bool Sci_IsPosValid(const DocPos pos)
 {
     return (pos == ((pos > 0) ? SciCall_PositionAfter(SciCall_PositionBefore(pos)) : pos));
 }
@@ -1258,7 +1253,7 @@ __forceinline bool Sci_IsPosValid(const DocPos pos)
 // Read-and-clear SC_STATUS_WARN_REGEX from Scintilla's status field.
 // Set by Editor::FindText/SearchInTarget when the regex engine throws
 // RegexError. Clearing on consume keeps the field clean for the next call.
-__forceinline bool Sci_ConsumeRegexWarnStatus(void)
+inline bool Sci_ConsumeRegexWarnStatus(void)
 {
     if (SciCall_GetStatus() == SC_STATUS_WARN_REGEX) {
         SciCall_SetStatus(SC_STATUS_OK);
@@ -1323,7 +1318,7 @@ inline void Sci_GotoPosChooseCaret(const DocPos pos)
 }
 // ----------------------------------------------------------------------------
 
-__forceinline void Sci_ScrollChooseCaret()
+inline void Sci_ScrollChooseCaret()
 {
     SciCall_ScrollCaret();
     SciCall_ChooseCaretX();
@@ -1354,7 +1349,7 @@ inline void Sci_SetStreamSelection(DocPos iSelStart, DocPos iSelEnd, bool bStrai
 }
 // ----------------------------------------------------------------------------
 
-__forceinline void Sci_SetCaretScrollDocEnd()
+inline void Sci_SetCaretScrollDocEnd()
 {
     //~SciCall_ScrollToEnd();
     SciCall_GotoPos(Sci_GetDocEndPosition());
@@ -1362,7 +1357,7 @@ __forceinline void Sci_SetCaretScrollDocEnd()
 }
 // ----------------------------------------------------------------------------
 
-__forceinline void Sci_RedrawScrollbars()
+inline void Sci_RedrawScrollbars()
 {
     SciCall_SetHScrollbar(false);
     SciCall_SetHScrollbar(true);
@@ -1490,7 +1485,7 @@ inline DocPos Sci_GetSelectionEndEx()
 }
 // ----------------------------------------------------------------------------
 
-__forceinline DocPos Sci_ReplaceTargetTestChgHist(const DocPos length, const char* text)
+inline DocPos Sci_ReplaceTargetTestChgHist(const DocPos length, const char* text)
 {
     return SciCall_GetChangeHistory() ? SciCall_ReplaceTargetMinimal(length, text) : SciCall_ReplaceTarget(length, text);
 }

@@ -4,10 +4,10 @@
 #include <windows.h>
 #include <shlobj.h>
 
-extern "C" DWORD WINAPI TestRunExpandEnvironmentStringsW(LPCWSTR, LPWSTR, DWORD);
-extern "C" HRESULT WINAPI TestRunGetKnownFolderPath(REFKNOWNFOLDERID, DWORD, HANDLE, PWSTR*);
-extern "C" DWORD WINAPI TestRunGetCurrentDirectoryW(DWORD, LPWSTR);
-extern "C" DWORD WINAPI TestRunGetModuleFileNameW(HMODULE, LPWSTR, DWORD);
+extern DWORD WINAPI TestRunExpandEnvironmentStringsW(LPCWSTR, LPWSTR, DWORD);
+extern HRESULT WINAPI TestRunGetKnownFolderPath(REFKNOWNFOLDERID, DWORD, HANDLE, PWSTR*);
+extern DWORD WINAPI TestRunGetCurrentDirectoryW(DWORD, LPWSTR);
+extern DWORD WINAPI TestRunGetModuleFileNameW(HMODULE, LPWSTR, DWORD);
 
 #define ExpandEnvironmentStringsW TestRunExpandEnvironmentStringsW
 #define SHGetKnownFolderPath TestRunGetKnownFolderPath

@@ -2,7 +2,6 @@
 
 SETTINGS2_T Settings2{};
 
-extern "C" {
 void TestSetSqlNumberSignAsComment(bool value)
 {
     Settings2.LexerSQLNumberSignAsComment = value;
@@ -21,5 +20,4 @@ void TestSetBridgeSettings(void)
     Settings2.DarkModeTxtColor = 0x778899;
 #endif
     Settings2.LargeIconScalePrecent = 150;
-}
 }

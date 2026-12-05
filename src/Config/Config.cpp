@@ -54,7 +54,6 @@
 // Scintilla
 #include "ILoader.h"
 
-extern "C" {
 #include "VersionEx.h"
 #include "Helpers.h"
 #include "Styles.h"
@@ -64,7 +63,6 @@ extern "C" {
 #include "Notepad3.h"
 #include "MuiLanguage.h"
 #include "uthash/utstack.h"
-}
 
 #include "DarkMode/DarkMode.h"
 
@@ -3008,7 +3006,7 @@ static bool _MRU_StorePath(LPMRULIST pmru, int i, LPCWSTR text, bool bRelativePa
     return true;
 }
 
-extern "C++" bool MRU_AddPathChecked(LPMRULIST pmru, LPCWSTR path, bool bRelativePath, bool bUnexpandMyDocs,
+bool MRU_AddPathChecked(LPMRULIST pmru, LPCWSTR path, bool bRelativePath, bool bUnexpandMyDocs,
                  cpi_enc_t iEnc, DocPos iPos, DocPos iSelAnc, LPCWSTR pszBookMarks, bool* alreadyInList)
 {
     if (alreadyInList) { *alreadyInList = false; }

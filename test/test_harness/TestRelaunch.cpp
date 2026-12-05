@@ -5,14 +5,12 @@
 #include <cstdlib>
 #include <new>
 #include <stdexcept>
-extern "C" {
 #include "..\..\src\Helpers.h"
 #include "..\..\src\PathLib.h"
 GLOBALS_T Globals{};
 PATHS_T Paths{};
 FLAGS_T Flags{};
 SETTINGS_T Settings{};
-}
 
 #include "RelaunchHelpers.inc"
 static bool s_bIsProcessElevated;

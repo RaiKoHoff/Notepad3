@@ -16,7 +16,6 @@ static int timestampDiagnostics;
 static bool timestampSelection;
 static DocPos selectedStart, selectedEnd;
 static void Event(char c) { events[eventCount++] = c; events[eventCount] = '\0'; }
-extern "C" {
 LONG BeginUndoActionSelection(void) { Event('B'); return 42; }
 void EndUndoActionSelection(LONG token) { if (token != 42) abort(); Event('E'); }
 bool TestSelectionEmpty(void) { Event('I'); return selectionEmpty; }
@@ -45,7 +44,6 @@ bool TestCReplacement(LPCWSTR find, LPCWSTR replacement)
     ++replacements;
     Event('R');
     return true;
-}
 }
 
 static int TestEOL(void)

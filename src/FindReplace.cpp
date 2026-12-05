@@ -20,7 +20,6 @@
 #include <string>
 #include <utility>
 
-extern "C" {
 
 #include "Helpers.h"
 
@@ -39,7 +38,6 @@ extern "C" {
 #include "DarkMode/DarkMode.h"
 #include "uthash/utlist.h"
 
-} // extern "C"
 
 //=============================================================================
 

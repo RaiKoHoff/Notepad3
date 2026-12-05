@@ -12,7 +12,7 @@ static DWORD shellAttributes;
 
 void DiagLog(const wchar_t* format, ...) { (void)format; }
 
-extern "C" DWORD_PTR WINAPI TestMRUGetFileInfo(LPCWSTR path, DWORD attributes, SHFILEINFOW* info, UINT size, UINT flags)
+DWORD_PTR WINAPI TestMRUGetFileInfo(LPCWSTR path, DWORD attributes, SHFILEINFOW* info, UINT size, UINT flags)
 {
     (void)attributes;
     (void)size;

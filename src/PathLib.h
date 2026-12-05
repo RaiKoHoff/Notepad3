@@ -20,7 +20,6 @@
 
 #include "TypeDefs.h"
 
-extern "C++" {
 #include <string>
 #include <string_view>
 // Return Win32 errors and leave input unchanged on failure; string allocation can throw.
@@ -133,4 +132,3 @@ bool PTHAPI Path_CreateDeskLnk(LPCWSTR pszDocumentPath, LPCWSTR pszDescription);
 // ============================================================================
 // ============================================================================
 
-} // extern "C++"

@@ -4,7 +4,7 @@
 
 static volatile LONG failNextAllocation;
 
-extern "C" void TestFailNextCppAllocation(void)
+void TestFailNextCppAllocation(void)
 {
     InterlockedExchange(&failNextAllocation, 1);
 }

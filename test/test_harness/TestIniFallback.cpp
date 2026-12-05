@@ -6,7 +6,6 @@
 #include <stdexcept>
 #include <string>
 
-extern "C" {
 #include "..\..\src\Helpers.h"
 #include "..\..\src\PathLib.h"
 #include "..\..\src\Config\Config.h"
@@ -16,7 +15,6 @@ SETTINGS2_T Settings2{};
 FLAGS_T Flags{};
 PATHS_T Paths{};
 CONSTANTS_T const Constants{};
-}
 
 static bool exists;
 static bool createSuccess;
@@ -31,11 +29,11 @@ static std::wstring createdPath;
 static LPCWSTR redirectValue = L"C:\\User\\Notepad3.ini";
 static LPCWSTR secondRedirectValue;
 static int redirectReads;
-extern "C" void TestFailNew(int);
-extern "C" bool TestNewFailed();
-extern "C" void TestFailLength();
-extern "C" bool TestLengthFailed();
-extern "C" void TestSetCacheMode(int);
+extern void TestFailNew(int);
+extern bool TestNewFailed();
+extern void TestFailLength();
+extern bool TestLengthFailed();
+extern void TestSetCacheMode(int);
 
 void DiagLog(const wchar_t*, ...) { ++diagnostics; }
 static int moduleEnvCalls;

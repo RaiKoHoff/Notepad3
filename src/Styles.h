@@ -20,7 +20,6 @@
 #include "Scintilla.h"
 #include "TypeDefs.h"
 #include "StyleLexers/EditLexer.h"
-extern "C++" {
 
 
 
@@ -135,7 +134,6 @@ inline void Style_PrintfCchColor(LPWSTR buffer, const size_t cch, LPCWSTR prefix
 bool   Style_StrGetStretchValue(LPCWSTR lpszStyle, int* stretch);
 void   Style_AppendStretchAttribute(LPWSTR lpszStyle, int cchSize, int fontStretch);
 
-} // extern "C++"
 
 #endif //_NP3_STYLES_H_
 

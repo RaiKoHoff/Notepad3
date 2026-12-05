@@ -30,7 +30,6 @@
 #define TE_INT_FMT "%i"
 #endif
 
-extern "C" {
 
 #include "Helpers.h"
 
@@ -66,7 +65,6 @@ extern "C" {
 #include "DarkMode/DarkMode.h"
 #include "StyleLexers/EditLexer.h"
 
-} // extern "C"
 
 DEFINE_ENUM_FLAG_OPERATORS(FileLoadFlags)
 DEFINE_ENUM_FLAG_OPERATORS(FileSaveFlags)
@@ -178,11 +176,9 @@ bool      g_iStatusbarVisible[STATUS_SECTOR_COUNT] = SBS_INIT_ZERO;
 int       g_iStatusbarWidthSpec[STATUS_SECTOR_COUNT] = SBS_INIT_ZERO;
 int       g_vSBSOrder[STATUS_SECTOR_COUNT] = SBS_INIT_MINUS;
 
-extern "C++" {
 std::wstring g_tchToolbarBitmap;
 std::wstring g_tchToolbarBitmapHot;
 std::wstring g_tchToolbarBitmapDisabled;
-}
 
 WCHAR Default_PreferredLanguageLocaleName[LOCALE_NAME_MAX_LENGTH + 1] = { L'\0' };
 

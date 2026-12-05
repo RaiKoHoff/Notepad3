@@ -27,12 +27,10 @@ try {
     }
     $selection = Join-Path $temp ('StyleSelection' + [IO.Path]::GetExtension($StylesSource))
     $selectionSource = @(
-        'extern "C" {',
         '#include "Helpers.h"', '#include "Styles.h"',
         $registry.Value, ($functions -join "`n"),
         'LPWSTR Style_TestCopy(LPCWSTR input) { LPWSTR output = NULL; _style_copy(&output, &input); return output; }',
-        'void Style_TestFree(LPWSTR* value) { _style_dtor(value); }',
-        '}'
+        'void Style_TestFree(LPWSTR* value) { _style_dtor(value); }'
     )
     Set-Content -LiteralPath $selection -Value $selectionSource -Encoding utf8
     $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"

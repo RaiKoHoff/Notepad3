@@ -6,7 +6,6 @@
 #include <new>
 #include <stdexcept>
 
-extern "C" {
 #include "PathLib.h"
 
 static int envMode;
@@ -599,7 +598,6 @@ bool TestRelativePathToFaults()
         if (!reachedEnd) { return false; }
     }
     return true;
-}
 }
 
 void* operator new(size_t size)

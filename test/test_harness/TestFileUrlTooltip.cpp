@@ -7,7 +7,6 @@
 #include <cstdlib>
 #include <new>
 #include <stdexcept>
-extern "C" {
 #include "..\..\src\Helpers.h"
 #include "..\..\src\PathLib.h"
 #include "..\..\src\Config\Config.h"
@@ -17,7 +16,6 @@ FLAGS_T Flags{};
 SETTINGS_T Settings{};
 SETTINGS2_T Settings2{};
 CONSTANTS_T const Constants{};
-}
 
 static int failNewAt;
 static int failLengthAt;

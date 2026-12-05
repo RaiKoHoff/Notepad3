@@ -9,7 +9,6 @@
 #include <stdexcept>
 #include <string>
 
-extern "C" {
 #include "..\..\src\Helpers.h"
 #include "..\..\src\PathLib.h"
 #include "..\..\src\Styles.h"
@@ -17,7 +16,6 @@ GLOBALS_T Globals{};
 SETTINGS_T Settings{};
 FLAGS_T Flags{};
 PATHS_T Paths{};
-}
 
 #define IDM_THEMES_STD_CFG 37002
 

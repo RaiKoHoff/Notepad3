@@ -8,7 +8,6 @@
 #pragma comment(lib, "user32-stub.lib")
 #pragma comment(lib, "uxtheme-stub.lib")
 
-extern "C++" {
 
 void SetDarkMode(bool bEnableDarkMode);
 inline void InitDarkMode()
@@ -57,4 +56,3 @@ inline bool CheckDarkModeEnabled()
 
 #define UseDarkMode() (IsDarkModeSupported() && CheckDarkModeEnabled())
 
-} // extern "C++"

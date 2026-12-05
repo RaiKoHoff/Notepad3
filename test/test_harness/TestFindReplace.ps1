@@ -28,12 +28,10 @@ try {
     $selection = Join-Path $temp ('FindReplaceSelection' + [IO.Path]::GetExtension($FindReplaceSource))
     $selectionSource = @(
         '#include "TestFindReplaceSupport.h"',
-        'extern "C" {',
         '#define NOT_FOUND ((DocPos)(-1LL))', $mode.Value, ($functions -join "`n"),
         'DocPos TestFindInTarget(LPCWSTR text, int flags, DocPos* begin, DocPos* end, bool force, int mode) { return _FindInTarget(text, flags, begin, end, force, (FR_UPD_MODES)mode); }',
         'void TestTransformReplacement(LPSTR text, bool regex, int* message) { _TransformReplaceBackslashes(text, regex, message); }',
-        'void TestEscapeWildcards(LPWSTR text, size_t capacity, UINT* flags) { EDITFINDREPLACE data = INIT_EFR_DATA; data.fuFlags = *flags; _EscapeWildcards(text, capacity, &data); *flags = data.fuFlags; }',
-        '}'
+        'void TestEscapeWildcards(LPWSTR text, size_t capacity, UINT* flags) { EDITFINDREPLACE data = INIT_EFR_DATA; data.fuFlags = *flags; _EscapeWildcards(text, capacity, &data); *flags = data.fuFlags; }'
     )
     Set-Content -LiteralPath $selection -Value $selectionSource -Encoding utf8
     $patternState = [regex]::Match($source, '(?m)^static std::wstring s_currentFindPattern;')

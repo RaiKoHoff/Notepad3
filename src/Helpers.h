@@ -17,9 +17,7 @@
 #ifndef _NP3_HELPERS_H_
 #define _NP3_HELPERS_H_
 
-extern "C++" {
 #include <string>
-}
 
 #include "TypeDefs.h"
 
@@ -35,7 +33,6 @@ extern "C" {
 #include "timsort/timsort.h"
 }
 
-extern "C++" {
 
 // ============================================================================
 // ---  Disable/Enable some CodeAnalysis Warnings  ---
@@ -460,7 +457,6 @@ bool IsUserInAdminGroup();
 bool IsRunAsAdmin();
 
 #if defined(BACKGROUND_WORKER)
-extern "C++" {
 // Lifecycle calls belong to one owner thread; the routine must not wait on that owner.
 void        BackgroundWorker_Init(BackgroundWorker* worker, HWND hwnd, LPCWSTR filePath);
 void        BackgroundWorker_Start(BackgroundWorker* worker, _beginthreadex_proc_type routine, LPVOID property);
@@ -471,7 +467,6 @@ inline bool BackgroundWorker_Continue(BackgroundWorker* worker) {
     return worker && IS_VALID_HANDLE(worker->eventCancel) && WaitForSingleObject(worker->eventCancel, 0) == WAIT_TIMEOUT;
 }
 inline void BackgroundWorker_End(BackgroundWorker* worker, unsigned int retcode) { if (worker) { _endthreadex(retcode); }}
-}
 #endif
 
 bool BitmapMergeAlpha(HBITMAP hbmp,COLORREF crDest);
@@ -525,10 +520,10 @@ bool WriteFileXL(HANDLE hFile, const char* const lpBuffer, const size_t nNumberO
 bool  SplitFilePathLineNum(LPWSTR lpszPath, int *lineNum);
 bool  SplitFilePathLineColNum(LPWSTR lpszPath, int *lineNum, int *colNum);
 
-extern "C++" bool ExtractSelectionOrTokenAtCaret(std::wstring& token);
-extern "C++" bool ResolveSelectionToPath(LPCWSTR token, std::wstring& output, bool* isDir);
+bool ExtractSelectionOrTokenAtCaret(std::wstring& token);
+bool ResolveSelectionToPath(LPCWSTR token, std::wstring& output, bool* isDir);
 // Leaves path unchanged on failure, which is reported.
-extern "C++" bool Path_CanonicalizeWithDocAnchorText(std::wstring& path);
+bool Path_CanonicalizeWithDocAnchorText(std::wstring& path);
 
 bool StrLTrimI(LPWSTR pszSource,LPCWSTR pszTrimChars);
 bool StrRTrimI(LPWSTR pszSource,LPCWSTR pszTrimChars);
@@ -940,7 +935,6 @@ inline bool IsMouseVanish()
 #endif
 
 
-} // extern "C++"
 
 #endif //_NP3_HELPERS_H_
 

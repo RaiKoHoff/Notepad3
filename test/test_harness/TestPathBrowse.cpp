@@ -1,11 +1,8 @@
 #include <cstdio>
 #include <string>
 #include <shlobj.h>
-extern "C" {
 #include "PathLib.h"
-}
 
-extern "C" {
 void TestSetBrowseMode(int);
 int TestBrowseShows();
 int TestBrowseDialogReleases();
@@ -22,7 +19,6 @@ bool TestLengthFailed();
 void TestSetCacheMode(int);
 int TestCurrentCalls();
 LPCWSTR TestShellSavePath();
-}
 
 static int failures;
 #define CHECK(expr) do { if (!(expr)) { std::fprintf(stderr, "line %d: %s\n", __LINE__, #expr); ++failures; } } while (0)

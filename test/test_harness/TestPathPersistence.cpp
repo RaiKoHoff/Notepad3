@@ -13,10 +13,10 @@ SETTINGS_T Defaults = {};
 SETTINGS2_T Settings2 = {};
 FLAGS_T Flags = {};
 PATHS_T Paths = {};
-extern "C" void TestSetPersistenceMode(int);
-extern "C" void TestSetExpandMode(int);
-extern "C" void TestFailNew(int);
-extern "C" bool TestNewFailed();
+extern void TestSetPersistenceMode(int);
+extern void TestSetExpandMode(int);
+extern void TestFailNew(int);
+extern bool TestNewFailed();
 
 static int failures;
 #define CHECK(expr) do { if (!(expr)) { std::fprintf(stderr, "line %d: %s\n", __LINE__, #expr); ++failures; } } while (0)

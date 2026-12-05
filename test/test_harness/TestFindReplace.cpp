@@ -4,20 +4,18 @@
 #include <wchar.h>
 #include "TestFindReplaceSupport.h"
 
-extern "C" {
 GLOBALS_T Globals;
 HANDLE g_hndlScintilla;
 
 #define UNEXPECTED() do { fprintf(stderr, "Unexpected application stub: %s\n", __func__); abort(); } while (0)
-int timsort(void* base, size_t count, size_t width, int (*compare)(const void*, const void*))
+extern "C" int timsort(void* base, size_t count, size_t width, int (*compare)(const void*, const void*))
 { (void)base; (void)count; (void)width; (void)compare; UNEXPECTED(); }
-extern "C++" DWORD InfoBoxLastError(LPCWSTR message, DWORD error)
+DWORD InfoBoxLastError(LPCWSTR message, DWORD error)
 { (void)message; (void)error; UNEXPECTED(); }
-extern "C++" DWORD GetWindowsBuildNumber(LPDWORD major, LPDWORD minor)
+DWORD GetWindowsBuildNumber(LPDWORD major, LPDWORD minor)
 { (void)major; (void)minor; UNEXPECTED(); }
-LRESULT WINAPI Scintilla_DirectFunction(HANDLE handle, UINT message, WPARAM wparam, LPARAM lparam)
+extern "C" LRESULT WINAPI Scintilla_DirectFunction(HANDLE handle, UINT message, WPARAM wparam, LPARAM lparam)
 { (void)handle; (void)message; (void)wparam; (void)lparam; UNEXPECTED(); }
-}
 
 static int failures;
 #define CHECK(expr) do { if (!(expr)) { fprintf(stderr, "line %d: %s\n", __LINE__, #expr); ++failures; } } while (0)

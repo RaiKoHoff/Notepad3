@@ -52,14 +52,11 @@
 #include <strsafe.h>
 #include <intsafe.h>
 
-extern "C++" {
 #include <string>
-}
 
 #include "Sci_Position.h"
 #include "Scintilla.h"
 
-extern "C++" {
 
 // - explicitly use MAX_PATH vs. PATHLONG_MAX_CCH
 #define MAX_PATH_EXPLICIT MAX_PATH
@@ -1069,4 +1066,3 @@ inline void SetDialogIconNP3(HWND hwnd)
 
 //=============================================================================
 
-} // extern "C++"

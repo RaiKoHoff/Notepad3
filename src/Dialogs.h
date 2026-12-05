@@ -25,7 +25,6 @@
 #include "TypeDefs.h"
 #include "Scintilla.h"
 
-extern "C++" {
 
 // ----------------------------------------------------------------------------
 
@@ -54,9 +53,9 @@ INT_PTR DisplayHelpDlgLng(HWND hwnd, UINT uidContent);
 INT_PTR CALLBACK AboutDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam);
 INT_PTR RunDlg(HWND hwnd,LPCWSTR lpstrDefault);
 bool OpenWithDlg(HWND hwnd,LPCWSTR lpstrFile);
-extern "C++" bool FavoritesDlg(HWND hwnd, std::wstring& path);
+bool FavoritesDlg(HWND hwnd, std::wstring& path);
 bool AddToFavDlg(HWND hwnd, LPCWSTR targetPath);
-extern "C++" bool FileMRUDlg(HWND hwnd, std::wstring& filePath);
+bool FileMRUDlg(HWND hwnd, std::wstring& filePath);
 bool ShellRevealInExplorer(LPCWSTR path);
 bool ChangeNotifyDlg(HWND hwnd);
 bool ColumnWrapDlg(HWND hwnd,UINT uidDlg,UINT * iNumber);
@@ -310,13 +309,13 @@ HWND    CreateThemedDialogParam(HINSTANCE hInstance, LPCTSTR lpTemplate, HWND hW
 void    CleanupDlgResources();
 
 // filePath: initial file name in, selection out; initialDir: non-null, "" selects a default.
-extern "C++" bool OpenFileDlg(HWND hwnd, std::wstring& filePath, LPCWSTR initialDir);
-extern "C++" bool SaveFileDlg(HWND hwnd, std::wstring& filePath, const std::wstring& initialDir);
+bool OpenFileDlg(HWND hwnd, std::wstring& filePath, LPCWSTR initialDir);
+bool SaveFileDlg(HWND hwnd, std::wstring& filePath, const std::wstring& initialDir);
 
 // General-purpose IFileDialog wrappers (FOS_ option flags)
-extern "C++" bool FileOpenDlg(HWND hwnd, std::wstring& filePath, LPCWSTR lpInitialDir,
+bool FileOpenDlg(HWND hwnd, std::wstring& filePath, LPCWSTR lpInitialDir,
                               LPCWSTR lpFilter, LPCWSTR lpDefExt, DWORD dwFosOptions);
-extern "C++" bool FileSaveDlg(HWND hwnd, std::wstring& filePath, LPCWSTR lpInitialDir,
+bool FileSaveDlg(HWND hwnd, std::wstring& filePath, LPCWSTR lpInitialDir,
                               LPCWSTR lpFilter, LPCWSTR lpDefExt, DWORD dwFosOptions);
 
 
@@ -328,6 +327,5 @@ INT_PTR CALLBACK ColorDialogHookProc(HWND hdlg, UINT uiMsg, WPARAM wParam, LPARA
 
 // ----------------------------------------------------------------------------
 
-} // extern "C++"
 
 #endif //_NP3_DIALOGS_H_

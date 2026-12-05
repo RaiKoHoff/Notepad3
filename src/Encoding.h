@@ -22,7 +22,6 @@
 
 #include "TypeDefs.h"
 
-extern "C++" {
 
 #define NCP_DEFAULT            1
 #define NCP_UTF8               2
@@ -225,6 +224,5 @@ unsigned char * Encoding_Base64Decode(const unsigned char *src, const size_t len
 
 // --------------------------------------------------------------------------------------------------------------------------------
 
-} // extern "C++"
 
 #endif //_NP3_ENCODING_H_

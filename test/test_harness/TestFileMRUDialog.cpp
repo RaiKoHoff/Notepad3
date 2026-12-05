@@ -3,11 +3,9 @@
 #include <cstdlib>
 #include <vector>
 
-extern "C" {
 GLOBALS_T Globals{};
 PATHS_T Paths{};
 FLAGS_T Flags{};
-}
 
 static int failNew;
 void* operator new(size_t size) {
@@ -20,7 +18,7 @@ void operator delete(void* p, size_t) noexcept { std::free(p); }
 
 static int diagnostics;
 void DiagLog(const wchar_t*, ...) { ++diagnostics; }
-extern "C" DWORD_PTR WINAPI TestMRUGetFileInfo(LPCWSTR, DWORD, SHFILEINFOW* info, UINT, UINT) {
+DWORD_PTR WINAPI TestMRUGetFileInfo(LPCWSTR, DWORD, SHFILEINFOW* info, UINT, UINT) {
     info->iIcon = 1;
     return 1;
 }

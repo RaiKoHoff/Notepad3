@@ -7,7 +7,6 @@
 #include <shlwapi.h>
 #include "PathLib.h"
 
-extern "C" {
 void TestSetResolveToUNCPaths(bool value);
 void TestSetEnvMode(int mode);
 void TestSetSearchMode(int mode);
@@ -52,7 +51,6 @@ LPCWSTR TestShellTarget();
 void TestSetAttributeMode(int mode);
 LPCWSTR TestAttributePath();
 void TestSetBasicAttributeMode(int mode);
-}
 
 static int failures;
 #define CHECK(expr) do { if (!(expr)) { std::fprintf(stderr, "line %d: %s\n", __LINE__, #expr); ++failures; } } while (0)

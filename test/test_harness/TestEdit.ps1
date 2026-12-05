@@ -32,7 +32,6 @@ try {
         'void* operator new(size_t size) { if (failTimestampAllocation && --failTimestampAllocation == 0) throw std::bad_alloc(); if (void* p = malloc(size ? size : 1)) return p; throw std::bad_alloc(); }',
         'void operator delete(void* p) noexcept { free(p); }',
         'void operator delete(void* p, size_t) noexcept { free(p); }',
-        'extern "C" {',
         $sortLine.Value,
         'GLOBALS_T Globals = {}; SETTINGS2_T Settings2{};',
         'void TestInitTimestamp(void) { Globals.hwndEdit = (HWND)1; StringCchCopyW(Settings2.TimeStampRegEx, COUNTOF(Settings2.TimeStampRegEx), L"timestamp-regular-expression"); }',
@@ -44,8 +43,7 @@ try {
         'bool TestModifyDec(const char* s, bool inc, char* out, size_t size) { return _ModifyDec(s, inc, out, size); }',
         'bool TestModifyHex(const char* s, bool inc, char* out, size_t size) { return _ModifyHex(s, inc, out, size); }',
         'bool TestModifyBin(const char* s, bool inc, char* out, size_t size) { return _ModifyBin(s, inc, out, size); }',
-        'int TestLogicalCompare(wchar_t* a, wchar_t* ka, wchar_t* b, wchar_t* kb, bool reverse) { SORTLINE x = { a, ka }, y = { b, kb }; return reverse ? CmpStdLogicalRev(&x, &y) : CmpStdLogical(&x, &y); }',
-        '}'
+        'int TestLogicalCompare(wchar_t* a, wchar_t* ka, wchar_t* b, wchar_t* kb, bool reverse) { SORTLINE x = { a, ka }, y = { b, kb }; return reverse ? CmpStdLogicalRev(&x, &y) : CmpStdLogical(&x, &y); }'
     )
     Set-Content -LiteralPath $selection -Value $selectionSource -Encoding utf8
     $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"

@@ -26,11 +26,9 @@ try {
     $selection = Join-Path $temp ('DialogsSelection' + [IO.Path]::GetExtension($DialogsSource))
     $selectionSource = @(
         '#include "TestDialogsSupport.h"',
-        'extern "C" {',
         ($functions -join "`n"),
         'int TestDefaultButton(UINT type) { return _InfoBoxLng_GetDefaultBtnId(type); }',
-        'int TestFilterSpec(LPCWSTR filter, COMDLG_FILTERSPEC** spec) { return _ConvertFilterStrToSpec(filter, spec); }',
-        '}'
+        'int TestFilterSpec(LPCWSTR filter, COMDLG_FILTERSPEC** spec) { return _ConvertFilterStrToSpec(filter, spec); }'
     )
     Set-Content -LiteralPath $selection -Value $selectionSource -Encoding utf8
     $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
@@ -64,8 +62,8 @@ try {
     if (!$mruFree.Success) { throw 'Missing FileMRUFreeIconInput' }
     $worker = Join-Path $temp 'MRUIconWorker.cpp'
     Set-Content -LiteralPath $worker -Encoding utf8 -Value @(
-        '#include "TestMRUIconSupport.h"', 'extern "C" {',
-        ($mruFunctions -join "`n"), ($mruFree.Value -replace '^static ', ''), '}'
+        '#include "TestMRUIconSupport.h"',
+        ($mruFunctions -join "`n"), ($mruFree.Value -replace '^static ', '')
     )
     $includes = "/I`"$PSScriptRoot`" /I`"$root\src`" /I`"$root\scintilla\include`" /I`"$root\lexilla`" /I`"$root\lexilla\include`""
     $workerFlags = "/nologo /utf-8 /O2 /Gy /MT /W4 /WX /DNDEBUG /DD_NP3_WIN10_DARK_MODE /DUNICODE /D_UNICODE $includes"
@@ -100,7 +98,7 @@ try {
             if (!$end.Success) { throw "Missing end of $signature" }
             $source.Substring($start, $body + $end.Index + 1 - $start)
         }
-        $start = $source.IndexOf('extern "C++" bool FileMRUDlg(', [StringComparison]::Ordinal)
+        $start = $source.IndexOf('bool FileMRUDlg(', [StringComparison]::Ordinal)
         if ($start -lt 0) { throw 'Missing FileMRUDlg wrapper' }
         $body = $source.IndexOf('{', $start)
         $end = [regex]::Match($source.Substring($body), '(?m)^}')
@@ -174,7 +172,7 @@ try {
     $openWithEnd = [regex]::Match($source.Substring($openWithBody), '(?m)^}')
     if (!$openWithEnd.Success) { throw 'Missing OpenWithDlg end' }
     Set-Content -LiteralPath (Join-Path $temp 'OpenWithDlg.inc') -Encoding utf8 -Value $source.Substring($openWithStart, $openWithBody + $openWithEnd.Index + 1 - $openWithStart)
-    $favoriteStart = $source.IndexOf('extern "C++" bool FavoritesDlg(HWND hwnd, std::wstring& path)', [StringComparison]::Ordinal)
+    $favoriteStart = $source.IndexOf('bool FavoritesDlg(HWND hwnd, std::wstring& path)', [StringComparison]::Ordinal)
     if ($favoriteStart -lt 0) { throw 'Missing FavoritesDlg' }
     $favoriteBody = $source.IndexOf('{', $favoriteStart)
     $favoriteEnd = [regex]::Match($source.Substring($favoriteBody), '(?m)^}')
@@ -286,7 +284,7 @@ try {
 
     $saveDialogStart = $source.IndexOf('static bool _ShowFileSaveDialog(', [StringComparison]::Ordinal)
     $saveDialogEnd = $source.IndexOf('// ============================================================================', $saveDialogStart, [StringComparison]::Ordinal)
-    $appSaveStart = $source.IndexOf('extern "C++" bool SaveFileDlg(', [StringComparison]::Ordinal)
+    $appSaveStart = $source.IndexOf('bool SaveFileDlg(', [StringComparison]::Ordinal)
     if ($saveDialogStart -lt 0 -or $saveDialogEnd -lt 0 -or $appSaveStart -lt 0) { throw 'Missing save dialog functions' }
     $appSaveBody = $source.IndexOf('{', $appSaveStart)
     $appSaveEnd = [regex]::Match($source.Substring($appSaveBody), '(?m)^}')
@@ -302,7 +300,7 @@ try {
         $source.Substring($start, $body + $end.Index + 1 - $start)
     }
     $textDialogFunctions = foreach ($name in @('FileOpenDlg', 'FileSaveDlg')) {
-        $start = $source.IndexOf("extern `"C++`" bool $name(HWND hwnd, std::wstring&", [StringComparison]::Ordinal)
+        $start = $source.IndexOf("bool $name(HWND hwnd, std::wstring&", [StringComparison]::Ordinal)
         if ($start -lt 0) { throw "Missing $name text overload" }
         $body = $source.IndexOf('{', $start)
         $end = [regex]::Match($source.Substring($body), '(?m)^}')

@@ -18,7 +18,6 @@
 #include <new>
 #include <stdexcept>
 
-extern "C" {
 
 #include "Helpers.h"
 
@@ -51,7 +50,6 @@ extern "C" {
 
 #include "Edit.h"
 
-} // extern "C"
 
 
 #ifndef LCMAP_TITLECASE

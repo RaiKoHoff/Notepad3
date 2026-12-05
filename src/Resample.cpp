@@ -7,9 +7,7 @@
 
 #include <math.h>
 #include <assert.h>
-extern "C" {
 #include "Helpers.h"
-}
 #include "Resample.h"
 
 /* Quite arbitrary */

@@ -155,11 +155,9 @@
 #include <string>
 #include <string_view>
 
-extern "C" {
 
 #include "Dialogs.h"
 #include "PathLib.h"
-} // extern "C"
 
 /**************************************************/
 /*                                                */
@@ -280,7 +278,7 @@ static bool _PathTrimSpace(wchar_t ch)
     return (unsigned int)ch <= UCHAR_MAX && isspace((unsigned char)ch) != 0;
 }
 
-extern "C++" static std::wstring_view _PathTrimView(std::wstring_view text, wchar_t ch)
+static std::wstring_view _PathTrimView(std::wstring_view text, wchar_t ch)
 {
     while (!text.empty() && (_PathTrimSpace(text.back()) || text.back() == ch)) {
         text.remove_suffix(1);
@@ -344,7 +342,7 @@ static bool HasOptInToRemoveMaxPathLimit()
 // Path_GetFileAttributesPath, etc.) rather than calling Win32 APIs directly — the wrappers
 // apply the prefix to a copy when one is needed.
 // Returns the long-path prefix that replaces the first *replaced characters, or NULL when none applies.
-extern "C++" static LPCWSTR _LongPathPrefix(std::wstring_view path, size_t* replaced)
+static LPCWSTR _LongPathPrefix(std::wstring_view path, size_t* replaced)
 {
     if (HasOptInToRemoveMaxPathLimit() || path.size() < MAX_PATH_EXPLICIT) {
         return NULL;
@@ -400,7 +398,6 @@ static void _LogPathFailure(LPCWSTR message)
 
 // Calls call with path, long-path prefixed where needed. False, with ERROR_NOT_ENOUGH_MEMORY, when the
 // prefixed copy cannot be made; call is then not made.
-extern "C++" {
 template <typename Call>
 static bool _CallWithLongPath(LPCWSTR path, Call call)
 {
@@ -432,7 +429,6 @@ static bool _CallWithLongPath(LPCWSTR path, Call call)
     SetLastError(error);
     return true;
 }
-}
 
 static bool _PathCanonicalizeText(std::wstring& path);
 
@@ -461,7 +457,7 @@ static bool _PathAppendText(std::wstring& path, LPCWSTR more)
 }
 
 // Each variable's replacement is kept when a later one fails.
-extern "C++" bool Path_UnExpandEnvStringsText(std::wstring& path)
+bool Path_UnExpandEnvStringsText(std::wstring& path)
 {
     LPCWSTR env_var_list[] = {
         L"ALLUSERSPROFILE",
@@ -755,7 +751,7 @@ static LPCWSTR _Path_IsValidUNCText(LPCWSTR path, size_t length, bool* isUNC_out
 }
 // ----------------------------------------------------------------------------
 
-extern "C++" bool Path_IsValidUNCPath(LPCWSTR path)
+bool Path_IsValidUNCPath(LPCWSTR path)
 {
     bool isUNC = false;
     _Path_IsValidUNCText(path, path ? wcslen(path) : 0, &isUNC);
@@ -821,7 +817,7 @@ static bool _Path_IsRelativeText(LPCWSTR path, size_t length)
 /*                                                */
 /**************************************************/
 
-extern "C++" bool Path_AppendText(std::wstring& path, LPCWSTR more)
+bool Path_AppendText(std::wstring& path, LPCWSTR more)
 {
     return !more || _PathAppendText(path, more);
 }
@@ -837,13 +833,13 @@ static int _ComparePathTextOrdinal(LPCWSTR first, int firstLength, LPCWSTR secon
     return CompareStringOrdinal(first, firstLength, second, secondLength, TRUE) - CSTR_EQUAL;
 }
 
-extern "C++" int Path_StrgComparePathText(LPCWSTR first, LPCWSTR second)
+int Path_StrgComparePathText(LPCWSTR first, LPCWSTR second)
 {
     return _ComparePathTextOrdinal(first, -1, second, -1);
 }
 
 // A path that fails to normalize is compared as given; an allocation failure compares unequal.
-extern "C++" int Path_StrgComparePathText(LPCWSTR first, LPCWSTR second, LPCWSTR base, bool normalize)
+int Path_StrgComparePathText(LPCWSTR first, LPCWSTR second, LPCWSTR base, bool normalize)
 {
     assert(first && second);
     if (!normalize || StrIsEmptyW(first) || StrIsEmptyW(second)) {
@@ -868,7 +864,6 @@ extern "C++" int Path_StrgComparePathText(LPCWSTR first, LPCWSTR second, LPCWSTR
 // ----------------------------------------------------------------------------
 
 
-extern "C++" {
 static std::wstring_view _PathTrimDirectory(std::wstring_view original)
 {
     std::wstring_view result = original;
@@ -889,9 +884,8 @@ static std::wstring_view _PathTrimDirectory(std::wstring_view original)
     }
     return result;
 }
-}
 
-extern "C++" std::wstring_view Path_DirectoryViewText(LPCWSTR text)
+std::wstring_view Path_DirectoryViewText(LPCWSTR text)
 {
     if (!text) { return {}; }
     std::wstring_view original(text);
@@ -902,7 +896,7 @@ extern "C++" std::wstring_view Path_DirectoryViewText(LPCWSTR text)
     return _PathTrimDirectory(original);
 }
 
-extern "C++" std::wstring_view Path_RootViewText(LPCWSTR text)
+std::wstring_view Path_RootViewText(LPCWSTR text)
 {
     if (!text || !*text) { return {}; }
     LPCWSTR const root_end = _Path_SkipRootText(text, wcslen(text));
@@ -914,7 +908,7 @@ extern "C++" std::wstring_view Path_RootViewText(LPCWSTR text)
 
 
 
-extern "C++" void Path_RenameExtensionText(std::wstring& path, LPCWSTR ext)
+void Path_RenameExtensionText(std::wstring& path, LPCWSTR ext)
 {
     LPCWSTR const text = path.c_str();
     LPCWSTR const oldExtension = Path_FindExtensionPath(text);
@@ -983,7 +977,7 @@ static bool _Path_ResolveCsidlTokensText(std::wstring& path, bool bPrefixOnly)
 
 static bool _ExpandEnvironmentText(std::wstring& text);
 
-extern "C++" bool Path_ExpandEnvStringsText(std::wstring& path)
+bool Path_ExpandEnvStringsText(std::wstring& path)
 {
     try {
         std::wstring candidate(path);
@@ -1005,7 +999,7 @@ extern "C++" bool Path_ExpandEnvStringsText(std::wstring& path)
 
 // ----------------------------------------------------------------------------
 
-extern "C++" DWORD Path_ExpandCommandLine(std::wstring& command)
+DWORD Path_ExpandCommandLine(std::wstring& command)
 {
     std::wstring expanded = command;
     struct KnownFolderToken {
@@ -1104,7 +1098,7 @@ extern "C++" DWORD Path_ExpandCommandLine(std::wstring& command)
     return error;
 }
 
-extern "C++" DWORD Path_ExpandToolSetting(std::wstring& command)
+DWORD Path_ExpandToolSetting(std::wstring& command)
 {
     if (command.find(PATH_CSIDL_MYDOCUMENTS) != std::wstring::npos ||
         command.find(PATH_CSIDL_DESKTOP) != std::wstring::npos ||
@@ -1158,7 +1152,7 @@ static DWORD _ExpandEnvironment(LPCWSTR input, std::wstring& output)
     return ERROR_INSUFFICIENT_BUFFER;
 }
 
-extern "C++" DWORD Path_ExpandEnvironment(std::wstring& text)
+DWORD Path_ExpandEnvironment(std::wstring& text)
 {
     return _ExpandEnvironment(text.c_str(), text);
 }
@@ -1202,7 +1196,7 @@ static bool _EnsureModulePath()
     return !mod_path.empty();
 }
 
-extern "C++" bool Path_GetModuleFilePathText(std::wstring& output)
+bool Path_GetModuleFilePathText(std::wstring& output)
 {
     if (!_EnsureModulePath()) {
         return false;
@@ -1257,7 +1251,7 @@ static bool _EnsureAppDirectory()
     return true;
 }
 
-extern "C++" bool Path_GetAppDirectoryText(std::wstring& output)
+bool Path_GetAppDirectoryText(std::wstring& output)
 {
     if (!_EnsureAppDirectory()) {
         return false;
@@ -1270,14 +1264,14 @@ extern "C++" bool Path_GetAppDirectoryText(std::wstring& output)
 // ----------------------------------------------------------------------------
 
 
-extern "C++" bool Path_IsRelativePath(LPCWSTR path)
+bool Path_IsRelativePath(LPCWSTR path)
 {
     return _Path_IsRelativeText(path, path ? wcslen(path) : 0);
 }
 // ----------------------------------------------------------------------------
 
 
-extern "C++" bool Path_IsPrefixText(LPCWSTR prefix, LPCWSTR path, bool* result)
+bool Path_IsPrefixText(LPCWSTR prefix, LPCWSTR path, bool* result)
 {
     assert(prefix && path && result);
     try {
@@ -1302,7 +1296,7 @@ extern "C++" bool Path_IsPrefixText(LPCWSTR prefix, LPCWSTR path, bool* result)
 // ----------------------------------------------------------------------------
 
 
-extern "C++" static size_t _PathCommonPrefixLength(std::wstring_view first, std::wstring_view second)
+static size_t _PathCommonPrefixLength(std::wstring_view first, std::wstring_view second)
 {
     size_t const limit = min_s(first.size(), second.size());
     size_t cnt = 0;
@@ -1321,7 +1315,7 @@ extern "C++" static size_t _PathCommonPrefixLength(std::wstring_view first, std:
 // precedes the extension within the path.
 // If no extension is found, it points to the string's terminating null character.
 //
-extern "C++" LPCWSTR Path_FindExtensionPath(LPCWSTR path)
+LPCWSTR Path_FindExtensionPath(LPCWSTR path)
 {
     LPCWSTR const pfile = Path_FindFileNamePath(path);
     if (!pfile) { return NULL; }
@@ -1343,7 +1337,7 @@ static LPCWSTR _Path_FindFileNameFromRoot(LPCWSTR pstart)
 }
 
 
-extern "C++" LPCWSTR Path_FindFileNamePath(LPCWSTR path)
+LPCWSTR Path_FindFileNamePath(LPCWSTR path)
 {
     return _Path_FindFileNameFromRoot(_Path_SkipRootText(path, path ? wcslen(path) : 0));
 }
@@ -1356,7 +1350,7 @@ static bool _PathShouldQuoteSpaces(std::wstring_view source, bool force)
         (source.empty() || source.front() != L'"');
 }
 
-extern "C++" void Path_AppendQuotedSpaces(std::wstring& output, std::wstring_view source, bool force)
+void Path_AppendQuotedSpaces(std::wstring& output, std::wstring_view source, bool force)
 {
     bool const quote = _PathShouldQuoteSpaces(source, force);
     if (quote) { output.push_back(L'"'); }
@@ -1367,7 +1361,7 @@ extern "C++" void Path_AppendQuotedSpaces(std::wstring& output, std::wstring_vie
 // ----------------------------------------------------------------------------
 
 
-extern "C++" std::wstring_view Path_UnQuoteSpacesView(std::wstring_view path)
+std::wstring_view Path_UnQuoteSpacesView(std::wstring_view path)
 {
     while (!path.empty() && (_PathTrimSpace(path.front()) || path.front() == L'"')) {
         path.remove_prefix(1);
@@ -1415,7 +1409,7 @@ static bool _Path_IsUNCText(LPCWSTR p)
     return (p[2] != L'?' && p[2] != L'.');
 }
 
-extern "C++" bool Path_IsRootRelativePath(LPCWSTR path)
+bool Path_IsRootRelativePath(LPCWSTR path)
 {
     return !_Path_IsRelativeText(path, path ? wcslen(path) : 0) &&
         !_Path_IsUNCText(path) && _Path_GetDriveNumberText(path) == -1;
@@ -1426,7 +1420,7 @@ extern "C++" bool Path_IsRootRelativePath(LPCWSTR path)
 // ----------------------------------------------------------------------------
 
 
-extern "C++" DWORD Path_GetFileAttributesPath(LPCWSTR path)
+DWORD Path_GetFileAttributesPath(LPCWSTR path)
 {
     DWORD attributes = INVALID_FILE_ATTRIBUTES;
     _CallWithLongPath(path, [&](LPCWSTR longPath) { attributes = GetFileAttributesW(longPath); });
@@ -1436,7 +1430,7 @@ extern "C++" DWORD Path_GetFileAttributesPath(LPCWSTR path)
 // ----------------------------------------------------------------------------
 
 
-extern "C++" bool Path_SetFileAttributesPath(LPCWSTR path, DWORD dwAttributes)
+bool Path_SetFileAttributesPath(LPCWSTR path, DWORD dwAttributes)
 {
     bool res = false;
     _CallWithLongPath(path, [&](LPCWSTR longPath) { res = SetFileAttributesW(longPath, dwAttributes); });
@@ -1446,7 +1440,7 @@ extern "C++" bool Path_SetFileAttributesPath(LPCWSTR path, DWORD dwAttributes)
 // ----------------------------------------------------------------------------
 
 
-extern "C++" bool Path_GetFileAttributesExPath(LPCWSTR path, GET_FILEEX_INFO_LEVELS level, LPVOID lpInfo)
+bool Path_GetFileAttributesExPath(LPCWSTR path, GET_FILEEX_INFO_LEVELS level, LPVOID lpInfo)
 {
     bool res = false;
     _CallWithLongPath(path, [&](LPCWSTR longPath) { res = GetFileAttributesExW(longPath, level, lpInfo); });
@@ -1456,7 +1450,7 @@ extern "C++" bool Path_GetFileAttributesExPath(LPCWSTR path, GET_FILEEX_INFO_LEV
 // ----------------------------------------------------------------------------
 
 
-extern "C++" HANDLE Path_CreateFilePath(LPCWSTR path, DWORD dwAccess, DWORD dwShare,
+HANDLE Path_CreateFilePath(LPCWSTR path, DWORD dwAccess, DWORD dwShare,
                                         LPSECURITY_ATTRIBUTES lpSA, DWORD dwCreation,
                                         DWORD dwFlagsAndAttrs, HANDLE hTemplate)
 {
@@ -1470,7 +1464,7 @@ extern "C++" HANDLE Path_CreateFilePath(LPCWSTR path, DWORD dwAccess, DWORD dwSh
 // ----------------------------------------------------------------------------
 
 
-extern "C++" bool Path_DeleteFilePath(LPCWSTR path)
+bool Path_DeleteFilePath(LPCWSTR path)
 {
     bool res = false;
     _CallWithLongPath(path, [&](LPCWSTR longPath) { res = DeleteFileW(longPath); });
@@ -1480,7 +1474,7 @@ extern "C++" bool Path_DeleteFilePath(LPCWSTR path)
 // ----------------------------------------------------------------------------
 
 
-extern "C++" bool Path_ReplaceFilePath(LPCWSTR replaced, LPCWSTR lpszReplacementFile)
+bool Path_ReplaceFilePath(LPCWSTR replaced, LPCWSTR lpszReplacementFile)
 {
     bool res = false;
     _CallWithLongPath(replaced, [&](LPCWSTR longPath) {
@@ -1491,7 +1485,7 @@ extern "C++" bool Path_ReplaceFilePath(LPCWSTR replaced, LPCWSTR lpszReplacement
 // ----------------------------------------------------------------------------
 
 
-extern "C++" bool Path_MoveFileExPath(LPCWSTR lpszSource, LPCWSTR destination, DWORD dwFlags)
+bool Path_MoveFileExPath(LPCWSTR lpszSource, LPCWSTR destination, DWORD dwFlags)
 {
     bool res = false;
     _CallWithLongPath(destination, [&](LPCWSTR longPath) { res = MoveFileExW(lpszSource, longPath, dwFlags); });
@@ -1500,7 +1494,7 @@ extern "C++" bool Path_MoveFileExPath(LPCWSTR lpszSource, LPCWSTR destination, D
 // ----------------------------------------------------------------------------
 
 
-extern "C++" HANDLE Path_FindFirstFilePath(LPCWSTR path, LPWIN32_FIND_DATAW lpFindData)
+HANDLE Path_FindFirstFilePath(LPCWSTR path, LPWIN32_FIND_DATAW lpFindData)
 {
     HANDLE hFind = INVALID_HANDLE_VALUE;
     _CallWithLongPath(path, [&](LPCWSTR longPath) { hFind = FindFirstFileW(longPath, lpFindData); });
@@ -1510,7 +1504,7 @@ extern "C++" HANDLE Path_FindFirstFilePath(LPCWSTR path, LPWIN32_FIND_DATAW lpFi
 // ----------------------------------------------------------------------------
 
 
-extern "C++" HRESULT Path_CreateDirectoryExPath(LPCWSTR path)
+HRESULT Path_CreateDirectoryExPath(LPCWSTR path)
 {
     // SHCreateDirectoryExW returns a raw Win32 error code (not an HRESULT).
     DWORD dwStatus = ERROR_NOT_ENOUGH_MEMORY;
@@ -1576,7 +1570,7 @@ static bool _EnsureCurrentDirectory()
     return true;
 }
 
-extern "C++" bool Path_GetCurrentDirectoryText(std::wstring& output)
+bool Path_GetCurrentDirectoryText(std::wstring& output)
 {
     if (!_EnsureCurrentDirectory()) {
         return false;
@@ -1586,7 +1580,7 @@ extern "C++" bool Path_GetCurrentDirectoryText(std::wstring& output)
     return true;
 }
 
-extern "C++" void Path_ReleaseCaches()
+void Path_ReleaseCaches()
 {
     std::wstring().swap(_ModulePathCache());
     std::wstring().swap(_AppDirectoryCache());
@@ -1594,7 +1588,7 @@ extern "C++" void Path_ReleaseCaches()
 }
 // ----------------------------------------------------------------------------
 
-extern "C++" bool Path_GetLongPathNameText(std::wstring& path)
+bool Path_GetLongPathNameText(std::wstring& path)
 {
     try {
         _PrependLongPathPrefixText(path);
@@ -1635,12 +1629,12 @@ extern "C++" bool Path_GetLongPathNameText(std::wstring& path)
 //
 //  Path_GetDisplayNamePath()
 //
-extern "C++" void Path_GetDisplayNamePath(LPWSTR lpszDisplayName, DWORD cchDisplayName, LPCWSTR path, LPCWSTR repl, bool bStripPath)
+void Path_GetDisplayNamePath(LPWSTR lpszDisplayName, DWORD cchDisplayName, LPCWSTR path, LPCWSTR repl, bool bStripPath)
 {
     Path_GetDisplayNamePathChecked(lpszDisplayName, cchDisplayName, path, repl, bStripPath);
 }
 
-extern "C++" bool Path_GetDisplayNamePathChecked(LPWSTR lpszDisplayName, DWORD cchDisplayName, LPCWSTR path, LPCWSTR repl, bool bStripPath)
+bool Path_GetDisplayNamePathChecked(LPWSTR lpszDisplayName, DWORD cchDisplayName, LPCWSTR path, LPCWSTR repl, bool bStripPath)
 {
     if (!lpszDisplayName || (cchDisplayName == 0)) {
         return false;
@@ -1682,7 +1676,7 @@ extern "C++" bool Path_GetDisplayNamePathChecked(LPWSTR lpszDisplayName, DWORD c
 //
 //  Try to get the path to which a lnk-file is linked
 //
-extern "C++" bool Path_GetLnkPathText(LPCWSTR link, std::wstring* target)
+bool Path_GetLnkPathText(LPCWSTR link, std::wstring* target)
 {
     if (!link) {
         return false;
@@ -1738,7 +1732,7 @@ static bool _IsLnkFileText(LPCWSTR path)
     return extension && _wcsicmp(extension, L".lnk") == 0 && Path_GetLnkPathText(path, nullptr);
 }
 
-extern "C++" bool Path_ResolveShortcutText(std::wstring& path)
+bool Path_ResolveShortcutText(std::wstring& path)
 {
     if (!_IsLnkFileText(path.c_str())) {
         return true;
@@ -1752,7 +1746,7 @@ extern "C++" bool Path_ResolveShortcutText(std::wstring& path)
 //
 //  Path_IsDirectoryWritablePath()
 //
-extern "C++" bool Path_IsDirectoryWritablePath(LPCWSTR path)
+bool Path_IsDirectoryWritablePath(LPCWSTR path)
 {
     // try creating a temp file — tests actual write permission
     WCHAR wchTempFile[MAX_PATH_EXPLICIT + 1] = { L'\0' };
@@ -1771,7 +1765,7 @@ extern "C++" bool Path_IsDirectoryWritablePath(LPCWSTR path)
 //  Path_CreateFavLnkPath()
 //  Create a Notepad3 favorites link
 //
-extern "C++" bool Path_CreateFavLnkPath(LPCWSTR lpszLinkName, LPCWSTR target, LPCWSTR directory)
+bool Path_CreateFavLnkPath(LPCWSTR lpszLinkName, LPCWSTR target, LPCWSTR directory)
 {
     if (StrIsEmptyW(lpszLinkName)) {
         return true;
@@ -1975,7 +1969,7 @@ static DWORD _PathBrowseDirectory(HWND hwndParent, LPCWSTR lpszTitle, LPCWSTR ba
     return error;
 }
 
-extern "C++" DWORD Path_BrowseDirectoryText(HWND hwndParent, LPCWSTR title, std::wstring& directory)
+DWORD Path_BrowseDirectoryText(HWND hwndParent, LPCWSTR title, std::wstring& directory)
 {
     return _PathBrowseDirectory(hwndParent, title, directory.c_str(), directory);
 }
@@ -2032,7 +2026,7 @@ static bool _PathCanonicalizeExText(std::wstring& path, LPCWSTR base)
 //
 // Best-effort: a failed step logs and keeps the result so far; false only when an allocation
 // outside those steps fails, which leaves path unchanged.
-extern "C++" bool Path_NormalizeText(std::wstring& path, LPCWSTR base, bool realPath, bool searchPathIfRelative)
+bool Path_NormalizeText(std::wstring& path, LPCWSTR base, bool realPath, bool searchPathIfRelative)
 {
     try {
         std::wstring candidate(path);
@@ -2149,7 +2143,7 @@ extern "C++" bool Path_NormalizeText(std::wstring& path, LPCWSTR base, bool real
     return false;
 }
 
-extern "C++" bool Path_CanonicalizeText(std::wstring& path, LPCWSTR base)
+bool Path_CanonicalizeText(std::wstring& path, LPCWSTR base)
 {
     return _PathCanonicalizeExText(path, base);
 }
@@ -2160,7 +2154,7 @@ extern "C++" bool Path_CanonicalizeText(std::wstring& path, LPCWSTR base)
 //
 //  Path_RelativePathToText()
 //
-extern "C++" bool Path_RelativePathToText(std::wstring& recv, LPCWSTR from, DWORD attr_from, LPCWSTR to, DWORD attr_to, bool* failed_out)
+bool Path_RelativePathToText(std::wstring& recv, LPCWSTR from, DWORD attr_from, LPCWSTR to, DWORD attr_to, bool* failed_out)
 {
     assert(from && to);
     if (failed_out) { *failed_out = true; }
@@ -2263,7 +2257,7 @@ extern "C++" bool Path_RelativePathToText(std::wstring& recv, LPCWSTR from, DWOR
 
 // ----------------------------------------------------------------------------
 
-extern "C++" bool Path_GetKnownFolderText(REFKNOWNFOLDERID rfid, std::wstring& output, bool* failed)
+bool Path_GetKnownFolderText(REFKNOWNFOLDERID rfid, std::wstring& output, bool* failed)
 {
     PWSTR folder = NULL;
     HRESULT const hr = SHGetKnownFolderPath(rfid, KF_FLAG_NO_ALIAS, NULL, &folder);
@@ -2303,7 +2297,7 @@ static bool _PathGetFolderWithFallbackText(REFKNOWNFOLDERID folder, std::wstring
 //
 //  PathRelativeToApp()
 //
-extern "C++" bool Path_RelativeToAppText(std::wstring& path, bool bSrcIsFile, bool bUnexpandEnv, bool bUnexpandMyDocs)
+bool Path_RelativeToAppText(std::wstring& path, bool bSrcIsFile, bool bUnexpandEnv, bool bUnexpandMyDocs)
 {
     try {
         std::wstring candidate(path);
@@ -2419,7 +2413,7 @@ static bool _ExpandEnvironmentText(std::wstring& text)
 //
 //  Path_AbsoluteFromAppText()
 //
-extern "C++" bool Path_AbsoluteFromAppText(std::wstring& path, bool bExpandEnv)
+bool Path_AbsoluteFromAppText(std::wstring& path, bool bExpandEnv)
 {
     try {
         std::wstring candidate(path);

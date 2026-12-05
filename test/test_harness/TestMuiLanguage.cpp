@@ -11,11 +11,9 @@
 #include "MuiLanguage.h"
 
 GLOBALS_T Globals;
-extern "C" {
 LPCWSTR TestPreferredLanguageLocaleName(void);
 void TestSetBridgeSettings(void);
 void TestSetSettingsBridgeValues(void);
-}
 CONSTANTS_T const Constants = { 0 };
 WCHAR Default_PreferredLanguageLocaleName[] = L"en-US";
 extern int iniSets;

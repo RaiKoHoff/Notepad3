@@ -5,7 +5,7 @@
 #include "Encoding.h"
 
 GLOBALS_T Globals;
-extern "C" void TestSetDefaultEncoding(cpi_enc_t value);
+extern void TestSetDefaultEncoding(cpi_enc_t value);
 
 NP2ENCODING g_Encodings[] = {
     { NCP_DEFAULT | NCP_ANSI, 1252, ",ansi,", 0, L"" },
@@ -25,13 +25,11 @@ cpi_enc_t Encoding_CountOf(void) { return (cpi_enc_t)COUNTOF(g_Encodings); }
 UINT CodePageFromCharSet(const UINT charset) { (void)charset; return 0; }
 void ChangeEncodingCodePage(const cpi_enc_t cpi, UINT cp) { (void)cpi; (void)cp; }
 int LoadLngStringW(UINT id, LPWSTR buffer, int size) { (void)id; (void)buffer; (void)size; return 0; }
-extern "C" {
-int Scintilla_InputCodePage(void) { return 0; }
-int timsort(void* base, size_t count, size_t width, int (*compare)(const void*, const void*))
+extern "C" int Scintilla_InputCodePage(void) { return 0; }
+extern "C" int timsort(void* base, size_t count, size_t width, int (*compare)(const void*, const void*))
 {
     (void)base; (void)count; (void)width; (void)compare;
     return 0;
-}
 }
 
 static int failures;

@@ -9,7 +9,6 @@
 #include <stdexcept>
 #include <string>
 
-extern "C" {
 #include "..\..\src\Helpers.h"
 #include "..\..\src\PathLib.h"
 GLOBALS_T Globals{};
@@ -17,7 +16,6 @@ PATHS_T Paths{};
 FLAGS_T Flags{};
 SETTINGS_T Settings{};
 CONSTANTS_T const Constants{};
-}
 
 static int failNewAt;
 void* operator new(size_t size)

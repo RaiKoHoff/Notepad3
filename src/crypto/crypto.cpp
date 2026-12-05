@@ -28,13 +28,14 @@ see ecryption-doc.txt for details
 #include <windows.h>
 #include <shellapi.h>
 #include <time.h>
-extern "C" {
 
 #include "../src/Dialogs.h"
 #include "../src/Helpers.h"
 #include "../src/resource.h"
 #include "../src/DarkMode/DarkMode.h"
+extern "C" {
 #include "rijndael-api-fst.h"
+}
 #include "crypto.h"
 
 #define WKEY_LEN 256
@@ -729,6 +730,3 @@ bool EncryptAndWriteFile(HWND hwnd, HANDLE hFile, BYTE *data, size_t size, size_
         return WriteFileXL(hFile, (const char* const)data, size, written);
     }
 }
-
-
-} // extern "C"

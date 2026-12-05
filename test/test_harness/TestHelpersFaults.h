@@ -12,18 +12,12 @@
 #include <intrin.h>
 #endif
 
-#ifdef __cplusplus
-extern "C" {
-#endif
 #if defined(BACKGROUND_WORKER)
 DWORD WINAPI TestWaitForSingleObject(HANDLE handle, DWORD milliseconds);
 __declspec(noreturn) void TestFastFail(unsigned int code);
 #endif
 int WINAPI TestMultiByteToWideChar(UINT codePage, DWORD flags, LPCCH input, int inputLength, LPWSTR output, int outputLength);
 void WINAPI TestOutputDebugStringW(LPCWSTR message);
-#ifdef __cplusplus
-}
-#endif
 
 #if defined(BACKGROUND_WORKER)
 #define WaitForSingleObject TestWaitForSingleObject

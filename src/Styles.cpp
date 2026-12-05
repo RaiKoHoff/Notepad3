@@ -14,9 +14,7 @@
 *                                                                             *
 *                                                                             *
 *******************************************************************************/
-extern "C" {
 #include "Helpers.h"
-}
 
 #include <assert.h>
 #include <commctrl.h>
@@ -36,7 +34,6 @@ extern "C" {
 #include "lexers_x/SciXLexer.h"
 #include "tinyexprcpp/np3tinyexpr.h"
 
-extern "C" {
 
 #include "uthash/utarray.h"
 
@@ -53,7 +50,6 @@ extern "C" {
 
 #include "Styles.h"
 
-} // extern "C"
 
 extern COLORREF  g_colorCustom[16];
 

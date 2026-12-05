@@ -61,7 +61,6 @@
 
 #include "resource.h"
 
-extern "C++" {
 
 // ============================================================================
 // deprecated LCID/LANGID (!)  try to eliminate in future
@@ -145,7 +144,6 @@ int LoadLngStringW2MB(UINT uID, LPSTR lpBuffer, int nBufferMax);
 #define GetLngStringW2MB(id,pb,cb) LoadLngStringW2MB((id),(pb),(cb))
 
 
-} // extern "C++"
 
 #endif //_NP3_MUI_LANGUAGE_H_
 

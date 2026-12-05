@@ -25,9 +25,9 @@ function Get-Function([string]$path, [string]$signature) {
 
 try {
     Set-Content (Join-Path $temp 'PathLibCallWithLongPath.inc') @('template <typename Call>', (Get-Function $PathLibSource 'static bool _CallWithLongPath(')) -Encoding ascii
-    Set-Content (Join-Path $temp 'PathLibCreateDirectory.inc') (Get-Function $PathLibSource 'extern "C++" HRESULT Path_CreateDirectoryExPath(') -Encoding ascii
-    Set-Content (Join-Path $temp 'PathLibCreateFile.inc') (Get-Function $PathLibSource 'extern "C++" HANDLE Path_CreateFilePath(') -Encoding ascii
-    Set-Content (Join-Path $temp 'PathLibMoveFile.inc') (Get-Function $PathLibSource 'extern "C++" bool Path_MoveFileExPath(') -Encoding ascii
+    Set-Content (Join-Path $temp 'PathLibCreateDirectory.inc') (Get-Function $PathLibSource 'HRESULT Path_CreateDirectoryExPath(') -Encoding ascii
+    Set-Content (Join-Path $temp 'PathLibCreateFile.inc') (Get-Function $PathLibSource 'HANDLE Path_CreateFilePath(') -Encoding ascii
+    Set-Content (Join-Path $temp 'PathLibMoveFile.inc') (Get-Function $PathLibSource 'bool Path_MoveFileExPath(') -Encoding ascii
     Set-Content (Join-Path $temp 'ReportIniFileError.inc') (Get-Function (Join-Path $root 'src\Config\Config.cpp') 'static void _ReportIniFileError(') -Encoding ascii
     $config = Join-Path $root 'src\Config\Config.cpp'
     Set-Content (Join-Path $temp 'CreateIniFile.inc') (Get-Function $config 'bool CreateIniFile(') -Encoding ascii

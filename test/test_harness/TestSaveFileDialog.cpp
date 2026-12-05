@@ -9,12 +9,10 @@
 #include <stdexcept>
 #include <string>
 
-extern "C" {
 #include "..\..\src\Helpers.h"
 #include "..\..\src\PathLib.h"
 GLOBALS_T Globals{};
 SETTINGS2_T Settings2{};
-}
 
 static bool failNew;
 static int errors;
