@@ -4782,9 +4782,13 @@ LRESULT MsgDropFiles(HWND hwnd, WPARAM wParam, LPARAM lParam)
     InstallFileWatching(false);
 
     // Discard a clean, deleted document without rearming its save prompt.
-    if (!bDirty && (IsFileChangedFlagSet() || IsFileDeletedFlagSet()) &&
-        !Paths.CurrentFile.empty() && !IsExistingFile(Path_GetFileAttributesPath(Paths.CurrentFile.c_str()))) {
-        SetFileObservationData(true, NULL);
+    if (!bDirty && (IsFileChangedFlagSet() || IsFileDeletedFlagSet()) && !Paths.CurrentFile.empty()) {
+        // A failed query keeps the document, as if it still existed.
+        WIN32_FILE_ATTRIBUTE_DATA attributes;
+        if (Path_QueryAttributesPath(Paths.CurrentFile.c_str(), &attributes) == ERROR_SUCCESS &&
+            !IsExistingFile(attributes.dwFileAttributes)) {
+            SetFileObservationData(true, NULL);
+        }
     }
 
     int const  offset  = Settings2.LaunchInstanceWndPosOffset;
@@ -14972,7 +14976,13 @@ LRESULT MsgFileChangeNotify(HWND hwnd, WPARAM wParam, LPARAM lParam)
 
     DocPos const iCurPos = SciCall_GetCurrentPos();
 
-    if (IsExistingFile(Path_GetFileAttributesPath(Paths.CurrentFile.c_str()))) {
+    // A failed query is not a deletion: keep the document state.
+    WIN32_FILE_ATTRIBUTE_DATA attributes;
+    DWORD const queried = Path_QueryAttributesPath(Paths.CurrentFile.c_str(), &attributes);
+    if (queried != ERROR_SUCCESS) {
+        DiagLog(L"File change check: attribute query failed: %lu\n", queried);
+    }
+    else if (IsExistingFile(attributes.dwFileAttributes)) {
 
         bool bRevertFile = IsSaveNeeded();
 
@@ -15106,7 +15116,13 @@ static void CALLBACK LogRotateTimerProc(HWND hwnd, UINT uMsg, UINT_PTR idEvent, 
     UNREFERENCED_PARAMETER(uMsg);
     UNREFERENCED_PARAMETER(hwnd);
 
-    if (IsExistingFile(Path_GetFileAttributesPath(Paths.CurrentFile.c_str()))) {
+    // A failed query counts as a retry, like a file that has not reappeared.
+    WIN32_FILE_ATTRIBUTE_DATA attributes;
+    DWORD const queried = Path_QueryAttributesPath(Paths.CurrentFile.c_str(), &attributes);
+    if (queried != ERROR_SUCCESS) {
+        DiagLog(L"Log rotation check: attribute query failed: %lu\n", queried);
+    }
+    if (queried == ERROR_SUCCESS && IsExistingFile(attributes.dwFileAttributes)) {
         // File reappeared (log rotation complete) — resume monitoring
         KillTimer(Globals.hwndMain, ID_LOGROTATETIMER);
         FileWatching.LogRotateRetryCount = 0;
@@ -15132,7 +15148,15 @@ static void CALLBACK AtomicSaveTimerProc(HWND hwnd, UINT uMsg, UINT_PTR idEvent,
 
     KillTimer(Globals.hwndMain, ID_ATOMICSAVETIMER); // one-shot
 
-    if (IsExistingFile(Path_GetFileAttributesPath(Paths.CurrentFile.c_str()))) {
+    // A failed query is not a deletion: keep watching and the document state.
+    WIN32_FILE_ATTRIBUTE_DATA attributes;
+    DWORD const queried = Path_QueryAttributesPath(Paths.CurrentFile.c_str(), &attributes);
+    if (queried != ERROR_SUCCESS) {
+        DiagLog(L"Atomic save check: attribute query failed: %lu\n", queried);
+        return;
+    }
+
+    if (IsExistingFile(attributes.dwFileAttributes)) {
         // File was restored (atomic save) — re-process as modification
         ResetFileObservationData(true);
         PostMessage(Globals.hwndMain, WM_FILECHANGEDNOTIFY, 0, 0);
@@ -15310,6 +15334,11 @@ static void InstallFileWatchingImpl(bool install, bool resetFlags, const WIN32_F
 
     bool const bExclusiveLock = FileWatching.FileWatchingMode == FWM_EXCLUSIVELOCK;
     bool const bWatchFile = FileWatching.FileWatchingMode != FWM_DONT_CARE && !bExclusiveLock;
+    // A failed query attempts the lock, whose open reports any failure.
+    WIN32_FILE_ATTRIBUTE_DATA attributes;
+    bool const bLockFile = bExclusiveLock && !Paths.CurrentFile.empty() &&
+        (Path_QueryAttributesPath(Paths.CurrentFile.c_str(), &attributes) != ERROR_SUCCESS ||
+         IsExistingFile(attributes.dwFileAttributes));
     if (!Paths.CurrentFile.empty()) {
         if (bWatchFile) {
             if (Settings2.FileWatchingMethod == FWMTH_POLL || !StartFileWatch()) {
@@ -15317,7 +15346,7 @@ static void InstallFileWatchingImpl(bool install, bool resetFlags, const WIN32_F
                     (UINT)FileWatching.FileCheckInterval, WatchTimerProc) != 0;
             }
         }
-        else if (bExclusiveLock && IsExistingFile(Path_GetFileAttributesPath(Paths.CurrentFile.c_str()))) {
+        else if (bLockFile) {
 
             assert(!IS_VALID_HANDLE(_hCurrFileHandle) && "CurrFileHandle not properly closed!");
 

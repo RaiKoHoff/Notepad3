@@ -47,6 +47,14 @@ static HANDLE TestCreateEvent(LPSECURITY_ATTRIBUTES attributes, BOOL manual, BOO
 }
 
 static void DiagLog(const wchar_t*, ...) { ++diagnostics; }
+static int resets, installs, uninstalls, commands, saveNeeded;
+static void ResetFileObservationData(bool) { ++resets; }
+static void InstallFileWatching(bool install) { ++(install ? installs : uninstalls); }
+static void PostWMCommand(HWND, int command) { if (command == IDM_VIEW_CHASING_DOCTAIL) { ++commands; } }
+static bool IsYesOkay(LONG answer) { return answer == IDYES; }
+static LONG InfoBoxLng(UINT, LPCWSTR, UINT) { return IDNO; }
+static bool FileSave(int) { return true; }
+static void SetSaveNeeded(bool) { ++saveNeeded; }
 
 static DWORD TestQueryAttributes(LPCWSTR path, WIN32_FILE_ATTRIBUTE_DATA* data) {
     ++queries;
@@ -310,6 +318,31 @@ int main() {
         StopFileWatch(Globals.hwndMain);
         AssertEventsClosed();
     }
+
+    // The timers read a failed query as unknown: no deletion handling, and log rotation keeps retrying.
+    fileExists = true;
+    queryError = ERROR_ACCESS_DENIED;
+    int diagnosticsBefore = diagnostics;
+    postedMessage = 0;
+    AtomicSaveTimerProc(Globals.hwndMain, 0, ID_ATOMICSAVETIMER, 0);
+    assert(diagnostics == diagnosticsBefore + 1 && uninstalls == 0 && saveNeeded == 0 && resets == 0 && postedMessage == 0);
+    diagnosticsBefore = diagnostics;
+    for (int retry = 1; retry < LOG_ROTATE_MAX_RETRIES; ++retry) {
+        LogRotateTimerProc(Globals.hwndMain, 0, ID_LOGROTATETIMER, 0);
+    }
+    assert(diagnostics == diagnosticsBefore + LOG_ROTATE_MAX_RETRIES - 1 && installs == 0 && commands == 0);
+    LogRotateTimerProc(Globals.hwndMain, 0, ID_LOGROTATETIMER, 0);
+    assert(commands == 1 && FileWatching.LogRotateRetryCount == 0);
+    queryError = 0;
+    LogRotateTimerProc(Globals.hwndMain, 0, ID_LOGROTATETIMER, 0);
+    assert(installs == 1 && resets == 1 && postedMessage == WM_FILECHANGEDNOTIFY);
+    postedMessage = 0;
+    AtomicSaveTimerProc(Globals.hwndMain, 0, ID_ATOMICSAVETIMER, 0);
+    assert(resets == 2 && postedMessage == WM_FILECHANGEDNOTIFY && uninstalls == 0);
+    fileExists = false;
+    AtomicSaveTimerProc(Globals.hwndMain, 0, ID_ATOMICSAVETIMER, 0);
+    assert(uninstalls == 1 && saveNeeded == 1);
+    fileExists = true;
 
     puts("File watcher tests passed");
     return 0;

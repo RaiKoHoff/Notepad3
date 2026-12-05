@@ -27,11 +27,22 @@ void operator delete(void* p, size_t) noexcept { free(p); }
 #define WM_FILEWATCHFAILED (WM_USER + 3)
 #define ID_WATCHTIMER 1
 #define ID_ATOMICSAVETIMER 2
+#define ID_LOGROTATETIMER 3
+#define LOG_ROTATE_MAX_RETRIES 20
 #define FWMTH_BOTH 2
 #define MIN_FC_POLL_INTERVAL 100
+#define IDM_VIEW_CHASING_DOCTAIL 4
+#define IDS_MUI_FILECHANGENOTIFY2 5
+enum { FWM_INDICATORSILENT = 1, FWM_MSGBOX = 2 };
+enum { FSF_SaveAlways = 1 };
 
 static struct { HWND hwndMain = reinterpret_cast<HWND>(1); } Globals;
-static struct { LONG64 FileCheckInterval = 500; } FileWatching;
+static struct {
+    LONG64 FileCheckInterval = 500;
+    int FileWatchingMode = FWM_INDICATORSILENT;
+    bool MonitoringLog = false;
+    int LogRotateRetryCount = 0;
+} FileWatching;
 static struct { int FileWatchingMethod = 0; } Settings2;
 static struct { std::wstring CurrentFile = L"C:\\directory\\owned"; } Paths;
 
@@ -39,6 +50,9 @@ static struct { std::wstring CurrentFile = L"C:\\directory\\owned"; } Paths;
     std::wstring_view const text(path);
     size_t const slash = text.rfind(L'\\');
     return slash == std::wstring_view::npos ? text : text.substr(0, slash);
+}
+static bool IsExistingFile(DWORD attributes) {
+    return attributes != INVALID_FILE_ATTRIBUTES && !(attributes & FILE_ATTRIBUTE_DIRECTORY);
 }
 static LONG64 GetTicks_ms() { return (LONG64)GetTickCount64(); }
 static bool IsAppClosing() { return false; }
@@ -54,6 +68,13 @@ static DWORD TestWaitForMultipleObjects(DWORD, const HANDLE*, BOOL, DWORD);
 static uintptr_t TestBeginThread(void*, unsigned, unsigned (__stdcall*)(void*), void*, unsigned, unsigned*);
 static HANDLE TestCreateEvent(LPSECURITY_ATTRIBUTES, BOOL, BOOL, LPCWSTR);
 static void DiagLog(const wchar_t*, ...);
+static void ResetFileObservationData(bool);
+static void InstallFileWatching(bool);
+static void PostWMCommand(HWND, int);
+static bool IsYesOkay(LONG);
+static LONG InfoBoxLng(UINT, LPCWSTR, UINT);
+static bool FileSave(int);
+static void SetSaveNeeded(bool);
 
 #define Path_QueryAttributesPath TestQueryAttributes
 #define _beginthreadex TestBeginThread

@@ -139,9 +139,11 @@ static bool TestIsKeyDown(int) { return false; }
 static bool IsSaveNeeded() { return false; }
 static void _PruneOldDropSnapshots(DWORD) {}
 static void InstallFileWatching(bool enable) { enable ? ++watcherOn : ++watcherOff; }
-static bool IsFileChangedFlagSet() { return false; }
+static bool fileChanged;
+static int discards;
+static bool IsFileChangedFlagSet() { return fileChanged; }
 static bool IsFileDeletedFlagSet() { return false; }
-static void SetFileObservationData(bool, void*) {}
+static void SetFileObservationData(bool, void* data) { if (!data) { ++discards; } }
 static LRESULT _OnDropOneFile(HWND, LPCWSTR, WININFO*) { ++opened; return 0; }
 enum class InstanceLookupResult { NotFound, Found, Failed };
 static InstanceLookupResult FindOtherInstance(HWND*, LPCWSTR) { return InstanceLookupResult::NotFound; }
@@ -294,6 +296,21 @@ int main()
         CHECK(reports == reportsBefore + 1 && lastReport == ERROR_OUTOFMEMORY);
         CHECK(deleted.size() == 1 && opened == 1 && launched == 1 && s_dropSnapshots.empty());
     }
+
+    // A clean, changed document is discarded only when its query finds it missing.
+    Paths.CurrentFile = L"C:\\work\\missing-current.txt";
+    fileChanged = true;
+    sources = { L"C:\\work\\other.txt" };
+    queryError = ERROR_ACCESS_DENIED;
+    finished = false;
+    MsgDropFiles(nullptr, reinterpret_cast<WPARAM>(drop), 0);
+    CHECK(discards == 0);
+    queryError = 0;
+    finished = false;
+    MsgDropFiles(nullptr, reinterpret_cast<WPARAM>(drop), 0);
+    CHECK(discards == 1);
+    fileChanged = false;
+    Paths.CurrentFile.clear();
 
     std::printf("Drop path checks: %d failures\n", failures);
     return failures ? 1 : 0;
