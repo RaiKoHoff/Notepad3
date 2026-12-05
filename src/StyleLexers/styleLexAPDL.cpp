@@ -1,4 +1,3 @@
-extern "C" {
 #include "StyleLexers.h"
 
 // Lexilla APDL word-list order: processors, commands, slash commands,
@@ -48,5 +47,3 @@ EDITLEXER lexAPDL =
         EDITLEXER_SENTINEL
     }
 };
-
-}

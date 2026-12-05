@@ -1,4 +1,3 @@
-extern "C" {
 #include "StyleLexers.h"
 
 // ----------------------------------------------------------------------------
@@ -63,4 +62,3 @@ EDITLEXER lexRUBY =
 //SCE_RB_STRING_QI=43
 //SCE_RB_STRING_QS=44
 //SCE_RB_UPPER_BOUND=45
-}

@@ -1,4 +1,3 @@
-extern "C" {
 #include "StyleLexers.h"
 
 // ----------------------------------------------------------------------------
@@ -42,5 +41,3 @@ EDITLEXER lexJSON =
         EDITLEXER_SENTINEL
     }
 };
-}
-

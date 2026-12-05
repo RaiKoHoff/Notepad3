@@ -1,4 +1,3 @@
-extern "C" {
 #include "StyleLexers.h"
 
 // ----------------------------------------------------------------------------
@@ -28,4 +27,3 @@ EDITLEXER lexMATLAB =
         EDITLEXER_SENTINEL
     }
 };
-}

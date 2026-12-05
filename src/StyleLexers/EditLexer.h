@@ -3,6 +3,8 @@
 #include "TypeDefs.h"
 #include "Scintilla.h"
 
+extern "C++" {
+
 // -----------------------------------------------------------------------------
 
 #define BUFSIZE_STYLE_VALUE 256
@@ -194,3 +196,5 @@ void Lexer_SetFoldingFocusedView();
 void Lexer_SetLexerSpecificProperties(const int lexerId);
 
 // -----------------------------------------------------------------------------
+
+} // extern "C++"

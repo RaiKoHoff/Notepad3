@@ -1,4 +1,3 @@
-extern "C" {
 #include "StyleLexers.h"
 
 // ----------------------------------------------------------------------------
@@ -25,4 +24,3 @@ EDITLEXER lexYAML =
         EDITLEXER_SENTINEL
     }
 };
-}

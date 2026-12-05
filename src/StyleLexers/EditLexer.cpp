@@ -6,6 +6,7 @@ extern "C" {
 
 #include "SciCall.h"
 #include "EditLexer.h"
+} // extern "C"
 
 
 void Lexer_GetStreamCommentStrgs(LPWSTR beg_out, LPWSTR end_out, size_t maxlen)
@@ -355,5 +356,4 @@ void Lexer_SetLexerSpecificProperties(const int lexerId) {
     default:
         break;
     }
-}
 }

@@ -1,4 +1,3 @@
-extern "C" {
 #include "StyleLexers.h"
 
 // ----------------------------------------------------------------------------
@@ -208,5 +207,3 @@ EDITLEXER lexSysVerilog =
         EDITLEXER_SENTINEL
     }
 };
-
-}
