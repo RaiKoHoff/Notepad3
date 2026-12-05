@@ -246,7 +246,7 @@
     <ClCompile Include="DarkMode\DarkMode.cpp">
       <Filter>Source Files\DarkMode</Filter>
     </ClCompile>
-    <ClCompile Include="crypto\crypto.c">
+    <ClCompile Include="crypto\crypto.cpp">
       <Filter>Source Files\crypto</Filter>
     </ClCompile>
     <ClCompile Include="crypto\rijndael-alg-fst.c">

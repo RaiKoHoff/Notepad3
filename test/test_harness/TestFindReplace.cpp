@@ -13,7 +13,7 @@ int timsort(void* base, size_t count, size_t width, int (*compare)(const void*, 
 { (void)base; (void)count; (void)width; (void)compare; UNEXPECTED(); }
 DWORD InfoBoxLastError(LPCWSTR message, DWORD error)
 { (void)message; (void)error; UNEXPECTED(); }
-DWORD GetWindowsBuildNumber(LPDWORD major, LPDWORD minor)
+extern "C++" DWORD GetWindowsBuildNumber(LPDWORD major, LPDWORD minor)
 { (void)major; (void)minor; UNEXPECTED(); }
 LRESULT WINAPI Scintilla_DirectFunction(HANDLE handle, UINT message, WPARAM wparam, LPARAM lparam)
 { (void)handle; (void)message; (void)wparam; (void)lparam; UNEXPECTED(); }

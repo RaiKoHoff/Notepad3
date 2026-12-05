@@ -28,6 +28,8 @@ see ecryption-doc.txt for details
 #include <windows.h>
 #include <shellapi.h>
 #include <time.h>
+extern "C" {
+
 #include "../src/Dialogs.h"
 #include "../src/Helpers.h"
 #include "../src/resource.h"
@@ -728,3 +730,5 @@ bool EncryptAndWriteFile(HWND hwnd, HANDLE hFile, BYTE *data, size_t size, size_
     }
 }
 
+
+} // extern "C"

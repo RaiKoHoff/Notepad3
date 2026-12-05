@@ -33,6 +33,9 @@ bool TestSetWorkingDirectory(LPCWSTR text)
 }
 }
 
+// C++ linkage, as DarkMode.h declares it; TestHelpers.c cannot define it.
+DWORD GetWindowsBuildNumber(LPDWORD, LPDWORD) { std::abort(); }
+
 #include "ResolveSelectionForOpen.inc"
 
 // Fixture copies abort on truncation: a short buffer is a harness error, not a production result.

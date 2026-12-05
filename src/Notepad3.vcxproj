@@ -977,7 +977,7 @@
     </PostBuildEvent>
   </ItemDefinitionGroup>
   <ItemGroup>
-    <ClCompile Include="crypto\crypto.c" />
+    <ClCompile Include="crypto\crypto.cpp" />
     <ClCompile Include="crypto\rijndael-alg-fst.c" />
     <ClCompile Include="crypto\rijndael-api-fst.c" />
     <ClCompile Include="crypto\sha-256.c" />

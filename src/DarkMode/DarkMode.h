@@ -8,11 +8,7 @@
 #pragma comment(lib, "user32-stub.lib")
 #pragma comment(lib, "uxtheme-stub.lib")
 
-#ifdef __cplusplus
-extern "C" {
-#else
-#include <stdbool.h>
-#endif
+extern "C++" {
 
 void SetDarkMode(bool bEnableDarkMode);
 inline void InitDarkMode()
@@ -61,6 +57,4 @@ inline bool CheckDarkModeEnabled()
 
 #define UseDarkMode() (IsDarkModeSupported() && CheckDarkModeEnabled())
 
-#ifdef __cplusplus
-}
-#endif
+} // extern "C++"

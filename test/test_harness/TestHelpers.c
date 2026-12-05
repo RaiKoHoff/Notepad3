@@ -48,8 +48,6 @@ DWORD InfoBoxLastError(LPCWSTR message, DWORD error)
     reportedError = error;
     return error;
 }
-DWORD GetWindowsBuildNumber(LPDWORD major, LPDWORD minor)
-{ (void)major; (void)minor; UNEXPECTED(); }
 static const char* document;
 static DocPos documentLength;
 static DocPos selectionStart;

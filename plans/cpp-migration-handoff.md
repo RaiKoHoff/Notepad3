@@ -2,11 +2,11 @@
 
 The remaining work and decision gates are in [cpp-migration.md](cpp-migration.md); finished batches, including every string-migration batch, are recorded in [cpp-migration-done.md](cpp-migration-done.md#string-migration-progress). Read `AGENTS.md` and the relevant agent-trail guidance before continuing. This handoff is a snapshot, not permission to bypass decision gates.
 
-Snapshot: `cpp_dev_master` at `63762ad16`, 2026-12-05, with the MiniPath stage 7 batch uncommitted in the worktree (see "Worktree and safety"). Stage 6 (retire `HPATHL`/`HSTRINGW` owners and interfaces) is complete; stage 7 (internal C++ linkage) is in progress; stages 8 and 9 remain.
+Snapshot: `cpp_dev_master` at `f5dc2da63`, 2026-12-05, with the crypto and DarkMode stage 7 batch uncommitted in the worktree (see "Worktree and safety"). Stage 6 (retire `HPATHL`/`HSTRINGW` owners and interfaces) is complete; stage 7 (internal C++ linkage) is in progress; stages 8 and 9 remain.
 
 ## Next session
 
-1. Recheck `git status`, HEAD and the plan; preserve all tracked and untracked work. If HEAD is still `63762ad16` and the MiniPath batch is uncommitted, ask the user to commit it before starting new work (suggested subject: "Converted MiniPath's C sources to C++."; its done entry is the last one under "String migration progress").
+1. Recheck `git status`, HEAD and the plan; preserve all tracked and untracked work. If HEAD is still `f5dc2da63` and the crypto and DarkMode batch is uncommitted, ask the user to commit it before starting new work (suggested subject: "Converted crypto.c to C++ and gave DarkMode C++ linkage."; its done entry is the last one under "String migration progress").
 2. The user drives the work with "next in plan". Each time:
    1. Inventory the current stage's remaining work (see "Stage state" below) and propose the next cohesive batch with `AskUserQuestion`: three or four candidates, the recommended one first, and the shaping decision stated in the question.
    2. Implement the whole approved scope.
@@ -25,7 +25,7 @@ Snapshot: `cpp_dev_master` at `63762ad16`, 2026-12-05, with the MiniPath stage 7
 
 Stage 6 is complete: no first-party code uses `HPATHL`, `HSTRINGW` or DynStrg, and every PathLib function takes or returns `std::wstring`/`LPCWSTR` (C++ linkage), except `Path_CreateDeskLnk`. `Path_ReleaseCaches()` empties the module, app-directory and current-directory caches for tests.
 
-The PathLib failure-reporting tiers are decided (see the plan's stage 7 paragraph). Stage 7 converted the 11 migration-only C test drivers and MiniPath's four C files to C++, keeping C linkage. Next in the plan's order: the production linkage blocks, starting where MiniPath and Notepad3 share DarkMode; the PathLib tier implementation is a separate candidate. Propose each batch with `AskUserQuestion`.
+The PathLib failure-reporting tiers are decided (see the plan's stage 7 paragraph). Stage 7 converted the 11 migration-only C test drivers, MiniPath's four C files and `src\crypto\crypto.c` to C++, keeping C linkage, and gave the shared DarkMode interface C++ linkage. Next in the plan's order: the remaining production `extern "C"` blocks; the PathLib tier implementation is a separate candidate. Propose each batch with `AskUserQuestion`.
 
 ## Patterns established in this phase
 
@@ -98,7 +98,7 @@ Found during the stage 6 retirement and not yet in the plan; offer them to the u
 
 ## Worktree and safety
 
-- At this handoff, HEAD is `63762ad16` and the worktree holds the uncommitted MiniPath batch: the four deleted `minipath\src\*.c` files and their untracked `.cpp` replacements, which must be added with the commit, plus the project, filters and plan changes. The MiniPath linked build and manual check are the user's. Git warns that it cannot open a very long directory under `test\test_files`, which is expected test data. Preserve all tracked and untracked work and recheck status and HEAD in the fresh session. No fetch or remote-freshness check was performed.
+- At this handoff, HEAD is `f5dc2da63` and the worktree holds the uncommitted crypto and DarkMode batch: the deleted `src\crypto\crypto.c` and its untracked `crypto.cpp` replacement, which must be added with the commit, plus the DarkMode, project, filters, harness and plan changes. The linked Notepad3 and MiniPath builds, the only check of the DarkMode linkage change, are the user's. Git warns that it cannot open a very long directory under `test\test_files`, which is expected test data. Preserve all tracked and untracked work and recheck status and HEAD in the fresh session. No fetch or remote-freshness check was performed.
 - On an earlier workstation, a mistyped MSBuild isolation import caused a Win32 build to regenerate shared `Bin\Release_x86_v145` artifacts, including application and MiniPath binaries, the language base DLL and 26 application MUIs. They were not restored or cleaned. Future builds must verify the exact import file and per-project output and post-build destinations before execution; see `agent-trail\build-and-test\windows-build-and-test.md`.
 - The `_tmp` resampler draft was untracked user work at review time, is not a drop-in replacement, and was not included in the migration commit. Its static review and unverified runtime behavior are recorded in the completed-work plan; do not assume the draft is still present.
 - The optional repository `.venv` may not exist on the new machine; if used, activate and deactivate it in the same shell transaction. Request additional libraries if needed and obtain approval before installation.

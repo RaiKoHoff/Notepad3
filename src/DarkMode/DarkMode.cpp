@@ -96,7 +96,7 @@ extern "C" {
     NTSYSAPI VOID NTAPI RtlGetNtVersionNumbers(_Out_ LPDWORD major, _Out_ LPDWORD minor, _Out_ LPDWORD build);
 }
 
-extern "C" DWORD GetWindowsBuildNumber(LPDWORD major, LPDWORD minor)
+DWORD GetWindowsBuildNumber(LPDWORD major, LPDWORD minor)
 {
     static DWORD _dwWindowsBuildNumber = 0;
     static DWORD _major = 0, _minor = 0;
@@ -200,7 +200,7 @@ using fnSetPreferredAppMode = PreferredAppMode(WINAPI *)(PreferredAppMode appMod
 // ============================================================================
 
 
-extern "C" bool IsHighContrast()
+bool IsHighContrast()
 {
     HIGHCONTRASTW highContrast = { sizeof(HIGHCONTRASTW) };
 
@@ -211,7 +211,7 @@ extern "C" bool IsHighContrast()
 
 static bool s_bDarkModeSupported = false;
 
-extern "C" bool IsDarkModeSupported()
+bool IsDarkModeSupported()
 {
     return s_bDarkModeSupported;
 }
@@ -220,28 +220,28 @@ extern "C" bool IsDarkModeSupported()
 
 static bool s_UserSetDarkMode = false;
 
-extern "C" bool CheckDarkModeEnabled()
+bool CheckDarkModeEnabled()
 {
     return s_UserSetDarkMode && s_bDarkModeSupported && !IsHighContrast();
 }
 // ============================================================================
 
 
-extern "C" bool ShouldAppsUseDarkModeEx()
+bool ShouldAppsUseDarkModeEx()
 {
     return s_bDarkModeSupported ? (ShouldAppsUseDarkMode() && !IsHighContrast()) : false;
 }
 // ============================================================================
 
 
-extern "C" bool AllowDarkModeForWindowEx(HWND hWnd, bool allow)
+bool AllowDarkModeForWindowEx(HWND hWnd, bool allow)
 {
     return s_bDarkModeSupported ? AllowDarkModeForWindow(hWnd, allow) : false;
 }
 // ============================================================================
 
 
-extern "C" void RefreshTitleBarThemeColor(HWND hWnd)
+void RefreshTitleBarThemeColor(HWND hWnd)
 {
     if (!s_bDarkModeSupported) {
         return;
@@ -271,7 +271,7 @@ extern "C" void RefreshTitleBarThemeColor(HWND hWnd)
 // ============================================================================
 
 
-extern "C" bool IsColorSchemeChangeMessage(LPARAM lParam)
+bool IsColorSchemeChangeMessage(LPARAM lParam)
 {
     bool is = false;
     if (s_bDarkModeSupported) {
@@ -286,14 +286,14 @@ extern "C" bool IsColorSchemeChangeMessage(LPARAM lParam)
 // ============================================================================
 
 
-extern "C" bool IsColorSchemeChangeMessageMsg(UINT message, LPARAM lParam)
+bool IsColorSchemeChangeMessageMsg(UINT message, LPARAM lParam)
 {
     return (message == WM_SETTINGCHANGE) ? IsColorSchemeChangeMessage(lParam) : false;
 }
 // ============================================================================
 
 
-extern "C" void AllowDarkModeForAppEx(bool allow)
+void AllowDarkModeForAppEx(bool allow)
 {
     if (s_bDarkModeSupported) {
         DWORD const buildNum = GetWindowsBuildNumber(nullptr, nullptr);
@@ -338,7 +338,7 @@ static void FixDarkScrollBar(bool bDarkMode)
 // ============================================================================
 
 
-extern "C" void SetDarkMode(bool bEnableDarkMode)
+void SetDarkMode(bool bEnableDarkMode)
 {
     s_UserSetDarkMode = bEnableDarkMode;
 
@@ -364,14 +364,14 @@ extern "C" void SetDarkMode(bool bEnableDarkMode)
 
 #else // NO DarkMode support
 
-extern "C" void SetDarkMode(bool bEnableDarkMode)
+void SetDarkMode(bool bEnableDarkMode)
 {
     (void)(bEnableDarkMode);
 }
 
 #endif
 
-extern "C" void ReleaseDarkMode() { }
+void ReleaseDarkMode() { }
 
 // ============================================================================
 
