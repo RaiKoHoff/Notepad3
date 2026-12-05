@@ -1697,7 +1697,7 @@ bool Path_CanonicalizeWithDocAnchorText(std::wstring& path)
             }
         }
         LPCWSTR const base = anchor.empty() ? Paths.WorkingDirectory.c_str() : anchor.c_str();
-        if (Path_CanonicalizeText(path, base)) {
+        if (Path_CanonicalizeText(path, base) == ERROR_SUCCESS) {
             return true;
         }
     }

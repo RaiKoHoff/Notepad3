@@ -54,9 +54,9 @@ static HRESULT STDMETHODCALLTYPE TestSave(IPersistFile*, LPCOLESTR filename, BOO
     if (filename) { StringCchCopyW(shortcutFilename, ARRAYSIZE(shortcutFilename), filename); }
     return failSave ? E_FAIL : S_OK;
 }
-static bool TestDesktopFolderText(REFKNOWNFOLDERID, std::wstring& output) {
+static DWORD TestDesktopFolderText(REFKNOWNFOLDERID, std::wstring& output) {
     output = L"C:\\Desktop";
-    return true;
+    return ERROR_SUCCESS;
 }
 static bool TestModuleFilePathText(std::wstring& output) {
     if (failModule) { return false; }

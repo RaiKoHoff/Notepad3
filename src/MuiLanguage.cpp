@@ -323,7 +323,7 @@ static bool _CheckLanguageDLL(unsigned lng)
     bool bAvail = false;
     try {
         std::wstring path(wchRelPath);
-        Path_AbsoluteFromAppText(path, false);
+        (void)Path_AbsoluteFromAppText(path, false);
         bAvail = IsExistingFile(Path_GetFileAttributesPath(path.c_str()));
     }
     catch (const std::bad_alloc&) {}

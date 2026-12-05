@@ -91,7 +91,7 @@ bool TestRemoveFileSpec(WCHAR* path, size_t capacity)
 bool TestCanonicalizeEx(WCHAR* path, size_t capacity, LPCWSTR base)
 {
     std::wstring text(path);
-    if (!Path_CanonicalizeText(text, base)) {
+    if (Path_CanonicalizeText(text, base) != ERROR_SUCCESS) {
         return false;
     }
     CopyOut(path, capacity, text);

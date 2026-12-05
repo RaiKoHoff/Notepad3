@@ -29,9 +29,9 @@ void operator delete(void* memory, size_t) noexcept { std::free(memory); }
 
 static WCHAR const s_wchWndClass[] = L"Notepad3Test";
 static bool failNormalize;
-static bool TestNormalizeText(std::wstring& path, LPCWSTR base, bool realPath, bool searchPathIfRelative)
+static DWORD TestNormalizeText(std::wstring& path, LPCWSTR base, bool realPath, bool searchPathIfRelative)
 {
-    if (failNormalize) { failNormalize = false; return false; }
+    if (failNormalize) { failNormalize = false; return ERROR_OUTOFMEMORY; }
     return Path_NormalizeText(path, base, realPath, searchPathIfRelative);
 }
 #define Path_NormalizeText TestNormalizeText

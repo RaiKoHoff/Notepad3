@@ -430,12 +430,12 @@ static bool _CallWithLongPath(LPCWSTR path, Call call)
     return true;
 }
 
-static bool _PathCanonicalizeText(std::wstring& path);
+static DWORD _PathCanonicalizeText(std::wstring& path);
 
-static bool _PathAppendText(std::wstring& path, LPCWSTR more)
+static DWORD _PathAppendText(std::wstring& path, LPCWSTR more)
 {
-    if (!more) { return false; }
-    if (!*more) { return true; }
+    if (!more) { return ERROR_INVALID_PARAMETER; }
+    if (!*more) { return ERROR_SUCCESS; }
     try {
         std::wstring joined(path);
         if (!joined.empty() && joined.back() != L'/' && joined.back() != L'\\' &&
@@ -443,17 +443,19 @@ static bool _PathAppendText(std::wstring& path, LPCWSTR more)
             joined.push_back(L'\\');
         }
         joined.append(more);
-        if (!_PathCanonicalizeText(joined)) { return false; }
+        DWORD const error = _PathCanonicalizeText(joined);
+        if (error != ERROR_SUCCESS) { return error; }
         path.swap(joined);
-        return true;
+        return ERROR_SUCCESS;
     }
     catch (const std::bad_alloc&) {
         _LogPathFailure(L"Path append: allocation failed\n");
+        return ERROR_OUTOFMEMORY;
     }
     catch (const std::length_error&) {
         _LogPathFailure(L"Path append: length limit exceeded\n");
+        return ERROR_INSUFFICIENT_BUFFER;
     }
-    return false;
 }
 
 // Each variable's replacement is kept when a later one fails.
@@ -640,7 +642,7 @@ static void _PathCanonicalizeBuffer(LPWSTR const path)
 // paths into a form that can be compared with other paths for sub-path or identity.
 // Callers that need that ability should convert forward to back slashes before
 // using this function.
-static bool _PathCanonicalizeText(std::wstring& path)
+static DWORD _PathCanonicalizeText(std::wstring& path)
 {
     try {
         std::wstring candidate(path);
@@ -649,15 +651,16 @@ static bool _PathCanonicalizeText(std::wstring& path)
         candidate.resize(wcslen(candidate.c_str()));
         _PrependLongPathPrefixText(candidate);
         path.swap(candidate);
-        return true;
+        return ERROR_SUCCESS;
     }
     catch (const std::bad_alloc&) {
         _LogPathFailure(L"Path canonicalization: allocation failed\n");
+        return ERROR_OUTOFMEMORY;
     }
     catch (const std::length_error&) {
         _LogPathFailure(L"Path canonicalization: length limit exceeded\n");
+        return ERROR_INSUFFICIENT_BUFFER;
     }
-    return false;
 }
 // ----------------------------------------------------------------------------
 
@@ -819,7 +822,7 @@ static bool _Path_IsRelativeText(LPCWSTR path, size_t length)
 
 bool Path_AppendText(std::wstring& path, LPCWSTR more)
 {
-    return !more || _PathAppendText(path, more);
+    return !more || _PathAppendText(path, more) == ERROR_SUCCESS;
 }
 // ----------------------------------------------------------------------------
 
@@ -848,8 +851,8 @@ int Path_StrgComparePathText(LPCWSTR first, LPCWSTR second, LPCWSTR base, bool n
     try {
         std::wstring firstText(first);
         std::wstring secondText(second);
-        Path_NormalizeText(firstText, base, true, false);
-        Path_NormalizeText(secondText, base, true, false);
+        (void)Path_NormalizeText(firstText, base, true, false);
+        (void)Path_NormalizeText(secondText, base, true, false);
         return _ComparePathTextOrdinal(firstText.c_str(), (int)firstText.length(),
                                        secondText.c_str(), (int)secondText.length());
     }
@@ -923,10 +926,10 @@ void Path_RenameExtensionText(std::wstring& path, LPCWSTR ext)
 // ----------------------------------------------------------------------------
 
 
-static bool _PathGetFolderWithFallbackText(REFKNOWNFOLDERID folder, std::wstring& output, bool currentFallback);
+static DWORD _PathGetFolderWithFallbackText(REFKNOWNFOLDERID folder, std::wstring& output, bool currentFallback);
 
 // In prefix-only mode, a token at the start still triggers replacement of all its occurrences.
-static bool _Path_ResolveCsidlTokensText(std::wstring& path, bool bPrefixOnly)
+static DWORD _Path_ResolveCsidlTokensText(std::wstring& path, bool bPrefixOnly)
 {
     struct KnownFolderToken {
         LPCWSTR token;
@@ -948,9 +951,10 @@ static bool _Path_ResolveCsidlTokensText(std::wstring& path, bool bPrefixOnly)
             if (pos == std::wstring::npos || (bPrefixOnly && pos != 0)) { continue; }
 
             std::wstring folder;
-            if (!_PathGetFolderWithFallbackText(*entry.folder, folder, entry.currentDirectoryFallback)) {
+            DWORD const error = _PathGetFolderWithFallbackText(*entry.folder, folder, entry.currentDirectoryFallback);
+            if (error != ERROR_SUCCESS) {
                 _LogPathFailure(L"Path token: folder preparation failed\n");
-                return false;
+                return error;
             }
 
             size_t const tokenLength = wcslen(entry.token);
@@ -962,39 +966,48 @@ static bool _Path_ResolveCsidlTokensText(std::wstring& path, bool bPrefixOnly)
             changed = true;
         }
         if (changed) { path.swap(result); }
-        return true;
+        return ERROR_SUCCESS;
     }
     catch (const std::bad_alloc&) {
         _LogPathFailure(L"Path token: allocation failed\n");
+        return ERROR_OUTOFMEMORY;
     }
     catch (const std::length_error&) {
         _LogPathFailure(L"Path token: length limit exceeded\n");
+        return ERROR_INSUFFICIENT_BUFFER;
     }
-    return false;
 }
 // ----------------------------------------------------------------------------
 
 
-static bool _ExpandEnvironmentText(std::wstring& text);
+static DWORD _ExpandEnvironmentText(std::wstring& text);
 
-bool Path_ExpandEnvStringsText(std::wstring& path)
+static DWORD _PathExpandEnvStringsText(std::wstring& path)
 {
     try {
         std::wstring candidate(path);
-        if (!_Path_ResolveCsidlTokensText(candidate, false)) { return false; }
+        DWORD error = _Path_ResolveCsidlTokensText(candidate, false);
+        if (error != ERROR_SUCCESS) { return error; }
         _PathTrimText(candidate, L'"');
         _PathTrimText(candidate, L'\'');
-        if (!_ExpandEnvironmentText(candidate)) { return false; }
+        error = _ExpandEnvironmentText(candidate);
+        if (error != ERROR_SUCCESS) { return error; }
         path.swap(candidate);
-        return true;
+        return ERROR_SUCCESS;
     }
     catch (const std::bad_alloc&) {
         _LogPathFailure(L"Path expansion: allocation failed\n");
+        return ERROR_OUTOFMEMORY;
     }
     catch (const std::length_error&) {
         _LogPathFailure(L"Path expansion: length limit exceeded\n");
+        return ERROR_INSUFFICIENT_BUFFER;
     }
-    return false;
+}
+
+bool Path_ExpandEnvStringsText(std::wstring& path)
+{
+    return _PathExpandEnvStringsText(path) == ERROR_SUCCESS;
 }
 
 // ----------------------------------------------------------------------------
@@ -1181,7 +1194,7 @@ static bool _EnsureModulePath()
             DWORD const length = GetModuleFileNameW(NULL, buffer.data(), PATHLONG_MAX_CCH);
             if (length && length < buffer.size() && buffer[length] == L'\0' && wcslen(buffer.c_str()) == length) {
                 std::wstring value(buffer.c_str(), length);
-                if (_PathCanonicalizeText(value) && !value.empty()) {
+                if (_PathCanonicalizeText(value) == ERROR_SUCCESS && !value.empty()) {
                     mod_path.swap(value);
                 }
             }
@@ -1271,27 +1284,28 @@ bool Path_IsRelativePath(LPCWSTR path)
 // ----------------------------------------------------------------------------
 
 
-bool Path_IsPrefixText(LPCWSTR prefix, LPCWSTR path, bool* result)
+DWORD Path_IsPrefixText(LPCWSTR prefix, LPCWSTR path, bool* result)
 {
     assert(prefix && path && result);
     try {
         std::wstring prefixCopy(prefix ? prefix : L"");
         std::wstring pathCopy(path ? path : L"");
-        if (!_PathCanonicalizeText(prefixCopy) || !_PathCanonicalizeText(pathCopy)) {
-            return false;
-        }
+        DWORD error = _PathCanonicalizeText(prefixCopy);
+        if (error == ERROR_SUCCESS) { error = _PathCanonicalizeText(pathCopy); }
+        if (error != ERROR_SUCCESS) { return error; }
         size_t const length = prefixCopy.size();
         *result = length > 0 && pathCopy.size() >= length &&
             _wcsnicmp(pathCopy.c_str(), prefixCopy.c_str(), length) == 0;
-        return true;
+        return ERROR_SUCCESS;
     }
     catch (const std::bad_alloc&) {
         _LogPathFailure(L"Path prefix: allocation failed\n");
+        return ERROR_OUTOFMEMORY;
     }
     catch (const std::length_error&) {
         _LogPathFailure(L"Path prefix: length limit exceeded\n");
+        return ERROR_INSUFFICIENT_BUFFER;
     }
-    return false;
 }
 // ----------------------------------------------------------------------------
 
@@ -1588,20 +1602,22 @@ void Path_ReleaseCaches()
 }
 // ----------------------------------------------------------------------------
 
-bool Path_GetLongPathNameText(std::wstring& path)
+DWORD Path_GetLongPathNameText(std::wstring& path)
 {
     try {
         _PrependLongPathPrefixText(path);
 
         DWORD const _len = GetLongPathNameW(path.c_str(), NULL, 0);
         if (!_len) {
-            return false;
+            DWORD const error = GetLastError();
+            return error ? error : ERROR_INVALID_DATA;
         }
         std::wstring buffer(_len, L'\0');
         DWORD const len = GetLongPathNameW(path.c_str(), buffer.data(), _len);
         if (!len || len >= _len || buffer[len] != L'\0' || wcslen(buffer.c_str()) != len) {
+            DWORD const error = len ? ERROR_INSUFFICIENT_BUFFER : GetLastError();
             _LogPathFailure(L"Long path: conversion failed or result exceeds buffer\n");
-            return false;
+            return error ? error : ERROR_INVALID_DATA;
         }
         buffer.resize(len);
         if (len > 2) {
@@ -1611,15 +1627,16 @@ bool Path_GetLongPathNameText(std::wstring& path)
             }
         }
         path.swap(buffer);
-        return true;
+        return ERROR_SUCCESS;
     }
     catch (const std::bad_alloc&) {
         _LogPathFailure(L"Long path: allocation failed\n");
+        return ERROR_OUTOFMEMORY;
     }
     catch (const std::length_error&) {
         _LogPathFailure(L"Long path: length limit exceeded\n");
+        return ERROR_INSUFFICIENT_BUFFER;
     }
-    return false;
 }
 
 // ----------------------------------------------------------------------------
@@ -1703,7 +1720,7 @@ bool Path_GetLnkPathText(LPCWSTR link, std::wstring* target)
                             if (!target) {
                                 bSucceeded = true;
                             }
-                            else if (!result.empty() && _PathCanonicalizeText(result)) {
+                            else if (!result.empty() && _PathCanonicalizeText(result) == ERROR_SUCCESS) {
                                 target->swap(result);
                                 bSucceeded = true;
                             }
@@ -1780,7 +1797,7 @@ bool Path_CreateFavLnkPath(LPCWSTR lpszLinkName, LPCWSTR target, LPCWSTR directo
     std::wstring checkPath;
     try {
         link.assign(directory);
-        if (!_PathAppendText(link, lpszLinkName)) {
+        if (_PathAppendText(link, lpszLinkName) != ERROR_SUCCESS) {
             return false;
         }
         Path_RenameExtensionText(link, L".lnk");
@@ -1837,7 +1854,7 @@ bool PTHAPI Path_CreateDeskLnk(LPCWSTR pszDocumentPath, LPCWSTR pszDescription)
 
     try {
         std::wstring desktop;
-        if (!Path_GetKnownFolderText(FOLDERID_Desktop, desktop) || desktop.empty()) {
+        if (Path_GetKnownFolderText(FOLDERID_Desktop, desktop) != ERROR_SUCCESS || desktop.empty()) {
             return false;
         }
         std::wstring lnkfile(PATHLONG_MAX_CCH + 1, L'\xffff'); // Detect missing Shell termination.
@@ -1893,7 +1910,7 @@ bool PTHAPI Path_CreateDeskLnk(LPCWSTR pszDocumentPath, LPCWSTR pszDescription)
 //  Path_BrowseDirectoryText()
 //
 
-static DWORD _PathBrowseError(HRESULT hr)
+static DWORD _Win32ErrorFromHResult(HRESULT hr)
 {
     if (hr == E_OUTOFMEMORY) { return ERROR_OUTOFMEMORY; }
     if (HRESULT_FACILITY(hr) == FACILITY_WIN32 && HRESULT_CODE(hr)) { return HRESULT_CODE(hr); }
@@ -1918,7 +1935,7 @@ static DWORD _PathBrowseDirectory(HWND hwndParent, LPCWSTR lpszTitle, LPCWSTR ba
         CLSID_FileOpenDialog, NULL, CLSCTX_INPROC_SERVER,
         IID_IFileOpenDialog, (void **)&pfd);
     if (FAILED(hr) || !pfd) {
-        return FAILED(hr) ? _PathBrowseError(hr) : ERROR_GEN_FAILURE;
+        return FAILED(hr) ? _Win32ErrorFromHResult(hr) : ERROR_GEN_FAILURE;
     }
 
     DWORD dwOptions = 0;
@@ -1940,7 +1957,7 @@ static DWORD _PathBrowseDirectory(HWND hwndParent, LPCWSTR lpszTitle, LPCWSTR ba
 
     hr = pfd->lpVtbl->Show(pfd, hwndParent);
 
-    DWORD error = _PathBrowseError(hr);
+    DWORD error = _Win32ErrorFromHResult(hr);
     if (SUCCEEDED(hr)) {
         IShellItem *psiResult = NULL;
         hr = pfd->lpVtbl->GetResult(pfd, &psiResult);
@@ -1956,12 +1973,12 @@ static DWORD _PathBrowseDirectory(HWND hwndParent, LPCWSTR lpszTitle, LPCWSTR ba
                 catch (const std::bad_alloc&) { error = ERROR_OUTOFMEMORY; }
                 catch (const std::length_error&) { error = ERROR_FILENAME_EXCED_RANGE; }
             } else {
-                error = _PathBrowseError(hr);
+                error = _Win32ErrorFromHResult(hr);
             }
             CoTaskMemFree(pszPath);
             psiResult->lpVtbl->Release(psiResult);
         } else {
-            error = _PathBrowseError(hr);
+            error = _Win32ErrorFromHResult(hr);
         }
     }
 
@@ -1982,39 +1999,40 @@ DWORD Path_BrowseDirectoryText(HWND hwndParent, LPCWSTR title, std::wstring& dir
 //  PathCanonicalizeEx()
 //
 // A relative path is appended to a non-empty base; otherwise it is canonicalized alone.
-static bool _PathCanonicalizeExText(std::wstring& path, LPCWSTR base)
+static DWORD _PathCanonicalizeExText(std::wstring& path, LPCWSTR base)
 {
     try {
         std::wstring const baseText(base ? base : L"");
         std::wstring candidate(path);
         _PathFixBackslashes(candidate.data());
-        if (!_Path_ResolveCsidlTokensText(candidate, true)) {
-            return false;
-        }
+        DWORD error = _Path_ResolveCsidlTokensText(candidate, true);
+        if (error != ERROR_SUCCESS) { return error; }
         _PathTrimText(candidate, L'"');
         _PathTrimText(candidate, L'\'');
-        if (!_ExpandEnvironmentText(candidate)) {
-            return false;
-        }
+        error = _ExpandEnvironmentText(candidate);
+        if (error != ERROR_SUCCESS) { return error; }
 
         if (!baseText.empty() && Path_IsRelativePath(candidate.c_str())) {
             std::wstring combined(baseText);
-            if (!_PathAppendText(combined, candidate.c_str())) { return false; }
+            error = _PathAppendText(combined, candidate.c_str());
+            if (error != ERROR_SUCCESS) { return error; }
             candidate.swap(combined);
         }
-        else if (!_PathCanonicalizeText(candidate)) {
-            return false;
+        else {
+            error = _PathCanonicalizeText(candidate);
+            if (error != ERROR_SUCCESS) { return error; }
         }
         path.swap(candidate);
-        return true;
+        return ERROR_SUCCESS;
     }
     catch (const std::bad_alloc&) {
         _LogPathFailure(L"Path canonicalization: allocation failed\n");
+        return ERROR_OUTOFMEMORY;
     }
     catch (const std::length_error&) {
         _LogPathFailure(L"Path canonicalization: length limit exceeded\n");
+        return ERROR_INSUFFICIENT_BUFFER;
     }
-    return false;
 }
 
 // ----------------------------------------------------------------------------
@@ -2024,20 +2042,20 @@ static bool _PathCanonicalizeExText(std::wstring& path, LPCWSTR base)
 //
 //  Path_NormalizeText()
 //
-// Best-effort: a failed step logs and keeps the result so far; false only when an allocation
+// Best-effort: a failed step logs and keeps the result so far; an error only when an allocation
 // outside those steps fails, which leaves path unchanged.
-bool Path_NormalizeText(std::wstring& path, LPCWSTR base, bool realPath, bool searchPathIfRelative)
+DWORD Path_NormalizeText(std::wstring& path, LPCWSTR base, bool realPath, bool searchPathIfRelative)
 {
     try {
         std::wstring candidate(path);
         // A failed expansion continues with the quote-stripped input.
         _PathTrimText(candidate, L'"');
         _PathTrimText(candidate, L'\'');
-        _ExpandEnvironmentText(candidate);
+        (void)_ExpandEnvironmentText(candidate);
 
         if (_Path_IsRelativeText(candidate.c_str(), candidate.length())) {
             std::wstring search(candidate);
-            _PathCanonicalizeExText(search, base);
+            (void)_PathCanonicalizeExText(search, base);
 
             if (IsExistingFile(Path_GetFileAttributesPath(search.c_str()))) {
                 candidate.swap(search);
@@ -2072,8 +2090,8 @@ bool Path_NormalizeText(std::wstring& path, LPCWSTR base, bool realPath, bool se
             }
         }
 
-        _PathCanonicalizeText(candidate);
-        Path_GetLongPathNameText(candidate);
+        (void)_PathCanonicalizeText(candidate);
+        (void)Path_GetLongPathNameText(candidate);
 
         if (_IsLnkFileText(candidate.c_str())) {
             Path_GetLnkPathText(candidate.c_str(), &candidate);
@@ -2132,18 +2150,19 @@ bool Path_NormalizeText(std::wstring& path, LPCWSTR base, bool realPath, bool se
             }
         }
         path.swap(candidate);
-        return true;
+        return ERROR_SUCCESS;
     }
     catch (const std::bad_alloc&) {
         _LogPathFailure(L"Path normalization: allocation failed\n");
+        return ERROR_OUTOFMEMORY;
     }
     catch (const std::length_error&) {
         _LogPathFailure(L"Path normalization: length limit exceeded\n");
+        return ERROR_INSUFFICIENT_BUFFER;
     }
-    return false;
 }
 
-bool Path_CanonicalizeText(std::wstring& path, LPCWSTR base)
+DWORD Path_CanonicalizeText(std::wstring& path, LPCWSTR base)
 {
     return _PathCanonicalizeExText(path, base);
 }
@@ -2154,23 +2173,23 @@ bool Path_CanonicalizeText(std::wstring& path, LPCWSTR base)
 //
 //  Path_RelativePathToText()
 //
-bool Path_RelativePathToText(std::wstring& recv, LPCWSTR from, DWORD attr_from, LPCWSTR to, DWORD attr_to, bool* failed_out)
+DWORD Path_RelativePathToText(std::wstring& recv, LPCWSTR from, DWORD attr_from, LPCWSTR to, DWORD attr_to, bool* relative)
 {
-    assert(from && to);
-    if (failed_out) { *failed_out = true; }
+    assert(from && to && relative);
     if (!from || !*from || !to || !*to) {
         _LogPathFailure(L"Relative path: invalid or empty input\n");
-        return false;
+        return ERROR_INVALID_PARAMETER;
     }
 
     try {
         // ensure comparable paths (no relatives(..\)
         std::wstring paths[] = { from, to };
         for (std::wstring& path : paths) {
-            if (!_PathCanonicalizeText(path)) { return false; }
+            DWORD const error = _PathCanonicalizeText(path);
+            if (error != ERROR_SUCCESS) { return error; }
             if (path.empty()) {
                 _LogPathFailure(L"Relative path: canonicalization failed\n");
-                return false;
+                return ERROR_INVALID_PARAMETER;
             }
         }
         DWORD const attributes[] = { attr_from, attr_to };
@@ -2243,53 +2262,58 @@ bool Path_RelativePathToText(std::wstring& recv, LPCWSTR from, DWORD attr_from, 
             recv.swap(paths[1]);
         }
 
-        if (failed_out) { *failed_out = false; }
-        return same_root;
+        *relative = same_root;
+        return ERROR_SUCCESS;
     }
     catch (const std::bad_alloc&) {
         _LogPathFailure(L"Relative path: allocation failed\n");
+        return ERROR_OUTOFMEMORY;
     }
     catch (const std::length_error&) {
         _LogPathFailure(L"Relative path: length limit exceeded\n");
+        return ERROR_INSUFFICIENT_BUFFER;
     }
-    return false;
 }
 
 // ----------------------------------------------------------------------------
 
-bool Path_GetKnownFolderText(REFKNOWNFOLDERID rfid, std::wstring& output, bool* failed)
+DWORD Path_GetKnownFolderText(REFKNOWNFOLDERID rfid, std::wstring& output)
 {
     PWSTR folder = NULL;
     HRESULT const hr = SHGetKnownFolderPath(rfid, KF_FLAG_NO_ALIAS, NULL, &folder);
-    bool const found = SUCCEEDED(hr) && folder;
-    if (failed) { *failed = (hr == E_OUTOFMEMORY || hr == HRESULT_FROM_WIN32(ERROR_NOT_ENOUGH_MEMORY)); }
+    std::unique_ptr<WCHAR, decltype(&CoTaskMemFree)> const knownFolder(folder, CoTaskMemFree);
+    if (hr == HRESULT_FROM_WIN32(ERROR_NOT_ENOUGH_MEMORY)) { return ERROR_OUTOFMEMORY; }
+    if (FAILED(hr)) { return _Win32ErrorFromHResult(hr); }
+    if (!knownFolder) { return ERROR_PATH_NOT_FOUND; }
     try {
-        if (found) { output.assign(folder); }
+        output.assign(knownFolder.get());
+        return ERROR_SUCCESS;
     }
-    catch (...) {
-        CoTaskMemFree(folder);
-        throw;
+    catch (const std::bad_alloc&) {
+        _LogPathFailure(L"Known folder: allocation failed\n");
+        return ERROR_OUTOFMEMORY;
     }
-    CoTaskMemFree(folder);
-    return found;
+    catch (const std::length_error&) {
+        _LogPathFailure(L"Known folder: length limit exceeded\n");
+        return ERROR_INSUFFICIENT_BUFFER;
+    }
 }
 
-// Can throw std::bad_alloc or std::length_error.
-static bool _PathGetFolderWithFallbackText(REFKNOWNFOLDERID folder, std::wstring& output, bool currentFallback)
+// Copying the current or application directory can throw std::bad_alloc or std::length_error.
+static DWORD _PathGetFolderWithFallbackText(REFKNOWNFOLDERID folder, std::wstring& output, bool currentFallback)
 {
-    bool failed = false;
-    if (Path_GetKnownFolderText(folder, output, &failed)) { return true; }
-    if (failed) {
-        return false;
+    DWORD const error = Path_GetKnownFolderText(folder, output);
+    if (error == ERROR_SUCCESS || error == ERROR_OUTOFMEMORY || error == ERROR_INSUFFICIENT_BUFFER) {
+        return error;
     }
     if (currentFallback) {
-        if (Path_GetCurrentDirectoryText(output)) { return true; }
-        DWORD const error = GetLastError();
-        if (error == ERROR_OUTOFMEMORY || error == ERROR_NOT_ENOUGH_MEMORY || error == ERROR_INSUFFICIENT_BUFFER) {
-            return false;
+        if (Path_GetCurrentDirectoryText(output)) { return ERROR_SUCCESS; }
+        DWORD const currentError = GetLastError();
+        if (currentError == ERROR_OUTOFMEMORY || currentError == ERROR_NOT_ENOUGH_MEMORY || currentError == ERROR_INSUFFICIENT_BUFFER) {
+            return currentError;
         }
     }
-    return Path_GetAppDirectoryText(output) && !output.empty();
+    return Path_GetAppDirectoryText(output) && !output.empty() ? ERROR_SUCCESS : ERROR_PATH_NOT_FOUND;
 }
 
 
@@ -2297,37 +2321,41 @@ static bool _PathGetFolderWithFallbackText(REFKNOWNFOLDERID folder, std::wstring
 //
 //  PathRelativeToApp()
 //
-bool Path_RelativeToAppText(std::wstring& path, bool bSrcIsFile, bool bUnexpandEnv, bool bUnexpandMyDocs)
+DWORD Path_RelativeToAppText(std::wstring& path, bool bSrcIsFile, bool bUnexpandEnv, bool bUnexpandMyDocs)
 {
     try {
         std::wstring candidate(path);
         std::wstring app, documents, desktop, favorites, programs, relative;
-        if (!Path_GetAppDirectoryText(app) || app.empty() ||
-            !_PathGetFolderWithFallbackText(FOLDERID_Documents, documents, true) ||
-            !_PathGetFolderWithFallbackText(FOLDERID_Desktop, desktop, false) ||
-            !_PathGetFolderWithFallbackText(FOLDERID_Favorites, favorites, false)) {
+        if (!Path_GetAppDirectoryText(app) || app.empty()) {
             _LogPathFailure(L"Relative path: folder preparation failed\n");
-            return false;
+            return ERROR_PATH_NOT_FOUND;
+        }
+        DWORD error = _PathGetFolderWithFallbackText(FOLDERID_Documents, documents, true);
+        if (error == ERROR_SUCCESS) { error = _PathGetFolderWithFallbackText(FOLDERID_Desktop, desktop, false); }
+        if (error == ERROR_SUCCESS) { error = _PathGetFolderWithFallbackText(FOLDERID_Favorites, favorites, false); }
+        if (error != ERROR_SUCCESS) {
+            _LogPathFailure(L"Relative path: folder preparation failed\n");
+            return error;
         }
 #ifdef _WIN64
         auto const& programsFolder = FOLDERID_ProgramFiles;
 #else
         auto const& programsFolder = FOLDERID_ProgramFilesX86;
 #endif
-        if (!_PathGetFolderWithFallbackText(programsFolder, programs, false)) {
+        error = _PathGetFolderWithFallbackText(programsFolder, programs, false);
+        if (error != ERROR_SUCCESS) {
             _LogPathFailure(L"Relative path: Program Files preparation failed\n");
-            return false;
+            return error;
         }
 
-        bool appDoc, pathDoc, appDesktop, pathDesktop, appFavorites, pathFavorites;
-        if (!Path_IsPrefixText(documents.c_str(), app.c_str(), &appDoc) ||
-            !Path_IsPrefixText(documents.c_str(), candidate.c_str(), &pathDoc) ||
-            !Path_IsPrefixText(desktop.c_str(), app.c_str(), &appDesktop) ||
-            !Path_IsPrefixText(desktop.c_str(), candidate.c_str(), &pathDesktop) ||
-            !Path_IsPrefixText(favorites.c_str(), app.c_str(), &appFavorites) ||
-            !Path_IsPrefixText(favorites.c_str(), candidate.c_str(), &pathFavorites)) {
-            return false;
-        }
+        bool appDoc = false, pathDoc = false, appDesktop = false, pathDesktop = false, appFavorites = false, pathFavorites = false;
+        error = Path_IsPrefixText(documents.c_str(), app.c_str(), &appDoc);
+        if (error == ERROR_SUCCESS) { error = Path_IsPrefixText(documents.c_str(), candidate.c_str(), &pathDoc); }
+        if (error == ERROR_SUCCESS) { error = Path_IsPrefixText(desktop.c_str(), app.c_str(), &appDesktop); }
+        if (error == ERROR_SUCCESS) { error = Path_IsPrefixText(desktop.c_str(), candidate.c_str(), &pathDesktop); }
+        if (error == ERROR_SUCCESS) { error = Path_IsPrefixText(favorites.c_str(), app.c_str(), &appFavorites); }
+        if (error == ERROR_SUCCESS) { error = Path_IsPrefixText(favorites.c_str(), candidate.c_str(), &pathFavorites); }
+        if (error != ERROR_SUCCESS) { return error; }
         bool const isRelative = Path_IsRelativePath(candidate.c_str());
         DWORD const attributes = bSrcIsFile ? FILE_ATTRIBUTE_NORMAL : FILE_ATTRIBUTE_DIRECTORY;
         struct FolderMatch { const std::wstring& folder; LPCWSTR token; bool appPrefix; bool pathPrefix; };
@@ -2337,41 +2365,44 @@ bool Path_RelativeToAppText(std::wstring& path, bool bSrcIsFile, bool bUnexpandE
             { favorites, PATH_CSIDL_FAVORITES, appFavorites, pathFavorites }
         };
         bool converted = false;
-        bool failed = false;
+        bool isRelativeTo = false;
         for (const auto& entry : folders) {
             if (bUnexpandMyDocs && !isRelative && !entry.appPrefix && entry.pathPrefix) {
-                if (Path_RelativePathToText(relative, entry.folder.c_str(), FILE_ATTRIBUTE_DIRECTORY,
-                    candidate.c_str(), attributes, &failed)) {
+                error = Path_RelativePathToText(relative, entry.folder.c_str(), FILE_ATTRIBUTE_DIRECTORY,
+                    candidate.c_str(), attributes, &isRelativeTo);
+                if (error != ERROR_SUCCESS) { return error; }
+                if (isRelativeTo) {
                     std::wstring tokenized(entry.token);
-                    if (!_PathAppendText(tokenized, relative.c_str())) {
+                    error = _PathAppendText(tokenized, relative.c_str());
+                    if (error != ERROR_SUCCESS) {
                         _LogPathFailure(L"Relative path: token preparation failed\n");
-                        return false;
+                        return error;
                     }
                     candidate.swap(tokenized);
                     converted = true;
                     break;
                 }
-                if (failed) { return false; }
             }
         }
         if (!converted && !isRelative && _PathCommonPrefixLength(app, programs) == 0) {
-            if (Path_RelativePathToText(relative, app.c_str(), FILE_ATTRIBUTE_DIRECTORY,
-                candidate.c_str(), attributes, &failed)) {
-                candidate.swap(relative);
-            }
-            else if (failed) { return false; }
+            error = Path_RelativePathToText(relative, app.c_str(), FILE_ATTRIBUTE_DIRECTORY,
+                candidate.c_str(), attributes, &isRelativeTo);
+            if (error != ERROR_SUCCESS) { return error; }
+            if (isRelativeTo) { candidate.swap(relative); }
         }
-        if (bUnexpandEnv && !Path_UnExpandEnvStringsText(candidate)) { return false; }
+        // Unexpansion fails only when an allocation fails.
+        if (bUnexpandEnv && !Path_UnExpandEnvStringsText(candidate)) { return ERROR_OUTOFMEMORY; }
         path.swap(candidate);
-        return true;
+        return ERROR_SUCCESS;
     }
     catch (const std::bad_alloc&) {
         _LogPathFailure(L"Relative path: allocation failed\n");
+        return ERROR_OUTOFMEMORY;
     }
     catch (const std::length_error&) {
         _LogPathFailure(L"Relative path: length limit exceeded\n");
+        return ERROR_INSUFFICIENT_BUFFER;
     }
-    return false;
 }
 
 // ----------------------------------------------------------------------------
@@ -2384,7 +2415,7 @@ bool Path_RelativeToAppText(std::wstring& path, bool bSrcIsFile, bool bUnexpandE
 //
 //  (Path_)ExpandEnvironmentStrings()
 //
-static bool _ExpandEnvironmentText(std::wstring& text)
+static DWORD _ExpandEnvironmentText(std::wstring& text)
 {
     try {
         std::wstring expanded;
@@ -2392,18 +2423,19 @@ static bool _ExpandEnvironmentText(std::wstring& text)
         if (error != ERROR_SUCCESS) {
             SetLastError(error);
             _LogPathFailure(L"Path environment expansion: expansion failed\n");
-            return false;
+            return error;
         }
         text.swap(expanded);
-        return true;
+        return ERROR_SUCCESS;
     }
     catch (const std::bad_alloc&) {
         _LogPathFailure(L"Path environment expansion: buffer allocation failed\n");
+        return ERROR_OUTOFMEMORY;
     }
     catch (const std::length_error&) {
         _LogPathFailure(L"Path environment expansion: buffer length exceeded\n");
+        return ERROR_INSUFFICIENT_BUFFER;
     }
-    return false;
 }
 
 // ----------------------------------------------------------------------------
@@ -2413,37 +2445,39 @@ static bool _ExpandEnvironmentText(std::wstring& text)
 //
 //  Path_AbsoluteFromAppText()
 //
-bool Path_AbsoluteFromAppText(std::wstring& path, bool bExpandEnv)
+DWORD Path_AbsoluteFromAppText(std::wstring& path, bool bExpandEnv)
 {
     try {
         std::wstring candidate(path);
-        if (!_Path_ResolveCsidlTokensText(candidate, true) ||
-            (bExpandEnv && !Path_ExpandEnvStringsText(candidate))) {
-            return false;
-        }
+        DWORD error = _Path_ResolveCsidlTokensText(candidate, true);
+        if (error == ERROR_SUCCESS && bExpandEnv) { error = _PathExpandEnvStringsText(candidate); }
+        if (error != ERROR_SUCCESS) { return error; }
 
         if (Path_IsRelativePath(candidate.c_str())) {
             std::wstring base;
             if (!Path_GetAppDirectoryText(base) || base.empty()) {
                 _LogPathFailure(L"Absolute path: base preparation failed\n");
-                return false;
+                return ERROR_PATH_NOT_FOUND;
             }
-            if (!_PathAppendText(base, candidate.c_str())) { return false; }
+            error = _PathAppendText(base, candidate.c_str());
+            if (error != ERROR_SUCCESS) { return error; }
             candidate.swap(base);
         }
-        else if (!_PathCanonicalizeText(candidate)) {
-            return false;
+        else {
+            error = _PathCanonicalizeText(candidate);
+            if (error != ERROR_SUCCESS) { return error; }
         }
         path.swap(candidate);
-        return true;
+        return ERROR_SUCCESS;
     }
     catch (const std::bad_alloc&) {
         _LogPathFailure(L"Absolute path: allocation failed\n");
+        return ERROR_OUTOFMEMORY;
     }
     catch (const std::length_error&) {
         _LogPathFailure(L"Absolute path: length limit exceeded\n");
+        return ERROR_INSUFFICIENT_BUFFER;
     }
-    return false;
 }
 
 

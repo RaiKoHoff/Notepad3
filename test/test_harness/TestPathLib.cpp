@@ -66,7 +66,7 @@ static size_t LongPathName(std::wstring& path, int failNew, bool failLength)
 {
     if (failNew) { TestFailNew(failNew); }
     if (failLength) { TestFailLength(); }
-    return Path_GetLongPathNameText(path) ? path.length() : 0;
+    return Path_GetLongPathNameText(path) == ERROR_SUCCESS ? path.length() : 0;
 }
 
 static void UnExpandText(std::wstring& path, int failNew, bool failLength)
@@ -209,41 +209,41 @@ int main()
     TestSetPersistenceMode(1);
     CHECK(TestKnownFolderText());
     path = L"docs\\item.txt";
-    CHECK(Path_AbsoluteFromAppText(path, false));
+    CHECK(Path_AbsoluteFromAppText(path, false) == ERROR_SUCCESS);
     CHECK(path == L"D:\\app\\docs\\item.txt");
-    CHECK(Path_RelativeToAppText(path, true, false, false));
+    CHECK(Path_RelativeToAppText(path, true, false, false) == ERROR_SUCCESS);
     CHECK(path == L"docs\\item.txt");
-    CHECK(Path_AbsoluteFromAppText(path, false));
+    CHECK(Path_AbsoluteFromAppText(path, false) == ERROR_SUCCESS);
     CHECK(path == L"D:\\app\\docs\\item.txt");
     path = L"D:\\users\\documents\\item.txt";
-    CHECK(Path_RelativeToAppText(path, true, false, true));
+    CHECK(Path_RelativeToAppText(path, true, false, true) == ERROR_SUCCESS);
     CHECK(path == L"%CSIDL:MYDOCUMENTS%\\item.txt");
-    CHECK(Path_AbsoluteFromAppText(path, false));
+    CHECK(Path_AbsoluteFromAppText(path, false) == ERROR_SUCCESS);
     CHECK(path == L"D:\\users\\documents\\item.txt");
     path = L"%CSIDL:DESKTOP%\\one\\%CSIDL:DESKTOP%";
     CHECK(Path_ExpandEnvStringsText(path));
     CHECK(path == L"D:\\users\\desktop\\one\\D:\\users\\desktop");
     path = L"D:\\prefix\\%CSIDL:DESKTOP%";
-    CHECK(Path_AbsoluteFromAppText(path, false));
+    CHECK(Path_AbsoluteFromAppText(path, false) == ERROR_SUCCESS);
     CHECK(path == L"D:\\prefix\\%CSIDL:DESKTOP%");
     TestSetPersistenceMode(2);
     path = L"%CSIDL:DESKTOP%\\item.txt";
-    CHECK(Path_AbsoluteFromAppText(path, false));
+    CHECK(Path_AbsoluteFromAppText(path, false) == ERROR_SUCCESS);
     CHECK(path == L"D:\\app\\item.txt");
     WCHAR persistenceCwd[MAX_PATH];
     DWORD const persistenceCwdLen = GetCurrentDirectoryW(ARRAYSIZE(persistenceCwd), persistenceCwd);
     CHECK(persistenceCwdLen > 0 && persistenceCwdLen < ARRAYSIZE(persistenceCwd));
     path = L"%CSIDL:MYDOCUMENTS%";
-    CHECK(Path_AbsoluteFromAppText(path, false));
+    CHECK(Path_AbsoluteFromAppText(path, false) == ERROR_SUCCESS);
     CHECK(path == persistenceCwd);
     TestSetPersistenceMode(3);
     path = L"%CSIDL:DESKTOP%\\item.txt";
     CHECK(!Path_ExpandEnvStringsText(path));
     CHECK(path == L"%CSIDL:DESKTOP%\\item.txt");
-    CHECK(!Path_AbsoluteFromAppText(path, true));
+    CHECK(Path_AbsoluteFromAppText(path, true) == ERROR_OUTOFMEMORY);
     CHECK(path == L"%CSIDL:DESKTOP%\\item.txt");
     path = L"D:\\users\\documents\\item.txt";
-    CHECK(!Path_RelativeToAppText(path, true, true, true));
+    CHECK(Path_RelativeToAppText(path, true, true, true) == ERROR_OUTOFMEMORY);
     CHECK(path == L"D:\\users\\documents\\item.txt");
     TestSetPersistenceMode(1);
     path = L"\"%CSIDL:DESKTOP%\\item.txt\"";
@@ -259,8 +259,8 @@ int main()
             path = source;
             TestFailNew(failure);
             bool const complete = kind == 0 ? Path_ExpandEnvStringsText(path)
-                : kind == 1 ? Path_AbsoluteFromAppText(path, true)
-                : Path_RelativeToAppText(path, true, true, true);
+                : kind == 1 ? Path_AbsoluteFromAppText(path, true) == ERROR_SUCCESS
+                : Path_RelativeToAppText(path, true, true, true) == ERROR_SUCCESS;
             bool const consumed = TestNewFailed();
             TestFailNew(0);
             if (!consumed) {
@@ -292,7 +292,7 @@ int main()
     };
     for (const auto& c : prefixCases) {
         bool result = !c.result;
-        CHECK(Path_IsPrefixText(c.prefix, c.target, &result) && result == c.result);
+        CHECK(Path_IsPrefixText(c.prefix, c.target, &result) == ERROR_SUCCESS && result == c.result);
     }
     CHECK(TestIsPrefixFaults());
     path = L"C:\\work\\folder";
@@ -385,13 +385,13 @@ int main()
 
     path = L"..\\child\\..\\name";
     CHECK(Path_IsRelativePath(path.c_str()));
-    CHECK(Path_CanonicalizeText(path, NULL));
+    CHECK(Path_CanonicalizeText(path, NULL) == ERROR_SUCCESS);
     CHECK(path == L"..\\name");
     path = L" \t\"C:/folder/../name\" \r\n";
-    CHECK(Path_CanonicalizeText(path, NULL));
+    CHECK(Path_CanonicalizeText(path, NULL) == ERROR_SUCCESS);
     CHECK(path == L"C:\\name");
     path = L" \"C:\\folder\\\u3000\U0001f600\" ";
-    CHECK(Path_CanonicalizeText(path, NULL));
+    CHECK(Path_CanonicalizeText(path, NULL) == ERROR_SUCCESS);
     CHECK(path == L"C:\\folder\\\u3000\U0001f600");
     path = L"\\\\server\\share\\folder";
     CHECK(Path_IsValidUNCPath(path.c_str()));
@@ -562,7 +562,7 @@ int main()
         GetCurrentProcessId(), GetTickCount64())));
     CHECK(SUCCEEDED(StringCchPrintfW(expected, ARRAYSIZE(expected), L"%s\\two.txt", base)));
     path = L"one\\..\\two.txt";
-    CHECK(Path_CanonicalizeText(path, base));
+    CHECK(Path_CanonicalizeText(path, base) == ERROR_SUCCESS);
     CHECK(path == expected);
     path = L"relative\\item.txt";
     other = path;
@@ -572,19 +572,19 @@ int main()
     for (int failure = 1; failure <= 32; ++failure) {
         path = L"one\\..\\two.txt";
         TestFailNew(failure);
-        bool const complete = Path_CanonicalizeText(path, base);
+        DWORD const error = Path_CanonicalizeText(path, base);
         bool const consumed = TestNewFailed();
         TestFailNew(0);
         if (!consumed) {
-            CHECK(complete && path == expected);
+            CHECK(error == ERROR_SUCCESS && path == expected);
             canonicalizeReachedEnd = true;
             break;
         }
-        CHECK(!complete && path == L"one\\..\\two.txt");
+        CHECK(error == ERROR_OUTOFMEMORY && path == L"one\\..\\two.txt");
     }
     CHECK(canonicalizeReachedEnd);
     path = L"one\\..\\two.txt";
-    CHECK(Path_NormalizeText(path, base, false, false));
+    CHECK(Path_NormalizeText(path, base, false, false) == ERROR_SUCCESS);
     CHECK(path == expected);
     path = L"one\\..\\two.txt";
     CHECK(Path_StrgComparePathText(path.c_str(), expected, base, true) == 0);
@@ -600,8 +600,8 @@ int main()
     TestFailNew(0);
     path = L"%TEMP%\\subdir\\..\\item.txt";
     other = path;
-    CHECK(Path_NormalizeText(path, path.c_str(), false, false) && !path.empty());
-    CHECK(Path_NormalizeText(other, L"%TEMP%\\subdir\\..\\item.txt", false, false) && !other.empty());
+    CHECK(Path_NormalizeText(path, path.c_str(), false, false) == ERROR_SUCCESS && !path.empty());
+    CHECK(Path_NormalizeText(other, L"%TEMP%\\subdir\\..\\item.txt", false, false) == ERROR_SUCCESS && !other.empty());
     CHECK(path == other);
 
     struct RelativeCase {
@@ -626,35 +626,35 @@ int main()
         { L"relative\\one", FILE_ATTRIBUTE_NORMAL, L"relative\\two", FILE_ATTRIBUTE_NORMAL, false, L"relative\\two" }
     };
     std::wstring relative = L"previous";
-    bool relativeFailed = true;
+    bool sameRoot = false;
     for (const auto& c : relativeCases) {
-        CHECK(Path_RelativePathToText(relative, c.from, c.fromAttributes, c.to, c.toAttributes, &relativeFailed) == c.sameRoot);
-        CHECK(!relativeFailed && relative == c.result);
+        CHECK(Path_RelativePathToText(relative, c.from, c.fromAttributes, c.to, c.toAttributes, &sameRoot) == ERROR_SUCCESS);
+        CHECK(sameRoot == c.sameRoot && relative == c.result);
     }
     // The receiver may alias either input.
     path = L"C:\\base\\dir";
     other = L"C:\\base\\dir\\file.txt";
-    CHECK(Path_RelativePathToText(path, path.c_str(), FILE_ATTRIBUTE_DIRECTORY, other.c_str(), FILE_ATTRIBUTE_NORMAL, NULL));
+    CHECK(Path_RelativePathToText(path, path.c_str(), FILE_ATTRIBUTE_DIRECTORY, other.c_str(), FILE_ATTRIBUTE_NORMAL, &sameRoot) == ERROR_SUCCESS && sameRoot);
     CHECK(path == L"file.txt");
     path = L"C:\\base\\dir";
-    CHECK(Path_RelativePathToText(other, path.c_str(), FILE_ATTRIBUTE_DIRECTORY, other.c_str(), FILE_ATTRIBUTE_NORMAL, NULL));
+    CHECK(Path_RelativePathToText(other, path.c_str(), FILE_ATTRIBUTE_DIRECTORY, other.c_str(), FILE_ATTRIBUTE_NORMAL, &sameRoot) == ERROR_SUCCESS && sameRoot);
     CHECK(other == L"file.txt");
     path = L"C:\\base\\dir";
     other = L"D:\\other\\file.txt";
-    CHECK(!Path_RelativePathToText(path, path.c_str(), FILE_ATTRIBUTE_DIRECTORY, other.c_str(), FILE_ATTRIBUTE_NORMAL, NULL));
+    CHECK(Path_RelativePathToText(path, path.c_str(), FILE_ATTRIBUTE_DIRECTORY, other.c_str(), FILE_ATTRIBUTE_NORMAL, &sameRoot) == ERROR_SUCCESS && !sameRoot);
     CHECK(path == L"D:\\other\\file.txt");
     path = L"C:\\base\\dir";
-    CHECK(!Path_RelativePathToText(other, path.c_str(), FILE_ATTRIBUTE_DIRECTORY, other.c_str(), FILE_ATTRIBUTE_NORMAL, NULL));
+    CHECK(Path_RelativePathToText(other, path.c_str(), FILE_ATTRIBUTE_DIRECTORY, other.c_str(), FILE_ATTRIBUTE_NORMAL, &sameRoot) == ERROR_SUCCESS && !sameRoot);
     CHECK(other == L"D:\\other\\file.txt");
-    CHECK(Path_RelativePathToText(path, path.c_str(), FILE_ATTRIBUTE_DIRECTORY, path.c_str(), FILE_ATTRIBUTE_DIRECTORY, NULL));
+    CHECK(Path_RelativePathToText(path, path.c_str(), FILE_ATTRIBUTE_DIRECTORY, path.c_str(), FILE_ATTRIBUTE_DIRECTORY, &sameRoot) == ERROR_SUCCESS && sameRoot);
     CHECK(path.empty());
 
     relative = L"previous";
-    CHECK(!Path_RelativePathToText(relative, L"", FILE_ATTRIBUTE_NORMAL, other.c_str(), FILE_ATTRIBUTE_NORMAL, &relativeFailed) && relativeFailed);
-    CHECK(!Path_RelativePathToText(relative, path.c_str(), FILE_ATTRIBUTE_NORMAL, L"", FILE_ATTRIBUTE_NORMAL, &relativeFailed) && relativeFailed);
+    CHECK(Path_RelativePathToText(relative, L"", FILE_ATTRIBUTE_NORMAL, other.c_str(), FILE_ATTRIBUTE_NORMAL, &sameRoot) == ERROR_INVALID_PARAMETER);
+    CHECK(Path_RelativePathToText(relative, path.c_str(), FILE_ATTRIBUTE_NORMAL, L"", FILE_ATTRIBUTE_NORMAL, &sameRoot) == ERROR_INVALID_PARAMETER);
     path = L"\"\"";
-    CHECK(!Path_RelativePathToText(relative, path.c_str(), FILE_ATTRIBUTE_NORMAL, other.c_str(), FILE_ATTRIBUTE_NORMAL, &relativeFailed) && relativeFailed);
-    CHECK(!Path_RelativePathToText(relative, other.c_str(), FILE_ATTRIBUTE_NORMAL, path.c_str(), FILE_ATTRIBUTE_NORMAL, &relativeFailed) && relativeFailed);
+    CHECK(Path_RelativePathToText(relative, path.c_str(), FILE_ATTRIBUTE_NORMAL, other.c_str(), FILE_ATTRIBUTE_NORMAL, &sameRoot) == ERROR_INVALID_PARAMETER);
+    CHECK(Path_RelativePathToText(relative, other.c_str(), FILE_ATTRIBUTE_NORMAL, path.c_str(), FILE_ATTRIBUTE_NORMAL, &sameRoot) == ERROR_INVALID_PARAMETER);
     CHECK(relative == L"previous");
     CHECK(TestRelativePathToFaults());
     other = base;
@@ -710,7 +710,7 @@ int main()
     for (int mode = 1; mode <= 3; mode += 2) {
         TestSetSearchMode(mode);
         path = L"needle.txt";
-        CHECK(Path_NormalizeText(path, other.c_str(), false, true) && !path.empty());
+        CHECK(Path_NormalizeText(path, other.c_str(), false, true) == ERROR_SUCCESS && !path.empty());
         CHECK(TestSearchCalls() == 1);
         CHECK(path == (mode == 1 ? L"C:\\resolved\\needle.txt" : L"needle.txt"));
     }
@@ -720,7 +720,7 @@ int main()
         int const before = TestDiagnosticCount();
         if (failure == 1) TestFailLargeNew();
         if (failure == 2) TestFailLargeLength();
-        CHECK(Path_NormalizeText(path, other.c_str(), false, true) && !path.empty());
+        CHECK(Path_NormalizeText(path, other.c_str(), false, true) == ERROR_SUCCESS && !path.empty());
         CHECK(TestDiagnosticCount() == before + 1);
         CHECK(TestSearchCalls() == (failure == 1 || failure == 2 ? 0 : 1));
         CHECK((failure != 1 || TestNewFailed()) && (failure != 2 || TestLengthFailed()));
@@ -758,15 +758,15 @@ int main()
         }
         TestSetResolveToUNCPaths(true);
         path = tempFile;
-        CHECK(Path_NormalizeText(path, other.c_str(), false, false) && !path.empty());
+        CHECK(Path_NormalizeText(path, other.c_str(), false, false) == ERROR_SUCCESS && !path.empty());
         std::wstring const normalized = path;
         TestSetFinalMode(1);
-        CHECK(Path_NormalizeText(path, other.c_str(), true, false) && !path.empty());
+        CHECK(Path_NormalizeText(path, other.c_str(), true, false) == ERROR_SUCCESS && !path.empty());
         CHECK(TestFinalCalls() == 1 && path == L"C:\\resolved\\final.txt");
         for (int mode = 6; mode <= 7; ++mode) {
             path = tempFile;
             TestSetFinalMode(mode);
-            CHECK(Path_NormalizeText(path, other.c_str(), true, false) && !path.empty());
+            CHECK(Path_NormalizeText(path, other.c_str(), true, false) == ERROR_SUCCESS && !path.empty());
             CHECK(TestFinalCalls() == 1 && path == L"\\\\server\\share\\file.txt");
         }
         for (int failure = 0; failure < 4; ++failure) {
@@ -775,7 +775,7 @@ int main()
             int const before = TestDiagnosticCount();
             if (failure == 2) TestFailLargeNew();
             if (failure == 3) TestFailLargeLength();
-            CHECK(Path_NormalizeText(path, other.c_str(), true, false) && !path.empty());
+            CHECK(Path_NormalizeText(path, other.c_str(), true, false) == ERROR_SUCCESS && !path.empty());
             CHECK(TestDiagnosticCount() == before + 1);
             CHECK(TestFinalCalls() == (failure == 2 || failure == 3 ? 0 : 1));
             CHECK((failure != 2 || TestNewFailed()) && (failure != 3 || TestLengthFailed()));
@@ -783,7 +783,7 @@ int main()
         }
         path = tempFile;
         TestSetFinalMode(0);
-        CHECK(Path_NormalizeText(path, other.c_str(), true, false) && !path.empty());
+        CHECK(Path_NormalizeText(path, other.c_str(), true, false) == ERROR_SUCCESS && !path.empty());
         CHECK(TestFinalCalls() == 1 && GetFileAttributesW(path.c_str()) != INVALID_FILE_ATTRIBUTES);
         TestSetResolveToUNCPaths(false);
         TestSetFinalMode(0);
@@ -792,13 +792,12 @@ int main()
 
     std::wstring const longPath = L"C:\\" + std::wstring(297, L'a');
     path = longPath;
-    CHECK(Path_CanonicalizeText(path, NULL));
+    CHECK(Path_CanonicalizeText(path, NULL) == ERROR_SUCCESS);
     CHECK(path == longPath || path == L"\\\\?\\" + longPath);
 
     PWSTR profile = NULL;
     CHECK(SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Profile, KF_FLAG_NO_ALIAS, NULL, &profile)) && profile);
-    bool profileFailed = true;
-    CHECK(Path_GetKnownFolderText(FOLDERID_Profile, other, &profileFailed) && !profileFailed);
+    CHECK(Path_GetKnownFolderText(FOLDERID_Profile, other) == ERROR_SUCCESS);
     CHECK(profile && other == profile);
     CoTaskMemFree(profile);
 

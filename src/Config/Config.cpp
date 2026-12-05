@@ -922,7 +922,7 @@ void AddFilePathToRecentDocs(LPCWSTR path)
     bool prepared = false;
     try {
         canonical.assign(path);
-        prepared = Path_CanonicalizeText(canonical, NULL);
+        prepared = Path_CanonicalizeText(canonical, NULL) == ERROR_SUCCESS;
     }
     catch (const std::bad_alloc&) {}
     catch (const std::length_error&) {}
@@ -992,7 +992,7 @@ static bool _CheckAndSetIniFile(std::wstring& path)
 
         bool result = false;
         if (Path_IsRelativePath(candidate.c_str())) {
-            Path_RelativeToAppText(candidate, false, false, true);
+            (void)Path_RelativeToAppText(candidate, false, false, true);
         }
         result = IsExistingFile(Path_GetFileAttributesPath(candidate.c_str()));
 
@@ -1003,7 +1003,7 @@ static bool _CheckAndSetIniFile(std::wstring& path)
         if (!result) {
             // Application Data (%APPDATA%)
             std::wstring appdata;
-            if (Path_GetKnownFolderText(FOLDERID_RoamingAppData, appdata) &&
+            if (Path_GetKnownFolderText(FOLDERID_RoamingAppData, appdata) == ERROR_SUCCESS &&
                 Path_AppendText(appdata, L"Rizonesoft") && Path_AppendText(appdata, L"Notepad3") &&
                 Path_AppendText(appdata, wchMore) && IsExistingFile(Path_GetFileAttributesPath(appdata.c_str()))) {
                 candidate.swap(appdata);
@@ -1014,7 +1014,7 @@ static bool _CheckAndSetIniFile(std::wstring& path)
         if (!result) {
             // Home (%HOMEPATH%) user's profile dir
             std::wstring profile;
-            if (Path_GetKnownFolderText(FOLDERID_Profile, profile) &&
+            if (Path_GetKnownFolderText(FOLDERID_Profile, profile) == ERROR_SUCCESS &&
                 Path_AppendText(profile, wchMore) && IsExistingFile(Path_GetFileAttributesPath(profile.c_str()))) {
                 candidate.swap(profile);
                 result = true;
@@ -1051,7 +1051,7 @@ static bool _PrepareDefaultDirectory(std::wstring& target, LPCWSTR source, LPCWS
                 prepared = true;
             }
             else if (canonicalize) {
-                if (Path_CanonicalizeText(value, Paths.ModuleDirectory.c_str()) && value.size() < PATHLONG_MAX_CCH) {
+                if (Path_CanonicalizeText(value, Paths.ModuleDirectory.c_str()) == ERROR_SUCCESS && value.size() < PATHLONG_MAX_CCH) {
                     target.swap(value);
                     prepared = true;
                 }
@@ -1146,7 +1146,7 @@ static bool _HandleIniFileRedirect(LPCWSTR lpszSecName, LPCWSTR lpszKeyName, std
                 // Redirect target doesn't exist — try to create it
                 // (admin explicitly configured this redirect)
                 if (!Path_ExpandEnvStringsText(redirect) ||
-                    (Path_IsRelativePath(redirect.c_str()) && !Path_RelativeToAppText(redirect, false, false, true))) {
+                    (Path_IsRelativePath(redirect.c_str()) && Path_RelativeToAppText(redirect, false, false, true) != ERROR_SUCCESS)) {
                     DiagLog(L"Settings: unable to prepare INI redirect\n");
                     break;
                 }
@@ -1155,7 +1155,7 @@ static bool _HandleIniFileRedirect(LPCWSTR lpszSecName, LPCWSTR lpszKeyName, std
                 } else {
                     // Creation failed — retain the target as a fallback.
                     _SetIniFileFallback(redirect.c_str());
-                    Path_CanonicalizeText(path, Paths.ModuleDirectory.c_str());
+                    (void)Path_CanonicalizeText(path, Paths.ModuleDirectory.c_str());
                 }
             }
             result = true;
@@ -1185,7 +1185,7 @@ DWORD FindIniFile(bool* found)
     try {
         std::wstring ini(Paths.IniFile);
         if (!ini.empty()) {
-            Path_CanonicalizeText(ini, Paths.ModuleDirectory.c_str());
+            (void)Path_CanonicalizeText(ini, Paths.ModuleDirectory.c_str());
             bFound = _CheckAndSetIniFile(ini);
         } else {
             // Notepad3.ini
@@ -1213,7 +1213,7 @@ DWORD FindIniFile(bool* found)
             }
         }
 
-        Path_NormalizeText(ini, Paths.ModuleDirectory.c_str(), true, false);
+        (void)Path_NormalizeText(ini, Paths.ModuleDirectory.c_str(), true, false);
         Paths.IniFile.swap(ini);
     }
     catch (const std::bad_alloc&) { return ERROR_OUTOFMEMORY; }
@@ -1236,7 +1236,7 @@ DWORD TestIniFile(bool* present)
     }
     try {
         std::wstring ini(Paths.IniFile);
-        Path_NormalizeText(ini, Paths.ModuleDirectory.c_str(), true, false);
+        (void)Path_NormalizeText(ini, Paths.ModuleDirectory.c_str(), true, false);
 
         if (!IsExistingFile(Path_GetFileAttributesPath(ini.c_str()))) {
             _SetIniFileFallback(ini.c_str());
@@ -1375,10 +1375,10 @@ static bool _LoadDirectorySetting(std::wstring& target, std::wstring& defaultTar
                                   LPCWSTR section, LPCWSTR key)
 {
     try {
-        bool failed = false;
         std::wstring defaultValue;
-        if (!Path_GetKnownFolderText(folder, defaultValue, &failed)) {
-            if (failed || !fallback || !*fallback) {
+        DWORD const error = Path_GetKnownFolderText(folder, defaultValue);
+        if (error != ERROR_SUCCESS) {
+            if (error == ERROR_OUTOFMEMORY || error == ERROR_INSUFFICIENT_BUFFER || !fallback || !*fallback) {
                 DiagLog(L"Settings: unable to prepare %s\n", key);
                 return false;
             }
@@ -1398,7 +1398,7 @@ static bool _LoadDirectorySetting(std::wstring& target, std::wstring& defaultTar
             StrTrimW(value.data(), L"\"'");
             value.resize(wcslen(value.c_str()));
         }
-        if (!value.empty() && !Path_AbsoluteFromAppText(value, true)) {
+        if (!value.empty() && Path_AbsoluteFromAppText(value, true) != ERROR_SUCCESS) {
             DiagLog(L"Settings: unable to prepare %s\n", key);
             return false;
         }
@@ -2282,8 +2282,9 @@ static bool _SavePathSettingText(LPCWSTR section, LPCWSTR key, LPCWSTR value, bo
     bool prepared = false;
     try {
         path.assign(value ? value : L"");
-        prepared = relative ? Path_RelativeToAppText(path, false, true, Flags.PortableMyDocs)
-                            : Path_CanonicalizeText(path, Paths.ModuleDirectory.c_str());
+        DWORD const error = relative ? Path_RelativeToAppText(path, false, true, Flags.PortableMyDocs)
+                                 : Path_CanonicalizeText(path, Paths.ModuleDirectory.c_str());
+        prepared = error == ERROR_SUCCESS;
     }
     catch (const std::bad_alloc&) {}
     catch (const std::length_error&) {}
@@ -2924,7 +2925,7 @@ static bool _MRU_FindPathChecked(LPMRULIST pmru, LPCWSTR path, int* iIndex, bool
     bool complete = false;
     try {
         std::wstring target(path);
-        complete = Path_AbsoluteFromAppText(target, true);
+        complete = Path_AbsoluteFromAppText(target, true) == ERROR_SUCCESS;
         if (complete) {
             std::wstring candidate;
             int i = 0;
@@ -2932,7 +2933,7 @@ static bool _MRU_FindPathChecked(LPMRULIST pmru, LPCWSTR path, int* iIndex, bool
                 LPCWSTR const item = pmru->pszItems[i];
                 if (!item) { break; }
                 candidate.assign(item);
-                if (!Path_AbsoluteFromAppText(candidate, true)) {
+                if (Path_AbsoluteFromAppText(candidate, true) != ERROR_SUCCESS) {
                     complete = false;
                     break;
                 }
@@ -2964,7 +2965,7 @@ static bool _MRU_StorePath(LPMRULIST pmru, int i, LPCWSTR text, bool bRelativePa
     if (bRelativePath) {
         try {
             std::wstring relativePath(text);
-            if (Path_RelativeToAppText(relativePath, true, true, bUnexpandMyDocs)) {
+            if (Path_RelativeToAppText(relativePath, true, true, bUnexpandMyDocs) == ERROR_SUCCESS) {
                 newItem = StrDupW(relativePath.c_str());
             }
         }
@@ -3278,7 +3279,7 @@ bool MRU_MergeSave(LPMRULIST pmru, bool bAddFiles, bool bRelativePath, bool bUne
                         bool prepared = false;
                         try {
                             item.assign(pmru->pszItems[i]);
-                            prepared = Path_AbsoluteFromAppText(item, true);
+                            prepared = Path_AbsoluteFromAppText(item, true) == ERROR_SUCCESS;
                         }
                         catch (const std::bad_alloc&) {}
                         catch (const std::length_error&) {}

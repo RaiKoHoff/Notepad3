@@ -541,18 +541,17 @@ DWORD WINAPI TestExpandEnvironmentStringsW(LPCWSTR input, LPWSTR output, DWORD s
 bool TestKnownFolderText()
 {
     std::wstring folder = L"unchanged";
-    bool failed = true;
-    bool const found = Path_GetKnownFolderText(FOLDERID_Documents, folder, &failed) && !failed &&
+    bool const found = Path_GetKnownFolderText(FOLDERID_Documents, folder) == ERROR_SUCCESS &&
         folder == L"D:\\users\\documents";
     folder = L"unchanged";
     TestSetPersistenceMode(2);
-    bool const unavailable = !Path_GetKnownFolderText(FOLDERID_Documents, folder, &failed) && !failed &&
+    bool const unavailable = Path_GetKnownFolderText(FOLDERID_Documents, folder) == ERROR_GEN_FAILURE &&
         folder == L"unchanged";
     TestSetPersistenceMode(3);
-    bool const outOfMemory = !Path_GetKnownFolderText(FOLDERID_Documents, folder, &failed) && failed &&
+    bool const outOfMemory = Path_GetKnownFolderText(FOLDERID_Documents, folder) == ERROR_OUTOFMEMORY &&
         folder == L"unchanged";
     TestSetPersistenceMode(1);
-    return found && unavailable && outOfMemory && Path_GetKnownFolderText(FOLDERID_Documents, folder);
+    return found && unavailable && outOfMemory && Path_GetKnownFolderText(FOLDERID_Documents, folder) == ERROR_SUCCESS;
 }
 bool TestIsPrefixFaults()
 {
@@ -562,10 +561,10 @@ bool TestIsPrefixFaults()
         bool result = false;
         int const before = diagnostics;
         TestFailNew(failure);
-        bool const complete = Path_IsPrefixText(path.c_str(), path.c_str(), &result);
+        DWORD const error = Path_IsPrefixText(path.c_str(), path.c_str(), &result);
         bool const consumed = TestNewFailed();
         TestFailNew(0);
-        if (consumed ? complete || diagnostics != before + 1 : !complete || !result) { return false; }
+        if (consumed ? error != ERROR_OUTOFMEMORY || diagnostics != before + 1 : error != ERROR_SUCCESS || !result) { return false; }
         reachedEnd = !consumed;
     }
     return reachedEnd;
@@ -583,16 +582,17 @@ bool TestRelativePathToFaults()
         bool reachedEnd = false;
         for (int failure = 0; failure <= 32 && !reachedEnd; ++failure) {
             std::wstring recv(L"previous");
-            bool failed = false;
+            bool sameRoot = false;
             int const before = diagnostics;
             if (failure == 0) { TestFailLength(); }
             else { TestFailNew(failure); }
-            bool const sameRoot = Path_RelativePathToText(recv, c.from, c.fromAttributes, c.to, c.toAttributes, &failed);
+            DWORD const error = Path_RelativePathToText(recv, c.from, c.fromAttributes, c.to, c.toAttributes, &sameRoot);
             bool const consumed = failure == 0 ? TestLengthFailed() : TestNewFailed();
             failLength = false;
             TestFailNew(0);
-            if (consumed && (sameRoot || !failed || recv != L"previous" || diagnostics != before + 1)) { return false; }
-            if (!consumed && failed) { return false; }
+            DWORD const injected = failure == 0 ? ERROR_INSUFFICIENT_BUFFER : ERROR_OUTOFMEMORY;
+            if (consumed && (error != injected || recv != L"previous" || diagnostics != before + 1)) { return false; }
+            if (!consumed && error != ERROR_SUCCESS) { return false; }
             reachedEnd = failure > 0 && !consumed;
         }
         if (!reachedEnd) { return false; }

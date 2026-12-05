@@ -94,7 +94,7 @@ static void TestResetLexer(HWND) {}
 static void TestUpdateMargins(bool) {}
 static void TestUpdateUI(HWND) {}
 static int TestComparePaths(LPCWSTR, LPCWSTR, LPCWSTR, bool) { return 1; }
-static bool TestNormalizeText(std::wstring&, LPCWSTR, bool, bool) { return true; }
+static DWORD TestNormalizeText(std::wstring&, LPCWSTR, bool, bool) { return ERROR_SUCCESS; }
 static HANDLE TestCreateFileText(LPCWSTR, DWORD, DWORD, LPSECURITY_ATTRIBUTES, DWORD disposition, DWORD, HANDLE) {
     creationDisposition = disposition;
     concurrentFileTruncated = disposition == CREATE_ALWAYS;

@@ -52,13 +52,13 @@ static bool TestCheck(std::wstring&) { ++iniCheckCalls; return checkSuccess; }
 static void TestLoadRedirect(LPCWSTR) {}
 static bool TestExpandText(std::wstring&) { return expandSuccess; }
 static bool TestRelativeText(LPCWSTR) { return relative; }
-static bool TestRelativeToAppText(std::wstring&, bool, bool, bool) { return relativeSuccess; }
-static bool TestCanonicalizeText(std::wstring&, LPCWSTR) { return true; }
+static DWORD TestRelativeToAppText(std::wstring&, bool, bool, bool) { return relativeSuccess ? ERROR_SUCCESS : ERROR_OUTOFMEMORY; }
+static DWORD TestCanonicalizeText(std::wstring&, LPCWSTR) { return ERROR_SUCCESS; }
 static LPCWSTR normalizedValue;
-static bool TestNormalizeText(std::wstring& path, LPCWSTR, bool, bool)
+static DWORD TestNormalizeText(std::wstring& path, LPCWSTR, bool, bool)
 {
     if (normalizedValue) { path = normalizedValue; }
-    return true;
+    return ERROR_SUCCESS;
 }
 static size_t TestReadRedirect(LPCWSTR, LPCWSTR, LPCWSTR, LPCWSTR, LPWSTR output, size_t count)
 {

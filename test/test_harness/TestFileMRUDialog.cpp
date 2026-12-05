@@ -140,9 +140,9 @@ static BOOL TestSetItemState(HWND, int, UINT, UINT) {
 #define ListView_SetColumnWidth TestSetColumnWidth
 #define ListView_SetItemState TestSetItemState
 
-static bool TestPathAbsolute(std::wstring& path, bool expand) {
+static DWORD TestPathAbsolute(std::wstring& path, bool expand) {
     if (throwAbsolute) { throw std::bad_alloc(); }
-    return !failAbsolute && Path_AbsoluteFromAppText(path, expand);
+    return failAbsolute ? ERROR_OUTOFMEMORY : Path_AbsoluteFromAppText(path, expand);
 }
 #define Path_AbsoluteFromAppText TestPathAbsolute
 

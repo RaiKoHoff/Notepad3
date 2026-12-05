@@ -969,9 +969,9 @@ static DWORD _NormalizeStartupPath(std::wstring& destination, LPCWSTR text, LPCW
     assert(text && base);
     try {
         std::wstring path(text);
-        if (!Path_NormalizeText(path, base, true, searchPathIfRelative) || (*text && path.empty())) {
-            return ERROR_OUTOFMEMORY;
-        }
+        DWORD const error = Path_NormalizeText(path, base, true, searchPathIfRelative);
+        if (error != ERROR_SUCCESS) { return error; }
+        if (*text && path.empty()) { return ERROR_OUTOFMEMORY; }
         destination.swap(path);
         return ERROR_SUCCESS;
     }
@@ -2008,8 +2008,9 @@ static BOOL CALLBACK _EnumWndProc2(HWND hwnd, LPARAM lParam)
             }
             try {
                 std::wstring candidate(wchFileName);
-                if (!Path_NormalizeText(candidate, Paths.WorkingDirectory.c_str(), true, false)) {
-                    lookup->error = ERROR_OUTOFMEMORY;
+                DWORD const error = Path_NormalizeText(candidate, Paths.WorkingDirectory.c_str(), true, false);
+                if (error != ERROR_SUCCESS) {
+                    lookup->error = error;
                     return FALSE;
                 }
                 if (Path_StrgComparePathText(candidate.c_str(), lookup->path.c_str()) == 0) {
@@ -2041,8 +2042,9 @@ static InstanceLookupResult FindOtherInstance(HWND* phwnd, LPCWSTR path)
     InstanceLookup lookup{};
     try {
         lookup.path.assign(path);
-        if (!Path_NormalizeText(lookup.path, Paths.WorkingDirectory.c_str(), true, false)) {
-            InfoBoxLastError(L"FindOtherInstance", ERROR_OUTOFMEMORY);
+        DWORD const error = Path_NormalizeText(lookup.path, Paths.WorkingDirectory.c_str(), true, false);
+        if (error != ERROR_SUCCESS) {
+            InfoBoxLastError(L"FindOtherInstance", error);
             return InstanceLookupResult::Failed;
         }
         lookup.windowPath.resize(PATHLONG_MAX_CCH + 1, L'\0');
@@ -2177,7 +2179,7 @@ static VOID CALLBACK _DeferMinimizeTimerProc(HWND hwnd, UINT uMsg, UINT_PTR idEv
 static void _CanonicalizeWorkingPath(std::wstring& path)
 {
     try {
-        Path_CanonicalizeText(path, Paths.WorkingDirectory.c_str());
+        (void)Path_CanonicalizeText(path, Paths.WorkingDirectory.c_str());
     }
     catch (const std::bad_alloc&) {}
     catch (const std::length_error&) {}
@@ -2368,7 +2370,7 @@ HWND InitInstance(const HINSTANCE hInstance, int nCmdShow)
             if (s_IsThisAnElevatedRelaunch && !s_argFilePath.empty()) {
                 try {
                     originalPath.assign(s_argFilePath);
-                    Path_NormalizeText(originalPath, Paths.WorkingDirectory.c_str(), true, false);
+                    (void)Path_NormalizeText(originalPath, Paths.WorkingDirectory.c_str(), true, false);
                 }
                 catch (const std::bad_alloc&) {
                     InfoBoxLastError(L"Relaunch", ERROR_OUTOFMEMORY);
@@ -3498,7 +3500,7 @@ static bool _SetToolbarBitmapPath(std::wstring& target, LPCWSTR path)
 {
     try {
         std::wstring relative(path);
-        if (!Path_RelativeToAppText(relative, true, true, true)) {
+        if (Path_RelativeToAppText(relative, true, true, true) != ERROR_SUCCESS) {
             DiagLog(L"Toolbar bitmap path preparation failed\n");
             return false;
         }
@@ -3563,7 +3565,7 @@ bool SelectExternalToolBar(HWND hwnd)
     }
 
     try {
-        if (!Path_CanonicalizeText(filePath, Paths.ModuleDirectory.c_str())) {
+        if (Path_CanonicalizeText(filePath, Paths.ModuleDirectory.c_str()) != ERROR_SUCCESS) {
             DiagLog(L"Toolbar bitmap path preparation failed\n");
             return false;
         }
@@ -3653,7 +3655,7 @@ static HBITMAP _LoadConfiguredToolbarBitmap(std::wstring& path, LPCWSTR key, boo
     bool prepared = false;
     try {
         file.assign(path);
-        prepared = Path_AbsoluteFromAppText(file, true);
+        prepared = Path_AbsoluteFromAppText(file, true) == ERROR_SUCCESS;
     }
     catch (const std::bad_alloc&) {}
     catch (const std::length_error&) {}
@@ -4374,10 +4376,10 @@ static DWORD _IsEphemeralPath(LPCWSTR path, bool* ephemeral)
     }
 
     std::wstring localAppData;
-    bool failed = false;
     try {
-        if (!Path_GetKnownFolderText(FOLDERID_LocalAppData, localAppData, &failed)) {
-            return failed ? ERROR_OUTOFMEMORY : ERROR_SUCCESS;
+        DWORD const error = Path_GetKnownFolderText(FOLDERID_LocalAppData, localAppData);
+        if (error != ERROR_SUCCESS) {
+            return error == ERROR_OUTOFMEMORY || error == ERROR_INSUFFICIENT_BUFFER ? ERROR_OUTOFMEMORY : ERROR_SUCCESS;
         }
     }
     catch (const std::bad_alloc&) {
@@ -9763,9 +9765,8 @@ static DWORD _PrepareFileUrlTooltip(const char* url, DocPos length, std::wstring
         }
         std::wstring path(candidate);
         // Normalization is best-effort; it reports only allocation failures.
-        if (!Path_NormalizeText(path, Paths.WorkingDirectory.c_str(), true, false)) {
-            return ERROR_OUTOFMEMORY;
-        }
+        DWORD const error = Path_NormalizeText(path, Paths.WorkingDirectory.c_str(), true, false);
+        if (error != ERROR_SUCCESS) { return error; }
         output.swap(path);
         return ERROR_SUCCESS;
     }
@@ -11896,7 +11897,7 @@ bool CheckAutoLoadMostRecent()
                 if (length >= 0) {
                     buffer.resize((size_t)length);
                     std::wstring path(Path_UnQuoteSpacesView(buffer));
-                    if (Path_AbsoluteFromAppText(path, true)) {
+                    if (Path_AbsoluteFromAppText(path, true) == ERROR_SUCCESS) {
                         s_argFilePath.swap(path);
                         return true;
                     }
@@ -13220,7 +13221,7 @@ static bool _FileLoad(LPCWSTR path, const FileLoadFlags fLoadFlags, const DocPos
     }
     // best-effort
     try {
-        Path_NormalizeText(openPath, Paths.WorkingDirectory.c_str(), true, Flags.bSearchPathIfRelative);
+        (void)Path_NormalizeText(openPath, Paths.WorkingDirectory.c_str(), true, Flags.bSearchPathIfRelative);
     }
     catch (const std::bad_alloc&) {
         DiagLog(L"FileLoad path normalization failed: out of memory\n");
@@ -13863,7 +13864,7 @@ bool FileSave(FileSaveFlags fSaveFlags)
                 if (!(fSaveFlags & FSF_SaveCopy)) {
                     // normalize for consistency with FileLoad (resolve long names, real path); best-effort
                     try {
-                        Path_NormalizeText(filePath, Paths.WorkingDirectory.c_str(), true, false);
+                        (void)Path_NormalizeText(filePath, Paths.WorkingDirectory.c_str(), true, false);
                     }
                     catch (const std::bad_alloc&) {
                         DiagLog(L"Save As path normalization failed: out of memory\n");

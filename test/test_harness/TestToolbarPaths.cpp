@@ -38,18 +38,18 @@ constexpr int IDR_MAINWNDTB2 = 102;
 #define COUNTOF(a) (sizeof(a) / sizeof((a)[0]))
 
 static void DiagLog(LPCWSTR, ...) { ++logs; }
-static bool Path_CanonicalizeText(std::wstring&, LPCWSTR)
+static DWORD Path_CanonicalizeText(std::wstring&, LPCWSTR)
 {
     if (throwCanonical) { throwCanonical = false; throw std::bad_alloc(); }
-    if (failCanonical) { failCanonical = false; return false; }
-    return true;
+    if (failCanonical) { failCanonical = false; return ERROR_OUTOFMEMORY; }
+    return ERROR_SUCCESS;
 }
-static bool Path_RelativeToAppText(std::wstring&, bool, bool, bool)
+static DWORD Path_RelativeToAppText(std::wstring&, bool, bool, bool)
 {
-    if (failRelative) { failRelative = false; return false; }
-    return true;
+    if (failRelative) { failRelative = false; return ERROR_OUTOFMEMORY; }
+    return ERROR_SUCCESS;
 }
-static bool Path_AbsoluteFromAppText(std::wstring&, bool) { if (failAbsolute) { failAbsolute = false; return false; } return true; }
+static DWORD Path_AbsoluteFromAppText(std::wstring&, bool) { if (failAbsolute) { failAbsolute = false; return ERROR_OUTOFMEMORY; } return ERROR_SUCCESS; }
 static bool Path_AppendText(std::wstring& path, LPCWSTR name)
 {
     if (failAppend) { failAppend = false; return false; }

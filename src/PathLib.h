@@ -31,22 +31,22 @@ bool Path_ExpandEnvStringsText(std::wstring& path);
 // Compares without normalizing, as the form below does with normalize false; allocation-free.
 int Path_StrgComparePathText(LPCWSTR first, LPCWSTR second);
 int Path_StrgComparePathText(LPCWSTR first, LPCWSTR second, LPCWSTR base, bool normalize);
-// Path transforms: false and path unchanged on a detected failure; base must remain valid during the call.
-// Path_NormalizeText is best-effort: a failed step logs and continues, so only allocation failures report false.
-bool Path_CanonicalizeText(std::wstring& path, LPCWSTR base);
-bool Path_NormalizeText(std::wstring& path, LPCWSTR base, bool realPath, bool searchPathIfRelative);
-bool Path_AbsoluteFromAppText(std::wstring& path, bool expand);
-bool Path_RelativeToAppText(std::wstring& path, bool sourceIsFile, bool unexpandEnv, bool unexpandMyDocs);
-// Steps of Path_RelativeToAppText, exported for tests; false reports a failed preparation.
-bool Path_IsPrefixText(LPCWSTR prefix, LPCWSTR path, bool* result);
-// recv gets the relative path (true) or, for different roots, the target (false); failed reports a failure.
-bool Path_RelativePathToText(std::wstring& recv, LPCWSTR from, DWORD attr_from, LPCWSTR to, DWORD attr_to, bool* failed);
+// Path transforms return a Win32 error and leave their output unchanged on failure; base must remain valid
+// during the call. Path_NormalizeText is best-effort: a failed step logs and continues, so it reports only
+// allocation failures.
+[[nodiscard]] DWORD Path_CanonicalizeText(std::wstring& path, LPCWSTR base);
+[[nodiscard]] DWORD Path_NormalizeText(std::wstring& path, LPCWSTR base, bool realPath, bool searchPathIfRelative);
+[[nodiscard]] DWORD Path_AbsoluteFromAppText(std::wstring& path, bool expand);
+[[nodiscard]] DWORD Path_RelativeToAppText(std::wstring& path, bool sourceIsFile, bool unexpandEnv, bool unexpandMyDocs);
+// Steps of Path_RelativeToAppText, exported for tests.
+[[nodiscard]] DWORD Path_IsPrefixText(LPCWSTR prefix, LPCWSTR path, bool* result);
+// recv gets the relative path (*relative true) or, for different roots, the target (*relative false).
+[[nodiscard]] DWORD Path_RelativePathToText(std::wstring& recv, LPCWSTR from, DWORD attr_from, LPCWSTR to, DWORD attr_to, bool* relative);
 // For each known variable whose value starts path, replaces every occurrence with %VAR%; earlier
 // replacements stay when a later one fails.
 bool Path_UnExpandEnvStringsText(std::wstring& path);
-// Leaves output unchanged when the folder is unavailable; failed reports an out-of-memory lookup.
-// Assignment can throw.
-bool Path_GetKnownFolderText(REFKNOWNFOLDERID folder, std::wstring& output, bool* failed = nullptr);
+// An out-of-memory lookup reports ERROR_OUTOFMEMORY.
+[[nodiscard]] DWORD Path_GetKnownFolderText(REFKNOWNFOLDERID folder, std::wstring& output);
 bool Path_IsDirectoryWritablePath(LPCWSTR path);
 // Shares the module cache; leaves output unchanged on initialization failure. Copying can throw.
 bool Path_GetModuleFilePathText(std::wstring& output);
@@ -95,8 +95,8 @@ bool Path_GetDisplayNamePathChecked(LPWSTR display, DWORD capacity, LPCWSTR path
 void Path_GetDisplayNamePath(LPWSTR display, DWORD capacity, LPCWSTR path, LPCWSTR replacement, bool stripPath);
 // Unvalidated links are left unchanged.
 bool Path_ResolveShortcutText(std::wstring& path);
-// Replaces path with its long form; false on failure, possibly with the long-path prefix added.
-bool Path_GetLongPathNameText(std::wstring& path);
+// Replaces path with its long form; on failure, path may have gained the long-path prefix.
+[[nodiscard]] DWORD Path_GetLongPathNameText(std::wstring& path);
 // Writes the canonicalized target of link (unchanged on failure); a null target only validates the link.
 bool Path_GetLnkPathText(LPCWSTR link, std::wstring* target);
 

@@ -69,11 +69,10 @@ static DWORD TestGetTempPath(DWORD capacity, LPWSTR output)
     if (FAILED(StringCchCopyW(output, capacity, path))) { return capacity + 1; }
     return static_cast<DWORD>(wcslen(path));
 }
-static bool TestKnownFolderText(REFKNOWNFOLDERID, std::wstring& path, bool* failed)
+static DWORD TestKnownFolderText(REFKNOWNFOLDERID, std::wstring& path)
 {
-    *failed = false;
     path = L"C:\\Users\\Me\\AppData\\Local";
-    return true;
+    return ERROR_SUCCESS;
 }
 static DWORD TestAttributesPath(LPCWSTR text)
 {

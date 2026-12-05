@@ -180,9 +180,9 @@ static LPCWSTR openDialogChoice;
 }
 DEFINE_ENUM_FLAG_OPERATORS(FileLoadFlags) // as in Notepad3.cpp
 static bool failNormalize;
-static bool TestNormalizeText(std::wstring& path, LPCWSTR base, bool realPath, bool searchPathIfRelative)
+static DWORD TestNormalizeText(std::wstring& path, LPCWSTR base, bool realPath, bool searchPathIfRelative)
 {
-    if (failNormalize) { failNormalize = false; return false; }
+    if (failNormalize) { failNormalize = false; return ERROR_OUTOFMEMORY; }
     return Path_NormalizeText(path, base, realPath, searchPathIfRelative);
 }
 #define Path_NormalizeText TestNormalizeText

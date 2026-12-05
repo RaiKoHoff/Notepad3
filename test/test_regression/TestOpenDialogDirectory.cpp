@@ -50,19 +50,19 @@ static std::wstring_view Path_DirectoryViewText(LPCWSTR path) {
 static bool Path_IsRelativePath(LPCWSTR path) {
     return std::filesystem::path(path).is_relative();
 }
-static bool Path_CanonicalizeText(std::wstring& path, LPCWSTR base) {
+static DWORD Path_CanonicalizeText(std::wstring& path, LPCWSTR base) {
     if (Path_IsRelativePath(path.c_str())) {
         path = (std::filesystem::path(base) / path).wstring();
     }
     path = std::filesystem::path(path).lexically_normal().wstring();
-    return true;
+    return ERROR_SUCCESS;
 }
 static std::wstring_view Path_UnQuoteSpacesView(std::wstring_view path) {
     while (!path.empty() && (path.front() == L'"' || path.front() == L' ')) { path.remove_prefix(1); }
     while (!path.empty() && (path.back() == L'"' || path.back() == L' ')) { path.remove_suffix(1); }
     return path;
 }
-static bool Path_AbsoluteFromAppText(std::wstring& path, bool) {
+static DWORD Path_AbsoluteFromAppText(std::wstring& path, bool) {
     return Path_CanonicalizeText(path, Paths.ModuleDirectory.c_str());
 }
 static DWORD Path_GetFileAttributesPath(LPCWSTR path) {
@@ -78,7 +78,7 @@ static bool IsExistingDirectory(DWORD attributes) {
     return attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY);
 }
 static bool Path_IsDirectoryWritablePath(LPCWSTR path) { return IsExistingDirectory(Path_GetFileAttributesPath(path)); }
-static bool Path_GetKnownFolderText(const int&, std::wstring& output) { output = L"C:\\Documents"; return true; }
+static DWORD Path_GetKnownFolderText(const int&, std::wstring& output) { output = L"C:\\Documents"; return ERROR_SUCCESS; }
 static int MRU_Count(std::vector<std::wstring>* mru) { return static_cast<int>(mru->size()); }
 static int MRU_Enum(std::vector<std::wstring>* mru, int index, LPWSTR buf, int count) {
     if (failMru) { return -1; }

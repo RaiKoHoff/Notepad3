@@ -2645,7 +2645,7 @@ static DWORD _FileMRU_GetSelectedPath(HWND hwndLV, std::wstring& output, int* se
         size_t const length = wcsnlen_s(lvi.pszText, buffer.size());
         if (length >= buffer.size() - 1) { return ERROR_INSUFFICIENT_BUFFER; }
         std::wstring path(Path_UnQuoteSpacesView(std::wstring_view(lvi.pszText, length)));
-        if (path.empty() || !Path_AbsoluteFromAppText(path, true)) {
+        if (path.empty() || Path_AbsoluteFromAppText(path, true) != ERROR_SUCCESS) {
             return ERROR_GEN_FAILURE;
         }
         output.swap(path);
@@ -5671,10 +5671,10 @@ static bool _PrepareGrepWinArguments(bool portableApps, bool iniExists, LPCWSTR 
 static bool _PrepareGrepWinLanguagePath(std::wstring& language, LPCWSTR directory, bool portableApps)
 {
     if (!directory) { return false; }
-    if (!portableApps) { return Path_CanonicalizeText(language, directory); }
+    if (!portableApps) { return Path_CanonicalizeText(language, directory) == ERROR_SUCCESS; }
     std::wstring base(directory);
     return Path_AppendText(base, L"App") && Path_AppendText(base, L"GrepWin") &&
-        Path_CanonicalizeText(language, base.c_str());
+        Path_CanonicalizeText(language, base.c_str()) == ERROR_SUCCESS;
 }
 
 static DWORD _UpdateGrepWinLanguage(LPCWSTR section, LPCWSTR defaultLanguage, LPCWSTR directory, bool portableApps)
@@ -5768,7 +5768,9 @@ void DialogGrepWin(HWND hwnd, LPCWSTR searchPattern)
         bool folderFailed = false;
         try {
             std::wstring appdata;
-            if (Path_GetKnownFolderText(FOLDERID_RoamingAppData, appdata, &folderFailed)) {
+            DWORD const error = Path_GetKnownFolderText(FOLDERID_RoamingAppData, appdata);
+            folderFailed = error == ERROR_OUTOFMEMORY || error == ERROR_INSUFFICIENT_BUFFER;
+            if (error == ERROR_SUCCESS) {
                 folderFailed = !Path_AppendText(appdata, L"Rizonesoft") || !Path_AppendText(appdata, L"Notepad3") ||
                     !Path_AppendText(appdata, L"grepWin") || !Path_AppendText(appdata, Constants.FileSearchGrepWin);
                 if (!folderFailed && IsExistingFile(Path_GetFileAttributesPath(appdata.c_str()))) {
@@ -7757,26 +7759,29 @@ static DWORD _CanonicalizeInitialDir(LPCWSTR initialDir, std::wstring& directory
             else {
                 directory.assign(Paths.WorkingDirectory);
             }
-            Path_CanonicalizeText(directory, Paths.ModuleDirectory.c_str());
+            (void)Path_CanonicalizeText(directory, Paths.ModuleDirectory.c_str());
         }
         else {
             directory.assign(initialDir);
             if (Path_IsRelativePath(initialDir)) {
-                Path_AbsoluteFromAppText(directory, true);
+                (void)Path_AbsoluteFromAppText(directory, true);
             }
             else {
-                Path_CanonicalizeText(directory, Paths.ModuleDirectory.c_str());
+                (void)Path_CanonicalizeText(directory, Paths.ModuleDirectory.c_str());
             }
             if (IsExistingFile(Path_GetFileAttributesPath(directory.c_str()))) {
                 directory.resize(Path_DirectoryViewText(directory.c_str()).size());
             }
         }
+        // An unavailable Documents folder keeps the directory; an allocation failure is reported.
+        DWORD error = ERROR_SUCCESS;
         if (!IsExistingDirectory(Path_GetFileAttributesPath(directory.c_str()))) {
-            Path_GetKnownFolderText(FOLDERID_Documents, directory);
+            error = Path_GetKnownFolderText(FOLDERID_Documents, directory);
         }
         if (bMustBeWritable && !Path_IsDirectoryWritablePath(directory.c_str())) {
-            Path_GetKnownFolderText(FOLDERID_Documents, directory);
+            error = Path_GetKnownFolderText(FOLDERID_Documents, directory);
         }
+        if (error == ERROR_OUTOFMEMORY || error == ERROR_INSUFFICIENT_BUFFER) { return error; }
         return ERROR_SUCCESS;
     }
     catch (const std::bad_alloc&) {
@@ -7800,7 +7805,7 @@ static DWORD _ResolveOpenInitialDir(LPCWSTR initialDir, std::wstring& directory)
             if (error != ERROR_SUCCESS) { return error; }
             std::wstring recent(Path_UnQuoteSpacesView(file));
             if (!file.empty()) {
-                Path_AbsoluteFromAppText(recent, true);
+                (void)Path_AbsoluteFromAppText(recent, true);
                 _GetParentDirText(recent);
             }
             if (IsExistingDirectory(Path_GetFileAttributesPath(recent.c_str()))) {

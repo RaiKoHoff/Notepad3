@@ -15,7 +15,7 @@ prefix_t g_mxSBPostfix[STATUS_SECTOR_COUNT];
     std::abort();
 }
 
-bool Path_AbsoluteFromAppText(std::wstring&, bool) { Unexpected(__func__); }
+DWORD Path_AbsoluteFromAppText(std::wstring&, bool) { Unexpected(__func__); }
 DWORD Path_GetFileAttributesPath(LPCWSTR) { Unexpected(__func__); }
 size_t IniFileGetString(LPCWSTR, LPCWSTR, LPCWSTR, LPCWSTR, LPWSTR, size_t) { Unexpected(__func__); }
 bool IniFileSetString(LPCWSTR, LPCWSTR, LPCWSTR, LPCWSTR) { ++iniSets; return true; }

@@ -2,11 +2,11 @@
 
 The remaining work and decision gates are in [cpp-migration.md](cpp-migration.md); finished batches, including every string-migration batch, are recorded in [cpp-migration-done.md](cpp-migration-done.md#string-migration-progress). Read `AGENTS.md` and the relevant agent-trail guidance before continuing. This handoff is a snapshot, not permission to bypass decision gates.
 
-Snapshot: `cpp_dev_master` at `14fe79ce4`, 2026-12-05, with the stage 7 end-state batch uncommitted in the worktree (see "Worktree and safety"). Stages 6 (retire `HPATHL`/`HSTRINGW` owners and interfaces) and 7 (internal C++ linkage) are complete in code; stage 7's linked builds, the PathLib failure tiers and stages 8 and 9 remain.
+Snapshot: `cpp_dev_master` at `5910c7d06`, 2026-12-05, with the PathLib transforms batch uncommitted in the worktree (see "Worktree and safety"). Stages 6 (retire `HPATHL`/`HSTRINGW` owners and interfaces) and 7 (internal C++ linkage) are complete in code, and the PathLib transforms report Win32 errors; stage 7's linked builds, the checked attribute query and stages 8 and 9 remain.
 
 ## Next session
 
-1. Recheck `git status`, HEAD and the plan; preserve all tracked and untracked work. If HEAD is still `14fe79ce4` and the stage 7 end-state batch is uncommitted, ask the user to commit it before starting new work (suggested subject: "Removed the transitional linkage blocks from production and harnesses."; its done entry is the last one under "String migration progress").
+1. Recheck `git status`, HEAD and the plan; preserve all tracked and untracked work. If HEAD is still `5910c7d06` and the PathLib transforms batch is uncommitted, ask the user to commit it before starting new work (suggested subject: "Made the PathLib transforms return Win32 errors."; its done entry is the last one under "String migration progress").
 2. The user drives the work with "next in plan". Each time:
    1. Inventory the current stage's remaining work (see "Stage state" below) and propose the next cohesive batch with `AskUserQuestion`: three or four candidates, the recommended one first, and the shaping decision stated in the question.
    2. Implement the whole approved scope.
@@ -25,12 +25,12 @@ Snapshot: `cpp_dev_master` at `14fe79ce4`, 2026-12-05, with the stage 7 end-stat
 
 Stage 6 is complete: no first-party code uses `HPATHL`, `HSTRINGW` or DynStrg, and every PathLib function takes or returns `std::wstring`/`LPCWSTR` (C++ linkage), except `Path_CreateDeskLnk`. `Path_ReleaseCaches()` empties the module, app-directory and current-directory caches for tests.
 
-Stage 7 converted all 13 C test drivers, MiniPath's four C files and `src\crypto\crypto.c` to C++ and reached its end state: no wrappers or `extern "C++"` blocks remain, and `extern "C"` marks only real interop (the plan's "Current state" lists it). Its linked Notepad3 and MiniPath builds are the user's. Next in the plan's order: the decided PathLib failure-reporting tiers (the plan's "Next" paragraph), then stage 8. Propose each batch with `AskUserQuestion`.
+Stage 7 converted all 13 C test drivers, MiniPath's four C files and `src\crypto\crypto.c` to C++ and reached its end state: no wrappers or `extern "C++"` blocks remain, and `extern "C"` marks only real interop (the plan's "Current state" lists it). Its linked Notepad3 and MiniPath builds are the user's. The multi-step PathLib transforms return a `[[nodiscard]] DWORD` Win32 error. Next in the plan's order: the checked attribute query (the plan's "Next" paragraph), then stage 8. Propose each batch with `AskUserQuestion`.
 
 ## Patterns established in this phase
 
 - **PathLib text forms:** `Path_XxxPath(LPCWSTR)`/`Path_XxxText(...)` are declared in `PathLib.h` and defined in `PathLib.cpp`.
-- **`std::wstring&` in/out transforms:** the body works on a candidate string and swaps it in on success. Win32 file wrappers go through `_CallWithLongPath`, which copies the path only when a long-path prefix applies and keeps the call's last error. `Path_NormalizeText` stays best-effort: a failed step logs and continues, and only an allocation failure outside the steps returns false.
+- **`std::wstring&` in/out transforms:** the body works on a candidate string and swaps it in on success. Win32 file wrappers go through `_CallWithLongPath`, which copies the path only when a long-path prefix applies and keeps the call's last error. `Path_NormalizeText` stays best-effort: a failed step logs and continues, and it reports only allocation failures.
 - **Views and lookups:**
   - Views: `Path_DirectoryViewText`, `Path_RootViewText`, `Path_UnQuoteSpacesView`.
   - Queries: `Path_FindFileNamePath`, `Path_FindExtensionPath`, `Path_IsRelativePath`, `Path_IsRootRelativePath`.
@@ -98,7 +98,7 @@ Found during the stage 6 retirement and not yet in the plan; offer them to the u
 
 ## Worktree and safety
 
-- At this handoff, HEAD is `320cef583` and the worktree holds the uncommitted style-lexer linkage batch: `src\StyleLexers\EditLexer.h`, `EditLexer.cpp`, the 58 `styleLex*.cpp` files, and the plan changes. The linked Notepad3 build is the user's. Git warns that it cannot open a very long directory under `test\test_files`, which is expected test data. Preserve all tracked and untracked work and recheck status and HEAD in the fresh session. No fetch or remote-freshness check was performed.
+- At this handoff, HEAD is `5910c7d06` and the worktree holds the uncommitted PathLib transforms batch: `src\PathLib.h`, `PathLib.cpp`, their callers in `Config.cpp`, `Dialogs.cpp`, `Helpers.cpp`, `MuiLanguage.cpp`, `Notepad3.cpp` and `Styles.cpp`, 15 harness files, and the plan changes. The Release `ClCompile` and the linked Notepad3 build are the user's. Git warns that it cannot open a very long directory under `test\test_files`, which is expected test data. Preserve all tracked and untracked work and recheck status and HEAD in the fresh session. No fetch or remote-freshness check was performed.
 - On an earlier workstation, a mistyped MSBuild isolation import caused a Win32 build to regenerate shared `Bin\Release_x86_v145` artifacts, including application and MiniPath binaries, the language base DLL and 26 application MUIs. They were not restored or cleaned. Future builds must verify the exact import file and per-project output and post-build destinations before execution; see `agent-trail\build-and-test\windows-build-and-test.md`.
 - The `_tmp` resampler draft was untracked user work at review time, is not a drop-in replacement, and was not included in the migration commit. Its static review and unverified runtime behavior are recorded in the completed-work plan; do not assume the draft is still present.
 - The optional repository `.venv` may not exist on the new machine; if used, activate and deactivate it in the same shell transaction. Request additional libraries if needed and obtain approval before installation.
