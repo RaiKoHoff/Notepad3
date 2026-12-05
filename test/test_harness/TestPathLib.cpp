@@ -619,6 +619,19 @@ int main()
     CHECK(Path_StrgComparePathText(L"C:\\Work\\File.txt", L"c:\\work\\file.TXT", NULL, false) == 0);
     CHECK(!TestNewFailed());
     TestFailNew(0);
+    int order = 1;
+    path = L"one\\..\\two.txt";
+    CHECK(Path_ComparePathText(path.c_str(), expected, base, &order) == ERROR_SUCCESS && order == 0);
+    CHECK(Path_ComparePathText(path.c_str(), L"C:\\Work\\Other.txt", base, &order) == ERROR_SUCCESS && order != 0);
+    CHECK(Path_ComparePathText(L"", L"C:\\Work\\File.txt", base, &order) == ERROR_SUCCESS && order < 0);
+    // A failed normalization must not read as unequal; the unchecked form then compares as given.
+    order = 7;
+    TestFailNew(1);
+    CHECK(Path_ComparePathText(path.c_str(), expected, base, &order) == ERROR_OUTOFMEMORY && order == 7);
+    CHECK(TestNewFailed());
+    TestFailNew(1);
+    CHECK(Path_StrgComparePathText(path.c_str(), expected, base, true) != 0);
+    TestFailNew(0);
     path = L"%TEMP%\\subdir\\..\\item.txt";
     other = path;
     CHECK(Path_NormalizeText(path, path.c_str(), false, false) == ERROR_SUCCESS && !path.empty());
@@ -808,6 +821,18 @@ int main()
         CHECK(TestFinalCalls() == 1 && GetFileAttributesW(path.c_str()) != INVALID_FILE_ATTRIBUTES);
         TestSetResolveToUNCPaths(false);
         TestSetFinalMode(0);
+        std::wstring const copyFile = std::wstring(tempFile) + L".copy";
+        CHECK(Path_CopyFilePath(tempFile, copyFile.c_str(), true));
+        SetLastError(ERROR_SUCCESS);
+        CHECK(!Path_CopyFilePath(tempFile, copyFile.c_str(), true) && GetLastError() == ERROR_FILE_EXISTS);
+        CHECK(Path_CopyFilePath(tempFile, copyFile.c_str(), false));
+        CHECK(Path_DeleteFilePath(copyFile.c_str()));
+        // Only a long-path prefix allocates; its failure skips the copy.
+        std::wstring const longCopy = std::wstring(temp) + std::wstring(MAX_PATH, L'c');
+        TestFailNew(1);
+        CHECK(!Path_CopyFilePath(tempFile, longCopy.c_str(), true) && GetLastError() == ERROR_NOT_ENOUGH_MEMORY);
+        CHECK(TestNewFailed());
+        TestFailNew(0);
         CHECK(Path_DeleteFilePath(tempFile) && !Path_DeleteFilePath(tempFile));
     }
 

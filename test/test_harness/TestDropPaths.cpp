@@ -74,26 +74,60 @@ static DWORD TestKnownFolderText(REFKNOWNFOLDERID, std::wstring& path)
     path = L"C:\\Users\\Me\\AppData\\Local";
     return ERROR_SUCCESS;
 }
+static bool dropsDirectoryExists;
 static DWORD TestAttributesPath(LPCWSTR text)
 {
     if (wcsstr(text, L"missing")) { return INVALID_FILE_ATTRIBUTES; }
+    if (dropsDirectoryExists && wcsstr(text, L"\\drops")) { return FILE_ATTRIBUTE_DIRECTORY; }
     return wcsstr(text, L"folder-drop") ? FILE_ATTRIBUTE_DIRECTORY : FILE_ATTRIBUTE_NORMAL;
 }
+static DWORD queryError;
+static DWORD TestQueryAttributes(LPCWSTR text, WIN32_FILE_ATTRIBUTE_DATA* data)
+{
+    *data = {};
+    if (queryError) { return queryError; }
+    data->dwFileAttributes = TestAttributesPath(text);
+    return ERROR_SUCCESS;
+}
 static HRESULT TestCreateDirectory(LPCWSTR) { return S_OK; }
-static BOOL TestCopyFile(LPCWSTR source, LPCWSTR destination, BOOL failIfExists)
+static bool TestCopyFile(LPCWSTR source, LPCWSTR destination, bool failIfExists)
 {
     copiedSource = source;
     copiedDestination = destination;
-    copyFailIfExists = failIfExists != FALSE;
-    if (copyError) { SetLastError(copyError); return FALSE; }
-    return TRUE;
+    copyFailIfExists = failIfExists;
+    if (copyError) { SetLastError(copyError); return false; }
+    return true;
 }
 static bool TestDeleteFilePath(LPCWSTR path) { deleted.emplace_back(path); return true; }
-static int TestCompare(LPCWSTR a, LPCWSTR b, LPCWSTR, bool normalize)
+static int TestCompare(LPCWSTR a, LPCWSTR b, LPCWSTR, bool)
 {
-    if (normalize && failNormalizedCompare) { return -1; }
     return CompareStringOrdinal(a, -1, b, -1, TRUE) - CSTR_EQUAL;
 }
+static DWORD TestComparePaths(LPCWSTR a, LPCWSTR b, LPCWSTR, int* order)
+{
+    if (failNormalizedCompare) { return ERROR_OUTOFMEMORY; }
+    *order = CompareStringOrdinal(a, -1, b, -1, TRUE) - CSTR_EQUAL;
+    return ERROR_SUCCESS;
+}
+static std::vector<std::wstring> pruneFiles;
+static size_t pruneIndex;
+static HANDLE TestFindFirstPath(LPCWSTR, LPWIN32_FIND_DATAW data)
+{
+    pruneIndex = 0;
+    if (pruneFiles.empty()) { return INVALID_HANDLE_VALUE; }
+    *data = {};
+    wcscpy_s(data->cFileName, pruneFiles[0].c_str());
+    return reinterpret_cast<HANDLE>(1);
+}
+static BOOL TestFindNext(HANDLE, LPWIN32_FIND_DATAW data)
+{
+    if (++pruneIndex >= pruneFiles.size()) { return FALSE; }
+    *data = {};
+    wcscpy_s(data->cFileName, pruneFiles[pruneIndex].c_str());
+    return TRUE;
+}
+static BOOL TestFindClose(HANDLE) { return TRUE; }
+static bool _IsProcessAlive(DWORD) { return false; }
 static void TestReport(LPCWSTR, DWORD error)
 {
     ++reports;
@@ -121,9 +155,14 @@ static void UpdateToolbar_Now(HWND) {}
 #define GetTempPathW TestGetTempPath
 #define Path_GetKnownFolderText TestKnownFolderText
 #define Path_CreateDirectoryExPath TestCreateDirectory
-#define CopyFileW TestCopyFile
+#define Path_CopyFilePath TestCopyFile
 #define Path_DeleteFilePath TestDeleteFilePath
 #define Path_StrgComparePathText TestCompare
+#define Path_ComparePathText TestComparePaths
+#define Path_QueryAttributesPath TestQueryAttributes
+#define Path_FindFirstFilePath TestFindFirstPath
+#define FindNextFileW TestFindNext
+#define FindClose TestFindClose
 #define InfoBoxLastError TestReport
 #define InfoBoxLng TestInfoBox
 #define IsKeyDown TestIsKeyDown
@@ -173,6 +212,11 @@ int main()
     sources = { L"C:\\Temp\\" + std::wstring(MAX_PATH_EXPLICIT, L'a') };
     DropEntry longLeaf;
     CHECK(_PrepareDropEntry(drop, 0, longLeaf) == ERROR_INSUFFICIENT_BUFFER && !longLeaf.isOk);
+    sources = { L"C:\\work\\other.txt" };
+    queryError = ERROR_ACCESS_DENIED;
+    DropEntry unqueried;
+    CHECK(_PrepareDropEntry(drop, 0, unqueried) == ERROR_ACCESS_DENIED && !unqueried.isOk);
+    queryError = 0;
 
     Paths.CurrentFile = snapshot.eff;
     CHECK(_RegisterDropSnapshot(snapshot.eff.c_str()) && _RegisterDropSnapshot(snapshot.eff.c_str()) && s_dropSnapshots.size() == 1);
@@ -184,6 +228,33 @@ int main()
     CHECK(deleted.empty() && s_dropSnapshots.size() == 1);
     _CleanupDropSnapshots(true);
     CHECK(deleted.size() == 1 && s_dropSnapshots.empty());
+
+    // A failed comparison keeps a snapshot that may be the loaded document under another spelling.
+    deleted.clear();
+    CHECK(_RegisterDropSnapshot(snapshot.eff.c_str()));
+    Paths.CurrentFile = L"C:\\Other\\alias.txt";
+    failNormalizedCompare = true;
+    _CleanupDropSnapshots(false);
+    CHECK(deleted.empty() && s_dropSnapshots.size() == 1);
+    SetLastError(ERROR_SUCCESS);
+    CHECK(!_RegisterDropSnapshot(snapshot.eff.c_str()) && GetLastError() == ERROR_OUTOFMEMORY && s_dropSnapshots.size() == 1);
+    failNormalizedCompare = false;
+    _CleanupDropSnapshots(false);
+    CHECK(deleted.size() == 1 && s_dropSnapshots.empty());
+
+    // Pruning likewise keeps a stale snapshot whose comparison fails; a future tick marks it stale.
+    std::wstring const stale = L"np3drop-" + std::to_wstring(GetCurrentProcessId()) + L"-18446744073709551000-0-a.txt";
+    pruneFiles = { stale };
+    dropsDirectoryExists = true;
+    deleted.clear();
+    failNormalizedCompare = true;
+    TestRealPrune(0);
+    CHECK(deleted.empty());
+    failNormalizedCompare = false;
+    TestRealPrune(0);
+    CHECK(deleted.size() == 1 && deleted[0].ends_with(stale));
+    pruneFiles.clear();
+    dropsDirectoryExists = false;
     Paths.CurrentFile.clear();
 
     deleted.clear();

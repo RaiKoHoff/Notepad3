@@ -56,8 +56,8 @@ const UINT uCodePageMBCS[] = {
 DWORD Encoding_GetWCMBFlagsByCodePage(const UINT codePage)
 {
     DWORD flags = WC_NO_BEST_FIT_CHARS;
-    for (int k = 0; k < COUNTOF(uCodePageMBCS); k++) {
-        if (codePage == uCodePageMBCS[k]) {
+    for (auto const mbcsCodePage : uCodePageMBCS) {
+        if (codePage == mbcsCodePage) {
             flags = 0UL;
             break;
         }
@@ -153,8 +153,8 @@ void Encoding_InitDefaults()
 
     // multi byte character sets
     for (cpi_enc_t i = 0; i < Encoding_CountOf(); ++i) {
-        for (int k = 0; k < COUNTOF(uCodePageMBCS); k++) {
-            if (g_Encodings[i].uCodePage == uCodePageMBCS[k]) {
+        for (auto const codePage : uCodePageMBCS) {
+            if (g_Encodings[i].uCodePage == codePage) {
                 g_Encodings[i].uFlags |= NCP_MBCS;
             }
         }

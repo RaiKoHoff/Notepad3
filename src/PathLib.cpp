@@ -841,28 +841,42 @@ int Path_StrgComparePathText(LPCWSTR first, LPCWSTR second)
     return _ComparePathTextOrdinal(first, -1, second, -1);
 }
 
-// A path that fails to normalize is compared as given; an allocation failure compares unequal.
-int Path_StrgComparePathText(LPCWSTR first, LPCWSTR second, LPCWSTR base, bool normalize)
+DWORD Path_ComparePathText(LPCWSTR first, LPCWSTR second, LPCWSTR base, int* order)
 {
-    assert(first && second);
-    if (!normalize || StrIsEmptyW(first) || StrIsEmptyW(second)) {
-        return _ComparePathTextOrdinal(first, -1, second, -1);
+    assert(first && second && order);
+    if (StrIsEmptyW(first) || StrIsEmptyW(second)) {
+        *order = _ComparePathTextOrdinal(first, -1, second, -1);
+        return ERROR_SUCCESS;
     }
     try {
         std::wstring firstText(first);
         std::wstring secondText(second);
-        (void)Path_NormalizeText(firstText, base, true, false);
-        (void)Path_NormalizeText(secondText, base, true, false);
-        return _ComparePathTextOrdinal(firstText.c_str(), (int)firstText.length(),
-                                       secondText.c_str(), (int)secondText.length());
+        DWORD error = Path_NormalizeText(firstText, base, true, false);
+        if (error == ERROR_SUCCESS) { error = Path_NormalizeText(secondText, base, true, false); }
+        if (error != ERROR_SUCCESS) { return error; }
+        *order = _ComparePathTextOrdinal(firstText.c_str(), (int)firstText.length(),
+                                         secondText.c_str(), (int)secondText.length());
+        return ERROR_SUCCESS;
     }
     catch (const std::bad_alloc&) {
         _LogPathFailure(L"Path comparison: allocation failed\n");
+        return ERROR_OUTOFMEMORY;
     }
     catch (const std::length_error&) {
         _LogPathFailure(L"Path comparison: length limit exceeded\n");
+        return ERROR_INSUFFICIENT_BUFFER;
     }
-    return -1;
+}
+
+// A failed comparison compares the paths as given.
+int Path_StrgComparePathText(LPCWSTR first, LPCWSTR second, LPCWSTR base, bool normalize)
+{
+    assert(first && second);
+    int order = 0;
+    if (normalize && Path_ComparePathText(first, second, base, &order) == ERROR_SUCCESS) {
+        return order;
+    }
+    return _ComparePathTextOrdinal(first, -1, second, -1);
 }
 // ----------------------------------------------------------------------------
 
@@ -1522,6 +1536,19 @@ bool Path_MoveFileExPath(LPCWSTR lpszSource, LPCWSTR destination, DWORD dwFlags)
 // ----------------------------------------------------------------------------
 
 
+bool Path_CopyFilePath(LPCWSTR source, LPCWSTR destination, bool failIfExists)
+{
+    bool copied = false;
+    _CallWithLongPath(source, [&](LPCWSTR longSource) {
+        _CallWithLongPath(destination, [&](LPCWSTR longDestination) {
+            copied = CopyFileW(longSource, longDestination, failIfExists);
+        });
+    });
+    return copied;
+}
+// ----------------------------------------------------------------------------
+
+
 HANDLE Path_FindFirstFilePath(LPCWSTR path, LPWIN32_FIND_DATAW lpFindData)
 {
     HANDLE hFind = INVALID_HANDLE_VALUE;
@@ -1930,7 +1957,7 @@ bool PTHAPI Path_CreateDeskLnk(LPCWSTR pszDocumentPath, LPCWSTR pszDescription)
 static DWORD _Win32ErrorFromHResult(HRESULT hr)
 {
     if (hr == E_OUTOFMEMORY) { return ERROR_OUTOFMEMORY; }
-    if (HRESULT_FACILITY(hr) == FACILITY_WIN32 && HRESULT_CODE(hr)) { return HRESULT_CODE(hr); }
+    if (HRESULT_FACILITY(hr) == FACILITY_WIN32 && HRESULT_CODE(hr) != 0) { return static_cast<DWORD>(HRESULT_CODE(hr)); }
     return ERROR_GEN_FAILURE;
 }
 

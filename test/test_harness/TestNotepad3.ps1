@@ -260,6 +260,12 @@ try {
         if (!$end.Success) { throw "Missing end of $signature" }
         $source.Substring($start, $body + $end.Index + 1 - $start)
     }
+    # The definition follows a forward declaration; MsgDropFiles keeps the harness's no-op prune.
+    $pruneStart = $source.LastIndexOf('static void _PruneOldDropSnapshots(', [StringComparison]::Ordinal)
+    $pruneBody = $source.IndexOf('{', $pruneStart)
+    $pruneEnd = [regex]::Match($source.Substring($pruneBody), '(?m)^}')
+    if ($pruneStart -lt 0 -or !$pruneEnd.Success) { throw 'Missing snapshot pruning' }
+    $prune = $source.Substring($pruneStart, $pruneBody + $pruneEnd.Index + 1 - $pruneStart).Replace('static void _PruneOldDropSnapshots(', 'static void TestRealPrune(')
     $dropStateStart = $source.IndexOf('struct DropEntry {', [StringComparison]::Ordinal)
     $dropStateEnd = $source.IndexOf('//=============================================================================', $dropStateStart, [StringComparison]::Ordinal)
     if ($dropStateStart -lt 0 -or $dropStateEnd -lt 0) { throw 'Missing drop preparation state' }
@@ -269,7 +275,8 @@ try {
         'static std::vector<std::wstring> s_dropSnapshots;',
         ($dropFunctions[5..7] -join "`n"),
         $source.Substring($dropStateStart, $dropStateEnd - $dropStateStart),
-        $dropFunctions[8]
+        $dropFunctions[8],
+        $prune
     )
     & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl $nativeFlags /std:c++20 /EHsc `"$PSScriptRoot\TestDropPaths.cpp`" PathLib.obj /Fe:TestDropPaths.exe /link /OPT:REF /NODEFAULTLIB:user32-stub.lib /NODEFAULTLIB:uxtheme-stub.lib shell32.lib shlwapi.lib ole32.lib uuid.lib user32.lib advapi32.lib gdi32.lib"
     if ($LASTEXITCODE -ne 0) { throw 'Drop path test build failed' }

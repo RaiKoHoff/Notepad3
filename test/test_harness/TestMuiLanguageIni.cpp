@@ -17,7 +17,17 @@ prefix_t g_mxSBPostfix[STATUS_SECTOR_COUNT];
 
 DWORD Path_AbsoluteFromAppText(std::wstring&, bool) { Unexpected(__func__); }
 DWORD Path_GetFileAttributesPath(LPCWSTR) { Unexpected(__func__); }
-size_t IniFileGetString(LPCWSTR, LPCWSTR, LPCWSTR, LPCWSTR, LPWSTR, size_t) { Unexpected(__func__); }
+bool testLanguageLoad = false; // LoadLanguageResources may read defaults
+size_t IniFileGetString(LPCWSTR, LPCWSTR, LPCWSTR, LPCWSTR def, LPWSTR out, size_t cch)
+{
+    if (!testLanguageLoad) { Unexpected(__func__); }
+    StringCchCopyW(out, cch, def);
+    return wcslen(out);
+}
 bool IniFileSetString(LPCWSTR, LPCWSTR, LPCWSTR, LPCWSTR) { ++iniSets; return true; }
-long IniFileGetLong(LPCWSTR, LPCWSTR, LPCWSTR, long) { Unexpected(__func__); }
+long IniFileGetLong(LPCWSTR, LPCWSTR, LPCWSTR, long def)
+{
+    if (!testLanguageLoad) { Unexpected(__func__); }
+    return def;
+}
 bool IniFileDelete(LPCWSTR, LPCWSTR, LPCWSTR, bool) { ++iniDeletes; return true; }

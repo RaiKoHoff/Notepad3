@@ -296,9 +296,9 @@ typedef enum { FQ_STANDARD = 0, FQ_ALIASED, FQ_ANTIALIASED, FQ_CLEARTYPE } FQ_ID
 
 static inline int MapSciToWinFontQuality(const int sciFQ)
 {
-    for (int i = 0; i < COUNTOF(FontQuality); ++i) {
-        if (FontQuality[i].sci_value == sciFQ) {
-            return FontQuality[i].win_value;
+    for (auto const& quality : FontQuality) {
+        if (quality.sci_value == sciFQ) {
+            return quality.win_value;
         }
     }
     // default should be CLEARTYPE_QUALITY
@@ -574,9 +574,9 @@ static inline void AppendStyle(LPWSTR lpszStyleDest, size_t cchSizeDest, LPCWSTR
 
 void Style_InitFileExtensions()
 {
-    for (int iLexer = 0; iLexer < COUNTOF(g_pLexArray); iLexer++) {
-        if (StrIsEmpty(g_pLexArray[iLexer]->szExtensions)) {
-            StringCchCopy(g_pLexArray[iLexer]->szExtensions, COUNTOF(g_pLexArray[iLexer]->szExtensions), g_pLexArray[iLexer]->pszDefExt);
+    for (auto const pLex : g_pLexArray) {
+        if (StrIsEmpty(pLex->szExtensions)) {
+            StringCchCopy(pLex->szExtensions, COUNTOF(pLex->szExtensions), pLex->pszDefExt);
         }
     }
 }
@@ -1002,7 +1002,7 @@ static void _LoadLexerFileExtensions()
 {
     if (OpenSettingsFile(__func__)) {
 
-        for (int iLexer = 0; iLexer < COUNTOF(g_pLexArray); iLexer++) {
+        for (size_t iLexer = 0; iLexer < COUNTOF(g_pLexArray); iLexer++) {
 
             LPCWSTR Lexer_Section = g_pLexArray[iLexer]->pszName;
 
@@ -1091,12 +1091,12 @@ static void _DefaultsToTmpCache() {
         CopyToTmpCache(Globals.pStdDarkModeIniStyles);
 
         // in case of "pStdDarkModeIniStyles" is incomplete (new Lexer, etc.)
-        for (int iLexer = 0; iLexer < COUNTOF(g_pLexArray); ++iLexer) {
-            LPCWSTR const Lexer_Section = g_pLexArray[iLexer]->pszName;
+        for (auto const pLex : g_pLexArray) {
+            LPCWSTR const Lexer_Section = pLex->pszName;
             unsigned i = 0;
-            while (g_pLexArray[iLexer]->Styles[i].iStyle != -1) {
-                LPCWSTR const pszKeyName = g_pLexArray[iLexer]->Styles[i].pszName;
-                LPCWSTR const pszDefault = g_pLexArray[iLexer]->Styles[i].pszDefault;
+            while (pLex->Styles[i].iStyle != -1) {
+                LPCWSTR const pszKeyName = pLex->Styles[i].pszName;
+                LPCWSTR const pszDefault = pLex->Styles[i].pszDefault;
                 wchDefaultStyle[0] = L'\0'; // empty
                 TmpCacheGetString(Lexer_Section, pszKeyName, L"", wchDefaultStyle, COUNTOF(wchDefaultStyle));
                 StrTrim(wchDefaultStyle, L" ;");
@@ -1109,12 +1109,12 @@ static void _DefaultsToTmpCache() {
 
     } else {
 
-        for (int iLexer = 0; iLexer < COUNTOF(g_pLexArray); ++iLexer) {
-            LPCWSTR const Lexer_Section = g_pLexArray[iLexer]->pszName;
+        for (auto const pLex : g_pLexArray) {
+            LPCWSTR const Lexer_Section = pLex->pszName;
             unsigned i = 0;
-            while (g_pLexArray[iLexer]->Styles[i].iStyle != -1) {
-                LPCWSTR const pszKeyName = g_pLexArray[iLexer]->Styles[i].pszName;
-                LPCWSTR const pszDefault = g_pLexArray[iLexer]->Styles[i].pszDefault;
+            while (pLex->Styles[i].iStyle != -1) {
+                LPCWSTR const pszKeyName = pLex->Styles[i].pszName;
+                LPCWSTR const pszDefault = pLex->Styles[i].pszDefault;
                 TmpCacheSetString(Lexer_Section, pszKeyName, pszDefault);
                 ++i;
             }
@@ -1126,11 +1126,11 @@ static void _DefaultsToTmpCache() {
 
     WCHAR wchStyle[BUFSIZE_STYLE_VALUE] = { L'\0' };
 
-    for (int iLexer = 0; iLexer < COUNTOF(g_pLexArray); ++iLexer) {
-        LPCWSTR const Lexer_Section = g_pLexArray[iLexer]->pszName;
+    for (auto const pLex : g_pLexArray) {
+        LPCWSTR const Lexer_Section = pLex->pszName;
         unsigned i = 0;
-        while (g_pLexArray[iLexer]->Styles[i].iStyle != -1) {
-            LPCWSTR const pszKeyName = g_pLexArray[iLexer]->Styles[i].pszName;
+        while (pLex->Styles[i].iStyle != -1) {
+            LPCWSTR const pszKeyName = pLex->Styles[i].pszName;
             wchStyle[0] = L'\0';
             TmpCacheGetString(Lexer_Section, pszKeyName, L"", wchStyle, COUNTOF(wchStyle));
             IniSectionSetString(Lexer_Section, pszKeyName, wchStyle);
@@ -1191,7 +1191,7 @@ static void _ReadFromIniCache() {
 
     _DefaultsToTmpCache();
 
-    for (int iLexer = 0; iLexer < COUNTOF(g_pLexArray); iLexer++) {
+    for (size_t iLexer = 0; iLexer < COUNTOF(g_pLexArray); iLexer++) {
 
         LPCWSTR Lexer_Section = g_pLexArray[iLexer]->pszName;
 
@@ -1320,12 +1320,12 @@ bool Style_Export(HWND hwnd)
 //
 void Style_FileExtToIniSection(bool bForceAll)
 {
-    for (int iLexer = 0; iLexer < COUNTOF(g_pLexArray); ++iLexer) {
+    for (auto const pLex : g_pLexArray) {
 
-        LPCWSTR const Lexer_Section = g_pLexArray[iLexer]->pszName;
+        LPCWSTR const Lexer_Section = pLex->pszName;
 
-        if (bForceAll || (StringCchCompareXI(g_pLexArray[iLexer]->szExtensions, g_pLexArray[iLexer]->pszDefExt) != 0)) {
-            IniSectionSetString(Lexer_Section, L"FileNameExtensions", g_pLexArray[iLexer]->szExtensions);
+        if (bForceAll || (StringCchCompareXI(pLex->szExtensions, pLex->pszDefExt) != 0)) {
+            IniSectionSetString(Lexer_Section, L"FileNameExtensions", pLex->szExtensions);
         } else {
             IniSectionDelete(Lexer_Section, L"FileNameExtensions", false);
         }
@@ -1339,11 +1339,11 @@ void Style_FileExtToIniSection(bool bForceAll)
 //  create canonical order of lexer sections
 //
 void Style_CanonicalSectionToIniCache() {
-    for (int iLexer = 0; iLexer < COUNTOF(g_pLexArray); iLexer++) {
-        IniSectionClear(g_pLexArray[iLexer]->pszName, true);
+    for (auto const pLex : g_pLexArray) {
+        IniSectionClear(pLex->pszName, true);
     }
-    for (int iLexer = 0; iLexer < COUNTOF(g_pLexArray); iLexer++) {
-        IniSectionSetString(g_pLexArray[iLexer]->pszName, NULL, NULL);
+    for (auto const pLex : g_pLexArray) {
+        IniSectionSetString(pLex->pszName, NULL, NULL);
     }
 }
 
@@ -1402,14 +1402,14 @@ bool Style_ToIniSection(bool bForceAll)
     // prepare tmp cache with defaults
     _DefaultsToTmpCache();
 
-    for (int iLexer = 0; iLexer < COUNTOF(g_pLexArray); ++iLexer) {
+    for (auto const pLex : g_pLexArray) {
 
-        LPCWSTR const Lexer_Section = g_pLexArray[iLexer]->pszName;
+        LPCWSTR const Lexer_Section = pLex->pszName;
 
         unsigned idx = 0;
-        while (g_pLexArray[iLexer]->Styles[idx].iStyle != -1) {
+        while (pLex->Styles[idx].iStyle != -1) {
 
-            LPCWSTR const pszKeyName = g_pLexArray[iLexer]->Styles[idx].pszName;
+            LPCWSTR const pszKeyName = pLex->Styles[idx].pszName;
 
             // normalize values for comparison
             wchCurrentStyle[0] = L'\0';
@@ -1418,7 +1418,7 @@ bool Style_ToIniSection(bool bForceAll)
             Style_CopyStyles_IfNotDefined(wchCurrentStyle, wchDefaultStyle, COUNTOF(wchDefaultStyle));
 
             wchCurrentStyle[0] = L'\0';
-            LPCWSTR const pszValue = g_pLexArray[iLexer]->Styles[idx].szValue;
+            LPCWSTR const pszValue = pLex->Styles[idx].szValue;
             Style_CopyStyles_IfNotDefined(pszValue, wchCurrentStyle, COUNTOF(wchCurrentStyle));
 
             if (bForceAll || (StringCchCompareX(wchCurrentStyle, wchDefaultStyle) != 0)) {
@@ -1441,9 +1441,9 @@ bool Style_ToIniSection(bool bForceAll)
     IniSectionDelete(L"2nd Default Text", NULL, true);
 
     // remove empty lexer sections (preserve canonical order for non-empty ones)
-    for (int iLexer = 0; iLexer < COUNTOF(g_pLexArray); ++iLexer) {
-        if (IniSectionGetKeyCount(g_pLexArray[iLexer]->pszName) == 0) {
-            IniSectionClear(g_pLexArray[iLexer]->pszName, true);
+    for (auto const pLex : g_pLexArray) {
+        if (IniSectionGetKeyCount(pLex->pszName) == 0) {
+            IniSectionClear(pLex->pszName, true);
         }
     }
 
@@ -2293,46 +2293,46 @@ void Style_FillRelatedStyles(HWND hwnd, const PEDITLEXER pLexer) {
         if (pLexer->lexerID == SCLEX_HTML && pLexer->Styles[i].iStyle8[0] == SCE_HPHP_DEFAULT) {
             int iRelated[] = { SCE_HPHP_COMMENT, SCE_HPHP_COMMENTLINE, SCE_HPHP_WORD, SCE_HPHP_HSTRING, SCE_HPHP_SIMPLESTRING, SCE_HPHP_NUMBER,
                 SCE_HPHP_OPERATOR, SCE_HPHP_VARIABLE, SCE_HPHP_HSTRING_VARIABLE, SCE_HPHP_COMPLEX_VARIABLE };
-            for (int j = 0; j < COUNTOF(iRelated); j++) {
-                Style_SetStyles(hwnd, iRelated[j], pLexer->Styles[i].szValue, fBaseFontSize);
+            for (auto const iStyle : iRelated) {
+                Style_SetStyles(hwnd, iStyle, pLexer->Styles[i].szValue, fBaseFontSize);
             }
         }
 
         if (pLexer->lexerID == SCLEX_HTML && pLexer->Styles[i].iStyle8[0] == SCE_HJ_DEFAULT) {
             int iRelated[] = { SCE_HJ_COMMENT, SCE_HJ_COMMENTLINE, SCE_HJ_COMMENTDOC, SCE_HJ_KEYWORD, SCE_HJ_WORD, SCE_HJ_DOUBLESTRING,
                 SCE_HJ_SINGLESTRING, SCE_HJ_STRINGEOL, SCE_HJ_REGEX, SCE_HJ_NUMBER, SCE_HJ_SYMBOLS, SCE_HJ_TEMPLATELITERAL };
-            for (int j = 0; j < COUNTOF(iRelated); j++) {
-                Style_SetStyles(hwnd, iRelated[j], pLexer->Styles[i].szValue, fBaseFontSize);
+            for (auto const iStyle : iRelated) {
+                Style_SetStyles(hwnd, iStyle, pLexer->Styles[i].szValue, fBaseFontSize);
             }
         }
 
         if (pLexer->lexerID == SCLEX_HTML && pLexer->Styles[i].iStyle8[0] == SCE_HJA_DEFAULT) {
             int iRelated[] = { SCE_HJA_COMMENT, SCE_HJA_COMMENTLINE, SCE_HJA_COMMENTDOC, SCE_HJA_KEYWORD, SCE_HJA_WORD, SCE_HJA_DOUBLESTRING,
                 SCE_HJA_SINGLESTRING, SCE_HJA_STRINGEOL, SCE_HJA_REGEX, SCE_HJA_NUMBER, SCE_HJA_SYMBOLS, SCE_HJA_TEMPLATELITERAL };
-            for (int j = 0; j < COUNTOF(iRelated); j++) {
-                Style_SetStyles(hwnd, iRelated[j], pLexer->Styles[i].szValue, fBaseFontSize);
+            for (auto const iStyle : iRelated) {
+                Style_SetStyles(hwnd, iStyle, pLexer->Styles[i].szValue, fBaseFontSize);
             }
         }
 
         if (pLexer->lexerID == SCLEX_HTML && pLexer->Styles[i].iStyle8[0] == SCE_HB_DEFAULT) {
             int iRelated[] = { SCE_HB_COMMENTLINE, SCE_HB_WORD, SCE_HB_IDENTIFIER, SCE_HB_STRING, SCE_HB_STRINGEOL, SCE_HB_NUMBER };
-            for (int j = 0; j < COUNTOF(iRelated); j++) {
-                Style_SetStyles(hwnd, iRelated[j], pLexer->Styles[i].szValue, fBaseFontSize);
+            for (auto const iStyle : iRelated) {
+                Style_SetStyles(hwnd, iStyle, pLexer->Styles[i].szValue, fBaseFontSize);
             }
         }
 
         if (pLexer->lexerID == SCLEX_HTML && pLexer->Styles[i].iStyle8[0] == SCE_HBA_DEFAULT) {
             int iRelated[] = { SCE_HBA_COMMENTLINE, SCE_HBA_WORD, SCE_HBA_IDENTIFIER, SCE_HBA_STRING, SCE_HBA_STRINGEOL, SCE_HBA_NUMBER };
-            for (int j = 0; j < COUNTOF(iRelated); j++) {
-                Style_SetStyles(hwnd, iRelated[j], pLexer->Styles[i].szValue, fBaseFontSize);
+            for (auto const iStyle : iRelated) {
+                Style_SetStyles(hwnd, iStyle, pLexer->Styles[i].szValue, fBaseFontSize);
             }
         }
 
         if ((pLexer->lexerID == SCLEX_HTML || pLexer->lexerID == SCLEX_XML) && pLexer->Styles[i].iStyle8[0] == SCE_H_SGML_DEFAULT) {
             int iRelated[] = { SCE_H_SGML_COMMAND, SCE_H_SGML_1ST_PARAM, SCE_H_SGML_DOUBLESTRING, SCE_H_SGML_SIMPLESTRING, SCE_H_SGML_ERROR,
                 SCE_H_SGML_SPECIAL, SCE_H_SGML_ENTITY, SCE_H_SGML_COMMENT, SCE_H_SGML_1ST_PARAM_COMMENT, SCE_H_SGML_BLOCK_DEFAULT };
-            for (int j = 0; j < COUNTOF(iRelated); j++) {
-                Style_SetStyles(hwnd, iRelated[j], pLexer->Styles[i].szValue, fBaseFontSize);
+            for (auto const iStyle : iRelated) {
+                Style_SetStyles(hwnd, iStyle, pLexer->Styles[i].szValue, fBaseFontSize);
             }
         }
 
@@ -2343,8 +2343,8 @@ void Style_FillRelatedStyles(HWND hwnd, const PEDITLEXER pLexer) {
                 SCE_HPA_COMMENTLINE, SCE_HPA_NUMBER, SCE_HPA_STRING, SCE_HPA_CHARACTER, SCE_HPA_WORD,
                 SCE_HPA_TRIPLE, SCE_HPA_TRIPLEDOUBLE, SCE_HPA_CLASSNAME, SCE_HPA_DEFNAME, SCE_HPA_OPERATOR,
                 SCE_HPA_IDENTIFIER };
-            for (int j = 0; j < COUNTOF(iRelated); j++) {
-                Style_SetStyles(hwnd, iRelated[j], pLexer->Styles[i].szValue, fBaseFontSize);
+            for (auto const iStyle : iRelated) {
+                Style_SetStyles(hwnd, iStyle, pLexer->Styles[i].szValue, fBaseFontSize);
             }
         }
 
@@ -2367,22 +2367,22 @@ void Style_FillRelatedStyles(HWND hwnd, const PEDITLEXER pLexer) {
                 SCE_HPA_STRING, SCE_HPA_CHARACTER, SCE_HPA_WORD, SCE_HPA_TRIPLE, SCE_HPA_TRIPLEDOUBLE,
                 SCE_HPA_CLASSNAME, SCE_HPA_DEFNAME, SCE_HPA_OPERATOR, SCE_HPA_IDENTIFIER };
 
-            for (int j = 0; j < COUNTOF(iRelated); j++) {
-                Style_SetStyles(hwnd, iRelated[j], pLexer->Styles[i].szValue, fBaseFontSize);
+            for (auto const iStyle : iRelated) {
+                Style_SetStyles(hwnd, iStyle, pLexer->Styles[i].szValue, fBaseFontSize);
             }
         }
 
         if (pLexer->lexerID == SCLEX_CPP && pLexer->Styles[i].iStyle8[0] == SCE_C_STRING) {
             int iRelated[] = { SCE_C_CHARACTER, SCE_C_STRINGEOL, SCE_C_VERBATIM, SCE_C_STRINGRAW, SCE_C_HASHQUOTEDSTRING };
-            for (int j = 0; j < COUNTOF(iRelated); j++) {
-                Style_SetStyles(hwnd, iRelated[j], pLexer->Styles[i].szValue, fBaseFontSize);
+            for (auto const iStyle : iRelated) {
+                Style_SetStyles(hwnd, iStyle, pLexer->Styles[i].szValue, fBaseFontSize);
             }
         }
 
         if (pLexer->lexerID == SCLEX_SQL && pLexer->Styles[i].iStyle8[0] == SCE_SQL_COMMENT) {
             int iRelated[] = { SCE_SQL_COMMENTLINE, SCE_SQL_COMMENTDOC, SCE_SQL_COMMENTLINEDOC, SCE_SQL_COMMENTDOCKEYWORD, SCE_SQL_COMMENTDOCKEYWORDERROR };
-            for (int j = 0; j < COUNTOF(iRelated); j++) {
-                Style_SetStyles(hwnd, iRelated[j], pLexer->Styles[i].szValue, fBaseFontSize);
+            for (auto const iStyle : iRelated) {
+                Style_SetStyles(hwnd, iStyle, pLexer->Styles[i].szValue, fBaseFontSize);
             }
         }
         ++i;
@@ -2849,11 +2849,11 @@ void Style_SetMargin(HWND hwnd, LPCWSTR lpszStyle) /// iStyle == STYLE_LINENUMBE
     Style_StrGetColor(wchHighlightStyleStrg, FOREGROUND_LAYER, &colorRead, NULL, true);
     COLORREF const fldHiLight = colorRead;
 
-    for (int i = 0; i < COUNTOF(FoldMarkerID); ++i) {
-        SciCall_MarkerSetForeTranslucent(FoldMarkerID[i], RGB2RGBAREF(clrFoldMarginBack)); // (!)
-        SciCall_MarkerSetBackTranslucent(FoldMarkerID[i], RGB2RGBAREF(clrLineNumFore)); // (!) //~clrBookMarkForeAlpha
-        SciCall_MarkerSetBackSelected(FoldMarkerID[i], fldHiLight);
-        SciCall_MarkerSetStrokeWidth(FoldMarkerID[i],  strokeWidth<<1);
+    for (auto const markerId : FoldMarkerID) {
+        SciCall_MarkerSetForeTranslucent(markerId, RGB2RGBAREF(clrFoldMarginBack)); // (!)
+        SciCall_MarkerSetBackTranslucent(markerId, RGB2RGBAREF(clrLineNumFore)); // (!) //~clrBookMarkForeAlpha
+        SciCall_MarkerSetBackSelected(markerId, fldHiLight);
+        SciCall_MarkerSetStrokeWidth(markerId,  strokeWidth<<1);
     }
     SciCall_SetElementColour(SC_ELEMENT_FOLD_LINE, AxRGB(255, clrLineNumFore));
 
@@ -3008,10 +3008,10 @@ PEDITLEXER  Style_SniffShebang(char* pchText)
         { "nimrod",     &lexNim    },
         { "nim",        &lexNim    },
     };
-    for (int i = 0; i < COUNTOF(interps); ++i) {
-        int const ilen = (int)StringCchLenA(interps[i].name, 0);
-        if (nameLen == ilen && StrCmpNIA(bn, interps[i].name, ilen) == 0) {
-            return interps[i].lexer;
+    for (auto const& interp : interps) {
+        int const ilen = (int)StringCchLenA(interp.name, 0);
+        if (nameLen == ilen && StrCmpNIA(bn, interp.name, ilen) == 0) {
+            return interp.lexer;
         }
     }
     return NULL;
@@ -3031,12 +3031,12 @@ PEDITLEXER Style_MatchLexer(LPCWSTR lpszMatch, bool bCheckNames)
     static const WCHAR* const stripSuffixes[] = {
         L"-major-mode", L"-minor-mode", L"-script", L"-mode"
     };
-    for (int i = 0; i < COUNTOF(stripSuffixes); ++i) {
-        size_t const sfxLen = StringCchLen(stripSuffixes[i], 0);
+    for (auto const& suffix : stripSuffixes) {
+        size_t const sfxLen = StringCchLen(suffix, 0);
         size_t const matchLen = StringCchLen(wchNorm, 0);
         if (matchLen > sfxLen) {
             LPCWSTR const tail = wchNorm + matchLen - sfxLen;
-            if (StrCmpI(tail, stripSuffixes[i]) == 0) {
+            if (StrCmpI(tail, suffix) == 0) {
                 wchNorm[matchLen - sfxLen] = L'\0';
                 break;
             }
@@ -3046,16 +3046,16 @@ PEDITLEXER Style_MatchLexer(LPCWSTR lpszMatch, bool bCheckNames)
     if (bCheckNames) {
         int const cch = (int)StringCchLen(wchNorm, 0);
         if (cch >= 2) {
-            for (int iLex = 0; iLex < COUNTOF(g_pLexArray); ++iLex) {
-                if (StrCmpNI(g_pLexArray[iLex]->pszName, wchNorm, cch) == 0) {
-                    return (g_pLexArray[iLex]);
+            for (auto const pLex : g_pLexArray) {
+                if (StrCmpNI(pLex->pszName, wchNorm, cch) == 0) {
+                    return (pLex);
                 }
             }
         }
     } else if (StrIsNotEmpty(wchNorm)) {
-        for (int iLex = 0; iLex < COUNTOF(g_pLexArray); ++iLex) {
-            if (Style_StrHasAttribute(g_pLexArray[iLex]->szExtensions, wchNorm)) {
-                return g_pLexArray[iLex];
+        for (auto const pLex : g_pLexArray) {
+            if (Style_StrHasAttribute(pLex->szExtensions, wchNorm)) {
+                return pLex;
             }
         }
     }
@@ -3082,8 +3082,8 @@ PEDITLEXER Style_WildcardMatchLexer(LPCWSTR lpszFileName)
         return NULL;
     }
 
-    for (int iLex = 0; iLex < COUNTOF(g_pLexArray); ++iLex) {
-        const WCHAR *p = g_pLexArray[iLex]->szExtensions;
+    for (auto const pLex : g_pLexArray) {
+        const WCHAR *p = pLex->szExtensions;
         while (p && *p) {
             // skip leading separators and whitespace
             while (*p == L';' || *p == L' ' || *p == L'\t') {
@@ -3127,7 +3127,7 @@ PEDITLEXER Style_WildcardMatchLexer(LPCWSTR lpszFileName)
                 CopyMemory(pat, p, copyLen * sizeof(WCHAR));
                 pat[copyLen] = L'\0';
                 if (PathMatchSpecW(lpszFileName, pat)) {
-                    return g_pLexArray[iLex];
+                    return pLex;
                 }
             }
             p = e;
@@ -3408,7 +3408,7 @@ void Style_SetXMLLexer(HWND hwnd)
 //
 void Style_SetLexerFromID(HWND hwnd,int id)
 {
-    if (id >= 0 && id < COUNTOF(g_pLexArray)) {
+    if (id >= 0 && static_cast<size_t>(id) < COUNTOF(g_pLexArray)) {
         Style_SetLexer(hwnd, g_pLexArray[id]);
     }
 }
@@ -3719,13 +3719,13 @@ bool Style_StrGetFontQuality(LPCWSTR lpszStyle, LPWSTR lpszQuality, int cchQuali
         }
         TrimSpcW(szFontQuality);
 
-        for (int i = 0; i < COUNTOF(FontQuality); ++i) {
-            if (StringCchCompareX(szFontQuality, FontQuality[i].qname) == 0) {
+        for (auto const& quality : FontQuality) {
+            if (StringCchCompareX(szFontQuality, quality.qname) == 0) {
                 if (lpszQuality) {
-                    StringCchCopy(lpszQuality, cchQuality, FontQuality[i].qname);
+                    StringCchCopy(lpszQuality, cchQuality, quality.qname);
                 }
                 if (iSciQuality_out) {
-                    *iSciQuality_out = FontQuality[i].sci_value;
+                    *iSciQuality_out = quality.sci_value;
                 }
                 return true;
             }
@@ -4200,7 +4200,7 @@ bool Style_GetIndicatorType(LPWSTR lpszStyle, int cchSize, int* idx)
         }
         *idx = INDIC_ROUNDBOX; // default
     } else { // get indicator string from index
-        if (*idx < COUNTOF(IndicatorTypes)) {
+        if (static_cast<size_t>(*idx) < COUNTOF(IndicatorTypes)) {
             StringCchCopy(lpszStyle, cchSize, IndicatorTypes[*idx]);
             return true;
         }
@@ -4925,7 +4925,7 @@ void Style_GetLexerDisplayName(PEDITLEXER pLexer, LPWSTR lpszName, int cchName)
 
 static int _GetLexerIndex(PEDITLEXER pLexer)
 {
-    for (int i = 0; i < COUNTOF(g_pLexArray); ++i) {
+    for (int i = 0; i < static_cast<int>(COUNTOF(g_pLexArray)); ++i) {
         if (g_pLexArray[i] == pLexer) {
             return i;
         }
@@ -5247,12 +5247,12 @@ INT_PTR CALLBACK Style_CustomizeSchemesDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
         SetDlgItemText(hwnd, IDC_STYLEEDIT_HELP, tchTmpBuffer);
 
         // Backup Styles
-        for (int iLexer = 0; iLexer < COUNTOF(g_pLexArray); ++iLexer) {
-            LPCWSTR const pExt = g_pLexArray[iLexer]->szExtensions;
+        for (auto const pLex : g_pLexArray) {
+            LPCWSTR const pExt = pLex->szExtensions;
             utarray_push_back(pStylesBackup, &pExt);
             int i = 0;
-            while (g_pLexArray[iLexer]->Styles[i].iStyle != -1) {
-                LPCWSTR const pVal = g_pLexArray[iLexer]->Styles[i++].szValue;
+            while (pLex->Styles[i].iStyle != -1) {
+                LPCWSTR const pVal = pLex->Styles[i++].szValue;
                 utarray_push_back(pStylesBackup, &pVal);
             }
         }
@@ -5277,7 +5277,7 @@ INT_PTR CALLBACK Style_CustomizeSchemesDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
 
         // Build lexer tree view
         HTREEITEM hCurrentTVLex = NULL;
-        for (int i = 0; i < COUNTOF(g_pLexArray); i++) {
+        for (int i = 0; i < static_cast<int>(COUNTOF(g_pLexArray)); i++) {
             if (i == found) {
                 hCurrentTVLex = Style_AddLexerToTreeView(hwndTV, g_pLexArray[i]);
             } else {
@@ -5422,8 +5422,8 @@ CASE_WM_CTLCOLOR_SET:
             int const buttons[] = { IDOK, IDCANCEL, IDC_STYLEFORE, IDC_STYLEBACK, IDC_STYLEFONT, IDC_PREVIEW,
                                     IDC_STYLEDEFAULT, IDC_PREVSTYLE, IDC_NEXTSTYLE, IDC_IMPORT, IDC_EXPORT
                                   };
-            for (int id = 0; id < COUNTOF(buttons); ++id) {
-                HWND const hBtn = GetDlgItem(hwnd, buttons[id]);
+            for (auto const buttonId : buttons) {
+                HWND const hBtn = GetDlgItem(hwnd, buttonId);
                 AllowDarkModeForWindowEx(hBtn, darkModeEnabled);
                 SendMessage(hBtn, WM_THEMECHANGED, 0, 0);
             }
@@ -5608,7 +5608,7 @@ CASE_WM_CTLCOLOR_SET:
 
     case WM_MOUSEMOVE: {
         HTREEITEM htiTarget = { 0 };
-        TVHITTESTINFO tvht = { 0 };
+        TVHITTESTINFO tvht = {};
         if (fDragging && bIsStyleSelected) {
             LONG xCur = (LONG)(short)LOWORD(lParam);
             LONG yCur = (LONG)(short)HIWORD(lParam);
@@ -5847,15 +5847,15 @@ CASE_WM_CTLCOLOR_SET:
 
                 // Restore Styles from Backup
                 LPWSTR * pStyle = (LPWSTR*)utarray_front(pStylesBackup);
-                for (int iLexer = 0; iLexer < COUNTOF(g_pLexArray); ++iLexer) {
-                    StringCchCopy(g_pLexArray[iLexer]->szExtensions, COUNTOF(g_pLexArray[iLexer]->szExtensions), *pStyle);
+                for (auto const pLex : g_pLexArray) {
+                    StringCchCopy(pLex->szExtensions, COUNTOF(pLex->szExtensions), *pStyle);
                     pStyle = (LPWSTR*)utarray_next(pStylesBackup, (void*)pStyle);
                     int i = 0;
-                    while (pStyle && (g_pLexArray[iLexer]->Styles[i].iStyle != -1)) {
+                    while (pStyle && (pLex->Styles[i].iStyle != -1)) {
                         // normalize
                         tchTmpBuffer[0] = L'\0'; // clear
                         Style_CopyStyles_IfNotDefined(*pStyle, tchTmpBuffer, COUNTOF(tchTmpBuffer));
-                        StringCchCopy(g_pLexArray[iLexer]->Styles[i].szValue, COUNTOF(g_pLexArray[iLexer]->Styles[i].szValue), tchTmpBuffer);
+                        StringCchCopy(pLex->Styles[i].szValue, COUNTOF(pLex->Styles[i].szValue), tchTmpBuffer);
                         ++i;
                         pStyle = (LPWSTR*)utarray_next(pStylesBackup, (void*)pStyle);
                     }
@@ -5941,8 +5941,8 @@ INT_PTR CALLBACK Style_SelectLexerDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPAR
             SetExplorerTheme(GetDlgItem(hwnd, IDCANCEL));
             //SetExplorerTheme(GetDlgItem(hwnd, IDC_RESIZEGRIP));
             int const ctl[] = { IDC_DEFAULTSCHEME, IDC_AUTOSELECT, IDC_STATIC };
-            for (int i = 0; i < COUNTOF(ctl); ++i) {
-                SetWindowTheme(GetDlgItem(hwnd, ctl[i]), L"", L""); // remove theme for BS_AUTORADIOBUTTON
+            for (auto const ctlId : ctl) {
+                SetWindowTheme(GetDlgItem(hwnd, ctlId), L"", L""); // remove theme for BS_AUTORADIOBUTTON
             }
         }
 #endif
@@ -5972,8 +5972,8 @@ INT_PTR CALLBACK Style_SelectLexerDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPAR
         ListView_InsertColumn(hwndLV,0,&lvc);
 
         // Add lexers
-        for (int i = 0; i < COUNTOF(g_pLexArray); i++) {
-            Style_AddLexerToListView(hwndLV, g_pLexArray[i]);
+        for (auto const pLex : g_pLexArray) {
+            Style_AddLexerToListView(hwndLV, pLex);
         }
         ListView_SortItems(hwndLV, _CompareLexersByDisplayName, 0);
         ListView_SetColumnWidth(hwndLV,0,LVSCW_AUTOSIZE_USEHEADER);
@@ -6047,8 +6047,8 @@ CASE_WM_CTLCOLOR_SET:
             AllowDarkModeForWindowEx(hwnd, darkModeEnabled);
             RefreshTitleBarThemeColor(hwnd);
             int const buttons[] = { IDOK, IDCANCEL };
-            for (int id = 0; id < COUNTOF(buttons); ++id) {
-                HWND const hBtn = GetDlgItem(hwnd, buttons[id]);
+            for (auto const buttonId : buttons) {
+                HWND const hBtn = GetDlgItem(hwnd, buttonId);
                 AllowDarkModeForWindowEx(hBtn, darkModeEnabled);
                 SendMessage(hBtn, WM_THEMECHANGED, 0, 0);
             }

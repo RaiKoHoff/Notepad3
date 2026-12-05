@@ -297,8 +297,8 @@ static INT_PTR CALLBACK _InfoBoxLngDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, 
             int const buttonIDs[] = { IDOK, IDYES, IDNO, IDCANCEL, IDABORT, IDRETRY,
                                       IDIGNORE, IDTRYAGAIN, IDCONTINUE, IDCLOSE };
             int buttonTopTpl = INT_MAX;
-            for (int i = 0; i < COUNTOF(buttonIDs); ++i) {
-                HWND const h = GetDlgItem(hwnd, buttonIDs[i]);
+            for (auto const buttonId : buttonIDs) {
+                HWND const h = GetDlgItem(hwnd, buttonId);
                 if (h) {
                     RECT r;
                     GetWindowRect(h, &r);
@@ -350,8 +350,8 @@ static INT_PTR CALLBACK _InfoBoxLngDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, 
             // Buttons: shift right by deltaX (right-anchored), and down by
             // (deltaY + extraGap - vReclaim) for any control whose template top is
             // at or below the text region (controls above the text bottom keep deltaY only).
-            for (int i = 0; i < COUNTOF(buttonIDs); ++i) {
-                HWND const hCtl = GetDlgItem(hwnd, buttonIDs[i]);
+            for (auto const buttonId : buttonIDs) {
+                HWND const hCtl = GetDlgItem(hwnd, buttonId);
                 if (hCtl) {
                     RECT rc;
                     GetWindowRect(hCtl, &rc);
@@ -1030,17 +1030,23 @@ INT_PTR DisplayHelpDlgLng(HWND hwnd, UINT uidContent)
         pszBodyRaw = sep + 2;
     }
     // EDIT controls (ES_MULTILINE) need CRLF; resource strings use bare \n.
-    WCHAR szBody[8192];
-    size_t out = 0;
-    for (size_t i = 0; pszBodyRaw[i] && (out + 2) < COUNTOF(szBody); ++i) {
-        WCHAR const c = pszBodyRaw[i];
-        if (c == L'\n' && (i == 0 || pszBodyRaw[i - 1] != L'\r')) {
-            szBody[out++] = L'\r';
+    std::wstring body;
+    try {
+        for (size_t i = 0; pszBodyRaw[i]; ++i) {
+            WCHAR const c = pszBodyRaw[i];
+            if (c == L'\n' && (i == 0 || pszBodyRaw[i - 1] != L'\r')) {
+                body.push_back(L'\r');
+            }
+            body.push_back(c);
         }
-        szBody[out++] = c;
     }
-    szBody[out] = L'\0';
-    HELPDLG_PARAM param = { pszCaption, szBody };
+    catch (const std::bad_alloc&) {
+        return 0;
+    }
+    catch (const std::length_error&) {
+        return 0;
+    }
+    HELPDLG_PARAM param = { pszCaption, body.c_str() };
     return ThemedDialogBoxParam(Globals.hLngResContainer, MAKEINTRESOURCE(IDD_MUI_CMDLINEHELP), hwnd, _HelpDlgProc, (LPARAM)&param);
 }
 
@@ -1336,8 +1342,8 @@ CASE_WM_CTLCOLOR_SET:
             RefreshTitleBarThemeColor(hwnd);
 
             int const buttons[] = { IDOK, IDC_COPYVERSTRG };
-            for (int id = 0; id < COUNTOF(buttons); ++id) {
-                HWND const hBtn = GetDlgItem(hwnd, buttons[id]);
+            for (auto const buttonId : buttons) {
+                HWND const hBtn = GetDlgItem(hwnd, buttonId);
                 AllowDarkModeForWindowEx(hBtn, darkModeEnabled);
                 SendMessage(hBtn, WM_THEMECHANGED, 0, 0);
             }
@@ -1391,7 +1397,7 @@ CASE_WM_CTLCOLOR_SET:
             ENLINK* penLink = (ENLINK *)lParam;
             if (penLink->msg == WM_LBUTTONDOWN) {
                 WCHAR hLink[256] = { L'\0' };
-                TEXTRANGE txtRng = { 0 };
+                TEXTRANGE txtRng = {};
                 txtRng.chrg = penLink->chrg;
                 txtRng.lpstrText = hLink;
                 SendDlgItemMessage(hwnd, IDC_RICHEDITABOUT, EM_GETTEXTRANGE, 0, (LPARAM)&txtRng);
@@ -1590,8 +1596,8 @@ CASE_WM_CTLCOLOR_SET:
             RefreshTitleBarThemeColor(hwnd);
 
             int const buttons[] = { IDOK, IDCANCEL, IDC_SEARCHEXE };
-            for (int id = 0; id < COUNTOF(buttons); ++id) {
-                HWND const hBtn = GetDlgItem(hwnd, buttons[id]);
+            for (auto const buttonId : buttons) {
+                HWND const hBtn = GetDlgItem(hwnd, buttonId);
                 AllowDarkModeForWindowEx(hBtn, darkModeEnabled);
                 SendMessage(hBtn, WM_THEMECHANGED, 0, 0);
             }
@@ -1917,8 +1923,8 @@ CASE_WM_CTLCOLOR_SET:
             RefreshTitleBarThemeColor(hwnd);
 
             int const buttons[] = { IDOK, IDCANCEL, IDC_RESIZEGRIP };
-            for (int id = 0; id < COUNTOF(buttons); ++id) {
-                HWND const hBtn = GetDlgItem(hwnd, buttons[id]);
+            for (auto const buttonId : buttons) {
+                HWND const hBtn = GetDlgItem(hwnd, buttonId);
                 AllowDarkModeForWindowEx(hBtn, darkModeEnabled);
                 SendMessage(hBtn, WM_THEMECHANGED, 0, 0);
             }
@@ -2171,8 +2177,8 @@ CASE_WM_CTLCOLOR_SET:
             RefreshTitleBarThemeColor(hwnd);
 
             int const buttons[] = { IDOK, IDCANCEL, IDC_RESIZEGRIP };
-            for (int id = 0; id < COUNTOF(buttons); ++id) {
-                HWND const hBtn = GetDlgItem(hwnd, buttons[id]);
+            for (auto const buttonId : buttons) {
+                HWND const hBtn = GetDlgItem(hwnd, buttonId);
                 AllowDarkModeForWindowEx(hBtn, darkModeEnabled);
                 SendMessage(hBtn, WM_THEMECHANGED, 0, 0);
             }
@@ -2383,8 +2389,8 @@ CASE_WM_CTLCOLOR_SET:
             RefreshTitleBarThemeColor(hwnd);
 
             int const buttons[] = { IDOK, IDCANCEL, IDC_RESIZEGRIP };
-            for (int id = 0; id < COUNTOF(buttons); ++id) {
-                HWND const hBtn = GetDlgItem(hwnd, buttons[id]);
+            for (auto const buttonId : buttons) {
+                HWND const hBtn = GetDlgItem(hwnd, buttonId);
                 AllowDarkModeForWindowEx(hBtn, darkModeEnabled);
                 SendMessage(hBtn, WM_THEMECHANGED, 0, 0);
             }
@@ -2673,7 +2679,7 @@ static void _FileMRU_ContextMenu(HWND hwnd, HWND hwndLV, LPARAM lParam)
         pt.y = rc.bottom;
         ClientToScreen(hwndLV, &pt);
     } else {
-        LVHITTESTINFO lvhti = { 0 };
+        LVHITTESTINFO lvhti = {};
         lvhti.pt = pt;
         ScreenToClient(hwndLV, &lvhti.pt);
         int const item = ListView_HitTest(hwndLV, &lvhti);
@@ -2698,13 +2704,13 @@ static void _FileMRU_ContextMenu(HWND hwnd, HWND hwndLV, LPARAM lParam)
         { IDC_MRU_COPY_DIRPATH, IDS_MUI_MRU_COPY_DIRPATH },
         { IDC_MRU_COPY_FILENAME, IDS_MUI_MRU_COPY_FILENAME },
     };
-    for (int i = 0; i < COUNTOF(items); ++i) {
-        if (items[i].idCmd == 0) {
+    for (auto const& item : items) {
+        if (item.idCmd == 0) {
             AppendMenu(hMenu, MF_SEPARATOR, 0, NULL);
         } else {
             WCHAR szMenu[128] = { L'\0' };
-            GetLngString(items[i].idStr, szMenu, COUNTOF(szMenu));
-            AppendMenu(hMenu, MF_STRING, items[i].idCmd, szMenu);
+            GetLngString(item.idStr, szMenu, COUNTOF(szMenu));
+            AppendMenu(hMenu, MF_STRING, item.idCmd, szMenu);
         }
     }
     TrackPopupMenu(hMenu, TPM_LEFTALIGN | TPM_TOPALIGN | TPM_RIGHTBUTTON, pt.x, pt.y, 0, hwnd, NULL);
@@ -2958,8 +2964,8 @@ static INT_PTR CALLBACK FileMRUDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, LPAR
             SetExplorerTheme(GetDlgItem(hwnd, IDC_REMOVE));
             SetExplorerTheme(GetDlgItem(hwnd, IDC_RESIZEGRIP));
             int const ctl[] = { IDC_SAVEMRU, IDC_PRESERVECARET, IDC_REMEMBERSEARCHPATTERN, IDC_AUTOLOAD_MRU_FILE, IDC_STATIC };
-            for (int i = 0; i < COUNTOF(ctl); ++i) {
-                SetWindowTheme(GetDlgItem(hwnd, ctl[i]), L"", L""); // remove theme for BS_AUTORADIOBUTTON
+            for (auto const ctlId : ctl) {
+                SetWindowTheme(GetDlgItem(hwnd, ctlId), L"", L""); // remove theme for BS_AUTORADIOBUTTON
             }
         }
 #endif
@@ -3079,8 +3085,8 @@ CASE_WM_CTLCOLOR_SET:
             RefreshTitleBarThemeColor(hwnd);
 
             int const buttons[] = { IDOK, IDCANCEL, IDC_REMOVE, IDC_RESIZEGRIP };
-            for (int id = 0; id < COUNTOF(buttons); ++id) {
-                HWND const hBtn = GetDlgItem(hwnd, buttons[id]);
+            for (auto const buttonId : buttons) {
+                HWND const hBtn = GetDlgItem(hwnd, buttonId);
                 AllowDarkModeForWindowEx(hBtn, darkModeEnabled);
                 SendMessage(hBtn, WM_THEMECHANGED, 0, 0);
             }
@@ -3261,8 +3267,8 @@ static INT_PTR CALLBACK ChangeNotifyDlgProc(HWND hwnd, UINT umsg, WPARAM wParam,
             SetExplorerTheme(GetDlgItem(hwnd, IDCANCEL));
             //SetExplorerTheme(GetDlgItem(hwnd, IDC_RESIZEGRIP));
             int const ctl[] = { IDC_RADIO_BTN_A, IDC_RADIO_BTN_B, IDC_RADIO_BTN_C, IDC_RADIO_BTN_D, IDC_RADIO_BTN_E, IDC_CHECK_BOX_A, IDC_CHECK_BOX_B, -1 };
-            for (int i = 0; i < COUNTOF(ctl); ++i) {
-                SetWindowTheme(GetDlgItem(hwnd, ctl[i]), L"", L""); // remove theme for BS_AUTORADIOBUTTON
+            for (auto const ctlId : ctl) {
+                SetWindowTheme(GetDlgItem(hwnd, ctlId), L"", L""); // remove theme for BS_AUTORADIOBUTTON
             }
         }
 #endif
@@ -3321,8 +3327,8 @@ CASE_WM_CTLCOLOR_SET:
             RefreshTitleBarThemeColor(hwnd);
 
             int const buttons[] = { IDOK, IDCANCEL, IDC_RADIO_BTN_A, IDC_RADIO_BTN_B, IDC_RADIO_BTN_C, IDC_RADIO_BTN_D, IDC_RADIO_BTN_E, IDC_CHECK_BOX_A, IDC_CHECK_BOX_B };
-            for (int id = 0; id < COUNTOF(buttons); ++id) {
-                HWND const hBtn = GetDlgItem(hwnd, buttons[id]);
+            for (auto const buttonId : buttons) {
+                HWND const hBtn = GetDlgItem(hwnd, buttonId);
                 AllowDarkModeForWindowEx(hBtn, darkModeEnabled);
                 SendMessage(hBtn, WM_THEMECHANGED, 0, 0);
             }
@@ -3517,8 +3523,8 @@ CASE_WM_CTLCOLOR_SET:
             RefreshTitleBarThemeColor(hwnd);
 
             int const buttons[] = { IDOK, IDCANCEL };
-            for (int id = 0; id < COUNTOF(buttons); ++id) {
-                HWND const hBtn = GetDlgItem(hwnd, buttons[id]);
+            for (auto const buttonId : buttons) {
+                HWND const hBtn = GetDlgItem(hwnd, buttonId);
                 AllowDarkModeForWindowEx(hBtn, darkModeEnabled);
                 SendMessage(hBtn, WM_THEMECHANGED, 0, 0);
             }
@@ -3605,8 +3611,8 @@ static INT_PTR CALLBACK WordWrapSettingsDlgProc(HWND hwnd, UINT umsg, WPARAM wPa
             SetExplorerTheme(GetDlgItem(hwnd, IDCANCEL));
             //SetExplorerTheme(GetDlgItem(hwnd, IDC_RESIZEGRIP));
             int const ctl[] = { 100, 101, 102, 103, -1 };
-            for (int i = 0; i < COUNTOF(ctl); ++i) {
-                SetWindowTheme(GetDlgItem(hwnd, ctl[i]), L"", L""); // remove theme for BS_AUTORADIOBUTTON
+            for (auto const ctlId : ctl) {
+                SetWindowTheme(GetDlgItem(hwnd, ctlId), L"", L""); // remove theme for BS_AUTORADIOBUTTON
             }
         }
 #endif
@@ -3661,8 +3667,8 @@ CASE_WM_CTLCOLOR_SET:
             RefreshTitleBarThemeColor(hwnd);
 
             int const buttons[] = { IDOK, IDCANCEL };
-            for (int id = 0; id < COUNTOF(buttons); ++id) {
-                HWND const hBtn = GetDlgItem(hwnd, buttons[id]);
+            for (auto const buttonId : buttons) {
+                HWND const hBtn = GetDlgItem(hwnd, buttonId);
                 AllowDarkModeForWindowEx(hBtn, darkModeEnabled);
                 SendMessage(hBtn, WM_THEMECHANGED, 0, 0);
             }
@@ -3746,8 +3752,8 @@ static INT_PTR CALLBACK LongLineSettingsDlgProc(HWND hwnd, UINT umsg, WPARAM wPa
             SetExplorerTheme(GetDlgItem(hwnd, IDCANCEL));
             //SetExplorerTheme(GetDlgItem(hwnd, IDC_RESIZEGRIP));
             int const ctl[] = { IDC_SHOWEDGELINE, IDC_BACKGRDCOLOR, IDC_STATIC };
-            for (int i = 0; i < COUNTOF(ctl); ++i) {
-                SetWindowTheme(GetDlgItem(hwnd, ctl[i]), L"", L""); // remove theme for BS_AUTORADIOBUTTON
+            for (auto const ctlId : ctl) {
+                SetWindowTheme(GetDlgItem(hwnd, ctlId), L"", L""); // remove theme for BS_AUTORADIOBUTTON
             }
         }
 #endif
@@ -3801,8 +3807,8 @@ CASE_WM_CTLCOLOR_SET:
             RefreshTitleBarThemeColor(hwnd);
 
             int const buttons[] = { IDOK, IDCANCEL };
-            for (int id = 0; id < COUNTOF(buttons); ++id) {
-                HWND const hBtn = GetDlgItem(hwnd, buttons[id]);
+            for (auto const buttonId : buttons) {
+                HWND const hBtn = GetDlgItem(hwnd, buttonId);
                 AllowDarkModeForWindowEx(hBtn, darkModeEnabled);
                 SendMessage(hBtn, WM_THEMECHANGED, 0, 0);
             }
@@ -3912,8 +3918,8 @@ static INT_PTR CALLBACK TabSettingsDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPA
             int const ctl[] = { IDC_TAB_AS_SPC, IDC_TAB_BACKTAB_INDENTS_ALWAYS, IDC_TAB_INDENTS, IDC_BACKTAB_INDENTS,
                                 IDC_WARN_INCONSISTENT_INDENTS, IDC_AUTO_DETECT_INDENTS, IDC_STATIC, IDC_STATIC2, IDC_STATIC3
                               };
-            for (int i = 0; i < COUNTOF(ctl); ++i) {
-                SetWindowTheme(GetDlgItem(hwnd, ctl[i]), L"", L""); // remove theme for BS_AUTORADIOBUTTON
+            for (auto const ctlId : ctl) {
+                SetWindowTheme(GetDlgItem(hwnd, ctlId), L"", L""); // remove theme for BS_AUTORADIOBUTTON
             }
         }
 #endif
@@ -3960,8 +3966,8 @@ CASE_WM_CTLCOLOR_SET:
             RefreshTitleBarThemeColor(hwnd);
 
             int const buttons[] = { IDOK, IDCANCEL };
-            for (int id = 0; id < COUNTOF(buttons); ++id) {
-                HWND const hBtn = GetDlgItem(hwnd, buttons[id]);
+            for (auto const buttonId : buttons) {
+                HWND const hBtn = GetDlgItem(hwnd, buttonId);
                 AllowDarkModeForWindowEx(hBtn, darkModeEnabled);
                 SendMessage(hBtn, WM_THEMECHANGED, 0, 0);
             }
@@ -4073,8 +4079,8 @@ static INT_PTR CALLBACK SelectDefEncodingDlgProc(HWND hwnd, UINT umsg, WPARAM wP
                                 IDC_NFOASOEM, IDC_ENCODINGFROMFILEVARS, IDC_NOUNICODEDETECTION, IDC_NOANSICPDETECTION,
                                 IDC_ANSI_CONFIDENCE_LEVEL, IDC_STATIC, IDC_STATIC2
                               };
-            for (int i = 0; i < COUNTOF(ctl); ++i) {
-                SetWindowTheme(GetDlgItem(hwnd, ctl[i]), L"", L""); // remove theme for BS_AUTORADIOBUTTON
+            for (auto const ctlId : ctl) {
+                SetWindowTheme(GetDlgItem(hwnd, ctlId), L"", L""); // remove theme for BS_AUTORADIOBUTTON
             }
         }
 #endif
@@ -4146,8 +4152,8 @@ CASE_WM_CTLCOLOR_SET:
             RefreshTitleBarThemeColor(hwnd);
 
             int const buttons[] = { IDOK, IDCANCEL };
-            for (int id = 0; id < COUNTOF(buttons); ++id) {
-                HWND const hBtn = GetDlgItem(hwnd, buttons[id]);
+            for (auto const buttonId : buttons) {
+                HWND const hBtn = GetDlgItem(hwnd, buttonId);
                 AllowDarkModeForWindowEx(hBtn, darkModeEnabled);
                 SendMessage(hBtn, WM_THEMECHANGED, 0, 0);
             }
@@ -4384,8 +4390,8 @@ CASE_WM_CTLCOLOR_SET:
             RefreshTitleBarThemeColor(hwnd);
 
             int const buttons[] = { IDOK, IDCANCEL, IDC_RESIZEGRIP };
-            for (int id = 0; id < COUNTOF(buttons); ++id) {
-                HWND const hBtn = GetDlgItem(hwnd, buttons[id]);
+            for (auto const buttonId : buttons) {
+                HWND const hBtn = GetDlgItem(hwnd, buttonId);
                 AllowDarkModeForWindowEx(hBtn, darkModeEnabled);
                 SendMessage(hBtn, WM_THEMECHANGED, 0, 0);
             }
@@ -4506,8 +4512,8 @@ static INT_PTR CALLBACK SelectDefLineEndingDlgProc(HWND hwnd,UINT umsg,WPARAM wP
             SetExplorerTheme(GetDlgItem(hwnd, IDCANCEL));
             //SetExplorerTheme(GetDlgItem(hwnd, IDC_RESIZEGRIP));
             int const ctl[] = { IDC_EOLMODELIST, IDC_WARN_INCONSISTENT_EOLS, IDC_CONSISTENT_EOLS, IDC_AUTOSTRIPBLANKS, IDC_STATIC };
-            for (int i = 0; i < COUNTOF(ctl); ++i) {
-                SetWindowTheme(GetDlgItem(hwnd, ctl[i]), L"", L""); // remove theme for BS_AUTORADIOBUTTON
+            for (auto const ctlId : ctl) {
+                SetWindowTheme(GetDlgItem(hwnd, ctlId), L"", L""); // remove theme for BS_AUTORADIOBUTTON
             }
         }
 #endif
@@ -4557,8 +4563,8 @@ CASE_WM_CTLCOLOR_SET:
             RefreshTitleBarThemeColor(hwnd);
 
             int const buttons[] = { IDOK, IDCANCEL };
-            for (int id = 0; id < COUNTOF(buttons); ++id) {
-                HWND const hBtn = GetDlgItem(hwnd, buttons[id]);
+            for (auto const buttonId : buttons) {
+                HWND const hBtn = GetDlgItem(hwnd, buttonId);
                 AllowDarkModeForWindowEx(hBtn, darkModeEnabled);
                 SendMessage(hBtn, WM_THEMECHANGED, 0, 0);
             }
@@ -4680,8 +4686,8 @@ CASE_WM_CTLCOLOR_SET:
             RefreshTitleBarThemeColor(hwnd);
 
             int const buttons[] = { IDOK, IDCANCEL };
-            for (int id = 0; id < COUNTOF(buttons); ++id) {
-                HWND const hBtn = GetDlgItem(hwnd, buttons[id]);
+            for (auto const buttonId : buttons) {
+                HWND const hBtn = GetDlgItem(hwnd, buttonId);
                 AllowDarkModeForWindowEx(hBtn, darkModeEnabled);
                 SendMessage(hBtn, WM_THEMECHANGED, 0, 0);
             }
@@ -4746,8 +4752,8 @@ static INT_PTR CALLBACK WarnIndentationDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
             int const ctl[] = { IDC_INDENT_BY_SPCS, IDC_INDENT_BY_TABS, IDC_WARN_INCONSISTENT_INDENTS,
                                 IDC_STATIC, IDC_STATIC2
                               };
-            for (int i = 0; i < COUNTOF(ctl); ++i) {
-                SetWindowTheme(GetDlgItem(hwnd, ctl[i]), L"", L""); // remove theme for BS_AUTORADIOBUTTON
+            for (auto const ctlId : ctl) {
+                SetWindowTheme(GetDlgItem(hwnd, ctlId), L"", L""); // remove theme for BS_AUTORADIOBUTTON
             }
         }
 #endif
@@ -4827,8 +4833,8 @@ CASE_WM_CTLCOLOR_SET:
             RefreshTitleBarThemeColor(hwnd);
 
             int const buttons[] = { IDOK, IDCANCEL };
-            for (int id = 0; id < COUNTOF(buttons); ++id) {
-                HWND const hBtn = GetDlgItem(hwnd, buttons[id]);
+            for (auto const buttonId : buttons) {
+                HWND const hBtn = GetDlgItem(hwnd, buttonId);
                 AllowDarkModeForWindowEx(hBtn, darkModeEnabled);
                 SendMessage(hBtn, WM_THEMECHANGED, 0, 0);
             }
@@ -4902,8 +4908,8 @@ static INT_PTR CALLBACK AutoSaveBackupSettingsDlgProc(HWND hwnd, UINT umsg, WPAR
             //SetExplorerTheme(GetDlgItem(hwnd, IDC_RESIZEGRIP));
             int const ctl[] = { IDC_AUTOSAVE_ENABLE, IDC_AUTOSAVE_INTERVAL, IDC_AUTOSAVE_SUSPEND, IDC_AUTOSAVE_SHUTDOWN,
                 IDC_AS_BACKUP_ENABLE, IDC_AS_BACKUP_AUTOSAVE, IDC_AS_BACKUP_SIDEBYSIDE, IDC_STATIC, IDC_STATIC2, IDC_STATIC3 };
-            for (int i = 0; i < COUNTOF(ctl); ++i) {
-                SetWindowTheme(GetDlgItem(hwnd, ctl[i]), L"", L""); // remove theme for BS_AUTORADIOBUTTON
+            for (auto const ctlId : ctl) {
+                SetWindowTheme(GetDlgItem(hwnd, ctlId), L"", L""); // remove theme for BS_AUTORADIOBUTTON
             }
         }
 #endif
@@ -4958,8 +4964,8 @@ static INT_PTR CALLBACK AutoSaveBackupSettingsDlgProc(HWND hwnd, UINT umsg, WPAR
             RefreshTitleBarThemeColor(hwnd);
 
             int const buttons[] = { IDOK, IDCANCEL, IDC_AS_BACKUP_OPENFOLDER };
-            for (int id = 0; id < COUNTOF(buttons); ++id) {
-                HWND const hBtn = GetDlgItem(hwnd, buttons[id]);
+            for (auto const buttonId : buttons) {
+                HWND const hBtn = GetDlgItem(hwnd, buttonId);
                 AllowDarkModeForWindowEx(hBtn, darkModeEnabled);
                 SendMessage(hBtn, WM_THEMECHANGED, 0, 0);
             }
@@ -5866,9 +5872,9 @@ void DialogGrepWin(HWND hwnd, LPCWSTR searchPattern)
             const WCHAR* const globalSection = L"global";
 
             WCHAR value[SMALL_BUFFER];
-            for (int i = 0; i < COUNTOF(grepWinIniSettings); ++i) {
-                IniSectionGetString(globalSection, grepWinIniSettings[i].key, grepWinIniSettings[i].val, value, COUNTOF(value));
-                IniSectionSetString(globalSection, grepWinIniSettings[i].key, value);
+            for (auto const& setting : grepWinIniSettings) {
+                IniSectionGetString(globalSection, setting.key, setting.val, value, COUNTOF(value));
+                IniSectionSetString(globalSection, setting.key, value);
             }
 
             // get grepWin language
@@ -6163,7 +6169,7 @@ void SetWindowTitle(HWND hwnd, LPCWSTR filePath, const TITLEPROPS_T properties, 
             forceRedraw = true;
         }
     }
-    for (int i = 0; i < COUNTOF(s_compTitleExcerpt); ++i) {
+    for (size_t i = 0; i < COUNTOF(s_compTitleExcerpt); ++i) {
         if (s_compTitleExcerpt[i] != lpszExcerpt[i]) {
             forceRedraw = true;
             bExcerptChanged = true;
@@ -7005,9 +7011,9 @@ int Toolbar_SetButtons(HANDLE hwnd, int cmdBase, LPCWSTR lpszButtons, LPCTBBUTTO
     for (int i = 0; i < c; i++) {
         SendMessage((HWND)hwnd, TB_DELETEBUTTON, 0, 0);
     }
-    for (int i = 0; i < COUNTOF(tchButtons); i++) {
-        if (tchButtons[i] == L' ') {
-            tchButtons[i] = 0;
+    for (WCHAR& ch : tchButtons) {
+        if (ch == L' ') {
+            ch = 0;
         }
     }
     p = tchButtons;
@@ -7558,8 +7564,8 @@ INT_PTR CALLBACK FontDialogHookProc(
             SetExplorerTheme(GetDlgItem(hdlg, IDCANCEL));
             //SetExplorerTheme(GetDlgItem(hwnd, IDC_RESIZEGRIP));
             int const ctl[] = { grp1, grp2, chx1, chx2, cmb1, cmb2, cmb3, cmb4, cmb5, stc1, stc2, stc3, stc4, stc5, stc6, stc7 };
-            for (int i = 0; i < COUNTOF(ctl); ++i) {
-                SetWindowTheme(GetDlgItem(hdlg, ctl[i]), L"", L""); // remove theme
+            for (auto const ctlId : ctl) {
+                SetWindowTheme(GetDlgItem(hdlg, ctlId), L"", L""); // remove theme
             }
         }
 #endif
@@ -7611,8 +7617,8 @@ INT_PTR CALLBACK FontDialogHookProc(
             AllowDarkModeForWindowEx(hdlg, darkModeEnabled);
             RefreshTitleBarThemeColor(hdlg);
             int const buttons[] = { IDOK, IDCANCEL };
-            for (int id = 0; id < COUNTOF(buttons); ++id) {
-                HWND const hBtn = GetDlgItem(hdlg, buttons[id]);
+            for (auto const buttonId : buttons) {
+                HWND const hBtn = GetDlgItem(hdlg, buttonId);
                 AllowDarkModeForWindowEx(hBtn, darkModeEnabled);
                 SendMessage(hBtn, WM_THEMECHANGED, 0, 0);
             }
@@ -7625,9 +7631,9 @@ INT_PTR CALLBACK FontDialogHookProc(
     case WM_DPICHANGED: {
         ResizeDlg_DPIChanged(hdlg, (RECT*)lParam, LOWORD(wParam));
         int const ctl[] = { cmb1, cmb2, cmb3, cmb4, cmb5 };
-        for (int i = 0; i < COUNTOF(ctl); ++i) {
-            HFONT const hFont = (HFONT)SendMessage(GetDlgItem(hdlg, ctl[i]), WM_GETFONT, 0, 0);
-            SendMessage(GetDlgItem(hdlg, ctl[i]), WM_SETFONT, (WPARAM)hFont, MAKELPARAM(TRUE, 0));
+        for (auto const ctlId : ctl) {
+            HFONT const hFont = (HFONT)SendMessage(GetDlgItem(hdlg, ctlId), WM_GETFONT, 0, 0);
+            SendMessage(GetDlgItem(hdlg, ctlId), WM_SETFONT, (WPARAM)hFont, MAKELPARAM(TRUE, 0));
         }
         return TRUE;
     }
@@ -7671,8 +7677,8 @@ INT_PTR CALLBACK ColorDialogHookProc(
             SetExplorerTheme(GetDlgItem(hdlg, COLOR_MIX));
             //SetExplorerTheme(GetDlgItem(hwnd, IDC_RESIZEGRIP));
             int const ctl[] = { COLOR_RAINBOW, COLOR_LUMSCROLL, COLOR_CURRENT, IDC_STATIC };
-            for (int i = 0; i < COUNTOF(ctl); ++i) {
-                SetWindowTheme(GetDlgItem(hdlg, ctl[i]), L"", L""); // remove theme
+            for (auto const ctlId : ctl) {
+                SetWindowTheme(GetDlgItem(hdlg, ctlId), L"", L""); // remove theme
             }
         }
 #endif
@@ -7711,8 +7717,8 @@ INT_PTR CALLBACK ColorDialogHookProc(
             AllowDarkModeForWindowEx(hdlg, darkModeEnabled);
             RefreshTitleBarThemeColor(hdlg);
             int const buttons[] = { IDOK, IDCANCEL };
-            for (int id = 0; id < COUNTOF(buttons); ++id) {
-                HWND const hBtn = GetDlgItem(hdlg, buttons[id]);
+            for (auto const buttonId : buttons) {
+                HWND const hBtn = GetDlgItem(hdlg, buttonId);
                 AllowDarkModeForWindowEx(hBtn, darkModeEnabled);
                 SendMessage(hBtn, WM_THEMECHANGED, 0, 0);
             }
@@ -7725,9 +7731,9 @@ INT_PTR CALLBACK ColorDialogHookProc(
     case WM_DPICHANGED: {
         ResizeDlg_DPIChanged(hdlg, (RECT*)lParam, LOWORD(wParam));
         int const ctl[] = { COLOR_ADD, COLOR_MIX, IDOK, IDCANCEL };
-        for (int i = 0; i < COUNTOF(ctl); ++i) {
-            HFONT const hFont = (HFONT)SendMessage(GetDlgItem(hdlg, ctl[i]), WM_GETFONT, 0, 0);
-            SendMessage(GetDlgItem(hdlg, ctl[i]), WM_SETFONT, (WPARAM)hFont, MAKELPARAM(TRUE, 0));
+        for (auto const ctlId : ctl) {
+            HFONT const hFont = (HFONT)SendMessage(GetDlgItem(hdlg, ctlId), WM_GETFONT, 0, 0);
+            SendMessage(GetDlgItem(hdlg, ctlId), WM_SETFONT, (WPARAM)hFont, MAKELPARAM(TRUE, 0));
         }
         return TRUE;
     }

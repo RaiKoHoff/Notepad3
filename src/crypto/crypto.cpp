@@ -139,9 +139,9 @@ INT_PTR CALLBACK SetKeysDlgProc(HWND hDlg, UINT umsg, WPARAM wParam, LPARAM lPar
             int const ctl[] = { IDC_PWD_EDIT1, IDC_PWD_EDIT2, IDC_PWD_CHECK1,
                                 IDC_PWD_CHECK2, IDC_PWD_CHECK3, IDC_PWD_CHECK4, IDC_STATIC, IDC_STATIC2
                               };
-            for (int i = 0; i < COUNTOF(ctl); ++i)
+            for (auto const ctlId : ctl) 
             {
-                SetWindowTheme(GetDlgItem(hDlg, ctl[i]), L"", L""); // remove theme for BS_AUTORADIOBUTTON
+                SetWindowTheme(GetDlgItem(hDlg, ctlId), L"", L""); // remove theme for BS_AUTORADIOBUTTON
             }
         }
 #endif
@@ -193,9 +193,9 @@ CASE_WM_CTLCOLOR_SET :
             RefreshTitleBarThemeColor(hDlg);
 
             int const buttons[] = { IDOK, IDCANCEL };
-            for (int id = 0; id < COUNTOF(buttons); ++id)
+            for (auto const buttonId : buttons) 
             {
-                HWND const hBtn = GetDlgItem(hDlg, buttons[id]);
+                HWND const hBtn = GetDlgItem(hDlg, buttonId);
                 AllowDarkModeForWindowEx(hBtn, darkModeEnabled);
                 SendMessage(hBtn, WM_THEMECHANGED, 0, 0);
             }
@@ -335,9 +335,9 @@ INT_PTR CALLBACK GetKeysDlgProc(HWND hDlg, UINT umsg, WPARAM wParam, LPARAM lPar
             SetExplorerTheme(GetDlgItem(hDlg, IDCANCEL));
             //SetExplorerTheme(GetDlgItem(hwnd, IDC_RESIZEGRIP));
             int const ctl[] = { IDC_PWD_STATMPW, IDC_PWD_EDIT3, IDC_PWD_CHECK3, IDC_PWD_CHECK4, IDC_STATIC };
-            for (int i = 0; i < COUNTOF(ctl); ++i)
+            for (auto const ctlId : ctl) 
             {
-                SetWindowTheme(GetDlgItem(hDlg, ctl[i]), L"", L""); // remove theme for static controls
+                SetWindowTheme(GetDlgItem(hDlg, ctlId), L"", L""); // remove theme for static controls
             }
         }
 #endif
@@ -379,9 +379,9 @@ CASE_WM_CTLCOLOR_SET:
             RefreshTitleBarThemeColor(hDlg);
 
             int const buttons[] = { IDOK, IDCANCEL };
-            for (int id = 0; id < COUNTOF(buttons); ++id)
+            for (auto const buttonId : buttons) 
             {
-                HWND const hBtn = GetDlgItem(hDlg, buttons[id]);
+                HWND const hBtn = GetDlgItem(hDlg, buttonId);
                 AllowDarkModeForWindowEx(hBtn, darkModeEnabled);
                 SendMessage(hBtn, WM_THEMECHANGED, 0, 0);
             }
@@ -670,7 +670,7 @@ bool EncryptAndWriteFile(HWND hwnd, HANDLE hFile, BYTE *data, size_t size, size_
                 AES_bin_setup(&masterencode, AES_DIR_ENCRYPT, KEY_BYTES * 8, binMasterKey);
                 {
                     // generate another IV for the master key
-                    for (int i = 0; i < sizeof(masterFileIV); i++)
+                    for (size_t i = 0; i < sizeof(masterFileIV); i++)
                     {
                         masterFileIV[i] = ((i % 2) == 0) ? HIBYTE(rand()) : LOBYTE(rand());
                     }

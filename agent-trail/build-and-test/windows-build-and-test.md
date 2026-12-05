@@ -55,10 +55,33 @@ Use the default solution target for integration, as CI does. If a narrower targe
 
 `src\.clang-format` and `.editorconfig` are the formatting sources of truth; do not reformat unrelated legacy code. clang-format, clang-tidy, and clangd may be installed under Visual Studio's `VC\Tools\Llvm\x64\bin` even when absent from PATH.
 
-No working repository-wide clang-tidy, compilation-database, or sanitizer recipe is established by this guide. Tool availability alone is not a passing analysis run; report such checks as unrun unless configured and exercised for the affected code.
+No working repository-wide clang-tidy or compilation-database recipe is established by this guide, and the repository's runners have no sanitizer option; the manual checks below are compile-only. Tool availability alone is not a passing analysis run; report such checks as unrun unless configured and exercised for the affected code.
+
+To check a change with MSVC code analysis and clang-cl, compile into separate directories (reusing them recompiles only changed units), then read the results:
+
+```powershell
+$vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+$msbuild = Join-Path $vs 'MSBuild\Current\Bin\MSBuild.exe'
+$out = "$env:TEMP\np3-check"
+$common = 'src\Notepad3.vcxproj', '/t:ClCompile', '/p:Configuration=Release', '/p:Platform=x64',
+          '/p:BuildProjectReferences=false', '/m', '/v:minimal'
+& $msbuild @common /p:RunCodeAnalysis=true "/p:IntDir=$out\analyze\int\" "/p:OutDir=$out\analyze\out\"
+if ($LASTEXITCODE -ne 0) { throw "Analysis compile failed: $LASTEXITCODE" }
+Get-ChildItem "$out\analyze\int\*.nativecodeanalysis.xml" |
+    ForEach-Object { ([xml](Get-Content -Raw $_)).DEFECTS.DEFECT } | Where-Object { $_ } |
+    ForEach-Object { '{0}({1}): C{2} {3}' -f $_.SFA.FILENAME, $_.SFA.LINE, $_.DEFECTCODE, $_.DESCRIPTION } |
+    Sort-Object -Unique
+$env:_CL_ = '-Wno-error -Wno-unused-command-line-argument'
+& $msbuild @common /p:PlatformToolset=ClangCL "/p:IntDir=$out\clang\int\" "/p:OutDir=$out\clang\out\" 2>&1 |
+    Select-String ': (warning|error)' | ForEach-Object { ($_ -replace ' \[O:.*', '').Trim() } | Sort-Object -Unique
+Remove-Item Env:_CL_
+```
+
+Compare the output with a run on the unchanged base rather than expecting none; MSB8029 (output under the temporary directory) is harmless.
 
 - `/p:RunCodeAnalysis=true` on the isolated `ClCompile` above writes its findings to `*.nativecodeanalysis.xml` files in `IntDir`, not to the build log; a clean log does not mean no findings. A unit that fails to compile keeps its earlier XML, so check the exit status before trusting the files. Evidence: a Release x64 run in the working tree based on `7f6eb0011` logged no `C6`/`C26` warnings, while its XML files held 29 defects; while `src\Dialogs.cpp` failed to compile, its XML still reported a fallthrough that had already been annotated.
 - A clang-cl compile check (`/p:PlatformToolset=ClangCL`) needs the environment variable `_CL_=-Wno-unused-command-line-argument`: clang-cl ignores the project's `/GT`, and `/WX` turns that warning into an error. Add `-Wno-error` to see every warning rather than stopping at the first. Evidence: same working tree; the first run's only error was `argument unused during compilation: '/GT'`.
+- For an MSVC AddressSanitizer run of a harness, add `/fsanitize=address /Zi` to a copy of its runner's `cl` flags and start the test executable inside the vcvars shell: the runners start it outside, where the ASan runtime DLL is not on `PATH`. The `TestFailNew`/`TestFailNewAt` `operator new` fault injection works under ASan. Evidence: x64 trials of the `TestMuiLanguage`, `TestHelpers` and `TestPathLib` runners in the working tree based on `0718b4b65`; `TestMuiLanguage` reported a `global-buffer-overflow` in `LoadLanguageResources` that its plain build passed.
 
 ## Python environment
 

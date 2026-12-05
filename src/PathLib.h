@@ -31,6 +31,8 @@ bool Path_ExpandEnvStringsText(std::wstring& path);
 // Compares without normalizing, as the form below does with normalize false; allocation-free.
 int Path_StrgComparePathText(LPCWSTR first, LPCWSTR second);
 int Path_StrgComparePathText(LPCWSTR first, LPCWSTR second, LPCWSTR base, bool normalize);
+// Normalizes both paths and compares them; reports allocation failures, which must not read as unequal.
+[[nodiscard]] DWORD Path_ComparePathText(LPCWSTR first, LPCWSTR second, LPCWSTR base, int* order);
 // Path transforms return a Win32 error and leave their output unchanged on failure; base must remain valid
 // during the call. Path_NormalizeText is best-effort: a failed step logs and continues, so it reports only
 // allocation failures.
@@ -70,6 +72,8 @@ bool Path_DeleteFilePath(LPCWSTR path);
 // Prefix only the replaced (destination) path for long-path support.
 bool Path_ReplaceFilePath(LPCWSTR replaced, LPCWSTR replacement);
 bool Path_MoveFileExPath(LPCWSTR source, LPCWSTR destination, DWORD flags);
+// Prefixes both paths for long-path support; GetLastError reports a failure.
+bool Path_CopyFilePath(LPCWSTR source, LPCWSTR destination, bool failIfExists);
 bool Path_GetFileAttributesExPath(LPCWSTR path, GET_FILEEX_INFO_LEVELS level, LPVOID info);
 DWORD Path_GetFileAttributesPath(LPCWSTR path);
 // ERROR_SUCCESS also for a missing path (ERROR_FILE_NOT_FOUND or ERROR_PATH_NOT_FOUND), which sets

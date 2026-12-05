@@ -1726,7 +1726,7 @@ void LoadSettings()
     Settings2.PasteBoardAddTimestamp = IniSectionGetBool(IniSecSettings2, L"PasteBoardAddTimestamp", false);
     Settings2.PasteBoardInitialShowMs = clampi(IniSectionGetInt(IniSecSettings2, L"PasteBoardInitialShowMs", 1500), 500, 5000);
 
-    for (int i = 0; i < COUNTOF(Settings2.CodeFontPrefPrioList); ++i) {
+    for (size_t i = 0; i < COUNTOF(Settings2.CodeFontPrefPrioList); ++i) {
         if (i < COUNTOF(g_CodeFontPrioList))
             Settings2.CodeFontPrefPrioList[i] = g_CodeFontPrioList[i];
         else
@@ -1735,7 +1735,7 @@ void LoadSettings()
     if (IniSectionGetStringNoQuotes(IniSecSettings2, L"CodeFontPrefPrioList", L"", CodeFontPrioListStrgBuf, COUNTOF(CodeFontPrioListStrgBuf))) {
         // split string and assign pointer array
         WCHAR* p = &CodeFontPrioListStrgBuf[0];
-        int    i = 0;
+        size_t i = 0;
         while (p && *p && (i < COUNTOF(Settings2.CodeFontPrefPrioList))) {
             Settings2.CodeFontPrefPrioList[i] = p;
             while (p && *p) {
@@ -1746,7 +1746,7 @@ void LoadSettings()
         }
     }
 
-    for (int i = 0; i < COUNTOF(Settings2.TextFontPrefPrioList); ++i) {
+    for (size_t i = 0; i < COUNTOF(Settings2.TextFontPrefPrioList); ++i) {
         if (i < COUNTOF(g_TextFontPrioList))
             Settings2.TextFontPrefPrioList[i] = g_TextFontPrioList[i];
         else
@@ -1755,7 +1755,7 @@ void LoadSettings()
     if (IniSectionGetStringNoQuotes(IniSecSettings2, L"TextFontPrefPrioList", L"", TextFontPrioListStrgBuf, COUNTOF(TextFontPrioListStrgBuf))) {
         // split string and assign pointer array
         WCHAR* p = &TextFontPrioListStrgBuf[0];
-        int    i = 0;
+        size_t i = 0;
         while (p && *p && (i < COUNTOF(Settings2.TextFontPrefPrioList))) {
             Settings2.TextFontPrefPrioList[i] = p;
             while (p && *p) {

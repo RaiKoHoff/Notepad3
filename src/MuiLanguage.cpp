@@ -445,7 +445,7 @@ void LoadLanguageResources(LPCWSTR pLocaleName) {
         Globals.hLngResContainer = Globals.hInstance;
         MUI_LanguageDLLs[iInternalLngIndex].bIsActive = true;
 
-    } else if ((iLngIndex >= 0) && MUI_LanguageDLLs[iLngIndex].bHasDLL) {
+    } else if ((iLngIndex < MuiLanguages_CountOf()) && MUI_LanguageDLLs[iLngIndex].bHasDLL) {
 
         LANGID const langID = GetLangIdByLocaleName(MUI_LanguageDLLs[iLngIndex].LocaleName);
         Globals.hLngResContainer = LoadMUILibrary(L"lng/np3lng.dll", MUI_LANGUAGE_NAME | MUI_LANGUAGE_EXACT, langID);

@@ -18,14 +18,17 @@ CONSTANTS_T const Constants = { 0 };
 WCHAR Default_PreferredLanguageLocaleName[] = L"en-US";
 extern int iniSets;
 extern int iniDeletes;
+extern bool testLanguageLoad;
+static int infoBoxes;
 
 #define UNEXPECTED() do { fprintf(stderr, "Unexpected application stub: %s\n", __func__); abort(); } while (0)
+#define UNLESS_LOADING() do { if (!testLanguageLoad) { UNEXPECTED(); } } while (0)
 WCHAR* StrNextTokW(WCHAR* text, const WCHAR* tokens) { return wcspbrk(text, tokens); }
 int ReadStrgsFromCSV(LPCWSTR text, prefix_t matrix[], int count, int len, LPCWSTR def)
-{ (void)text; (void)matrix; (void)count; (void)len; (void)def; UNEXPECTED(); }
-void CloseNonModalDialogs(void) { UNEXPECTED(); }
+{ (void)text; (void)matrix; (void)count; (void)len; (void)def; UNLESS_LOADING(); return 0; }
+void CloseNonModalDialogs(void) { UNLESS_LOADING(); }
 void CloseApplication(void) { UNEXPECTED(); }
-LONG InfoBoxLng(UINT type, LPCWSTR setting, UINT id, ...) { (void)type; (void)setting; (void)id; UNEXPECTED(); }
+LONG InfoBoxLng(UINT type, LPCWSTR setting, UINT id, ...) { (void)type; (void)setting; (void)id; UNLESS_LOADING(); ++infoBoxes; return IDOK; }
 DWORD InfoBoxLastError(LPCWSTR message, DWORD error) { (void)message; (void)error; UNEXPECTED(); }
 void Encoding_SetLabel(cpi_enc_t id) { (void)id; UNEXPECTED(); }
 bool Has_UTF16_BOM(const char* buffer, size_t count)
@@ -33,7 +36,7 @@ bool Has_UTF16_BOM(const char* buffer, size_t count)
     const unsigned char* bytes = (const unsigned char*)buffer;
     return count >= 2 && ((bytes[0] == 0xff && bytes[1] == 0xfe) || (bytes[0] == 0xfe && bytes[1] == 0xff));
 }
-cpi_enc_t Encoding_CountOf(void) { UNEXPECTED(); }
+cpi_enc_t Encoding_CountOf(void) { UNLESS_LOADING(); return 0; }
 
 static int failures;
 #define CHECK(expr) do { if (!(expr)) { fprintf(stderr, "line %d: %s\n", __LINE__, #expr); ++failures; } } while (0)
@@ -96,6 +99,16 @@ int main(void)
     CHECK(iniDeletes == 1 && iniSets == 0);
     SetMuiLanguage(german);
     CHECK(iniDeletes == 1 && iniSets == 1);
+
+    // An unknown locale falls back to the internal language without reading past MUI_LanguageDLLs.
+    testLanguageLoad = true;
+    Globals.hLngResContainer = Globals.hInstance;
+    LoadLanguageResources(L"xx-XX");
+    testLanguageLoad = false;
+    CHECK(Globals.hLngResContainer == Globals.hInstance);
+    CHECK(MUI_LanguageDLLs[GetMUILanguageIndexByLocaleName(L"en-US")].bIsActive);
+    CHECK(wcscmp(Globals.CurrentLngLocaleName, L"en-US") == 0);
+    CHECK(infoBoxes == 1);
     if (failures) return 1;
     puts("MuiLanguage C-caller tests passed.");
     return 0;

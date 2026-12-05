@@ -168,8 +168,8 @@ WININFO   g_DefWinInfo = INIT_WININFO;
 
 COLORREF  g_colorCustom[16] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
 
-prefix_t g_mxSBPrefix[STATUS_SECTOR_COUNT] = { L'\0' };
-prefix_t g_mxSBPostfix[STATUS_SECTOR_COUNT] = { L'\0' };
+prefix_t g_mxSBPrefix[STATUS_SECTOR_COUNT] = {};
+prefix_t g_mxSBPostfix[STATUS_SECTOR_COUNT] = {};
 
 int       g_flagMatchText = 0;
 bool      g_iStatusbarVisible[STATUS_SECTOR_COUNT] = SBS_INIT_ZERO;
@@ -3883,21 +3883,21 @@ void CreateBars(HWND hwnd, HINSTANCE hInstance)
     // Load toolbar labels
     WCHAR tchIndex[16] = { L'\0' };
     WCHAR tchDesc[80] = { L'\0' };
-    for (int i = 0; i < COUNTOF(s_tbbMainWnd); ++i) {
+    for (auto& tbb : s_tbbMainWnd) {
 
-        if (s_tbbMainWnd[i].fsStyle == BTNS_SEP) {
+        if (tbb.fsStyle == BTNS_SEP) {
             continue;
         }
 
-        StringCchPrintf(tchIndex, COUNTOF(tchIndex), L"%02i", s_tbbMainWnd[i].iBitmap + 1);
+        StringCchPrintf(tchIndex, COUNTOF(tchIndex), L"%02i", tbb.iBitmap + 1);
 
         if (IniSectionGetString(L"Toolbar Labels", tchIndex, L"", tchDesc, COUNTOF(tchDesc)) > 0) {
-            s_tbbMainWnd[i].iString = SendMessage(Globals.hwndToolbar, TB_ADDSTRING, 0, (LPARAM)tchDesc);
-            s_tbbMainWnd[i].fsStyle |= BTNS_AUTOSIZE | BTNS_SHOWTEXT;
+            tbb.iString = SendMessage(Globals.hwndToolbar, TB_ADDSTRING, 0, (LPARAM)tchDesc);
+            tbb.fsStyle |= BTNS_AUTOSIZE | BTNS_SHOWTEXT;
         } else {
-            GetLngString(s_tbbMainWnd[i].idCommand, tchDesc, COUNTOF(tchDesc));
-            s_tbbMainWnd[i].iString = SendMessage(Globals.hwndToolbar, TB_ADDSTRING, 0, (LPARAM)tchDesc); // tooltip
-            s_tbbMainWnd[i].fsStyle &= ~(BTNS_AUTOSIZE | BTNS_SHOWTEXT);
+            GetLngString(tbb.idCommand, tchDesc, COUNTOF(tchDesc));
+            tbb.iString = SendMessage(Globals.hwndToolbar, TB_ADDSTRING, 0, (LPARAM)tchDesc); // tooltip
+            tbb.fsStyle &= ~(BTNS_AUTOSIZE | BTNS_SHOWTEXT);
         }
     }
 
@@ -4526,9 +4526,11 @@ static void _PruneOldDropSnapshots(DWORD maxAgeSecs)
         catch (const std::length_error&) {
             continue;
         }
-        // Never delete our own currently-loaded snapshot.
+        // Never delete our own currently-loaded snapshot, nor one whose comparison failed.
+        int order = 0;
         if (Path_StrgComparePathText(file.c_str(), Paths.CurrentFile.c_str(), NULL, false) != 0 &&
-            Path_StrgComparePathText(file.c_str(), Paths.CurrentFile.c_str(), Paths.ModuleDirectory.c_str(), true) != 0) {
+            Path_ComparePathText(file.c_str(), Paths.CurrentFile.c_str(), Paths.ModuleDirectory.c_str(), &order) == ERROR_SUCCESS &&
+            order != 0) {
             Path_DeleteFilePath(file.c_str());
         }
     } while (FindNextFileW(hFind, &fd));
@@ -4572,7 +4574,13 @@ static bool _RegisterDropSnapshot(LPCWSTR path)
         return !failed;
     }
     for (const std::wstring& registered : s_dropSnapshots) {
-        if (Path_StrgComparePathText(registered.c_str(), path, Paths.ModuleDirectory.c_str(), true) == 0) {
+        int order = 0;
+        DWORD const error = Path_ComparePathText(registered.c_str(), path, Paths.ModuleDirectory.c_str(), &order);
+        if (error != ERROR_SUCCESS) {
+            SetLastError(error);
+            return false;
+        }
+        if (order == 0) {
             return true;
         }
     }
@@ -4600,10 +4608,13 @@ static void _CleanupDropSnapshots(bool dropAll)
     size_t i = 0;
     while (i < s_dropSnapshots.size()) {
         LPCWSTR const path = s_dropSnapshots[i].c_str();
+        // A failed comparison keeps the snapshot: it may be the loaded document under another spelling.
+        int order = 0;
         bool const keep = !dropAll &&
                           !Paths.CurrentFile.empty() &&
                           (Path_StrgComparePathText(path, Paths.CurrentFile.c_str(), NULL, false) == 0 ||
-                           Path_StrgComparePathText(path, Paths.CurrentFile.c_str(), Paths.ModuleDirectory.c_str(), true) == 0);
+                           Path_ComparePathText(path, Paths.CurrentFile.c_str(), Paths.ModuleDirectory.c_str(), &order) != ERROR_SUCCESS ||
+                           order == 0);
         if (keep) {
             ++i;
             continue;
@@ -4667,7 +4678,10 @@ static DWORD _PrepareDropEntry(HDROP drop, UINT index, DropEntry& entry)
         if (copied != length || entry.orig[length] != L'\0') { return ERROR_INVALID_DATA; }
         entry.orig.resize(length);
 
-        DWORD const attrs = Path_GetFileAttributesPath(entry.orig.c_str());
+        WIN32_FILE_ATTRIBUTE_DATA attributes;
+        DWORD const queried = Path_QueryAttributesPath(entry.orig.c_str(), &attributes);
+        if (queried != ERROR_SUCCESS) { return queried; }
+        DWORD const attrs = attributes.dwFileAttributes;
         if (attrs == INVALID_FILE_ATTRIBUTES) { return ERROR_SUCCESS; }
         entry.isDir = (attrs & FILE_ATTRIBUTE_DIRECTORY) != 0;
         if (!entry.isDir) {
@@ -4678,7 +4692,7 @@ static DWORD _PrepareDropEntry(HDROP drop, UINT index, DropEntry& entry)
                 if (!_BuildSnapshotPath(entry.orig.c_str(), index, entry.eff)) {
                     return GetLastError() ? GetLastError() : ERROR_GEN_FAILURE;
                 }
-                if (!CopyFileW(entry.orig.c_str(), entry.eff.c_str(), TRUE)) {
+                if (!Path_CopyFilePath(entry.orig.c_str(), entry.eff.c_str(), true)) {
                     DWORD const copyFailure = GetLastError();
                     return copyFailure ? copyFailure : ERROR_GEN_FAILURE;
                 }
@@ -7271,7 +7285,7 @@ static bool _HandleEditLineManipulation(HWND hwnd, UINT umsg, WPARAM wParam, LPA
     switch (iLoWParam) {
 
     case IDM_EDIT_ENCLOSESELECTION: {
-        static ENCLOSESELDATA data = { 0 };
+        static ENCLOSESELDATA data = {};
         if (EditEncloseSelectionDlg(hwnd, &data)) {
             EditEncloseSelection(data.pwsz1, data.pwsz2);
         }
@@ -7355,7 +7369,7 @@ static bool _HandleEditLineManipulation(HWND hwnd, UINT umsg, WPARAM wParam, LPA
 
 
     case IDM_EDIT_MODIFYLINES: {
-        static ENCLOSESELDATA data = { 0 };
+        static ENCLOSESELDATA data = {};
         if (EditModifyLinesDlg(hwnd, &data)) {
             EditModifyLines(&data);
         }
@@ -7492,7 +7506,7 @@ static bool _HandleEditLineManipulation(HWND hwnd, UINT umsg, WPARAM wParam, LPA
 
 
     case IDM_EDIT_INSERT_TAG: {
-        static ENCLOSESELDATA data = { 0 };
+        static ENCLOSESELDATA data = {};
         UINT repeat = 1;
         if (EditInsertTagDlg(hwnd, &data, &repeat)) {
             while (repeat > 0) {
@@ -7620,7 +7634,7 @@ static bool _HandleEditTextTransform(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM
 
 
     case IDM_EDIT_STREAMCOMMENT: {
-        static ENCLOSESELDATA data = { 0 };
+        static ENCLOSESELDATA data = {};
         Lexer_GetStreamCommentStrgs(data.pwsz1, data.pwsz2, ENCLDATA_SIZE);
         if (StrIsNotEmpty(data.pwsz1)) {
             EditEncloseSelection(data.pwsz1, data.pwsz2);
@@ -9435,7 +9449,7 @@ LRESULT MsgCommand(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam)
     #if defined(HAVE_DYN_LOAD_LIBS_MUI_LNGS)
     bool const bIsLngMenuCmd = ((iLoWParam >= IDS_MUI_LANG_EN_US) && (iLoWParam < (IDS_MUI_LANG_EN_US + MuiLanguages_CountOf())));
     if (bIsLngMenuCmd) {
-        FindReplaceDlgRestore restore = { 0 };
+        FindReplaceDlgRestore restore = {};
         bool const bHadFindReplace = FindReplaceCaptureDialog(&restore);
 
         if (!DynamicLanguageMenuCmd(iLoWParam)) {
@@ -9452,7 +9466,7 @@ LRESULT MsgCommand(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam)
     }
     #endif
 
-    bool const bIsThemesMenuCmd = ((iLoWParam >= IDM_THEMES_FACTORY_RESET) && (iLoWParam < (int)(IDM_THEMES_FACTORY_RESET + ThemeItems_CountOf())));
+    bool const bIsThemesMenuCmd = ((iLoWParam >= IDM_THEMES_FACTORY_RESET) && (iLoWParam < IDM_THEMES_FACTORY_RESET + ThemeItems_CountOf()));
     if (bIsThemesMenuCmd) {
         if (iLoWParam == IDM_THEMES_FACTORY_RESET) {
             if (!IsYesOkay(InfoBoxLng(MB_OKCANCEL | MB_ICONWARNING, Constants.SuppressKey.MsgResetScheme, IDS_MUI_WARN_STYLE_RESET))) {
@@ -10470,7 +10484,7 @@ static void _HandleAutoCloseTags()
                 --pCur;
             }
 
-            int  cchIns = 2;
+            size_t cchIns = 2;
             char replaceBuf[SMALL_BUFFER];
             StringCchCopyA(replaceBuf, COUNTOF(replaceBuf), "</");
 
@@ -11185,7 +11199,7 @@ LRESULT MsgNotify(HWND hwnd, WPARAM wParam, LPARAM lParam)
             break;
 
         case TBN_GETBUTTONINFO: {
-            if (((LPTBNOTIFY)lParam)->iItem < COUNTOF(s_tbbMainWnd)) {
+            if (static_cast<size_t>(((LPTBNOTIFY)lParam)->iItem) < COUNTOF(s_tbbMainWnd)) {
                 WCHAR tch[SMALL_BUFFER] = { L'\0' };
                 GetLngString(s_tbbMainWnd[((LPTBNOTIFY)lParam)->iItem].idCommand, tch, COUNTOF(tch));
                 StringCchCopyN(((LPTBNOTIFY)lParam)->pszText, ((LPTBNOTIFY)lParam)->cchText, tch, ((LPTBNOTIFY)lParam)->cchText);
@@ -12354,7 +12368,7 @@ static void  _UpdateStatusbarDelayed(bool bForceRedraw)
         return;
     }
 
-    static sectionTxt_t tchStatusBar[STATUS_SECTOR_COUNT] = { L'\0' };
+    static sectionTxt_t tchStatusBar[STATUS_SECTOR_COUNT] = {};
 
     // ------------------------------------------------------
     // common calculations
@@ -12591,7 +12605,7 @@ static void  _UpdateStatusbarDelayed(bool bForceRedraw)
                 static char chSeBuf[LARGE_BUFFER] = { '\0' };
                 static WCHAR wchSelBuf[LARGE_BUFFER] = { L'\0' };
                 DocPos const iSelLen = SciCall_GetSelText(NULL);
-                if (iSelLen < COUNTOF(chSeBuf)) { // should be fast !
+                if (static_cast<size_t>(iSelLen) < COUNTOF(chSeBuf)) { // should be fast !
                     SciCall_GetSelText(chSeBuf);
                     //~StrDelChrA(chExpression, " \r\n\t\v");
                     StrDelChrA(chSeBuf, "\r\n");
