@@ -228,7 +228,7 @@ With this in place, the "Don't display this message again" checkbox in that dial
 
 ### What regex syntax does Find/Replace use?
 
-**PCRE2 10.47** — full Perl-compatible regex, including multi-line matches, lookarounds, named groups (`(?<name>…)`), Unicode property escapes, and non-greedy quantifiers. This is a major upgrade from Notepad2's single-line basic regex.
+**PCRE2** — full Perl-compatible regex, including multi-line matches, lookarounds, named groups (`(?<name>…)`), Unicode property escapes, and non-greedy quantifiers. This is a major upgrade from Notepad2's single-line basic regex.
 
 Replacement back-references: `$0`–`$99`, `\0`–`\9`, `${name}`, `${+name}`. Transform-backslashes also handles `\n`, `\t`, `\xHH`, `\uHHHH`. The legacy Notepad2 forms `\1`–`\9` and `\(…\)` keep working too.
 

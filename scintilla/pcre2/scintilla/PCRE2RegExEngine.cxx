@@ -4,7 +4,7 @@
  * @brief integrate PCRE2 regex engine for Scintilla library
  *        (Scintilla Lib is copyright 1998-2017 by Neil Hodgson <neilh@scintilla.org>)
  *
- *        uses PCRE2 - Perl Compatible Regular Expressions (v10.47)
+ *        uses PCRE2 - Perl Compatible Regular Expressions (version: ../version.txt)
  *        https://github.com/PCRE2Project/pcre2
  *
  *        Replaces Oniguruma (archived April 2025)
