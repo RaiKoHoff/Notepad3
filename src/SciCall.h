@@ -629,9 +629,9 @@ DeclareSciCallR2(FindColumn, FINDCOLUMN, DocPos, DocLn, line, DocPos, column);
 DeclareSciCallR2(CountCharacters, COUNTCHARACTERS, DocPos, DocPos, startpos, DocPos, endpos);
 DeclareSciCallR2(PositionRelative, POSITIONRELATIVE, DocPos, DocPos, startpos, DocPos, relative);
 
-DeclareSciCallR0(GetDirectPointer, GETDIRECTPOINTER, const char *const);
-DeclareSciCallR0(GetCharacterPointer, GETCHARACTERPOINTER, const char *const);
-DeclareSciCallR2(GetRangePointer, GETRANGEPOINTER, char *const, DocPos, start, DocPos, length);
+DeclareSciCallR0(GetDirectPointer, GETDIRECTPOINTER, const char *);
+DeclareSciCallR0(GetCharacterPointer, GETCHARACTERPOINTER, const char *);
+DeclareSciCallR2(GetRangePointer, GETRANGEPOINTER, char *, DocPos, start, DocPos, length);
 
 DeclareSciCallR2(GetLine, GETLINE, DocPos, DocLn, line, const char*, text);
 DeclareSciCallR2(GetCurLine, GETCURLINE, DocPos, unsigned int, length, const char*, text); // NULL: w/o terminating '\0' (SCI v515)

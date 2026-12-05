@@ -156,7 +156,7 @@ SETTINGS2_T Settings2{};
 PATHS_T Paths{};
 
 FOCUSEDVIEW_T  FocusedView = { 0 };
-FILEWATCHING_T FileWatching = { 0 };
+FILEWATCHING_T FileWatching = {};
 
 // set by InitScintillaHandle()
 HWND      g_hwndEditWindow = NULL; 
@@ -251,12 +251,6 @@ static LPCSTR  const s_pszTinyExprModePrefixA[TE_OUT_MODE_COUNT] = {  "",  "0x",
 static char*    s_SelectionBuffer = NULL;
 
 //~static CONST WCHAR *const s_ToolbarWndClassName = L"NP3_TOOLBAR_CLASS";
-
-static int const INISECTIONBUFCNT = 32; // .ini file load buffer in KB
-
-// ----------------------------------------------------------------------------
-
-const char* const _assert_msg = "Broken UndoRedo-Transaction!";
 
 // ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 // (!) ENSURE  IDT_FILE_NEW -> IDT_VIEW_NEW_WINDOW corresponds to order of Toolbar.bmp
@@ -2647,7 +2641,7 @@ LRESULT CALLBACK MainWndProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam)
     case WM_SYSCOLORCHANGE:
         // update Scintilla colors
         SendMessage(Globals.hwndEdit, WM_SYSCOLORCHANGE, wParam, lParam);
-        // [[FallThrough]]
+        [[fallthrough]];
 
     // Reinitialize theme-dependent values and resize windows
     case WM_THEMECHANGED:
@@ -8856,6 +8850,7 @@ static bool _HandleCmdCommands(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lPara
 
     case CMD_SHIFTESC:
         FileSave(FSF_EndSession);
+        [[fallthrough]];
     case IDT_FILE_EXIT:
         CloseApplication();
         break;
@@ -9681,29 +9676,24 @@ LRESULT MsgUahMenuBar(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam)
         DWORD dwFlags = DT_CENTER | DT_SINGLELINE | DT_VCENTER;
 
         int iTextStateID = 0;
-        int iBackgroundStateID = 0;
         {
             if ((pUDMI->dis.itemState & ODS_INACTIVE) | (pUDMI->dis.itemState & ODS_DEFAULT)) {
                 // normal display
                 iTextStateID = MPI_NORMAL;
-                iBackgroundStateID = MPI_NORMAL;
             }
             if (pUDMI->dis.itemState & ODS_HOTLIGHT) {
                 // hot tracking
                 iTextStateID = MPI_HOT;
-                iBackgroundStateID = MPI_HOT;
                 pbrBackground = &Globals.hbrDarkModeBkgHotBrush;
             }
             if (pUDMI->dis.itemState & ODS_SELECTED) {
                 // clicked -- MENU_POPUPITEM has no state for this, though MENU_BARITEM does
                 iTextStateID = MPI_HOT;
-                iBackgroundStateID = MPI_HOT;
                 pbrBackground = &Globals.hbrDarkModeBkgSelBrush;
             }
             if ((pUDMI->dis.itemState & ODS_GRAYED) || (pUDMI->dis.itemState & ODS_DISABLED)) {
                 // disabled / grey text
                 iTextStateID = MPI_DISABLED;
-                iBackgroundStateID = MPI_DISABLED;
             }
             if (pUDMI->dis.itemState & ODS_NOACCEL) {
                 dwFlags |= DT_HIDEPREFIX;
@@ -10685,6 +10675,7 @@ static inline void _HandleDeleteCheck(const SCNotification* const scn)
             case '{':
                 if (chrAfter == '}')
                     bDelPair = true;
+                break;
             case '(':
                 if (chrAfter == ')')
                     bDelPair = true;
@@ -11159,7 +11150,6 @@ static LRESULT _MsgNotifyFromEdit(HWND hwnd, const SCNotification* const scn)
 //
 //  !!! Set correct SCI_SETMODEVENTMASK in _InitializeSciEditCtrl()
 //
-static bool s_mod_ctrl_pressed = false;
 static bool s_tb_reset_already = false;
 
 LRESULT MsgNotify(HWND hwnd, WPARAM wParam, LPARAM lParam)
@@ -11251,6 +11241,7 @@ LRESULT MsgNotify(HWND hwnd, WPARAM wParam, LPARAM lParam)
                 break;
             }
         }
+        break;
 
         default:
             break;
@@ -11444,7 +11435,7 @@ DWORD ParseCommandLine()
     while (bContinue && ExtractFirstArgument(lp3, lp1, lp2, (int)len)) {
         // options
         size_t const lp3_len = StringCchLen(lp3, len);
-        bIsFileArg = bIsFileArg || (lp3[0] == L'"') && (lp3[lp3_len - 1] == L'"');
+        bIsFileArg = bIsFileArg || ((lp3[0] == L'"') && (lp3[lp3_len - 1] == L'"'));
         if (!bIsFileArg && (lp1[0] == L'+') && (lp1[1] == L'\0')) {
             Globals.CmdLnFlag_MultiFileArg = 2;
             bIsFileArg = true;
@@ -12556,6 +12547,7 @@ static void  _UpdateStatusbarDelayed(bool bForceRedraw)
     if (bShowStatusbar && g_iStatusbarVisible[STATUS_SELCTLINES]) {
         static bool s_bIsSelectionEmpty = true;
         static DocLn s_iLinesSelected = -1;
+        static bool s_bIsMultiSelection = false;
 
         DocLn const iLineStart = SciCall_LineFromPosition(iSelStart);
         DocLn const iLineEnd = SciCall_LineFromPosition(iSelEnd);
@@ -12563,8 +12555,8 @@ static void  _UpdateStatusbarDelayed(bool bForceRedraw)
 
         DocLn const iLinesSelected = ((iSelStart != iSelEnd) && (iStartOfLinePos != iSelEnd)) ? ((iLineEnd - iLineStart) + 1) : (iLineEnd - iLineStart);
 
-        if (bForceRedraw || ((s_bIsSelectionEmpty != bIsSelectionEmpty) || (s_iLinesSelected != iLinesSelected))) {
-            static bool s_bIsMultiSelection = false;
+        if (bForceRedraw || ((s_bIsSelectionEmpty != bIsSelectionEmpty) || (s_iLinesSelected != iLinesSelected))
+            || (s_bIsMultiSelection != bIsMultiSelection)) {
             static WCHAR tchLinesSelected[32] = { L'\0' };
             if (bIsSelectionEmpty || bIsMultiSelection) {
                 tchLinesSelected[0] = L'-';
@@ -12751,7 +12743,6 @@ static void  _UpdateStatusbarDelayed(bool bForceRedraw)
         int const eol_mode = SciCall_GetEOLMode();
 
         if (bForceRedraw || (s_iEOLMode != eol_mode)) {
-            static WCHAR tchEOL[16] = { L'\0' };
             if (eol_mode == SC_EOL_LF) {
                 StringCchPrintf(tchStatusBar[STATUS_EOLMODE], txtWidth, (Globals.bDocHasInconsistentEOLs ? _LFi_f : _LF_f),
                                 g_mxSBPrefix[STATUS_EOLMODE], g_mxSBPostfix[STATUS_EOLMODE]);

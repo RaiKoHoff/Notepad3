@@ -57,7 +57,7 @@ Use the default solution target for integration, as CI does. If a narrower targe
 
 No working repository-wide clang-tidy, compilation-database, or sanitizer recipe is established by this guide. Tool availability alone is not a passing analysis run; report such checks as unrun unless configured and exercised for the affected code.
 
-- `/p:RunCodeAnalysis=true` on the isolated `ClCompile` above writes its findings to `*.nativecodeanalysis.xml` files in `IntDir`, not to the build log; a clean log does not mean no findings. Evidence: a Release x64 run in the working tree based on `7f6eb0011` logged no `C6`/`C26` warnings, while its XML files held 29 defects.
+- `/p:RunCodeAnalysis=true` on the isolated `ClCompile` above writes its findings to `*.nativecodeanalysis.xml` files in `IntDir`, not to the build log; a clean log does not mean no findings. A unit that fails to compile keeps its earlier XML, so check the exit status before trusting the files. Evidence: a Release x64 run in the working tree based on `7f6eb0011` logged no `C6`/`C26` warnings, while its XML files held 29 defects; while `src\Dialogs.cpp` failed to compile, its XML still reported a fallthrough that had already been annotated.
 - A clang-cl compile check (`/p:PlatformToolset=ClangCL`) needs the environment variable `_CL_=-Wno-unused-command-line-argument`: clang-cl ignores the project's `/GT`, and `/WX` turns that warning into an error. Add `-Wno-error` to see every warning rather than stopping at the first. Evidence: same working tree; the first run's only error was `argument unused during compilation: '/GT'`.
 
 ## Python environment

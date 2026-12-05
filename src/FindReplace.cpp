@@ -1490,7 +1490,7 @@ static INT_PTR CALLBACK EditFindReplaceDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
                     SendDlgItemMessage(hwnd, LOWORD(wParam), CB_SETCURSEL, (WPARAM)cursel, 0);
                 }
             }
-            // [fallthrough]
+            [[fallthrough]];
             case CBN_SELENDOK:
             case CBN_EDITCHANGE:
                 bFndPatternChanged = (LOWORD(wParam) == IDC_FINDTEXT);
@@ -1740,6 +1740,7 @@ static INT_PTR CALLBACK EditFindReplaceDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
         case IDC_REPLACEALL:
         case IDC_REPLACEINSEL:
             Globals.iReplacedOccurrences = 0;
+            [[fallthrough]];
         case IDOK:
         case IDC_FINDPREV:
         case IDACC_SELTONEXT:

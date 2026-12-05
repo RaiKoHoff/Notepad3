@@ -407,6 +407,17 @@ try {
         throw 'Missing recent file result migration'
     }
 
+    $start = $source.IndexOf('static inline void _HandleDeleteCheck(', [StringComparison]::Ordinal)
+    if ($start -lt 0) { throw 'Missing _HandleDeleteCheck' }
+    $body = $source.IndexOf('{', $start)
+    $end = [regex]::Match($source.Substring($body), '(?m)^}')
+    if (!$end.Success) { throw 'Missing _HandleDeleteCheck end' }
+    Set-Content -LiteralPath (Join-Path $temp 'HandleDeleteCheck.inc') -Encoding utf8 -Value $source.Substring($start, $body + $end.Index + 1 - $start)
+    & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl /nologo /utf-8 /O2 /MT /W4 /WX /std:c++20 /EHsc /DUNICODE /D_UNICODE /I`"$temp`" `"$PSScriptRoot\TestDeleteCheck.cpp`" /Fe:TestDeleteCheck.exe"
+    if ($LASTEXITCODE -ne 0) { throw 'Delete-pair test build failed' }
+    & (Join-Path $temp 'TestDeleteCheck.exe')
+    if ($LASTEXITCODE -ne 0) { throw "Delete-pair tests failed: $LASTEXITCODE" }
+
     if ($source.Contains('static bool _SetToolbarBitmapPath(std::wstring& target, LPCWSTR path)')) {
     $toolbarFunctions = foreach ($signature in @('static bool _SetToolbarBitmapPath(', 'static void _UpdateToolbarBitmapVariant(', 'bool SelectExternalToolBar(', 'static HBITMAP _LoadConfiguredToolbarBitmap(')) {
         $start = $source.IndexOf($signature, [StringComparison]::Ordinal)

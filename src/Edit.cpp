@@ -900,11 +900,6 @@ void EditDetectEOLMode(LPCSTR lpData, size_t cbData, EditFileIOStatus* const sta
     DocLn lineCountCR = 0;
     DocLn lineCountLF = 0;
 
-    // tools/GenerateTable.py
-    static const uint8_t eol_table[16] = {
-        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 2, 0, 0, // 00 - 0F
-    };
-
     const uint8_t* ptr = (const uint8_t*)lpData;
     // No NULL-terminated requirement for *ptr == '\n'
     const uint8_t* const end = (const uint8_t*)lpData + cbData - 1;
@@ -4479,7 +4474,7 @@ void EditToggleLineCommentsExtended(LPCWSTR pwszComment, bool bInsertAtStart)
             switch (iAction) {
             case 0:
                 iAction = 2;
-                // fall through
+                [[fallthrough]];
             case 2:
                 SciCall_SetTargetRange(iIndentPos, iSelPos);
                 Sci_ReplaceTargetTestChgHist(0, "");
@@ -4494,7 +4489,7 @@ void EditToggleLineCommentsExtended(LPCWSTR pwszComment, bool bInsertAtStart)
             switch (iAction) {
             case 0:
                 iAction = 1;
-                // fall through
+                [[fallthrough]];
             case 1: {
                 DocPos const iPos = SciCall_FindColumn(iLine, iCommentCol);
                 SciCall_InsertText(iPos, mszComment);
@@ -8181,7 +8176,6 @@ inline bool _FoldToggleNode(const DocLn ln, const FOLD_ACTION action)
 
 void EditFoldPerformAction(DocLn ln, int mode, FOLD_ACTION action)
 {
-    bool fToggled = false;
     if (action == SNIFF) {
         action = SciCall_GetFoldExpanded(ln) ? FOLD : EXPAND;
     }
@@ -8208,11 +8202,11 @@ void EditFoldPerformAction(DocLn ln, int mode, FOLD_ACTION action)
                 return;
             }
             if (fHeader && (lv == lvNode || (lv > lvNode && mode & FOLD_CHILDREN))) {
-                fToggled |= _FoldToggleNode(ln, action);
+                _FoldToggleNode(ln, action);
             }
         }
     } else {
-        fToggled = _FoldToggleNode(ln, action);
+        _FoldToggleNode(ln, action);
     }
 }
 

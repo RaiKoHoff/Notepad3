@@ -5177,8 +5177,6 @@ INT_PTR CALLBACK Style_CustomizeSchemesDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
     static PEDITLEXER pCurrentLexer = NULL;
     static PEDITSTYLE pCurrentStyle = NULL;
     static int        iCurStyleIdx  = -1;
-    static HBRUSH     hbrFore = { 0 };
-    static HBRUSH     hbrBack = { 0 };
     static bool       bIsStyleSelected = false;
     static bool       bWarnedNoIniFile = false;
     static int        iDMHighliteContrast = 75;
@@ -5900,9 +5898,6 @@ HWND Style_CustomizeSchemesDlg(HWND hwnd)
 
 INT_PTR CALLBACK Style_SelectLexerDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
 {
-    static int cxClient = 0;
-    static int cyClient = 0;
-
     static HWND hwndLV = NULL;
 
     static PEDITLEXER pDefaultLexer = NULL;

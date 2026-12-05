@@ -160,6 +160,22 @@ int main(void)
         DeleteObject(monochrome);
     }
 
+    // Downsampling 4096 -> 4 with Lanczos8 needs a 512 KiB horizontal weight table; the
+    // capped heap refuses it while the smaller horizontal buffers still fit.
+    BITMAPINFO wideInfo = BitmapInfo(4096, 1);
+    void* wideBits = NULL;
+    HBITMAP wide = CreateDIBSection(dc, &wideInfo, DIB_RGB_COLORS, &wideBits, NULL, 0);
+    HANDLE cappedHeap = HeapCreate(0, 0, 400 * 1024);
+    CHECK(wide != NULL && cappedHeap != NULL);
+    if (wide && cappedHeap) {
+        Globals.hndlProcessHeap = cappedHeap;
+        CHECK(CreateResampledBitmap(dc, wide, 4, 1, STOCK_FILTER_LANCZOS8) == NULL);
+        CHECK(GetLastError() == E_RESAMPLE_ERROR);
+        Globals.hndlProcessHeap = GetProcessHeap();
+    }
+    if (cappedHeap) { HeapDestroy(cappedHeap); }
+    if (wide) { DeleteObject(wide); }
+
     SelectObject(dc, oldBitmap);
     DeleteObject(source);
     DeleteObject(reference);

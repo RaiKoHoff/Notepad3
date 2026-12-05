@@ -42,7 +42,7 @@ void Lexer_GetStreamCommentStrgs(LPWSTR beg_out, LPWSTR end_out, size_t maxlen)
                 break;
             }
         }
-        // [[fallthrough]] // -> XML
+        [[fallthrough]]; // -> XML
         case SCLEX_XML:
             SET_STREAMCOMMENT_STRG(L"<!--", L"-->");
             break;
@@ -65,6 +65,7 @@ void Lexer_GetStreamCommentStrgs(LPWSTR beg_out, LPWSTR end_out, size_t maxlen)
         // ------------------
         case SCLEX_CONTAINER:
             assert("SciCall_GetLexer() UNDEFINED!" && 0);
+            [[fallthrough]];
         // ------------------
         case SCLEX_NULL:
         case SCLEX_APDL:
@@ -160,6 +161,7 @@ bool Lexer_GetLineCommentStrg(LPWSTR pre_out, size_t maxlen)
         // ------------------
         case SCLEX_CONTAINER:
             assert("SciCall_GetLexer() UNDEFINED!" && 0);
+            [[fallthrough]];
         // ------------------
         case SCLEX_NULL:
         case SCLEX_CSS:
@@ -176,6 +178,7 @@ bool Lexer_GetLineCommentStrg(LPWSTR pre_out, size_t maxlen)
                 SET_COMMENT_STRG(L"#", false);
             }
         }
+        [[fallthrough]];
         case SCLEX_XML:
         default:
             SET_COMMENT_STRG(L"", false);

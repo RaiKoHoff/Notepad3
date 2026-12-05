@@ -447,7 +447,7 @@ BOOL _resample(BYTE *ibuf, LONG iw, LONG ih, BYTE *obuf, LONG ow, LONG oh, PFN_F
     h_count  = (LONG *)AllocMem((size_t)ow * sizeof(int), HEAP_ZERO_MEMORY);                      /* how may contributions for the target pixel */
     h_wsum   = (double *)AllocMem((size_t)ow * sizeof(double), HEAP_ZERO_MEMORY);                 /* sum of the weights for the target pixel */
 
-    if (!(h_weight && h_pixel || h_count || h_wsum)) {
+    if (!(h_weight && h_pixel && h_count && h_wsum)) {
         goto Cleanup;
     }
 

@@ -484,7 +484,7 @@ CASE_WM_CTLCOLOR_SET:
             if (IsButtonChecked(hwnd, IDC_INFOBOXCHECK) && StrIsNotEmpty(lpMsgBox->lpstrSetting) && Globals.bCanSaveIniFile) {
                 IniFileSetLong(Paths.IniFile.c_str(), Constants.SectionSuppressedMessages, lpMsgBox->lpstrSetting, LOWORD(wParam));
             }
-            //[FallThrough] - buttons to be disabled
+            [[fallthrough]]; // buttons to be disabled
         case IDABORT:
         case IDCLOSE:
         case IDCANCEL:
@@ -1131,7 +1131,6 @@ INT_PTR CALLBACK AboutDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam
     static char pAboutResource[8192] = { '\0' };
     static char* pAboutInfo = NULL;
     static UINT dpi = USER_DEFAULT_SCREEN_DPI;
-    static HBRUSH hbrBkgnd = NULL;
 
     switch (umsg) {
     case WM_INITDIALOG: {
@@ -6130,7 +6129,6 @@ void SetWindowTitle(HWND hwnd, LPCWSTR filePath, const TITLEPROPS_T properties, 
 {
     static TITLEPROPS_T s_properties = { 0 };
     static WCHAR        s_compTitleExcerpt[MIDSZ_BUFFER] = { L'\0' };
-    static size_t       s_hashFileName = 0;
 
     bool bExcerptChanged = false;
     bool bFilePathChanged = false;
@@ -6597,6 +6595,8 @@ void ResizeDlg_InitEx(HWND hwnd, int cxFrame, int cyFrame, int nIdGrip, RSZ_DLG_
             break;
         case RSZ_ONLY_Y:
             pm->mmiPtMaxX = pm->mmiPtMinX;
+            break;
+        default:
             break;
         }
 
@@ -7541,8 +7541,6 @@ INT_PTR CALLBACK FontDialogHookProc(
 ) {
     UNREFERENCED_PARAMETER(wParam);
 
-    static UINT dpi = USER_DEFAULT_SCREEN_DPI;
-
     switch (uiMsg) {
 
     case WM_INITDIALOG: {
@@ -7569,7 +7567,6 @@ INT_PTR CALLBACK FontDialogHookProc(
         //SendMessage(GetDlgItem(hdlg, stc5), WM_GETTEXT, (WPARAM)30, (LPARAM)buf);
         //SendMessage(GetDlgItem(hdlg, stc5), WM_SETTEXT, 0, (LPARAM)buf);
 
-        dpi = Scintilla_GetWindowDPI(hdlg);
 
 
         const CHOOSEFONT *const pChooseFont = ((CHOOSEFONT *)lParam);
@@ -7626,8 +7623,6 @@ INT_PTR CALLBACK FontDialogHookProc(
 #endif
 
     case WM_DPICHANGED: {
-        dpi = LOWORD(wParam);
-        //dpi.y = HIWORD(wParam);
         ResizeDlg_DPIChanged(hdlg, (RECT*)lParam, LOWORD(wParam));
         int const ctl[] = { cmb1, cmb2, cmb3, cmb4, cmb5 };
         for (int i = 0; i < COUNTOF(ctl); ++i) {
@@ -7657,8 +7652,6 @@ INT_PTR CALLBACK ColorDialogHookProc(
 ) {
     UNREFERENCED_PARAMETER(wParam);
 
-    static UINT dpi = USER_DEFAULT_SCREEN_DPI;
-
     switch (uiMsg) {
 
     case WM_INITDIALOG: {
@@ -7683,7 +7676,6 @@ INT_PTR CALLBACK ColorDialogHookProc(
             }
         }
 #endif
-        dpi = Scintilla_GetWindowDPI(hdlg);
 
         const CHOOSECOLOR *const pChooseColor = ((CHOOSECOLOR *)lParam);
         if (pChooseColor && pChooseColor->lCustData) {
@@ -7731,8 +7723,6 @@ INT_PTR CALLBACK ColorDialogHookProc(
 #endif
 
     case WM_DPICHANGED: {
-        dpi = LOWORD(wParam);
-        //dpi.y = HIWORD(wParam);
         ResizeDlg_DPIChanged(hdlg, (RECT*)lParam, LOWORD(wParam));
         int const ctl[] = { COLOR_ADD, COLOR_MIX, IDOK, IDCANCEL };
         for (int i = 0; i < COUNTOF(ctl); ++i) {

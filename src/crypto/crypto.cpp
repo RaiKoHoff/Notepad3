@@ -509,7 +509,7 @@ int ReadAndDecryptFile(HWND hwnd, HANDLE hFile, size_t fileSize, void** result, 
                     memcpy(masterFileKey, &rawdata[MASTER_KEY_OFFSET + sizeof(masterFileIV)], sizeof(masterFileKey));
                     hasMasterFileKey = true;
 
-                // fall through
+                [[fallthrough]];
                 case FILEKEY_FORMAT:
                 {
                     bool haveFileKey = ReadFileKey(hwnd, scheme == MASTERKEY_FORMAT);
