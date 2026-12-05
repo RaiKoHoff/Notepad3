@@ -4734,6 +4734,8 @@ bool Style_SelectColor(HWND hwnd,bool bForeGround,LPWSTR lpszStyle,int cchStyle,
 //
 void Style_SetStyles(HWND hwnd, const int iStyle, LPCWSTR lpszStyle, const float fBaseFontSize)
 {
+    UNREFERENCED_PARAMETER(hwnd);
+
     bool const bIsDefaultStyle = (iStyle == STYLE_DEFAULT);
 
     if (!bIsDefaultStyle && StrIsEmpty(lpszStyle)) {
@@ -4793,7 +4795,7 @@ void Style_SetStyles(HWND hwnd, const int iStyle, LPCWSTR lpszStyle, const float
     if (iStyle != STYLE_INDENTGUIDE) {
         float fFontSize = fBaseFontSize;
         Style_StrGetSizeFloatEx(lpszStyle, &fFontSize);
-        SendMessage(hwnd, SCI_STYLESETSIZEFRACTIONAL, iStyle, f2int(fFontSize * SC_FONT_SIZE_MULTIPLIER));
+        SciCall_StyleSetSizeFractional(iStyle, f2int(fFontSize * SC_FONT_SIZE_MULTIPLIER));
     }
     else {
         float fWidth = 1.0;
@@ -4812,9 +4814,9 @@ void Style_SetStyles(HWND hwnd, const int iStyle, LPCWSTR lpszStyle, const float
 
     // Character Set
     if (Style_StrGetCharSet(lpszStyle, &iValue)) {
-        SendMessage(hwnd, SCI_STYLESETCHARACTERSET, iStyle, (LPARAM)iValue);
+        SciCall_StyleSetCharacterSet(iStyle, iValue);
     } else if (bIsDefaultStyle) {
-        SendMessage(hwnd, SCI_STYLESETCHARACTERSET, iStyle, (LPARAM)SC_CHARSET_DEFAULT);
+        SciCall_StyleSetCharacterSet(iStyle, SC_CHARSET_DEFAULT);
     }
 
     COLORREF dColor = 0L;
@@ -4840,27 +4842,27 @@ void Style_SetStyles(HWND hwnd, const int iStyle, LPCWSTR lpszStyle, const float
 
     // Underline
     if (Style_StrHasAttribute(lpszStyle, FontEffects[FE_UNDERLINE])) {
-        SendMessage(hwnd, SCI_STYLESETUNDERLINE, iStyle, (LPARAM)true);
+        SciCall_StyleSetUnderline(iStyle, true);
     } else if (bIsDefaultStyle) {
-        SendMessage(hwnd, SCI_STYLESETUNDERLINE, iStyle, (LPARAM)false);
+        SciCall_StyleSetUnderline(iStyle, false);
     }
     // StrikeOut
     if (Style_StrHasAttribute(lpszStyle, FontEffects[FE_STRIKEOUT])) {
-        SendMessage(hwnd, SCI_STYLESETSTRIKE, iStyle, (LPARAM)true);
+        SciCall_StyleSetStrike(iStyle, true);
     } else if (bIsDefaultStyle) {
-        SendMessage(hwnd, SCI_STYLESETSTRIKE, iStyle, (LPARAM)false);
+        SciCall_StyleSetStrike(iStyle, false);
     }
     // EOL Filled
     if (Style_StrHasAttribute(lpszStyle, FontEffects[FE_EOLFILLED])) {
-        SendMessage(hwnd, SCI_STYLESETEOLFILLED, iStyle, (LPARAM)true);
+        SciCall_StyleSetEOLFilled(iStyle, true);
     } else if (bIsDefaultStyle) {
-        SendMessage(hwnd, SCI_STYLESETEOLFILLED, iStyle, (LPARAM)false);
+        SciCall_StyleSetEOLFilled(iStyle, false);
     }
     // Case
     if (Style_StrGetCase(lpszStyle, &iValue)) {
-        SendMessage(hwnd, SCI_STYLESETCASE, iStyle, (LPARAM)iValue);
+        SciCall_StyleSetCase(iStyle, iValue);
     } else if (bIsDefaultStyle) {
-        SendMessage(hwnd, SCI_STYLESETCASE, iStyle, (LPARAM)SC_CASE_MIXED);
+        SciCall_StyleSetCase(iStyle, SC_CASE_MIXED);
     }
 }
 

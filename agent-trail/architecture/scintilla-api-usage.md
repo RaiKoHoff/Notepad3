@@ -12,6 +12,12 @@ Constraints for first-party Scintilla calls and native zoom call-tip positioning
 
 Evidence: source inspection of the working tree based on `d9cc3ac61c224ed7aebd199819f169fa5acd90a`; runtime parity was not tested.
 
+## Wrapper consistency
+
+- After changing `scintilla\include\Scintilla.iface` or a `DeclareSciCall*` line in `src\SciCall.h`, run [`check_scicall.py`](../../Build/scripts/check_scicall.py) (also step 3 of [`RegenerateFromIface.cmd`](../../scintilla/scripts/RegenerateFromIface.cmd)). It exits 1 when a wrapper's wParam/lParam slots or void return differ from the iface, or when a wrapper's message is not in the iface; the compiler catches neither, because the macros cast every argument.
+
+Evidence: on the `src\SciCall.h` of `14fe79ce4`, the checker exited 1 for `SciCall_StyleSetCharacterSet` (style slot missing) and for `SCI_ISIMEOPEN` / `SCI_ISIMEMODECJK`, which no Scintilla code handles.
+
 ## Reading document text
 
 - Prefer one `SciCall_GetRangePointer(start, len)` per line or range over a `SciCall_GetCharAt` loop (one message per byte). The pointer is valid only until the next document modification; reacquire it after any edit.

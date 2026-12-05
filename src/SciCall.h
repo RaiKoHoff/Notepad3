@@ -47,12 +47,14 @@
 *
 *******************************************************************************/
 
-#define SCI_DIRECTFUNCTION_INTERFACE 1  // disable for asynchronous operation
+#define SCI_DIRECTFUNCTION_INTERFACE 1  // disable to route SciCall() through SendMessage
 
 
 #pragma once
 #ifndef _NP3_SCICALL_H_
 #define _NP3_SCICALL_H_
+
+#include <cassert>
 
 #include "Scintilla.h"
 #include "TypeDefs.h"
@@ -64,10 +66,13 @@
 extern HWND   g_hwndEditWindow;
 extern HANDLE g_hndlScintilla;
 
+// Zero until InitScintillaHandle(), so harnesses with a stubbed direct function skip the check.
+inline DWORD g_dwScintillaThreadId = 0;
 
 inline void InitScintillaHandle(HWND hwnd) {
     g_hwndEditWindow = hwnd;
     g_hndlScintilla = (HANDLE)SendMessage(hwnd, SCI_GETDIRECTPOINTER, 0, 0);
+    g_dwScintillaThreadId = GetWindowThreadProcessId(hwnd, NULL);
 }
 
 
@@ -78,10 +83,12 @@ inline void InitScintillaHandle(HWND hwnd) {
 #ifdef SCI_DIRECTFUNCTION_INTERFACE
 
 extern "C" LRESULT WINAPI Scintilla_DirectFunction(HANDLE, UINT, WPARAM, LPARAM);
-#define SciCall(m, w, l) Scintilla_DirectFunction(g_hndlScintilla, (m), (w), (l))
+// The exported direct functions do not check the calling thread; other threads must use SciCall_SendMsg.
+#define SciCallAssertThread() assert(!g_dwScintillaThreadId || (g_dwScintillaThreadId == GetCurrentThreadId()))
+#define SciCall(m, w, l) (SciCallAssertThread(), Scintilla_DirectFunction(g_hndlScintilla, (m), (w), (l)))
 
 extern "C" LRESULT WINAPI Scintilla_DirectStatusFunction(HANDLE, UINT, WPARAM, LPARAM, LPINT);
-#define SciCallEx(m, w, l, i) Scintilla_DirectStatusFunction(g_hndlScintilla, (m), (w), (l), (i))
+#define SciCallEx(m, w, l, i) (SciCallAssertThread(), Scintilla_DirectStatusFunction(g_hndlScintilla, (m), (w), (l), (i)))
 
 #else
 
@@ -181,7 +188,7 @@ DeclareSciCallV1(SetCommandEvents, SETCOMMANDEVENTS, bool, flag);
 // Code Page
 DeclareSciCallR0(GetCodePage, GETCODEPAGE, int);
 DeclareSciCallV1(SetCodePage, SETCODEPAGE, int, cp);
-DeclareSciCallV1(StyleSetCharacterSet, STYLESETCHARACTERSET, int, cs);
+DeclareSciCallV2(StyleSetCharacterSet, STYLESETCHARACTERSET, int, style, int, cs);
 // Divers
 DeclareSciCallR0(GetMargins, GETMARGINS, int);
 DeclareSciCallV1(SetMargins, SETMARGINS, int, nmarg);
@@ -1090,8 +1097,6 @@ DeclareSciCallR0(GetUndoSelectionHistory, GETUNDOSELECTIONHISTORY, int);
 //
 DeclareSciCallR0(GetIMEInteraction, GETIMEINTERACTION, int);
 DeclareSciCallV1(SetIMEInteraction, SETIMEINTERACTION, int, interact);
-DeclareSciCallR0(IsIMEOpen, ISIMEOPEN, bool);
-DeclareSciCallR0(IsIMEModeCJK, ISIMEMODECJK, bool);
 
 
 //=============================================================================
@@ -1260,6 +1265,14 @@ inline bool Sci_ConsumeRegexWarnStatus(void)
         return true;
     }
     return false;
+}
+// ----------------------------------------------------------------------------
+
+// Failures such as SC_STATUS_BADALLOC stay set until SCI_SETSTATUS(SC_STATUS_OK).
+inline bool Sci_IsStatusFailure(void)
+{
+    int const status = SciCall_GetStatus();
+    return (status > SC_STATUS_OK) && (status < SC_STATUS_WARN_START);
 }
 // ----------------------------------------------------------------------------
 

@@ -3124,7 +3124,7 @@ static void  _InitializeSciEditCtrl(HWND hwndEditCtrl)
     SciCall_SetModEventMask(EVM_Default);
     SciCall_SetCommandEvents(false); // speedup folding
 
-    SciCall_StyleSetCharacterSet(SC_CHARSET_DEFAULT);
+    SciCall_StyleSetCharacterSet(STYLE_DEFAULT, SC_CHARSET_DEFAULT);
     SciCall_SetCodePage(SC_CP_UTF8); // fixed internal UTF-8 (Sci:default)
 
     SciCall_SetMargins(NUMBER_OF_MARGINS);
@@ -12979,6 +12979,7 @@ LONG BeginUndoActionSelection()
         SciCall_BeginUndoAction();
         if (SciCall_GetUndoSequence() == 1) {
             DisableDocChangeNotification();
+            SciCall_SetStatus(SC_STATUS_OK);
         }
     }
     return 0L;
@@ -12996,6 +12997,12 @@ void EndUndoActionSelection(const LONG token)
         SciCall_EndUndoAction();
         if (SciCall_GetUndoSequence() == 0) {
             EnableDocChangeNotification(EVM_Default);
+            // Scintilla catches out-of-memory and reports it only in the status; Undo reverts the partial edit.
+            // EditLoadFile() handles its own failure.
+            if (Sci_IsStatusFailure() && !EditIsLoadingFile()) {
+                InfoBoxLastError(L"Edit", ERROR_NOT_ENOUGH_MEMORY);
+                SciCall_SetStatus(SC_STATUS_OK);
+            }
         }
     }
 }

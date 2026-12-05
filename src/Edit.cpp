@@ -1104,6 +1104,13 @@ static bool ConvertToSciCPAndSetText(
 //
 //  EditLoadFile()
 //
+static bool s_bLoadingFile = false;
+
+bool EditIsLoadingFile()
+{
+    return s_bLoadingFile;
+}
+
 bool EditLoadFile(
     HWND hwnd,
     LPCWSTR path,
@@ -1127,6 +1134,8 @@ bool EditLoadFile(
     bool       bReadSuccess = false;
     bool const bReloadFile = (fLoadFlags & FLF_Reload);
 
+    SciCall_SetStatus(SC_STATUS_OK);  // a failure status at observe: then stems from this load
+    s_bLoadingFile = true;
     BeginWaitCursor(false, L"");  // structural only: opens LimitNotifyEvents() block
 
     HANDLE const hFile = Path_CreateFilePath(path,
@@ -1528,6 +1537,14 @@ bool EditLoadFile(
 
 observe:
 
+    // Scintilla catches out-of-memory and reports it only in the status;
+    // a partial document must not be saved over a file.
+    if (bReadSuccess && Sci_IsStatusFailure()) {
+        EditSetNewText(hwnd, "", 0, true, false);
+        bReadSuccess = false;
+    }
+    s_bLoadingFile = false;
+
     Encoding_Forced(CPI_NONE);
     EndWaitCursor();
     return bReadSuccess;
@@ -1624,6 +1641,16 @@ bool EditSaveFile(
     ///~ (!) FILE_FLAG_NO_BUFFERING needs sector-size aligned buffer layout
     DWORD const dwWriteAttributes = FILE_ATTRIBUTE_NORMAL;
     HANDLE hFile = INVALID_HANDLE_VALUE;
+
+    // SCI_GETCHARACTERPOINTER can allocate; fail before a direct write truncates the file.
+    const char* const pchDoc = SciCall_GetCharacterPointer();
+    if (!pchDoc) {
+        Globals.dwLastError = ERROR_NOT_ENOUGH_MEMORY;
+        if (bUseTempFile) {
+            DeleteFileW(wchTempFile);
+        }
+        goto observe;
+    }
 
     if (bUseTempFile) {
         // Open the temp file created by GetTempFileNameW
@@ -1727,7 +1754,7 @@ bool EditSaveFile(
                 if (bom) {
                     WriteFile(hFile, bom, (DWORD)bomoffset, &dwBytesWritten, NULL);
                 }
-                bWriteSuccess = WriteFileXL(hFile, SciCall_GetCharacterPointer(), cbData, &bytesWritten);
+                bWriteSuccess = WriteFileXL(hFile, pchDoc, cbData, &bytesWritten);
                 bytesWritten += (size_t)dwBytesWritten;
             }
         }
@@ -1749,7 +1776,7 @@ bool EditSaveFile(
                     bomoffset = 1;
                 }
                 ptrdiff_t const cbDataWide = bomoffset +
-                                             MultiByteToWideCharEx(Encoding_SciCP, 0, SciCall_GetCharacterPointer(), cbData,
+                                             MultiByteToWideCharEx(Encoding_SciCP, 0, pchDoc, cbData,
                                                      &lpDataWide[bomoffset], ((SizeOfMem(lpDataWide) / sizeof(WCHAR)) - bomoffset));
 
                 if (Encoding_IsUNICODE_REVERSE(status->iEncoding)) {
@@ -1770,7 +1797,7 @@ bool EditSaveFile(
 
             LPWSTR const lpDataWide = (LPWSTR)AllocMem((cbData+1) * 2, HEAP_ZERO_MEMORY);
             if (lpDataWide) {
-                size_t const cbDataWide = (size_t)MultiByteToWideCharEx(Encoding_SciCP, 0, SciCall_GetCharacterPointer(), cbData,
+                size_t const cbDataWide = (size_t)MultiByteToWideCharEx(Encoding_SciCP, 0, pchDoc, cbData,
                                           lpDataWide, (SizeOfMem(lpDataWide) / sizeof(WCHAR)));
 
                 // dry conversion run
@@ -1825,7 +1852,7 @@ bool EditSaveFile(
                 }
             } else {
                 SetEndOfFile(hFile);
-                bWriteSuccess = WriteFileXL(hFile, SciCall_GetCharacterPointer(), cbData, &bytesWritten);
+                bWriteSuccess = WriteFileXL(hFile, pchDoc, cbData, &bytesWritten);
             }
         }
     }
@@ -6314,11 +6341,6 @@ static __forceinline const char*  _strNextLexKeyWord(const char* strg, const cha
 
 bool EditAutoCompleteWord(HWND hwnd, bool autoInsert)
 {
-    if (SciCall_IsIMEModeCJK()) {
-        SciCall_AutoCCancel();
-        return false;
-    }
-
     DocPos const iMinWdChCnt = autoInsert ? 0 : 2;  // min number of typed chars before AutoC
 
     char const* const pchAllowdWordChars =

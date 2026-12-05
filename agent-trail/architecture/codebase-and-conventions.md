@@ -33,6 +33,8 @@ DeclareSciCallR1(SupportsFeature, SUPPORTSFEATURE, bool, int, feature);  // bool
 
 Before an approved vendored-library change, consult the [Lexilla patch registry](../../lexilla/np3_patches/README.md) and relevant Scintilla records: [DirectWrite font resolution](../../scintilla/np3_patches/001_directwrite_font_resolution.md), [font weight/style enums](../../scintilla/np3_patches/002_fontweight_fontstyle_enums.md), and [mouse-pointer scope](../../scintilla/np3_patches/003_mousevanish_cursor_scope.md). Verify each against current sources; these records are preservation guidance, not a complete or freshly certified patch inventory.
 
+A patch made only in a generated Scintilla header, not in `Scintilla.iface`, is lost when the generator scripts run; [`RegenerateFromIface.cmd`](../../scintilla/scripts/RegenerateFromIface.cmd) lists the affected patches and why `LexGen.cmd` is not usable in this tree. Evidence: wrapper run on a scratch copy of the `14fe79ce4` working tree, outputs compared with `diff --strip-trailing-cr`.
+
 `scintilla\np3_patches\upstream_558\` is an older import record. Historical plans under `plans\` are not active instructions or permission for product refactoring.
 
 ### Find/Replace dialog text limits

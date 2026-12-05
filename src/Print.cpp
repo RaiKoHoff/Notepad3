@@ -78,7 +78,7 @@ static void _StatusUpdatePrintPage(int iPageNum)
 bool EditPrint(HWND hwnd,LPCWSTR pszDocTitle,LPCWSTR pszPageFormat)
 {
     // Don't print empty documents
-    if (SendMessage(hwnd,SCI_GETLENGTH,0,0) == 0) {
+    if (SciCall_GetLength() == 0) {
         InfoBoxLng(MB_ICONWARNING, NULL, IDS_MUI_PRINT_EMPTY);
         return true;
     }
@@ -291,12 +291,12 @@ bool EditPrint(HWND hwnd,LPCWSTR pszDocTitle,LPCWSTR pszPageFormat)
         SC_PRINT_SCREENCOLOURS
     };
 
-    SendMessage(hwnd,SCI_SETPRINTCOLOURMODE,printColorModes[Settings.PrintColorMode],0);
+    SciCall_SetPrintColourMode(printColorModes[Settings.PrintColorMode]);
     //SendMessage(hwnd, SCI_SETPRINTWRAPMODE, SC_WRAP_WORD, 0); // default: SC_WRAP_WORD
 
     // Set print magnification (convert NP3 percent to Scintilla additive points)
     int const printZoomLevel = (int)(((__int64)NP3_ZOOM_BASE_FONT_SIZE * (Settings.PrintZoom - 100) + 5000) / 10000);
-    SendMessage(hwnd, SCI_SETPRINTMAGNIFICATION, (WPARAM)printZoomLevel, 0);
+    SciCall_SetPrintMagnification(printZoomLevel);
 
     DocPos const lengthDocMax = SciCall_GetTextLength();
     DocPos lengthDoc = lengthDocMax;
@@ -394,7 +394,7 @@ bool EditPrint(HWND hwnd,LPCWSTR pszDocTitle,LPCWSTR pszPageFormat)
         frPrint.chrg.cpMin = static_cast<DocPosCR>(lengthPrinted);
         frPrint.chrg.cpMax = static_cast<DocPosCR>(lengthDoc);
 
-        lengthPrinted = (int)SendMessage(hwnd, SCI_FORMATRANGE, printPage, (LPARAM)&frPrint);
+        lengthPrinted = (int)SciCall_FormatRange(printPage, &frPrint);
 
         if (printPage) {
             SetTextColor(hdc, colorBlack);
@@ -431,7 +431,7 @@ bool EditPrint(HWND hwnd,LPCWSTR pszDocTitle,LPCWSTR pszPageFormat)
         }
     }
 
-    SendMessage(hwnd,SCI_FORMATRANGE, false, 0);
+    SciCall_FormatRange(false, nullptr);
 
     EndDoc(hdc);
     DeleteDC(hdc);
