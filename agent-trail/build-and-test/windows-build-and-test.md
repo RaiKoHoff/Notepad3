@@ -25,6 +25,7 @@ if ($LASTEXITCODE -ne 0) { throw "Compilation failed: $LASTEXITCODE" }
 
 - When isolating a solution build with `ForceImportBeforeCppTargets`, verify that the exact target file exists and evaluate each project's output, intermediate and post-build destinations before starting. A mistyped, nonexistent import path was silently ignored in a Release/Win32 build, which wrote to the default shared `Bin` outputs instead ([application defaults](../../src/Notepad3.vcxproj#L180-L182)). Observed in the working tree based on `d9cc3ac61c224ed7aebd199819f169fa5acd90a`.
 - [Notepad3](../../src/Notepad3.vcxproj#L261) and [MiniPath](../../minipath/minipath.vcxproj#L207) explicitly use `/EHs` in their project configurations (`SyncCThrow`); this supports standard C++ unwinding without assuming `extern "C"` functions cannot throw. In isolated Debug/Release Win32/x64 builds, Scintilla and Lexilla used `/EHsc`.
+- Keep `/Zc:__cplusplus` in [Notepad3's options](../../src/Notepad3.vcxproj#L260): without it MSVC reports `__cplusplus` as `199711L`, and TinyExpr++ compiles its rotate operators only under `__cplusplus >= 202002L` ([gate](../../src/tinyexprcpp/tinyexpr.cpp#L2584)). `test\test_regression\TestTinyExpr.ps1` sets the switch itself, so it does not detect its removal from the project. Evidence: scratch probe with the project flags printed `199711`, and `202002` with the switch, in the working tree based on `7f6eb0011`.
 - Language-project post-build steps delete and regenerate MUI outputs relative to `TargetDir`; verify those destinations before redirecting or running a build against shared outputs ([example](../../language/np3_en_us/np3_en_us.vcxproj#L418-L421)).
 - `Build\Build_x64.cmd [Release|Debug]` invokes the full solution for one platform; variants are `_Win32`, `_ARM64`, and `_x64_AVX2`. Default is Release; x64_AVX2 maps to platform x64 and configuration `Release_AVX2` / `Debug_AVX2` in `Build\scripts\Build.ps1`.
 - For missing packages or a first build, use a current NuGet CLI: `nuget restore Notepad3.sln`. CI provisions it with `NuGet/setup-nuget`. The bundled `.nuget\NuGet.exe` is legacy (2.7); its restore compatibility has not been verified.
@@ -56,6 +57,9 @@ Use the default solution target for integration, as CI does. If a narrower targe
 
 No working repository-wide clang-tidy, compilation-database, or sanitizer recipe is established by this guide. Tool availability alone is not a passing analysis run; report such checks as unrun unless configured and exercised for the affected code.
 
+- `/p:RunCodeAnalysis=true` on the isolated `ClCompile` above writes its findings to `*.nativecodeanalysis.xml` files in `IntDir`, not to the build log; a clean log does not mean no findings. Evidence: a Release x64 run in the working tree based on `7f6eb0011` logged no `C6`/`C26` warnings, while its XML files held 29 defects.
+- A clang-cl compile check (`/p:PlatformToolset=ClangCL`) needs the environment variable `_CL_=-Wno-unused-command-line-argument`: clang-cl ignores the project's `/GT`, and `/WX` turns that warning into an error. Add `-Wno-error` to see every warning rather than stopping at the first. Evidence: same working tree; the first run's only error was `argument unused during compilation: '/GT'`.
+
 ## Python environment
 
 For scripting tasks, check for the optional git-ignored virtual environment before activating it, and inspect its Python version rather than assuming one:
@@ -84,3 +88,4 @@ Supported platforms: Win32 (x86), x64, x64_AVX2, and ARM64. ARM 32-bit is not su
 - For the Notepad3 application, solution `Debug|ARM64` maps to `Debug|Win32` and has no `Build.0` entry; a successful solution build in that configuration does not establish a Debug ARM64 application build ([mapping](../../Notepad3.sln#L384-L389)).
 - Both ARM64 and x64 define `_WIN64`; use `_M_ARM64` or `NP3_BUILD_ARM64` in `TypeDefs.h` to distinguish them.
 - ARM64 build settings include `CETCompat=false` (CET is x86/x64 only), `TargetMachine=MachineARM64`, and `_WIN64`. Related scripts: `Build\scripts\FixARM64{CETCompat,CrossCompile,OutDir}.ps1`.
+- An ARM64 `ClCompile` needs the v145 ARM64 build tools; without them MSBuild stops with `MSB8020: The build tools for v145 ... cannot be found` before compiling, and CI's ARM64 leg is the only ARM64 check. Evidence: isolated Release ARM64 run in the working tree based on `7f6eb0011`.
