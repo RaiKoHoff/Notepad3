@@ -55,6 +55,9 @@ int main()
     CheckValue("if(1 < 2, 5, 6)", 5.0, false);
     CheckValue("1/* > */+2", 3.0, false);
     CheckValue("0b10 + 3", 5.0, false);
+    CheckValue("3 <<< 4", 48.0, false);
+    CheckValue("1 >>> 1", std::ldexp(1.0, 31), false);
+    CheckValue("bitlrotate8(129, 1)", 3.0, false);
     CheckInvalid(nullptr, 1);
     CheckInvalid("", 1);
     CheckInvalid("0b1111111111 + * 2", 16);

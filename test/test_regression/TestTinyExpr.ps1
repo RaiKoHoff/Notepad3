@@ -14,7 +14,7 @@ try {
     $vs = & $vswhere -latest -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
     if (!$vs) { throw 'Visual C++ build tools not found' }
     $vcvars = Join-Path $vs "VC\Auxiliary\Build\vcvars$($Architecture.Replace('x86', '32').Replace('x64', '64')).bat"
-    $flags = '/nologo /utf-8 /O2 /MT /W4 /WX /DNDEBUG'
+    $flags = '/nologo /utf-8 /Zc:__cplusplus /O2 /MT /W4 /WX /DNDEBUG'
     & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl /c $flags /std:c++20 /EHs /wd4702 `"$root\src\tinyexprcpp\tinyexpr.cpp`" /Fo:tinyexpr.obj && cl /c $flags /std:c++20 /EHs `"$root\src\tinyexprcpp\np3tinyexpr.cpp`" /Fo:np3tinyexpr.obj && cl $flags /std:c++20 /EHs `"$PSScriptRoot\TestTinyExpr.cpp`" tinyexpr.obj np3tinyexpr.obj /Fe:TestTinyExpr.exe"
     if ($LASTEXITCODE -ne 0) { throw 'TinyExpr test build failed' }
     & (Join-Path $temp 'TestTinyExpr.exe')
