@@ -9,7 +9,7 @@ $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 if (!$HelpersSource) { $HelpersSource = Join-Path $root 'src\Helpers.cpp' }
 $HelpersSource = (Resolve-Path -LiteralPath $HelpersSource).Path
-$options = if ([IO.Path]::GetExtension($HelpersSource) -eq '.cpp') { '/std:c++20 /EHa' } else { '/std:c17' }
+$options = '/std:c++20 /EHa'
 $tempRoot = Join-Path $root 'test\test_tmp'
 [void](New-Item -ItemType Directory -Force -Path $tempRoot)
 $temp = Join-Path $tempRoot ('np3-helpers-' + [guid]::NewGuid())
@@ -61,13 +61,13 @@ try {
         '#define OutputDebugStringW TestOutputDebugStringW', 'extern "C" {',
         ($diagnosticFunctions -join "`n"), '}'
     )
-    & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl /c $flags /std:c++20 /EHsc `"$diagnosticSource`" /Fo:DiagnosticsRelease.obj && cl $flags /std:c17 `"$PSScriptRoot\TestDiagnostics.c`" DiagnosticsRelease.obj /Fe:TestDiagnosticsRelease.exe /link /OPT:REF /NODEFAULTLIB:user32-stub.lib /NODEFAULTLIB:uxtheme-stub.lib user32.lib"
+    & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl /c $flags /std:c++20 /EHsc `"$diagnosticSource`" /Fo:DiagnosticsRelease.obj && cl $flags /std:c++20 /EHsc `"$PSScriptRoot\TestDiagnostics.cpp`" DiagnosticsRelease.obj /Fe:TestDiagnosticsRelease.exe /link /OPT:REF /NODEFAULTLIB:user32-stub.lib /NODEFAULTLIB:uxtheme-stub.lib user32.lib"
     if ($LASTEXITCODE -ne 0) { throw 'Release diagnostics test build failed' }
     & (Join-Path $temp 'TestDiagnosticsRelease.exe')
     if ($LASTEXITCODE -ne 0) { throw 'Release diagnostics tests failed' }
 
     $debugFlags = $flags.Replace('/DNDEBUG', '/D_DEBUG /DDEBUG')
-    & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl /c $debugFlags /std:c++20 /EHsc `"$diagnosticSource`" /Fo:DiagnosticsDebug.obj && cl $debugFlags /std:c17 `"$PSScriptRoot\TestDiagnostics.c`" DiagnosticsDebug.obj /Fe:TestDiagnosticsDebug.exe /link /OPT:REF /NODEFAULTLIB:user32-stub.lib /NODEFAULTLIB:uxtheme-stub.lib user32.lib"
+    & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl /c $debugFlags /std:c++20 /EHsc `"$diagnosticSource`" /Fo:DiagnosticsDebug.obj && cl $debugFlags /std:c++20 /EHsc `"$PSScriptRoot\TestDiagnostics.cpp`" DiagnosticsDebug.obj /Fe:TestDiagnosticsDebug.exe /link /OPT:REF /NODEFAULTLIB:user32-stub.lib /NODEFAULTLIB:uxtheme-stub.lib user32.lib"
     if ($LASTEXITCODE -ne 0) { throw 'Debug diagnostics test build failed' }
     & (Join-Path $temp 'TestDiagnosticsDebug.exe')
     if ($LASTEXITCODE -ne 0) { throw 'Debug diagnostics tests failed' }

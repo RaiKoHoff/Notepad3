@@ -1,6 +1,8 @@
 #include <stdio.h>
 #include <wchar.h>
+extern "C" {
 #include "Helpers.h"
+}
 
 static int failures;
 static int messages;
@@ -9,7 +11,7 @@ static WCHAR captured[2048];
 
 #define CHECK(expr) do { if (!(expr)) { fprintf(stderr, "line %d: %s\n", __LINE__, #expr); ++failures; } } while (0)
 
-void WINAPI TestOutputDebugStringW(LPCWSTR message)
+extern "C" void WINAPI TestOutputDebugStringW(LPCWSTR message)
 {
     ++messages;
     if (reenter) {

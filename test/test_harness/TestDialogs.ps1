@@ -9,7 +9,7 @@ $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $alternateSource = [bool]$DialogsSource
 if (!$DialogsSource) { $DialogsSource = Join-Path $root 'src\Dialogs.cpp' }
 $DialogsSource = (Resolve-Path -LiteralPath $DialogsSource).Path
-$options = if ([IO.Path]::GetExtension($DialogsSource) -eq '.cpp') { '/std:c++20 /EHa' } else { '/std:c17' }
+$options = '/std:c++20 /EHa'
 $tempRoot = Join-Path $root 'test\test_tmp'
 [void](New-Item -ItemType Directory -Force -Path $tempRoot)
 $temp = Join-Path $tempRoot ('np3-dialogs-' + [guid]::NewGuid())
@@ -27,11 +27,11 @@ try {
     $selection = Join-Path $temp ('DialogsSelection' + [IO.Path]::GetExtension($DialogsSource))
     $selectionSource = @(
         '#include "TestDialogsSupport.h"',
-        '#ifdef __cplusplus', 'extern "C" {', '#endif',
+        'extern "C" {',
         ($functions -join "`n"),
         'int TestDefaultButton(UINT type) { return _InfoBoxLng_GetDefaultBtnId(type); }',
         'int TestFilterSpec(LPCWSTR filter, COMDLG_FILTERSPEC** spec) { return _ConvertFilterStrToSpec(filter, spec); }',
-        '#ifdef __cplusplus', '}', '#endif'
+        '}'
     )
     Set-Content -LiteralPath $selection -Value $selectionSource -Encoding utf8
     $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
@@ -39,7 +39,7 @@ try {
     if (!$vs) { throw 'Visual C++ build tools not found' }
     $vcvars = Join-Path $vs "VC\Auxiliary\Build\vcvars$($Architecture.Replace('x86', '32').Replace('x64', '64')).bat"
     $flags = "/nologo /utf-8 /O2 /MT /W4 /WX /DUNICODE /D_UNICODE /I`"$PSScriptRoot`""
-    & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl /c $flags $options `"$selection`" /Fo:Dialogs.obj && cl $flags /std:c17 `"$PSScriptRoot\TestDialogs.c`" Dialogs.obj user32.lib /Fe:TestDialogs.exe"
+    & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl /c $flags $options `"$selection`" /Fo:Dialogs.obj && cl $flags /std:c++20 /EHsc `"$PSScriptRoot\TestDialogs.cpp`" Dialogs.obj user32.lib /Fe:TestDialogs.exe"
     if ($LASTEXITCODE -ne 0) { throw 'Dialogs test build failed' }
     & (Join-Path $temp 'TestDialogs.exe')
     if ($LASTEXITCODE -ne 0) { throw 'Dialogs tests failed' }
@@ -70,7 +70,7 @@ try {
     )
     $includes = "/I`"$PSScriptRoot`" /I`"$root\src`" /I`"$root\scintilla\include`" /I`"$root\lexilla`" /I`"$root\lexilla\include`""
     $workerFlags = "/nologo /utf-8 /O2 /Gy /MT /W4 /WX /DNDEBUG /DD_NP3_WIN10_DARK_MODE /DUNICODE /D_UNICODE $includes"
-    & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl /c $workerFlags /std:c++20 /EHa `"$worker`" /Fo:MRUIconWorker.obj && cl /c $workerFlags /std:c++20 /EHa `"$root\src\PathLib.cpp`" /Fo:PathLib.obj && cl /c $workerFlags /std:c++20 /EHsc `"$PSScriptRoot\TestSettings.cpp`" /Fo:TestSettings.obj && cl $workerFlags /std:c17 `"$PSScriptRoot\TestMRUIcon.c`" MRUIconWorker.obj PathLib.obj TestSettings.obj /Fe:TestMRUIcon.exe /link /OPT:REF shell32.lib shlwapi.lib ole32.lib uuid.lib user32.lib comctl32.lib"
+    & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl /c $workerFlags /std:c++20 /EHa `"$worker`" /Fo:MRUIconWorker.obj && cl /c $workerFlags /std:c++20 /EHa `"$root\src\PathLib.cpp`" /Fo:PathLib.obj && cl /c $workerFlags /std:c++20 /EHsc `"$PSScriptRoot\TestSettings.cpp`" /Fo:TestSettings.obj && cl $workerFlags /std:c++20 /EHsc `"$PSScriptRoot\TestMRUIcon.cpp`" MRUIconWorker.obj PathLib.obj TestSettings.obj /Fe:TestMRUIcon.exe /link /OPT:REF shell32.lib shlwapi.lib ole32.lib uuid.lib user32.lib comctl32.lib"
     if ($LASTEXITCODE -ne 0) { throw 'MRU icon test build failed' }
     & (Join-Path $temp 'TestMRUIcon.exe')
     if ($LASTEXITCODE -ne 0) { throw 'MRU icon tests failed' }

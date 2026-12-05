@@ -2,11 +2,11 @@
 
 The remaining work and decision gates are in [cpp-migration.md](cpp-migration.md); finished batches, including every string-migration batch, are recorded in [cpp-migration-done.md](cpp-migration-done.md#string-migration-progress). Read `AGENTS.md` and the relevant agent-trail guidance before continuing. This handoff is a snapshot, not permission to bypass decision gates.
 
-Snapshot: `cpp_dev_master` at `cfe5d729e`, 2026-12-04, with the final stage 6 batch uncommitted in the worktree (see "Worktree and safety"). Stage 6 (retire `HPATHL`/`HSTRINGW` owners and interfaces) is complete; stage 7 (internal C++ linkage) is in progress; stages 8 and 9 remain.
+Snapshot: `cpp_dev_master` at `2d2a0ad51`, 2026-12-05, with the first stage 7 batch uncommitted in the worktree (see "Worktree and safety"). Stage 6 (retire `HPATHL`/`HSTRINGW` owners and interfaces) is complete; stage 7 (internal C++ linkage) is in progress; stages 8 and 9 remain.
 
 ## Next session
 
-1. Recheck `git status`, HEAD and the plan; preserve all tracked and untracked work. If HEAD is still `cfe5d729e` and the stage 6 retirement batch is uncommitted, ask the user to commit it before starting new work (suggested subject: "Retired DynStrg and the handle PathLib API."; its done entry is the last one under "String migration progress").
+1. Recheck `git status`, HEAD and the plan; preserve all tracked and untracked work. If HEAD is still `2d2a0ad51` and the C test driver batch is uncommitted, ask the user to commit it before starting new work (suggested subject: "Converted the migration-only C test drivers to C++."; its done entry is the last one under "String migration progress").
 2. The user drives the work with "next in plan". Each time:
    1. Inventory the current stage's remaining work (see "Stage state" below) and propose the next cohesive batch with `AskUserQuestion`: three or four candidates, the recommended one first, and the shaping decision stated in the question.
    2. Implement the whole approved scope.
@@ -25,7 +25,7 @@ Snapshot: `cpp_dev_master` at `cfe5d729e`, 2026-12-04, with the final stage 6 ba
 
 Stage 6 is complete: no first-party code uses `HPATHL`, `HSTRINGW` or DynStrg, and every PathLib function takes or returns `std::wstring`/`LPCWSTR` (C++ linkage), except `Path_CreateDeskLnk`. `Path_ReleaseCaches()` empties the module, app-directory and current-directory caches for tests.
 
-No candidate batch is selected. First ask the user whether the PathLib text API keeps its `bool`/`DWORD` results with the ambient `GetLastError` or moves to a result type; the plan's checked existence-query open point depends on it. Then start stage 7 in the plan's order: the C test harnesses that do not test real C linkage, then MiniPath, then the production linkage blocks. Propose each batch with `AskUserQuestion`.
+The PathLib failure-reporting tiers are decided (see the plan's stage 7 paragraph). Stage 7's first batch converted the 11 migration-only C test drivers to C++. Next in the plan's order: MiniPath, then the production linkage blocks; the PathLib tier implementation is a separate candidate. Propose each batch with `AskUserQuestion`.
 
 ## Patterns established in this phase
 
@@ -75,7 +75,7 @@ Found during the stage 6 retirement and not yet in the plan; offer them to the u
 - `_Style_ExportToFile` catches `std::bad_alloc` but not `std::length_error`; the other theme paths catch both.
 - `_LoadToolSetting` maps `"%NP3_TOOL_TEST%\browser.exe" /option` to `D:\Tools\browser.exe" /option`, keeping a stray quote; `TestPathPersistence.cpp` pins this behavior.
 - `Path_StrgComparePathText(L"", L"", …)` returns -1, so two empty paths compare unequal.
-- Dead runner leftovers: `$copyFunction` in `TestFindReplace.ps1` and `_PrepareMultiSelectionWebTemplate(` in the `TestWebTemplates.ps1` extraction list.
+- Dead runner leftover: `_PrepareMultiSelectionWebTemplate(` in the `TestWebTemplates.ps1` extraction list.
 - `minipath\plans\minipath-longpath-migration.md` still describes PathLib as built on DynStrg and `HPATHL`.
 - The `TestResolveSelectionToPath` shim hands production a fresh string, so no test shows whether `ResolveSelectionToPath` clears its output on entry.
 
@@ -98,7 +98,7 @@ Found during the stage 6 retirement and not yet in the plan; offer them to the u
 
 ## Worktree and safety
 
-- At this handoff, HEAD is `cfe5d729e` and the worktree holds the uncommitted stage 6 retirement batch: modified sources, harnesses, plans and trail pages; deleted `src\DynStrg.cpp`, `src\DynStrg.h`, `src\STRINGW.natvis`, `test\test_harness\TestDynStrg.c`, `TestDynStrg.ps1`, `TestDynStrgFaults.h` and `TestPathLib.c`; and the untracked `test\test_harness\TestPathLib.cpp`, which must be added with the commit. Git warns that it cannot open a very long directory under `test\test_files`, which is expected test data. Preserve all tracked and untracked work and recheck status and HEAD in the fresh session. No fetch or remote-freshness check was performed.
+- At this handoff, HEAD is `2d2a0ad51` (a merge of `upstream/master` after `c55b01688`) and the worktree holds the uncommitted C test driver batch: modified runners, support headers, plans and a trail page; 11 deleted `test\test_harness\Test*.c` drivers and their untracked `.cpp` replacements, which must be added with the commit. Git warns that it cannot open a very long directory under `test\test_files`, which is expected test data. Preserve all tracked and untracked work and recheck status and HEAD in the fresh session. No fetch or remote-freshness check was performed.
 - On an earlier workstation, a mistyped MSBuild isolation import caused a Win32 build to regenerate shared `Bin\Release_x86_v145` artifacts, including application and MiniPath binaries, the language base DLL and 26 application MUIs. They were not restored or cleaned. Future builds must verify the exact import file and per-project output and post-build destinations before execution; see `agent-trail\build-and-test\windows-build-and-test.md`.
 - The `_tmp` resampler draft was untracked user work at review time, is not a drop-in replacement, and was not included in the migration commit. Its static review and unverified runtime behavior are recorded in the completed-work plan; do not assume the draft is still present.
 - The optional repository `.venv` may not exist on the new machine; if used, activate and deactivate it in the same shell transaction. Request additional libraries if needed and obtain approval before installation.

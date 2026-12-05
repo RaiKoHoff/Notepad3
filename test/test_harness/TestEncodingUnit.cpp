@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <string.h>
 
+extern "C" {
 #include "Helpers.h"
 #include "Encoding.h"
 
@@ -30,6 +31,7 @@ int timsort(void* base, size_t count, size_t width, int (*compare)(const void*, 
 {
     (void)base; (void)count; (void)width; (void)compare;
     return 0;
+}
 }
 
 static int failures;
@@ -101,6 +103,6 @@ int main(void)
         FreeMem(encoded);
     }
     if (failures) return 1;
-    puts("Encoding unit C-caller tests passed.");
+    puts("Encoding unit tests passed.");
     return 0;
 }

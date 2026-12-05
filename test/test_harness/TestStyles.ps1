@@ -8,7 +8,7 @@ $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 if (!$StylesSource) { $StylesSource = Join-Path $root 'src\Styles.cpp' }
 $StylesSource = (Resolve-Path -LiteralPath $StylesSource).Path
-$options = if ([IO.Path]::GetExtension($StylesSource) -eq '.cpp') { '/std:c++20 /EHa' } else { '/std:c17' }
+$options = '/std:c++20 /EHa'
 $tempRoot = Join-Path $root 'test\test_tmp'
 [void](New-Item -ItemType Directory -Force -Path $tempRoot)
 $temp = Join-Path $tempRoot ('np3-styles-' + [guid]::NewGuid())
@@ -27,12 +27,12 @@ try {
     }
     $selection = Join-Path $temp ('StyleSelection' + [IO.Path]::GetExtension($StylesSource))
     $selectionSource = @(
-        '#ifdef __cplusplus', 'extern "C" {', '#endif',
+        'extern "C" {',
         '#include "Helpers.h"', '#include "Styles.h"',
         $registry.Value, ($functions -join "`n"),
         'LPWSTR Style_TestCopy(LPCWSTR input) { LPWSTR output = NULL; _style_copy(&output, &input); return output; }',
         'void Style_TestFree(LPWSTR* value) { _style_dtor(value); }',
-        '#ifdef __cplusplus', '}', '#endif'
+        '}'
     )
     Set-Content -LiteralPath $selection -Value $selectionSource -Encoding utf8
     $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
@@ -50,7 +50,7 @@ try {
         $commands += "cl /c $flags /std:c++20 /EHa `"%~2$relative`" /Fo:$object || exit /b 1"
         $objects += $object
     }
-    $commands += "cl $flags /std:c17 `"%~2\test\test_harness\TestStyles.c`" $($objects -join ' ') /Fe:TestStyles.exe /link /OPT:REF /NODEFAULTLIB:user32-stub.lib /NODEFAULTLIB:uxtheme-stub.lib shlwapi.lib"
+    $commands += "cl $flags /std:c++20 /EHsc `"%~2\test\test_harness\TestStyles.cpp`" $($objects -join ' ') /Fe:TestStyles.exe /link /OPT:REF /NODEFAULTLIB:user32-stub.lib /NODEFAULTLIB:uxtheme-stub.lib shlwapi.lib"
     $buildScript = Join-Path $temp 'BuildStyles.cmd'
     Set-Content -LiteralPath $buildScript -Value $commands -Encoding utf8
     & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && call `"$buildScript`" `"$selection`" `"$root`""

@@ -4,9 +4,7 @@
 #include <shlobj.h>
 #include <shlwapi.h>
 
-#ifdef __cplusplus
 extern "C" {
-#endif
 DWORD_PTR WINAPI TestDlapiGetFileInfo(LPCWSTR path, DWORD attributes, SHFILEINFOW* info, UINT size, UINT flags);
 HRESULT WINAPI TestDlapiBindToParent(PCIDLIST_ABSOLUTE pidl, REFIID iid, void** parent, PCUITEMID_CHILD* child);
 BOOL WINAPI TestDlapiPostMessage(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam);
@@ -18,9 +16,7 @@ HANDLE WINAPI TestDlapiRemoveProp(HWND hwnd, LPCWSTR name);
 HGLOBAL WINAPI TestDlapiGlobalAlloc(UINT flags, SIZE_T bytes);
 HGLOBAL WINAPI TestDlapiGlobalFree(HGLOBAL value);
 void WINAPI TestDlapiCoTaskMemFree(LPVOID value);
-#ifdef __cplusplus
 }
-#endif
 
 #define SHGetFileInfoW TestDlapiGetFileInfo
 #define SHBindToParent TestDlapiBindToParent

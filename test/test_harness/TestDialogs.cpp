@@ -1,13 +1,14 @@
 #include "TestDialogsSupport.h"
-#include <stdbool.h>
 #include <stdio.h>
 #include <wchar.h>
 
+extern "C" {
 int TestDefaultButton(UINT type);
 int TestFilterSpec(LPCWSTR filter, COMDLG_FILTERSPEC** spec);
+}
 
 static bool failAlloc;
-void* TestDialogAlloc(size_t size, DWORD flags)
+extern "C" void* TestDialogAlloc(size_t size, DWORD flags)
 {
     (void)flags;
     return failAlloc ? NULL : calloc(1, size);

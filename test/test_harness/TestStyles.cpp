@@ -1,5 +1,6 @@
 #include <stdio.h>
 #include <wchar.h>
+extern "C" {
 #include "Helpers.h"
 #include "Styles.h"
 
@@ -8,6 +9,7 @@ PEDITLEXER Style_MatchLexer(LPCWSTR match, bool checkNames);
 PEDITLEXER Style_WildcardMatchLexer(LPCWSTR fileName);
 LPWSTR Style_TestCopy(LPCWSTR input);
 void Style_TestFree(LPWSTR* value);
+}
 
 static int failures;
 #define CHECK(expr) do { if (!(expr)) { fprintf(stderr, "line %d: %s\n", __LINE__, #expr); ++failures; } } while (0)
@@ -48,6 +50,6 @@ int main(void)
     Style_TestFree(&copy);
 
     if (failures) return 1;
-    puts("Styles C-caller tests passed.");
+    puts("Styles selection tests passed.");
     return 0;
 }

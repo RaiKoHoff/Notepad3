@@ -1,9 +1,15 @@
+#define CINTERFACE
 #include <stdio.h>
 #include <stdlib.h>
 #include <wchar.h>
-#include <shlobj.h>
-#include <shlwapi.h>
+extern "C" {
 #include "Helpers.h"
+}
+#include <shlobj.h>
+#include <shellapi.h>
+#include <shlwapi.h>
+
+extern "C" {
 #include "PathLib.h"
 #include "Dlapi.h"
 
@@ -171,6 +177,8 @@ BOOL WINAPI TestDlapiPostMessage(HWND hwnd, UINT message, WPARAM wParam, LPARAM 
     }
     return PostMessageW(hwnd, message, wParam, lParam);
 }
+
+} // extern "C"
 
 typedef struct TestDirListData {
     UINT cbidl;
@@ -377,7 +385,7 @@ static void CheckShellItem(LPCWSTR path, bool directory)
     HRESULT hr = SHParseDisplayName(path, NULL, &absolute, 0, NULL);
     CHECK(SUCCEEDED(hr) && absolute);
     if (FAILED(hr) || !absolute) return;
-    hr = SHBindToParent(absolute, &IID_IShellFolder, (void**)&parent, &child);
+    hr = SHBindToParent(absolute, IID_IShellFolder, (void**)&parent, &child);
     CHECK(SUCCEEDED(hr) && parent && child);
     if (SUCCEEDED(hr) && parent && child) {
         WCHAR display[MAX_PATH] = L"";
@@ -519,6 +527,6 @@ int main(int argc, char** argv)
         CoUninitialize();
     }
     if (failures) return 1;
-    puts("Dlapi C-caller tests passed.");
+    puts("Dlapi tests passed.");
     return 0;
 }

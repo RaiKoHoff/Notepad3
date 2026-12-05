@@ -8,7 +8,7 @@ $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 if (!$LanguageSource) { $LanguageSource = Join-Path $root 'src\MuiLanguage.cpp' }
 $LanguageSource = (Resolve-Path -LiteralPath $LanguageSource).Path
-$options = if ([IO.Path]::GetExtension($LanguageSource) -eq '.cpp') { '/std:c++20 /EHa' } else { '/std:c17' }
+$options = '/std:c++20 /EHa'
 $tempRoot = Join-Path $root 'test\test_tmp'
 [void](New-Item -ItemType Directory -Force -Path $tempRoot)
 $temp = Join-Path $tempRoot ('np3-muilanguage-' + [guid]::NewGuid())

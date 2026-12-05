@@ -10,9 +10,9 @@ static WCHAR seenPaths[8][MAX_PATH];
 static DWORD shellAttributes;
 #define CHECK(expr) do { if (!(expr)) { fprintf(stderr, "line %d: %s\n", __LINE__, #expr); ++failures; } } while (0)
 
-void DiagLog(const wchar_t* format, ...) { (void)format; }
+extern "C" void DiagLog(const wchar_t* format, ...) { (void)format; }
 
-DWORD_PTR WINAPI TestMRUGetFileInfo(LPCWSTR path, DWORD attributes, SHFILEINFOW* info, UINT size, UINT flags)
+extern "C" DWORD_PTR WINAPI TestMRUGetFileInfo(LPCWSTR path, DWORD attributes, SHFILEINFOW* info, UINT size, UINT flags)
 {
     (void)attributes;
     (void)size;

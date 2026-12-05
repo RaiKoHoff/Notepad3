@@ -86,14 +86,14 @@ try {
     $vcvars = Join-Path $vs "VC\Auxiliary\Build\vcvars$($Architecture.Replace('x86', '32').Replace('x64', '64')).bat"
     $includes = '/I"%~2\src" /I"%~2\scintilla\include" /I"%~2\lexilla" /I"%~2\lexilla\include"'
     $compileCommands = for ($i = 0; $i -lt $lexerSources.Count; ++$i) {
-        $options = if ([IO.Path]::GetExtension($lexerSources[$i]) -eq '.cpp') { '/std:c++20 /EHa' } else { '/std:c17' }
+        $options = '/std:c++20 /EHa'
         $sourceArg = if ($i -eq 0) { '%~1' } else { '%~2' + $lexerSources[$i].Substring($root.Length) }
         "cl /nologo /c /utf-8 /O2 /MT /W4 /WX $options /DNDEBUG /DD_NP3_WIN10_DARK_MODE /DUNICODE /D_UNICODE $includes `"$sourceArg`" /Fo:Lexer$i.obj"
     }
     $objects = (0..($lexerSources.Count - 1) | ForEach-Object { "Lexer$_.obj" }) -join ' '
     $buildScript = Join-Path $temp 'BuildLexerLayout.cmd'
     $buildCommands = @('@echo off') + @($compileCommands | ForEach-Object { "$_ || exit /b 1" })
-    $buildCommands += "cl /nologo /std:c17 /utf-8 /O2 /MT /W4 /WX /DNDEBUG /DD_NP3_WIN10_DARK_MODE /DUNICODE /D_UNICODE $includes /I`".`" `"%~2\test\test_harness\TestLexerLayout.c`" $objects /Fe:TestLexerLayout.exe"
+    $buildCommands += "cl /nologo /std:c++20 /EHsc /utf-8 /O2 /MT /W4 /WX /DNDEBUG /DD_NP3_WIN10_DARK_MODE /DUNICODE /D_UNICODE $includes /I`".`" `"%~2\test\test_harness\TestLexerLayout.cpp`" $objects /Fe:TestLexerLayout.exe"
     Set-Content -LiteralPath $buildScript -Value $buildCommands -Encoding utf8
     & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && call `"$buildScript`" `"$LexerSource`" `"$root`""
     if ($LASTEXITCODE -ne 0) { throw 'Lexer-layout test build failed' }

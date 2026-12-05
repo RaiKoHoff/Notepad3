@@ -7,7 +7,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 if (!$LexerSource) { $LexerSource = Join-Path $root 'src\StyleLexers\EditLexer.cpp' }
-$options = if ([IO.Path]::GetExtension($LexerSource) -eq '.cpp') { '/std:c++20 /EHa' } else { '/std:c17' }
+$options = '/std:c++20 /EHa'
 $tempRoot = Join-Path $root 'test\test_tmp'
 [void](New-Item -ItemType Directory -Force -Path $tempRoot)
 $temp = Join-Path $tempRoot ('np3-edit-lexer-' + [guid]::NewGuid())
@@ -18,7 +18,7 @@ try {
     if (!$vs) { throw 'Visual C++ build tools not found' }
     $vcvars = Join-Path $vs "VC\Auxiliary\Build\vcvars$($Architecture.Replace('x86', '32').Replace('x64', '64')).bat"
     $includes = "/I`"$root\src`" /I`"$root\scintilla\include`" /I`"$root\lexilla`" /I`"$root\lexilla\include`""
-    & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl /nologo /c /utf-8 /O2 /MT /W4 /WX $options /DNDEBUG /DD_NP3_WIN10_DARK_MODE /DUNICODE /D_UNICODE $includes `"$LexerSource`" /Fo:EditLexer.obj && cl /nologo /c /std:c++20 /EHsc /utf-8 /O2 /MT /W4 /WX /DNDEBUG /DD_NP3_WIN10_DARK_MODE /DUNICODE /D_UNICODE $includes `"$PSScriptRoot\TestSettings2.cpp`" /Fo:TestSettings2.obj && cl /nologo /std:c17 /utf-8 /O2 /MT /W4 /WX /DNDEBUG /DD_NP3_WIN10_DARK_MODE /DUNICODE /D_UNICODE $includes `"$PSScriptRoot\TestEditLexer.c`" EditLexer.obj TestSettings2.obj /Fe:TestEditLexer.exe"
+    & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl /nologo /c /utf-8 /O2 /MT /W4 /WX $options /DNDEBUG /DD_NP3_WIN10_DARK_MODE /DUNICODE /D_UNICODE $includes `"$LexerSource`" /Fo:EditLexer.obj && cl /nologo /c /std:c++20 /EHsc /utf-8 /O2 /MT /W4 /WX /DNDEBUG /DD_NP3_WIN10_DARK_MODE /DUNICODE /D_UNICODE $includes `"$PSScriptRoot\TestSettings2.cpp`" /Fo:TestSettings2.obj && cl /nologo /std:c++20 /EHsc /utf-8 /O2 /MT /W4 /WX /DNDEBUG /DD_NP3_WIN10_DARK_MODE /DUNICODE /D_UNICODE $includes `"$PSScriptRoot\TestEditLexer.cpp`" EditLexer.obj TestSettings2.obj /Fe:TestEditLexer.exe"
     if ($LASTEXITCODE -ne 0) { throw 'EditLexer test build failed' }
     & (Join-Path $temp 'TestEditLexer.exe')
     if ($LASTEXITCODE -ne 0) { throw 'EditLexer tests failed' }

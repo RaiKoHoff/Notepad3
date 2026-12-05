@@ -1,8 +1,6 @@
 #pragma once
 
-#ifdef __cplusplus
 extern "C" {
-#endif
 
 #include "Helpers.h"
 #include "Encoding.h"
@@ -23,6 +21,4 @@ DocPos TestFindInTarget(LPCWSTR text, int flags, DocPos* begin, DocPos* end, boo
 void TestTransformReplacement(LPSTR text, bool regex, int* message);
 void TestEscapeWildcards(LPWSTR text, size_t capacity, UINT* flags);
 
-#ifdef __cplusplus
 }
-#endif

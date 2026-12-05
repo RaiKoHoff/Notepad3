@@ -16,6 +16,7 @@ static int timestampDiagnostics;
 static bool timestampSelection;
 static DocPos selectedStart, selectedEnd;
 static void Event(char c) { events[eventCount++] = c; events[eventCount] = '\0'; }
+extern "C" {
 LONG BeginUndoActionSelection(void) { Event('B'); return 42; }
 void EndUndoActionSelection(LONG token) { if (token != 42) abort(); Event('E'); }
 bool TestSelectionEmpty(void) { Event('I'); return selectionEmpty; }
@@ -44,6 +45,7 @@ bool TestCReplacement(LPCWSTR find, LPCWSTR replacement)
     ++replacements;
     Event('R');
     return true;
+}
 }
 
 static int TestEOL(void)
@@ -120,10 +122,10 @@ static int TestLogicalSort(void)
     CHECK(TestLogicalCompare(aligned, aligned, NULL, NULL, false) > 0);
     CHECK(TestLogicalCompare(NULL, NULL, aligned, aligned, true) > 0);
     CHECK(TestLogicalCompare(NULL, NULL, NULL, NULL, false) == 0);
-    CHECK(TestLogicalCompare(L"", L"", aligned, aligned, false) < 0);
-    CHECK(TestLogicalCompare(aligned, L"", item10, L"", false) < 0);
-    CHECK(TestLogicalCompare(aligned, L"", item10, L"", true) > 0);
-    CHECK(TestLogicalCompare(aligned, L"key10", item10, L"key2", false) > 0);
+    CHECK(TestLogicalCompare((wchar_t*)L"", (wchar_t*)L"", aligned, aligned, false) < 0);
+    CHECK(TestLogicalCompare(aligned, (wchar_t*)L"", item10, (wchar_t*)L"", false) < 0);
+    CHECK(TestLogicalCompare(aligned, (wchar_t*)L"", item10, (wchar_t*)L"", true) > 0);
+    CHECK(TestLogicalCompare(aligned, (wchar_t*)L"key10", item10, (wchar_t*)L"key2", false) > 0);
     CHECK(TestLogicalCompare(aligned, aligned, aligned, aligned, false) == 0);
     CHECK(VirtualFree(aligned, 0, MEM_RELEASE));
     return 0;

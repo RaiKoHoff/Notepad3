@@ -4,6 +4,7 @@
 #include <wchar.h>
 #include "TestFindReplaceSupport.h"
 
+extern "C" {
 GLOBALS_T Globals;
 HANDLE g_hndlScintilla;
 
@@ -16,6 +17,7 @@ DWORD GetWindowsBuildNumber(LPDWORD major, LPDWORD minor)
 { (void)major; (void)minor; UNEXPECTED(); }
 LRESULT WINAPI Scintilla_DirectFunction(HANDLE handle, UINT message, WPARAM wparam, LPARAM lparam)
 { (void)handle; (void)message; (void)wparam; (void)lparam; UNEXPECTED(); }
+}
 
 static int failures;
 #define CHECK(expr) do { if (!(expr)) { fprintf(stderr, "line %d: %s\n", __LINE__, #expr); ++failures; } } while (0)
@@ -165,6 +167,6 @@ int main(void)
     CHECK(flags == (SCFIND_MATCHCASE | SCFIND_REGEXP));
 
     if (failures) return 1;
-    puts("FindReplace C-caller tests passed.");
+    puts("FindReplace tests passed.");
     return 0;
 }

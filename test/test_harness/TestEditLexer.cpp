@@ -2,6 +2,7 @@
 #include <string.h>
 #include <wchar.h>
 
+extern "C" {
 #include "StyleLexers\StyleLexers.h"
 
 void TestSetSqlNumberSignAsComment(bool value);
@@ -49,6 +50,7 @@ LRESULT WINAPI Scintilla_DirectFunction(HANDLE handle, UINT message, WPARAM wPar
         ++unexpectedCalls;
         return 0;
     }
+}
 }
 
 static int CheckComments(int lexer, int beginStyle, int finishStyle, LPCWSTR begin, LPCWSTR end, LPCWSTR line, bool atStart)

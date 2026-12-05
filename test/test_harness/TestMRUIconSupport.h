@@ -1,7 +1,5 @@
 #pragma once
-#ifdef __cplusplus
 extern "C" {
-#endif
 #include "Helpers.h"
 #include "PathLib.h"
 #include <commctrl.h>
@@ -12,11 +10,9 @@ DWORD_PTR WINAPI TestMRUGetFileInfo(LPCWSTR path, DWORD attributes, SHFILEINFOW*
 void* FileMRUCreateIconInput(LPCWSTR path);
 void FileMRULookupIcon(void* input, bool noFadeHidden, LVITEMW* result);
 void FileMRUFreeIconInput(void* input);
-#ifdef __cplusplus
 }
 #include <new>
 #include <stdexcept>
 #include <string>
-#endif
 
 #define SHGetFileInfoW TestMRUGetFileInfo

@@ -8,7 +8,7 @@ $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 if (!$EditSource) { $EditSource = Join-Path $root 'src\Edit.cpp' }
 $EditSource = (Resolve-Path -LiteralPath $EditSource).Path
-$options = if ([IO.Path]::GetExtension($EditSource) -eq '.cpp') { '/std:c++20 /EHs' } else { '/std:c17' }
+$options = '/std:c++20 /EHs'
 $tempRoot = Join-Path $root 'test\test_tmp'
 [void](New-Item -ItemType Directory -Force -Path $tempRoot)
 $temp = Join-Path $tempRoot ('np3-edit-' + [guid]::NewGuid())
@@ -32,7 +32,7 @@ try {
         'void* operator new(size_t size) { if (failTimestampAllocation && --failTimestampAllocation == 0) throw std::bad_alloc(); if (void* p = malloc(size ? size : 1)) return p; throw std::bad_alloc(); }',
         'void operator delete(void* p) noexcept { free(p); }',
         'void operator delete(void* p, size_t) noexcept { free(p); }',
-        '#ifdef __cplusplus', 'extern "C" {', '#endif',
+        'extern "C" {',
         $sortLine.Value,
         'GLOBALS_T Globals = {}; SETTINGS2_T Settings2{};',
         'void TestInitTimestamp(void) { Globals.hwndEdit = (HWND)1; StringCchCopyW(Settings2.TimeStampRegEx, COUNTOF(Settings2.TimeStampRegEx), L"timestamp-regular-expression"); }',
@@ -45,7 +45,7 @@ try {
         'bool TestModifyHex(const char* s, bool inc, char* out, size_t size) { return _ModifyHex(s, inc, out, size); }',
         'bool TestModifyBin(const char* s, bool inc, char* out, size_t size) { return _ModifyBin(s, inc, out, size); }',
         'int TestLogicalCompare(wchar_t* a, wchar_t* ka, wchar_t* b, wchar_t* kb, bool reverse) { SORTLINE x = { a, ka }, y = { b, kb }; return reverse ? CmpStdLogicalRev(&x, &y) : CmpStdLogical(&x, &y); }',
-        '#ifdef __cplusplus', '}', '#endif'
+        '}'
     )
     Set-Content -LiteralPath $selection -Value $selectionSource -Encoding utf8
     $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
@@ -53,7 +53,7 @@ try {
     if (!$vs) { throw 'Visual C++ build tools not found' }
     $vcvars = Join-Path $vs "VC\Auxiliary\Build\vcvars$($Architecture.Replace('x86', '32').Replace('x64', '64')).bat"
     $flags = "/nologo /utf-8 /O2 /MT /W4 /WX /DNDEBUG /DUNICODE /D_UNICODE /I`"$PSScriptRoot`" /I`"$root\src`" /I`"$root\scintilla\include`""
-    & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl /c $flags $options `"$selection`" /Fo:Edit.obj && cl $flags /std:c17 `"$PSScriptRoot\TestEdit.c`" Edit.obj shlwapi.lib /Fe:TestEdit.exe"
+    & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl /c $flags $options `"$selection`" /Fo:Edit.obj && cl $flags /std:c++20 /EHsc `"$PSScriptRoot\TestEdit.cpp`" Edit.obj shlwapi.lib /Fe:TestEdit.exe"
     if ($LASTEXITCODE -ne 0) { throw 'Edit test build failed' }
     & (Join-Path $temp 'TestEdit.exe')
     if ($LASTEXITCODE -ne 0) { throw 'Edit tests failed' }
