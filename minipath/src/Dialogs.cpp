@@ -21,6 +21,7 @@
 #define OEMRESOURCE  // use OBM_ resource constants
 #define VC_EXTRALEAN 1
 #define WIN32_LEAN_AND_MEAN 1
+#define CINTERFACE
 #include <windows.h>
 #include <shlobj.h>
 #include <shellapi.h>
@@ -29,6 +30,8 @@
 #include <shobjidl.h>
 #include <strsafe.h>
 #include <pathcch.h>
+extern "C" {
+
 #include "minipath.h"
 #include "dlapi.h"
 #include "config.h"
@@ -66,8 +69,8 @@ BOOL GetDirectory(HWND hwndParent,int iTitle,LPWSTR pszFolder,LPCWSTR pszBase,BO
 
     IFileOpenDialog *pfd = NULL;
     HRESULT hr = CoCreateInstance(
-        &CLSID_FileOpenDialog, NULL, CLSCTX_INPROC_SERVER,
-        &IID_IFileOpenDialog, (void **)&pfd);
+        CLSID_FileOpenDialog, NULL, CLSCTX_INPROC_SERVER,
+        IID_IFileOpenDialog, (void **)&pfd);
     if (FAILED(hr)) {
         return FALSE;
     }
@@ -80,7 +83,7 @@ BOOL GetDirectory(HWND hwndParent,int iTitle,LPWSTR pszFolder,LPCWSTR pszBase,BO
 
     IShellItem *psiDir = NULL;
     if (SUCCEEDED(SHCreateItemFromParsingName(szBase, NULL,
-            &IID_IShellItem, (void **)&psiDir))) {
+            IID_IShellItem, (void **)&psiDir))) {
         pfd->lpVtbl->SetFolder(pfd, psiDir);
         psiDir->lpVtbl->Release(psiDir);
     }
@@ -119,7 +122,7 @@ BOOL GetDirectory2(HWND hwndParent,int iTitle,LPWSTR pszFolder,const KNOWNFOLDER
     // Get the path for the known folder
     WCHAR szBasePath[MAX_PATH] = { L'\0' };
     PWSTR pszKnownPath = NULL;
-    if (FAILED(SHGetKnownFolderPath(pFolderId, 0, NULL, &pszKnownPath))) {
+    if (FAILED(SHGetKnownFolderPath(*pFolderId, 0, NULL, &pszKnownPath))) {
         return FALSE;
     }
     StringCchCopy(szBasePath, COUNTOF(szBasePath), pszKnownPath);
@@ -127,8 +130,8 @@ BOOL GetDirectory2(HWND hwndParent,int iTitle,LPWSTR pszFolder,const KNOWNFOLDER
 
     IFileOpenDialog *pfd = NULL;
     HRESULT hr = CoCreateInstance(
-        &CLSID_FileOpenDialog, NULL, CLSCTX_INPROC_SERVER,
-        &IID_IFileOpenDialog, (void **)&pfd);
+        CLSID_FileOpenDialog, NULL, CLSCTX_INPROC_SERVER,
+        IID_IFileOpenDialog, (void **)&pfd);
     if (FAILED(hr)) {
         return FALSE;
     }
@@ -141,7 +144,7 @@ BOOL GetDirectory2(HWND hwndParent,int iTitle,LPWSTR pszFolder,const KNOWNFOLDER
 
     IShellItem *psiDir = NULL;
     if (SUCCEEDED(SHCreateItemFromParsingName(szBasePath, NULL,
-            &IID_IShellItem, (void **)&psiDir))) {
+            IID_IShellItem, (void **)&psiDir))) {
         pfd->lpVtbl->SetFolder(pfd, psiDir);
         psiDir->lpVtbl->Release(psiDir);
     }
@@ -230,8 +233,8 @@ INT_PTR CALLBACK RunDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
 
             IFileOpenDialog *pfd = NULL;
             HRESULT hr = CoCreateInstance(
-                &CLSID_FileOpenDialog, NULL, CLSCTX_INPROC_SERVER,
-                &IID_IFileOpenDialog, (void **)&pfd);
+                CLSID_FileOpenDialog, NULL, CLSCTX_INPROC_SERVER,
+                IID_IFileOpenDialog, (void **)&pfd);
             if (SUCCEEDED(hr)) {
                 DWORD dwOptions = 0;
                 pfd->lpVtbl->GetOptions(pfd, &dwOptions);
@@ -595,7 +598,7 @@ INT_PTR CALLBACK AboutDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
         }
 
         if (NULL == (hFontTitle = (HFONT)SendDlgItemMessage(hwnd, IDC_VERSION, WM_GETFONT, 0, 0))) {
-            hFontTitle = GetStockObject(DEFAULT_GUI_FONT);
+            hFontTitle = (HFONT)GetStockObject(DEFAULT_GUI_FONT);
         }
         GetObject(hFontTitle,sizeof(LOGFONT),&lf);
         lf.lfWeight = FW_BOLD;
@@ -1171,8 +1174,8 @@ INT_PTR CALLBACK ProgPageProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
 
             IFileOpenDialog *pfd = NULL;
             HRESULT hr = CoCreateInstance(
-                &CLSID_FileOpenDialog, NULL, CLSCTX_INPROC_SERVER,
-                &IID_IFileOpenDialog, (void **)&pfd);
+                CLSID_FileOpenDialog, NULL, CLSCTX_INPROC_SERVER,
+                IID_IFileOpenDialog, (void **)&pfd);
             if (SUCCEEDED(hr)) {
                 DWORD dwOptions = 0;
                 pfd->lpVtbl->GetOptions(pfd, &dwOptions);
@@ -2005,7 +2008,7 @@ INT_PTR CALLBACK OpenWithDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam
         RECT rc;
         WCHAR tch[MAX_PATH];
         int cGrip;
-        LVCOLUMN lvc = { LVCF_FMT|LVCF_TEXT, LVCFMT_LEFT, 0, L"", -1, 0, 0, 0 };
+        LVCOLUMN lvc = { LVCF_FMT|LVCF_TEXT, LVCFMT_LEFT, 0, (LPWSTR)L"", -1, 0, 0, 0 };
 
         GetClientRect(hwnd,&rc);
         cxClient = rc.right - rc.left;
@@ -2652,8 +2655,8 @@ INT_PTR CALLBACK FindTargetDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lPar
 
             IFileOpenDialog *pfd = NULL;
             HRESULT hr = CoCreateInstance(
-                &CLSID_FileOpenDialog, NULL, CLSCTX_INPROC_SERVER,
-                &IID_IFileOpenDialog, (void **)&pfd);
+                CLSID_FileOpenDialog, NULL, CLSCTX_INPROC_SERVER,
+                IID_IFileOpenDialog, (void **)&pfd);
             if (SUCCEEDED(hr)) {
                 DWORD dwOptions = 0;
                 pfd->lpVtbl->GetOptions(pfd, &dwOptions);
@@ -2905,8 +2908,10 @@ int ErrorMessage(int iLevel, UINT uIdMsg, ...) {
         return(0);
     }
 
-    //int t = wvsprintf(szTitle,szText,(LPVOID)((PUINT_PTR)&uIdMsg + 1));
-    int const t = clampi(vswprintf_s(szTitle, COUNTOF(szTitle), szText, (LPVOID)((PUINT_PTR)&uIdMsg + 1)), 0, 1023);
+    va_list args;
+    va_start(args, uIdMsg);
+    int const t = clampi(vswprintf_s(szTitle, COUNTOF(szTitle), szText, args), 0, 1023);
+    va_end(args);
     szTitle[t] = L'\0';
 
     WCHAR* c = StrChr(szTitle, L'\n');
@@ -2958,7 +2963,7 @@ DWORD MsgBoxLastError(LPCWSTR lpszMessage, DWORD dwErrID)
         // Display the error message and exit the process
         size_t const len = wcslen((LPCWSTR)lpMsgBuf) + wcslen(lpszMessage) + 80;
 
-        LPWSTR lpDisplayBuf = LocalAlloc(LPTR, len * sizeof(WCHAR));
+        LPWSTR lpDisplayBuf = (LPWSTR)LocalAlloc(LPTR, len * sizeof(WCHAR));
 
         if (lpDisplayBuf) {
             StringCchPrintf(lpDisplayBuf, len, L"Error: '%s' failed with error id %d:\n%s.\n",
@@ -2978,3 +2983,5 @@ DWORD MsgBoxLastError(LPCWSTR lpszMessage, DWORD dwErrID)
 }
 
 // End of Dialogs.c
+
+} // extern "C"

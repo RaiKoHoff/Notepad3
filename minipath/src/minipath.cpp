@@ -19,6 +19,7 @@
 #endif
 #define VC_EXTRALEAN 1
 #define WIN32_LEAN_AND_MEAN 1
+#define CINTERFACE
 #include <windows.h>
 #include <commctrl.h>
 #include <shlobj.h>
@@ -29,6 +30,8 @@
 #include <strsafe.h>
 #include <pathcch.h>
 #include <muiload.h>
+
+extern "C" {
 
 #include "dlapi.h"
 #include "dialogs.h"
@@ -129,7 +132,7 @@ HMODULE              g_hLngResContainer = NULL;
 WCHAR                g_UsedLngLocaleName[LOCALE_NAME_MAX_LENGTH] = { L'\0' };
 
 #if defined(HAVE_DYN_LOAD_LIBS_MUI_LNGS)
-static WCHAR* const  g_tchAvailableLanguages = L"af-ZA be-BY de-DE el-GR en-GB en-US es-ES fi-FI fr-FR hi-IN hu-HU id-ID it-IT ja-JP ko-KR nl-NL pl-PL pt-BR pt-PT ru-RU sk-SK sv-SE tr-TR vi-VN zh-CN zh-TW";
+static const WCHAR* const  g_tchAvailableLanguages = L"af-ZA be-BY de-DE el-GR en-GB en-US es-ES fi-FI fr-FR hi-IN hu-HU id-ID it-IT ja-JP ko-KR nl-NL pl-PL pt-BR pt-PT ru-RU sk-SK sv-SE tr-TR vi-VN zh-CN zh-TW";
 #endif
 
 
@@ -245,7 +248,7 @@ BOOL GetUserPreferredLanguage(LPWSTR pszPrefLocaleName_out, int cchBuffer)
     DWORD cchLngsBuffer = 0;
     WCHAR wchLngLocalName[LOCALE_NAME_MAX_LENGTH] = { L'\0' };
     if (GetUserPreferredUILanguages(MUI_LANGUAGE_NAME, &numLngs, NULL, &cchLngsBuffer)) {
-        WCHAR* const pwszLngsBuffer = LocalAlloc(LPTR, (cchLngsBuffer + 2) * sizeof(WCHAR));
+        WCHAR* const pwszLngsBuffer = (WCHAR*)LocalAlloc(LPTR, (cchLngsBuffer + 2) * sizeof(WCHAR));
         if (pwszLngsBuffer) {
             if (GetUserPreferredUILanguages(MUI_LANGUAGE_NAME, &numLngs, pwszLngsBuffer, &cchLngsBuffer) && (numLngs > 0)) {
                 // get the first (list ordered by preference)
@@ -689,8 +692,8 @@ static BOOL _MiniPathSaveFileDlg(HWND hwnd, LPWSTR szFile, int cchFile,
 {
     IFileSaveDialog *pfd = NULL;
     HRESULT hr = CoCreateInstance(
-        &CLSID_FileSaveDialog, NULL, CLSCTX_INPROC_SERVER,
-        &IID_IFileSaveDialog, (void **)&pfd);
+        CLSID_FileSaveDialog, NULL, CLSCTX_INPROC_SERVER,
+        IID_IFileSaveDialog, (void **)&pfd);
     if (FAILED(hr)) {
         return FALSE;
     }
@@ -736,7 +739,7 @@ static BOOL _MiniPathSaveFileDlg(HWND hwnd, LPWSTR szFile, int cchFile,
     if (lpInitialDir && *lpInitialDir) {
         IShellItem *psi = NULL;
         if (SUCCEEDED(SHCreateItemFromParsingName(lpInitialDir, NULL,
-                &IID_IShellItem, (void **)&psi))) {
+                IID_IShellItem, (void **)&psi))) {
             pfd->lpVtbl->SetFolder(pfd, psi);
             psi->lpVtbl->Release(psi);
         }
@@ -999,7 +1002,7 @@ CASE_WM_CTLCOLOR_SET:
         PCOPYDATASTRUCT pcds = (PCOPYDATASTRUCT)lParam;
 
         if (pcds->dwData == DATA_MINIPATH_PATHARG) {
-            LPWSTR lpsz = LocalAlloc(LPTR,pcds->cbData);
+            LPWSTR lpsz = (LPWSTR)LocalAlloc(LPTR,pcds->cbData);
             if (lpsz) {
                 CopyMemory(lpsz, pcds->lpData, pcds->cbData);
 
@@ -1211,7 +1214,7 @@ LRESULT MsgCreate(HWND hwnd,WPARAM wParam,LPARAM lParam)
     HWND hwndTT;
     TOOLINFO ti;
 
-    LVCOLUMN lvc = { LVCF_FMT|LVCF_TEXT, LVCFMT_LEFT, 0, L"", -1, 0, 0, 0 };
+    LVCOLUMN lvc = { LVCF_FMT|LVCF_TEXT, LVCFMT_LEFT, 0, (LPWSTR)L"", -1, 0, 0, 0 };
 
     HMENU hmenu;
     WCHAR  tch[64];
@@ -1424,8 +1427,8 @@ void CreateBars(HWND hwnd,HINSTANCE hInstance)
     if (hbmp) {
         bExternalBitmap = TRUE;
     } else {
-        hbmp = LoadImage(hInstance,MAKEINTRESOURCE(IDR_MAINWND),IMAGE_BITMAP,0,0,LR_CREATEDIBSECTION);
-        hbmpCopy = CopyImage(hbmp,IMAGE_BITMAP,0,0,LR_CREATEDIBSECTION);
+        hbmp = (HBITMAP)LoadImage(hInstance,MAKEINTRESOURCE(IDR_MAINWND),IMAGE_BITMAP,0,0,LR_CREATEDIBSECTION);
+        hbmpCopy = (HBITMAP)CopyImage(hbmp,IMAGE_BITMAP,0,0,LR_CREATEDIBSECTION);
     }
     GetObject(hbmp,sizeof(BITMAP),&bmp);
     himl = ImageList_Create(bmp.bmWidth/NUMTOOLBITMAPS,bmp.bmHeight,ILC_COLOR32|ILC_MASK,0,0);
@@ -1580,7 +1583,7 @@ void CreateBars(HWND hwnd,HINSTANCE hInstance)
         rbBand.fStyle |= RBBS_CHILDEDGE;
     }
     rbBand.hbmBack = NULL;
-    rbBand.lpText     = L"Toolbar";
+    rbBand.lpText     = (LPWSTR)L"Toolbar";
     rbBand.clrFore    = GetModeTextColor(UseDarkMode());
     rbBand.clrBack    = GetModeBkColor(UseDarkMode());
     rbBand.hwndChild  = hwndToolbar;
@@ -2617,7 +2620,7 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
 
         hData = GlobalAlloc(GMEM_MOVEABLE|GMEM_DDESHARE,
                             sizeof(WCHAR)*(lstrlen(dli.szFileName) + 1));
-        pData = GlobalLock(hData);
+        pData = (LPWSTR)GlobalLock(hData);
         lstrcpy(pData,dli.szFileName);
         GlobalUnlock(hData);
 
@@ -3289,8 +3292,8 @@ void ParseCommandLine()
     // Good old console can also send args separated by Tabs
     StrTab2Space(lpCmdLine);
 
-    lp1 = LocalAlloc(LPTR,sizeof(WCHAR)*(lstrlen(lpCmdLine) + 1));
-    lp2 = LocalAlloc(LPTR,sizeof(WCHAR)*(lstrlen(lpCmdLine) + 1));
+    lp1 = (LPWSTR)LocalAlloc(LPTR,sizeof(WCHAR)*(lstrlen(lpCmdLine) + 1));
+    lp2 = (LPWSTR)LocalAlloc(LPTR,sizeof(WCHAR)*(lstrlen(lpCmdLine) + 1));
 
     // Start with 2nd argument
     ExtractFirstArgument(lpCmdLine, lp1, lp2);
@@ -3351,7 +3354,7 @@ void ParseCommandLine()
                         GlobalFree(lpFilterArg);
                     }
 
-                    lpFilterArg = GlobalAlloc(GPTR,sizeof(WCHAR)*(lstrlen(lp1)+1));
+                    lpFilterArg = (LPWSTR)GlobalAlloc(GPTR,sizeof(WCHAR)*(lstrlen(lp1)+1));
                     lstrcpy(lpFilterArg,lp1);
                 }
                 break;
@@ -3369,7 +3372,7 @@ void ParseCommandLine()
                 GlobalFree(lpPathArg);
             }
 
-            lpPathArg = GlobalAlloc(GPTR,sizeof(WCHAR)*(MAX_PATH+2));
+            lpPathArg = (LPWSTR)GlobalAlloc(GPTR,sizeof(WCHAR)*(MAX_PATH+2));
             lstrcpy(lpPathArg,lp1);
         }
 
@@ -3686,7 +3689,7 @@ void ShowNotifyIcon(HWND hwnd,BOOL bAdd)
 {
     static HICON hIcon = NULL;
     if (!hIcon) {
-        hIcon = LoadImage(g_hInstance, MAKEINTRESOURCE(IDR_MAINWND), IMAGE_ICON, 16, 16, LR_DEFAULTCOLOR);
+        hIcon = (HICON)LoadImage(g_hInstance, MAKEINTRESOURCE(IDR_MAINWND), IMAGE_ICON, 16, 16, LR_DEFAULTCOLOR);
     }
     NOTIFYICONDATA nid;
     ZeroMemory(&nid,sizeof(NOTIFYICONDATA));
@@ -3743,8 +3746,8 @@ void LoadTargetParamsOnce(void)
         const WCHAR* const TargetApp_Section = L"Target Application";
 
         if (IniSectionGetInt(TargetApp_Section, L"UseTargetApplication", 0xFB) != 0xFB) {
-            eUseTargetApplication = IniSectionGetInt(TargetApp_Section, L"UseTargetApplication", eUseTargetApplication);
-            eTargetApplicationMode = IniSectionGetInt(TargetApp_Section, L"TargetApplicationMode", eTargetApplicationMode);
+            eUseTargetApplication = (UseTargetApp)IniSectionGetInt(TargetApp_Section, L"UseTargetApplication", eUseTargetApplication);
+            eTargetApplicationMode = (TargetAppMode)IniSectionGetInt(TargetApp_Section, L"TargetApplicationMode", eTargetApplicationMode);
             IniSectionGetString(TargetApp_Section, L"TargetApplicationPath", szTargetApplication, szTargetApplication, COUNTOF(szTargetApplication));
             IniSectionGetString(TargetApp_Section, L"TargetApplicationParams", szTargetApplicationParams, szTargetApplicationParams, COUNTOF(szTargetApplicationParams));
             IniSectionGetString(TargetApp_Section, L"TargetApplicationWndClass", szTargetApplicationWndClass, szTargetApplicationWndClass, COUNTOF(szTargetApplicationWndClass));
@@ -4077,3 +4080,5 @@ void SnapToDefaultPos(HWND hwnd)
 
 
 ///  End of minipath.c  \\\
+
+} // extern "C"

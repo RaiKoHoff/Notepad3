@@ -26,6 +26,7 @@
 //~#define VC_EXTRALEAN 1
 //~#define WIN32_LEAN_AND_MEAN 1
 #define NOMINMAX 1
+#define CINTERFACE
 #include <windows.h>
 #include <shlobj.h>
 #include <shlwapi.h>
@@ -34,6 +35,9 @@
 #include <strsafe.h>
 #include <pathcch.h>
 #pragma comment(lib, "pathcch.lib")
+#include <algorithm>
+extern "C" {
+
 #include "minipath.h"
 #include "dlapi.h"
 #include "config.h"
@@ -97,10 +101,13 @@ int LoadLngStringA(UINT uID, LPSTR lpBuffer, int nBufferMax)
 //
 int FormatLngStringW(LPWSTR lpOutput, int nOutput, UINT uIdFormat, ...)
 {
-    WCHAR* pBuffer = LocalAlloc(LPTR, sizeof(WCHAR)*nOutput);
+    WCHAR* pBuffer = (WCHAR*)LocalAlloc(LPTR, sizeof(WCHAR)*nOutput);
     if (pBuffer) {
         if (LoadLngStringW(uIdFormat, pBuffer, nOutput)) {
-            int t = vswprintf_s(lpOutput, nOutput, pBuffer, (LPVOID)((PUINT_PTR)&uIdFormat + 1));
+            va_list args;
+            va_start(args, uIdFormat);
+            int t = vswprintf_s(lpOutput, nOutput, pBuffer, args);
+            va_end(args);
             lpOutput[t] = L'\0';
         }
         LocalFree(pBuffer);
@@ -116,10 +123,13 @@ int FormatLngStringW(LPWSTR lpOutput, int nOutput, UINT uIdFormat, ...)
 //
 int FormatLngStringA(LPSTR lpOutput, int nOutput, UINT uIdFormat, ...)
 {
-    CHAR* pBuffer = LocalAlloc(LPTR, sizeof(CHAR)*nOutput);
+    CHAR* pBuffer = (CHAR*)LocalAlloc(LPTR, sizeof(CHAR)*nOutput);
     if (pBuffer) {
         if (LoadLngStringA(uIdFormat, pBuffer, nOutput)) {
-            int t = vsprintf_s(lpOutput, nOutput, pBuffer, (LPVOID)((PUINT_PTR)&uIdFormat + 1));
+            va_list args;
+            va_start(args, uIdFormat);
+            int t = vsprintf_s(lpOutput, nOutput, pBuffer, args);
+            va_end(args);
             lpOutput[t] = '\0';
         }
         LocalFree(pBuffer);
@@ -257,7 +267,7 @@ BOOL BitmapMergeAlpha(HBITMAP hbmp,COLORREF crDest)
         if (bmp.bmBitsPixel == 32) {
 
             int x,y;
-            RGBQUAD *prgba = bmp.bmBits;
+            RGBQUAD *prgba = (RGBQUAD *)bmp.bmBits;
 
             for (y = 0; y < bmp.bmHeight; y++) {
                 for (x = 0; x < bmp.bmWidth; x++) {
@@ -289,7 +299,7 @@ BOOL BitmapAlphaBlend(HBITMAP hbmp,COLORREF crDest,BYTE alpha)
         if (bmp.bmBitsPixel == 32) {
 
             int x,y;
-            RGBQUAD *prgba = bmp.bmBits;
+            RGBQUAD *prgba = (RGBQUAD *)bmp.bmBits;
 
             for (y = 0; y < bmp.bmHeight; y++) {
                 for (x = 0; x < bmp.bmWidth; x++) {
@@ -319,7 +329,7 @@ BOOL BitmapGrayScale(HBITMAP hbmp)
         if (bmp.bmBitsPixel == 32) {
 
             int x,y;
-            RGBQUAD *prgba = bmp.bmBits;
+            RGBQUAD *prgba = (RGBQUAD *)bmp.bmBits;
 
             for (y = 0; y < bmp.bmHeight; y++) {
                 for (x = 0; x < bmp.bmWidth; x++) {
@@ -428,7 +438,7 @@ void MakeBitmapButton(HWND hwnd, int nCtlId, HINSTANCE hInstance, WORD uBmpId)
     HWND hwndCtl = GetDlgItem(hwnd,nCtlId);
     BITMAP bmp;
     BUTTON_IMAGELIST bi;
-    HBITMAP hBmp = LoadImage(hInstance,MAKEINTRESOURCE(uBmpId),IMAGE_BITMAP,0,0,LR_CREATEDIBSECTION);
+    HBITMAP hBmp = (HBITMAP)LoadImage(hInstance,MAKEINTRESOURCE(uBmpId),IMAGE_BITMAP,0,0,LR_CREATEDIBSECTION);
     GetObject(hBmp,sizeof(BITMAP),&bmp);
     bi.himl = ImageList_Create(bmp.bmWidth,bmp.bmHeight,ILC_COLOR32|ILC_MASK,1,0);
     ImageList_AddMasked(bi.himl,hBmp,CLR_DEFAULT);
@@ -491,7 +501,7 @@ int Toolbar_GetButtons(HWND hwnd,int cmdBase,LPWSTR lpszButtons,int cchButtons)
     TBBUTTON tbb;
 
     StringCchCopy(tchButtons, COUNTOF(tchButtons), L"");
-    int const c = min(50,(int)SendMessage(hwnd,TB_BUTTONCOUNT,0,0));
+    int const c = std::min(50,(int)SendMessage(hwnd,TB_BUTTONCOUNT,0,0));
 
     for (int i = 0; i < c; i++) {
         SendMessage(hwnd,TB_GETBUTTON,(WPARAM)i,(LPARAM)&tbb);
@@ -504,8 +514,9 @@ int Toolbar_GetButtons(HWND hwnd,int cmdBase,LPWSTR lpszButtons,int cchButtons)
     return(c);
 }
 
-int Toolbar_SetButtons(HWND hwnd,int cmdBase,LPCWSTR lpszButtons,LPCTBBUTTON ptbb,int ctbb)
+int Toolbar_SetButtons(HWND hwnd,int cmdBase,LPCWSTR lpszButtons,void* buttons,int ctbb)
 {
+    LPCTBBUTTON const ptbb = (LPCTBBUTTON)buttons;
     WCHAR tchButtons[512];
     int i,c;
     int iCmd;
@@ -595,7 +606,7 @@ void PathRelativeToApp(
     (void)GetWindowsDirectory(wchWinDir,COUNTOF(wchWinDir));
     {
         PWSTR pszPath = NULL;
-        if (SUCCEEDED(SHGetKnownFolderPath(&FOLDERID_Documents, 0, NULL, &pszPath))) {
+        if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Documents, 0, NULL, &pszPath))) {
             StringCchCopy(wchUserFiles, COUNTOF(wchUserFiles), pszPath);
             CoTaskMemFree(pszPath);
         }
@@ -646,7 +657,7 @@ void PathAbsoluteFromApp(LPWSTR lpszSrc,LPWSTR lpszDest,int cchDest,BOOL bExpand
     if (StrCmpNI(lpszSrc,L"%CSIDL:MYDOCUMENTS%",CSTRLEN("%CSIDL:MYDOCUMENTS%")) == 0) {
         {
             PWSTR pszPath = NULL;
-            if (SUCCEEDED(SHGetKnownFolderPath(&FOLDERID_Documents, 0, NULL, &pszPath))) {
+            if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Documents, 0, NULL, &pszPath))) {
                 StringCchCopy(wchPath, COUNTOF(wchPath), pszPath);
                 CoTaskMemFree(pszPath);
             }
@@ -747,13 +758,13 @@ BOOL PathGetLnkPath(LPCWSTR pszLnkFile,LPWSTR pszResPath,int cchResPath)
     WIN32_FIND_DATA  fd;
     BOOL             bSucceeded = FALSE;
 
-    if (SUCCEEDED(CoCreateInstance(&CLSID_ShellLink,NULL,
+    if (SUCCEEDED(CoCreateInstance(CLSID_ShellLink,NULL,
                                    CLSCTX_INPROC_SERVER,
-                                   &IID_IShellLink,&psl))) {
+                                   IID_IShellLink,(void**)&psl))) {
         IPersistFile *ppf;
 
-        if (SUCCEEDED(psl->lpVtbl->QueryInterface(psl,&IID_IPersistFile,&ppf))) {
-            WORD wsz[MAX_PATH];
+        if (SUCCEEDED(psl->lpVtbl->QueryInterface(psl,IID_IPersistFile,(void**)&ppf))) {
+            WCHAR wsz[MAX_PATH];
 
             /*MultiByteToWideChar(CP_ACP,MB_PRECOMPOSED,pszLnkFile,-1,wsz,MAX_PATH);*/
             StringCchCopy((WCHAR*)wsz, COUNTOF(wsz), pszLnkFile);
@@ -848,13 +859,13 @@ BOOL PathCreateLnk(LPCWSTR pszLnkDir,LPCWSTR pszPath)
         return(FALSE);
     }
 
-    if (SUCCEEDED(CoCreateInstance(&CLSID_ShellLink,NULL,
+    if (SUCCEEDED(CoCreateInstance(CLSID_ShellLink,NULL,
                                    CLSCTX_INPROC_SERVER,
-                                   &IID_IShellLink,&psl))) {
+                                   IID_IShellLink,(void**)&psl))) {
         IPersistFile *ppf;
 
-        if (SUCCEEDED(psl->lpVtbl->QueryInterface(psl,&IID_IPersistFile,&ppf))) {
-            WORD wsz[MAX_PATH];
+        if (SUCCEEDED(psl->lpVtbl->QueryInterface(psl,IID_IPersistFile,(void**)&ppf))) {
+            WCHAR wsz[MAX_PATH];
 
             /*MultiByteToWideChar(CP_ACP,MB_PRECOMPOSED,tchLnkFileName,-1,wsz,MAX_PATH);*/
             StringCchCopy((WCHAR*)wsz, COUNTOF(wsz), tchLnkFileName);
@@ -1162,7 +1173,7 @@ HDROP CreateDropHandle(LPCWSTR lpFileName)
                                 sizeof(DROPFILES) + sizeof(WCHAR) * (wcslen(lpFileName) + 2));
 
     if (hDrop) {
-        LPDROPFILES lpdf = GlobalLock(hDrop);
+        LPDROPFILES lpdf = (LPDROPFILES)GlobalLock(hDrop);
         if (lpdf) {
             lpdf->pFiles = sizeof(DROPFILES);
             lpdf->pt.x = 0;
@@ -1173,7 +1184,7 @@ HDROP CreateDropHandle(LPCWSTR lpFileName)
         }
         GlobalUnlock(hDrop);
     }
-    return(hDrop);
+    return (HDROP)hDrop;
 }
 
 
@@ -1436,12 +1447,12 @@ void History_UpdateToolbar(PHISTORY ph,HWND hwnd,int cmdBack,int cmdForward)
 LPMRULIST MRU_Create(LPCWSTR pszRegKey,int iFlags,int iSize)
 {
 
-    LPMRULIST pmru = LocalAlloc(LPTR,sizeof(MRULIST));
+    LPMRULIST pmru = (LPMRULIST)LocalAlloc(LPTR,sizeof(MRULIST));
     if (pmru) {
         ZeroMemory(pmru, sizeof(MRULIST));
         (void)StringCchCopy(pmru->szRegKey, COUNTOF(pmru->szRegKey), pszRegKey);
         pmru->iFlags = iFlags;
-        pmru->iSize = min(iSize, MRU_MAXITEMS);
+        pmru->iSize = std::min(iSize, MRU_MAXITEMS);
     }
     return(pmru);
 }
@@ -1480,7 +1491,7 @@ BOOL MRU_Add(LPMRULIST pmru,LPCWSTR pszNew)
             break;
         }
     }
-    i = min(i,pmru->iSize-1);
+    i = std::min(i,pmru->iSize-1);
     for (; i > 0; i--) {
         pmru->pszItems[i] = pmru->pszItems[i-1];
     }
@@ -2083,3 +2094,5 @@ WCHAR* StrNextTokW(WCHAR* strg, const WCHAR* tokens)
 
 
 ///   End of Helpers.c   \\\
+
+} // extern "C"

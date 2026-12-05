@@ -695,11 +695,11 @@
   <ItemGroup>
     <ClCompile Include="..\src\DarkMode\DarkMode.cpp" />
     <ClCompile Include="src\Config.cpp" />
-    <ClCompile Include="src\Dialogs.c" />
-    <ClCompile Include="src\Dlapi.c" />
+    <ClCompile Include="src\Dialogs.cpp" />
+    <ClCompile Include="src\Dlapi.cpp" />
     <ClCompile Include="src\DropSource.cpp" />
-    <ClCompile Include="src\Helpers.c" />
-    <ClCompile Include="src\minipath.c" />
+    <ClCompile Include="src\Helpers.cpp" />
+    <ClCompile Include="src\minipath.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="..\src\Config\SimpleIni.h" />
