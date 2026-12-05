@@ -324,7 +324,12 @@ static bool _CheckLanguageDLL(unsigned lng)
     try {
         std::wstring path(wchRelPath);
         (void)Path_AbsoluteFromAppText(path, false);
-        bAvail = IsExistingFile(Path_GetFileAttributesPath(path.c_str()));
+        WIN32_FILE_ATTRIBUTE_DATA attributes;
+        DWORD const queried = Path_QueryAttributesPath(path.c_str(), &attributes);
+        if (queried != ERROR_SUCCESS) {
+            DiagLog(L"Language DLL attribute query failed: %lu\n", queried);
+        }
+        bAvail = queried == ERROR_SUCCESS && IsExistingFile(attributes.dwFileAttributes);
     }
     catch (const std::bad_alloc&) {}
     catch (const std::length_error&) {}

@@ -54,7 +54,7 @@ try {
     & (Join-Path $temp 'TestPathPersistence.exe')
     if ($LASTEXITCODE -ne 0) { throw 'Persistence tests failed' }
 
-    $fallbackSignatures = @('static void _SetIniFileFallback(', 'static DWORD _ReadIniRedirect(', 'static bool _HandleIniFileRedirect(', 'DWORD FindIniFile(', 'DWORD TestIniFile(', 'void CmdSaveSettingsNow(')
+    $fallbackSignatures = @('static void _ReportIniFileError(', 'bool CreateIniFile(', 'static bool _IniFileMayExist(', 'static void _SetIniFileFallback(', 'static DWORD _ReadIniRedirect(', 'static bool _HandleIniFileRedirect(', 'DWORD FindIniFile(', 'DWORD TestIniFile(', 'void CmdSaveSettingsNow(')
     $fallbackFunctions = foreach ($signature in $fallbackSignatures) {
         $start = $config.IndexOf($signature, [StringComparison]::Ordinal)
         if ($start -lt 0) { throw "Missing $signature" }
@@ -63,6 +63,8 @@ try {
         if (!$end.Success) { throw "Missing end of $signature" }
         $config.Substring($start, $body + $end.Index + 1 - $start)
     }
+    # The real CreateIniFile is tested under its own name; the redirect keeps the harness's fake.
+    $fallbackFunctions[1] = $fallbackFunctions[1].Replace('bool CreateIniFile(', 'static bool TestRealCreateIni(')
     Set-Content -LiteralPath (Join-Path $temp 'IniFallback.inc') -Encoding utf8 -Value ($fallbackFunctions -join "`n")
     & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl $flags /std:c++20 /EHsc /I`"$temp`" `"$PSScriptRoot\TestIniFallback.cpp`" PathLib.obj TestPathLibCpp.obj /Fe:TestIniFallback.exe /link /OPT:REF shell32.lib shlwapi.lib ole32.lib uuid.lib user32.lib"
     if ($LASTEXITCODE -ne 0) { throw 'INI fallback test build failed' }

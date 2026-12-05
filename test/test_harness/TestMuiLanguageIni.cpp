@@ -16,7 +16,8 @@ prefix_t g_mxSBPostfix[STATUS_SECTOR_COUNT];
 }
 
 DWORD Path_AbsoluteFromAppText(std::wstring&, bool) { Unexpected(__func__); }
-DWORD Path_GetFileAttributesPath(LPCWSTR) { Unexpected(__func__); }
+DWORD Path_QueryAttributesPath(LPCWSTR, WIN32_FILE_ATTRIBUTE_DATA*) { Unexpected(__func__); }
+void DiagLog(const wchar_t*, ...) { Unexpected(__func__); }
 bool testLanguageLoad = false; // LoadLanguageResources may read defaults
 size_t IniFileGetString(LPCWSTR, LPCWSTR, LPCWSTR, LPCWSTR def, LPWSTR out, size_t cch)
 {

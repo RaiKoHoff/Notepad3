@@ -70,6 +70,14 @@ static LPCWSTR Path_FindFileNamePath(LPCWSTR path) {
     return separator ? separator + 1 : path;
 }
 static DWORD Path_GetFileAttributesPath(LPCWSTR path) { return GetFileAttributesW(path); }
+static DWORD Path_QueryAttributesPath(LPCWSTR path, WIN32_FILE_ATTRIBUTE_DATA* data) {
+    *data = {};
+    if (GetFileAttributesExW(path, GetFileExInfoStandard, data)) { return ERROR_SUCCESS; }
+    DWORD const error = GetLastError();
+    if (error != ERROR_FILE_NOT_FOUND && error != ERROR_PATH_NOT_FOUND) { return error; }
+    data->dwFileAttributes = INVALID_FILE_ATTRIBUTES;
+    return ERROR_SUCCESS;
+}
 static bool IsExistingDirectory(DWORD attr) {
     return (attr != INVALID_FILE_ATTRIBUTES) && (attr & FILE_ATTRIBUTE_DIRECTORY);
 }

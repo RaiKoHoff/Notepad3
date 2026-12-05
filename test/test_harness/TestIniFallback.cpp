@@ -75,6 +75,16 @@ static bool TestCreateIni(LPCWSTR path, DWORD* size)
     return createSuccess;
 }
 static DWORD TestAttributes(LPCWSTR) { return exists ? FILE_ATTRIBUTE_NORMAL : INVALID_FILE_ATTRIBUTES; }
+static DWORD queryError;
+static bool realQuery;
+static DWORD TestQuery(LPCWSTR path, WIN32_FILE_ATTRIBUTE_DATA* data)
+{
+    *data = {};
+    if (queryError) { return queryError; }
+    if (realQuery) { return Path_QueryAttributesPath(path, data); }
+    data->dwFileAttributes = TestAttributes(path);
+    return ERROR_SUCCESS;
+}
 static bool TestSetAttributes(LPCWSTR, DWORD) { return true; }
 static bool TestAccess(LPCWSTR, DWORD) { return true; }
 static bool TestSave(bool) { ++saves; return true; }
@@ -91,7 +101,7 @@ static DWORD TestError(LPCWSTR, DWORD error) { ++errors; reportedError = error; 
 #define Path_CanonicalizeText TestCanonicalizeText
 #define Path_NormalizeText TestNormalizeText
 #define CreateIniFile TestCreateIni
-#define Path_GetFileAttributesPath TestAttributes
+#define Path_QueryAttributesPath TestQuery
 #define Path_SetFileAttributesPath TestSetAttributes
 #define CanAccessPath TestAccess
 #define SaveAllSettings TestSave
@@ -274,6 +284,50 @@ int main()
     CHECK(_HandleIniFileRedirect(L"Notepad3", L"Notepad3.ini", admin, 2));
     CHECK(admin == redirectValue);
     CHECK(creates == beforePreparation && diagnostics == beforeChain + 1);
+
+    // A failed query keeps the INI instead of falling back, follows its redirect, and stops the save.
+    exists = false;
+    queryError = ERROR_ACCESS_DENIED;
+    Paths.IniFile = L"C:\\locked\\Notepad3.ini";
+    SetFallback(L"C:\\unchanged-fallback.ini");
+    int const beforeQuery = diagnostics;
+    CHECK(TestIniFile(&present) == ERROR_SUCCESS && present && Paths.IniFile == L"C:\\locked\\Notepad3.ini");
+    CHECK(wcscmp(GetFallback(), L"C:\\unchanged-fallback.ini") == 0 && diagnostics == beforeQuery + 1);
+    admin = L"C:\\admin.ini";
+    redirectReads = 0;
+    secondRedirectValue = nullptr;
+    CHECK(_HandleIniFileRedirect(L"Notepad3", L"Notepad3.ini", admin, 1) && redirectReads == 1 && admin == redirectValue);
+    queryError = 0;
+    admin = L"C:\\admin.ini";
+    CHECK(!_HandleIniFileRedirect(L"Notepad3", L"Notepad3.ini", admin, 1) && redirectReads == 1);
+    queryError = ERROR_ACCESS_DENIED;
+    Globals.bCanSaveIniFile = false;
+    int const beforeSaves = saves;
+    int const beforeSaveErrors = errors;
+    CmdSaveSettingsNow();
+    CHECK(saves == beforeSaves && errors == beforeSaveErrors + 1 && reportedError == ERROR_ACCESS_DENIED);
+    queryError = 0;
+
+    // CreateIniFile must not truncate an INI whose query fails.
+    WCHAR tempDirectory[MAX_PATH];
+    CHECK(GetTempPathW(ARRAYSIZE(tempDirectory), tempDirectory) > 0);
+    std::wstring const iniPath = std::wstring(tempDirectory) + L"np3-create-ini-" + std::to_wstring(GetCurrentProcessId()) + L".ini";
+    HANDLE const iniFile = CreateFileW(iniPath.c_str(), GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    CHECK(iniFile != INVALID_HANDLE_VALUE);
+    DWORD written = 0;
+    CHECK(WriteFile(iniFile, "keep", 4, &written, NULL) && written == 4);
+    CloseHandle(iniFile);
+    realQuery = true;
+    DWORD size = 0;
+    int const beforeCreateErrors = errors;
+    queryError = ERROR_ACCESS_DENIED;
+    CHECK(!TestRealCreateIni(iniPath.c_str(), &size) && errors == beforeCreateErrors + 1 && reportedError == ERROR_ACCESS_DENIED);
+    queryError = 0;
+    CHECK(TestRealCreateIni(iniPath.c_str(), &size) && size == 4);
+    CHECK(DeleteFileW(iniPath.c_str()));
+    CHECK(TestRealCreateIni(iniPath.c_str(), &size) && size == 0);
+    CHECK(DeleteFileW(iniPath.c_str()));
+    realQuery = false;
     std::printf("INI fallback characterization: %d failures\n", failures);
     return failures ? 1 : 0;
 }

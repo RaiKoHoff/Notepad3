@@ -131,7 +131,14 @@ bool CanAccessPath(LPCWSTR path, DWORD genericAccessRights)
 
     // check for read-only file attribute
     if (genericAccessRights & GENERIC_WRITE) {
-        if (IsReadOnly(Path_GetFileAttributesPath(path))) {
+        // A failed query reads as not writable.
+        WIN32_FILE_ATTRIBUTE_DATA attributes;
+        DWORD const queried = Path_QueryAttributesPath(path, &attributes);
+        if (queried != ERROR_SUCCESS) {
+            DiagLog(L"Settings: attribute query failed: %lu\n", queried);
+            return false;
+        }
+        if (IsReadOnly(attributes.dwFileAttributes)) {
             return false;
         }
     }
@@ -359,7 +366,16 @@ bool ResetIniFileCache()
 
 bool LoadIniFileCache(LPCWSTR iniPath)
 {
-    if (StrIsEmpty(iniPath) || !IsExistingFile(Path_GetFileAttributesPath(iniPath))) {
+    if (StrIsEmpty(iniPath)) {
+        return false;
+    }
+    WIN32_FILE_ATTRIBUTE_DATA attributes;
+    DWORD const queried = Path_QueryAttributesPath(iniPath, &attributes);
+    if (queried != ERROR_SUCCESS) {
+        DiagLog(L"Settings: attribute query failed: %lu\n", queried);
+        return false;
+    }
+    if (!IsExistingFile(attributes.dwFileAttributes)) {
         return false;
     }
 
@@ -977,6 +993,19 @@ void ClearDestinationsOnRecentDocs()
 #endif
 
 
+// True for an existing file and for a failed query: another INI must not replace one that may exist.
+static bool _IniFileMayExist(LPCWSTR path)
+{
+    WIN32_FILE_ATTRIBUTE_DATA attributes;
+    DWORD const queried = Path_QueryAttributesPath(path, &attributes);
+    if (queried != ERROR_SUCCESS) {
+        DiagLog(L"Settings: INI attribute query failed: %lu\n", queried);
+        return true;
+    }
+    return IsExistingFile(attributes.dwFileAttributes);
+}
+
+
 // =============================================================================
 //
 //  _CheckAndSetIniFile()
@@ -994,7 +1023,7 @@ static bool _CheckAndSetIniFile(std::wstring& path)
         if (Path_IsRelativePath(candidate.c_str())) {
             (void)Path_RelativeToAppText(candidate, false, false, true);
         }
-        result = IsExistingFile(Path_GetFileAttributesPath(candidate.c_str()));
+        result = _IniFileMayExist(candidate.c_str());
 
         // ---  Alternate Search Paths  ---
 
@@ -1005,7 +1034,7 @@ static bool _CheckAndSetIniFile(std::wstring& path)
             std::wstring appdata;
             if (Path_GetKnownFolderText(FOLDERID_RoamingAppData, appdata) == ERROR_SUCCESS &&
                 Path_AppendText(appdata, L"Rizonesoft") && Path_AppendText(appdata, L"Notepad3") &&
-                Path_AppendText(appdata, wchMore) && IsExistingFile(Path_GetFileAttributesPath(appdata.c_str()))) {
+                Path_AppendText(appdata, wchMore) && _IniFileMayExist(appdata.c_str())) {
                 candidate.swap(appdata);
                 result = true;
             }
@@ -1015,7 +1044,7 @@ static bool _CheckAndSetIniFile(std::wstring& path)
             // Home (%HOMEPATH%) user's profile dir
             std::wstring profile;
             if (Path_GetKnownFolderText(FOLDERID_Profile, profile) == ERROR_SUCCESS &&
-                Path_AppendText(profile, wchMore) && IsExistingFile(Path_GetFileAttributesPath(profile.c_str()))) {
+                Path_AppendText(profile, wchMore) && _IniFileMayExist(profile.c_str())) {
                 candidate.swap(profile);
                 result = true;
             }
@@ -1123,7 +1152,7 @@ static bool _HandleIniFileRedirect(LPCWSTR lpszSecName, LPCWSTR lpszKeyName, std
     bool result = false;
     try {
         for (int depth = 0; depth < maxDepth; ++depth) {
-            if (!IsExistingFile(Path_GetFileAttributesPath(path.c_str()))) {
+            if (!_IniFileMayExist(path.c_str())) {
                 break;
             }
 
@@ -1238,7 +1267,7 @@ DWORD TestIniFile(bool* present)
         std::wstring ini(Paths.IniFile);
         (void)Path_NormalizeText(ini, Paths.ModuleDirectory.c_str(), true, false);
 
-        if (!IsExistingFile(Path_GetFileAttributesPath(ini.c_str()))) {
+        if (!_IniFileMayExist(ini.c_str())) {
             _SetIniFileFallback(ini.c_str());
             Paths.IniFile.clear();
         }
@@ -1283,7 +1312,16 @@ bool CreateIniFile(LPCWSTR iniPath, DWORD* pdwFileSize_out)
 
     DWORD dwFileSize = 0UL;
 
-    if (!IsExistingFile(Path_GetFileAttributesPath(iniPath))) {
+    // A failed query must not reach CREATE_ALWAYS, which would truncate an existing INI.
+    WIN32_FILE_ATTRIBUTE_DATA attributes;
+    DWORD const queried = Path_QueryAttributesPath(iniPath, &attributes);
+    if (queried != ERROR_SUCCESS) {
+        WCHAR fileName[MAX_PATH_EXPLICIT] = { L'\0' };
+        Path_GetDisplayNamePath(fileName, COUNTOF(fileName), iniPath, NULL, true);
+        _ReportIniFileError(L"CreateIniFile", fileName, L"FAILED TO QUERY INI FILE!", queried);
+        return false;
+    }
+    if (!IsExistingFile(attributes.dwFileAttributes)) {
         HANDLE hFile = Path_CreateFilePath(iniPath,
                                            GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
                                            CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
@@ -2793,7 +2831,13 @@ void CmdSaveSettingsNow()
     }
     DWORD dwFileAttributes = 0;
     if (!Globals.bCanSaveIniFile) {
-        dwFileAttributes = Path_GetFileAttributesPath(Paths.IniFile.c_str());
+        WIN32_FILE_ATTRIBUTE_DATA attributes;
+        DWORD const queried = Path_QueryAttributesPath(Paths.IniFile.c_str(), &attributes);
+        if (queried != ERROR_SUCCESS) {
+            InfoBoxLastError(Paths.IniFile.c_str(), queried);
+            return;
+        }
+        dwFileAttributes = attributes.dwFileAttributes;
         if (dwFileAttributes == INVALID_FILE_ATTRIBUTES) {
             InfoBoxLng(MB_ICONWARNING, NULL, IDS_MUI_CREATEINI_FAIL);
             return;
