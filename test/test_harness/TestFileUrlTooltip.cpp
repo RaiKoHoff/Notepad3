@@ -30,7 +30,7 @@ void* operator new(size_t size) {
 void operator delete(void* memory) noexcept { std::free(memory); }
 void operator delete(void* memory, size_t) noexcept { std::free(memory); }
 static int diagnostics;
-extern "C" void DiagLog(const wchar_t*, ...) { ++diagnostics; }
+void DiagLog(const wchar_t*, ...) { ++diagnostics; }
 
 static WCHAR checkedPath[PATHLONG_MAX_CCH];
 static char lastTip[512];

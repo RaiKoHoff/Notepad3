@@ -135,7 +135,7 @@ extern "C" DWORD WINAPI TestRunGetModuleFileNameW(HMODULE module, LPWSTR output,
     }
     return GetModuleFileNameW(module, output, size);
 }
-extern "C" void DiagLog(const wchar_t*, ...) { ++diagnostics; }
+void DiagLog(const wchar_t*, ...) { ++diagnostics; }
 
 static UINT TestGetDlgItemText(HWND, int, LPWSTR output, int capacity) {
     StringCchCopyW(output, capacity, runCommand.c_str());

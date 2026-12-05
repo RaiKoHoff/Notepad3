@@ -2,11 +2,11 @@
 
 The remaining work and decision gates are in [cpp-migration.md](cpp-migration.md); finished batches, including every string-migration batch, are recorded in [cpp-migration-done.md](cpp-migration-done.md#string-migration-progress). Read `AGENTS.md` and the relevant agent-trail guidance before continuing. This handoff is a snapshot, not permission to bypass decision gates.
 
-Snapshot: `cpp_dev_master` at `320cef583`, 2026-12-05, with the style-lexer linkage stage 7 batch uncommitted in the worktree (see "Worktree and safety"). Stage 6 (retire `HPATHL`/`HSTRINGW` owners and interfaces) is complete; stage 7 (internal C++ linkage) is in progress; stages 8 and 9 remain.
+Snapshot: `cpp_dev_master` at `cc2032ae9`, 2026-12-05, with the pinned-header linkage stage 7 batch uncommitted in the worktree (see "Worktree and safety"). Stage 6 (retire `HPATHL`/`HSTRINGW` owners and interfaces) is complete; stage 7 (internal C++ linkage) is in progress; stages 8 and 9 remain.
 
 ## Next session
 
-1. Recheck `git status`, HEAD and the plan; preserve all tracked and untracked work. If HEAD is still `320cef583` and the style-lexer linkage batch is uncommitted, ask the user to commit it before starting new work (suggested subject: "Gave the style lexers C++ linkage."; its done entry is the last one under "String migration progress").
+1. Recheck `git status`, HEAD and the plan; preserve all tracked and untracked work. If HEAD is still `cc2032ae9` and the pinned-header linkage batch is uncommitted, ask the user to commit it before starting new work (suggested subject: "Gave the pinned headers C++ linkage and converted the last C harnesses."; its done entry is the last one under "String migration progress").
 2. The user drives the work with "next in plan". Each time:
    1. Inventory the current stage's remaining work (see "Stage state" below) and propose the next cohesive batch with `AskUserQuestion`: three or four candidates, the recommended one first, and the shaping decision stated in the question.
    2. Implement the whole approved scope.
@@ -25,11 +25,11 @@ Snapshot: `cpp_dev_master` at `320cef583`, 2026-12-05, with the style-lexer link
 
 Stage 6 is complete: no first-party code uses `HPATHL`, `HSTRINGW` or DynStrg, and every PathLib function takes or returns `std::wstring`/`LPCWSTR` (C++ linkage), except `Path_CreateDeskLnk`. `Path_ReleaseCaches()` empties the module, app-directory and current-directory caches for tests.
 
-The PathLib failure-reporting tiers are decided (see the plan's stage 7 paragraph). Stage 7 converted the 11 migration-only C test drivers, MiniPath's four C files and `src\crypto\crypto.c` to C++, and gave C++ linkage to the shared DarkMode interface, all of MiniPath, the module headers without a C includer, whose `.cpp` files wrap only their includes, and the style lexers, whose `styleLex*.cpp` files have no wrapper. Next in the plan's order: the remaining production `extern "C"` blocks, chiefly the headers the two C harnesses pin, converted together with those harnesses toward the plan's stage 7 end state; the PathLib tier implementation is a separate candidate. Propose each batch with `AskUserQuestion`.
+The PathLib failure-reporting tiers are decided (see the plan's stage 7 paragraph). Stage 7 converted all 13 C test drivers, MiniPath's four C files and `src\crypto\crypto.c` to C++, and gave C++ linkage to the shared DarkMode interface, all of MiniPath, the module headers, whose `.cpp` files wrap only their includes, and the style lexers, whose `styleLex*.cpp` files have no wrapper. Next in the plan's order: the end-state cleanup, which removes the include-only wrappers, the `extern "C++"` blocks and markers, the remaining `__cplusplus` guards and the harnesses' `extern "C"` blocks toward the plan's stage 7 end state; the PathLib tier implementation is a separate candidate. Propose each batch with `AskUserQuestion`.
 
 ## Patterns established in this phase
 
-- **PathLib text forms:** `Path_XxxPath(LPCWSTR)`/`Path_XxxText(...)` are declared in the `extern "C++"` block of `PathLib.h` and defined with `extern "C++"` in `PathLib.cpp`. A template inside PathLib.cpp's C-linkage body needs its own `extern "C++" { }` block (C2894; recorded in the trail).
+- **PathLib text forms:** `Path_XxxPath(LPCWSTR)`/`Path_XxxText(...)` are declared in the `extern "C++"` block of `PathLib.h` and defined in `PathLib.cpp`, whose `extern "C++"` markers and blocks are redundant since its wrapper covers only its includes; the end-state cleanup removes them.
 - **`std::wstring&` in/out transforms:** the body works on a candidate string and swaps it in on success. Win32 file wrappers go through `_CallWithLongPath`, which copies the path only when a long-path prefix applies and keeps the call's last error. `Path_NormalizeText` stays best-effort: a failed step logs and continues, and only an allocation failure outside the steps returns false.
 - **Views and lookups:**
   - Views: `Path_DirectoryViewText`, `Path_RootViewText`, `Path_UnQuoteSpacesView`.
@@ -46,7 +46,7 @@ The PathLib failure-reporting tiers are decided (see the plan's stage 7 paragrap
 - **Full sweep:** for a batch that touches PathLib or shared harness code, run these runners on x86 and x64: `TestPathLib`, `TestHelpers`, `TestCreateDirectory`, `TestNotepad3`, `TestDialogs`, `TestStyles`, `TestFindReplace`, `TestMuiLanguage`, `TestWebTemplates`, `TestFileWatcher`, `TestOpenDialogDirectory` and `TestDlapi`. Use `test\RunTests.ps1 -Tests <names>`, which runs them in parallel (`TestDlapi` windowless) and prints one summary; run it in the background.
 - **Harness conventions:**
   - Extraction runners fail on a missing signature. Harnesses build only against the current source: the pre-migration mode branches and their runner markers were removed with stage 6, so update a harness together with the interface it tests.
-  - `TestHelpers.c` and `TestMuiLanguage.c` stay C to cover their modules' C linkage; `TestHelpers.c` reaches `extern "C++"` forms through the `extern "C"` shims in `TestHelpersAlloc.cpp`, which take WCHAR buffers.
+  - `TestHelpers.cpp` reaches the `std::wstring` forms through the shims in `TestHelpersAlloc.cpp`, which take WCHAR buffers.
 - **Fault injection:** use `failNewAt` loops that end when the injection is no longer consumed (`reachedEnd`). Where normalization is best-effort, assert "fails with out-of-memory or gives the correct result" rather than fixed failure indices. Drop the destination's capacity (`shrink_to_fit`, or assign a fresh string) when a case needs a store to allocate. PathLib allocates only through `operator new`: target a failure with an `operator new` fault, or, where the case means "normalization failed", with a `failNormalize` wrapper macro around `Path_NormalizeText` defined before the extracted `.inc` (`TestStartupPaths.cpp`). An exhaustive `operator new` loop must stay inside production's `catch`: arm it only around an extracted block (`grepFailNewAt` in `TestRunDialog.cpp`) or bound the indices (`TestDropPaths.cpp`), since a throw from a wrapper or fake ends the process with `0xC0000409`.
 - **Text editing:** files are CRLF. Edit with the Edit tool or a bytes script, never `sed -i`. Write scripts to the scratchpad (no heredocs or inline `python -c` with backslashes) and pass `< /dev/null` to Python.
 

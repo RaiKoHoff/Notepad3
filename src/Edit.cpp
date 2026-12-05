@@ -286,7 +286,7 @@ bool EditContainsWordDelimiter(LPCSTR text, size_t length)
 //
 //  EditSetNewText()
 //
-extern "C" bool s_bFreezeAppTitle; // defined in the extern "C" body of Dialogs.cpp
+extern bool s_bFreezeAppTitle;
 
 static void _PrepareDocBuffer(HWND hwnd)
 {

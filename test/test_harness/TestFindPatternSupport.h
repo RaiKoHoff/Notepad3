@@ -53,7 +53,7 @@ PATHS_T Paths;
 HANDLE g_hndlScintilla;
 
 int timsort(void*, size_t, size_t, int (*)(const void*, const void*)) { std::abort(); }
-DWORD InfoBoxLastError(LPCWSTR, DWORD) { std::abort(); }
+extern "C++" DWORD InfoBoxLastError(LPCWSTR, DWORD) { std::abort(); }
 extern "C++" DWORD GetWindowsBuildNumber(LPDWORD, LPDWORD) { std::abort(); }
 LRESULT WINAPI Scintilla_DirectFunction(HANDLE, UINT, WPARAM, LPARAM) { std::abort(); }
 

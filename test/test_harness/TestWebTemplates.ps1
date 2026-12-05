@@ -58,7 +58,7 @@ try {
     if (!$source.Contains('bool LaunchNewInstance(')) { throw 'Missing new-instance launch function' }
     Set-Content (Join-Path $temp 'LaunchNewInstance.inc') ($launchFunctions -join "`n") -Encoding utf8
     $config = Get-Content (Join-Path $root 'src\Config\Config.cpp') -Raw
-    $iniReaders = foreach ($signature in @('static size_t _CopyIniString(', 'extern "C" size_t TmpCacheGetString(', 'extern "C" size_t IniSectionGetString(', 'extern "C" size_t IniSectionGetStringNoQuotes(')) {
+    $iniReaders = foreach ($signature in @('static size_t _CopyIniString(', 'size_t TmpCacheGetString(', 'size_t IniSectionGetString(', 'size_t IniSectionGetStringNoQuotes(')) {
         $start = $config.IndexOf($signature, [StringComparison]::Ordinal)
         if ($start -lt 0) { continue }
         $body = $config.IndexOf('{', $start)

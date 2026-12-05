@@ -1,8 +1,8 @@
-extern "C" {
 #include "TypeDefs.h"
 
 SETTINGS2_T Settings2{};
 
+extern "C" {
 void TestSetSqlNumberSignAsComment(bool value)
 {
     Settings2.LexerSQLNumberSignAsComment = value;
@@ -23,7 +23,3 @@ void TestSetBridgeSettings(void)
     Settings2.LargeIconScalePrecent = 150;
 }
 }
-
-#ifdef TEST_SETTINGS_ACCESSORS
-#include "TestSettings2Accessors.inc"
-#endif

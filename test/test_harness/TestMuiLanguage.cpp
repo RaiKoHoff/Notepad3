@@ -11,9 +11,11 @@
 #include "MuiLanguage.h"
 
 GLOBALS_T Globals;
+extern "C" {
 LPCWSTR TestPreferredLanguageLocaleName(void);
 void TestSetBridgeSettings(void);
 void TestSetSettingsBridgeValues(void);
+}
 CONSTANTS_T const Constants = { 0 };
 WCHAR Default_PreferredLanguageLocaleName[] = L"en-US";
 extern int iniSets;
@@ -48,16 +50,16 @@ int main(void)
     Globals.hInstance = GetModuleHandleW(NULL);
     Globals.hLngResContainer = GetModuleHandleW(L"kernel32.dll");
 
-    CHECK(SettingsDarkModeHighlightContrast() == 0);
-    CHECK(!SettingsDialogsLayoutRTL() && !SettingsMuteMessageBeep());
+    CHECK(Settings.DarkModeHiglightContrast == 0);
+    CHECK(!Settings.DialogsLayoutRTL && !Settings.MuteMessageBeep);
     TestSetBridgeSettings();
     TestSetSettingsBridgeValues();
-    CHECK(SettingsDarkModeHighlightContrast() == 37);
-    CHECK(SettingsDialogsLayoutRTL() && SettingsMuteMessageBeep());
+    CHECK(Settings.DarkModeHiglightContrast == 37);
+    CHECK(Settings.DialogsLayoutRTL && Settings.MuteMessageBeep);
     CHECK(GetModeBkColor(true) == 0x112233);
     CHECK(GetModeBtnfaceColor(true) == 0x445566);
-    CHECK(Settings2DarkModeTxtColor() == 0x778899);
-    CHECK(Settings2LargeIconScalePercent() == 150);
+    CHECK(Settings2.DarkModeTxtColor == 0x778899);
+    CHECK(LargeIconDPI() == 144);
     CHECK(MuiLanguages_CountOf() == 26);
     CHECK(grepWinLang_CountOf() == MuiLanguages_CountOf());
     CHECK(grepWinLangPortApps_CountOf() == MuiLanguages_CountOf());

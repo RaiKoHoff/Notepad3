@@ -25,6 +25,8 @@
 #include "TypeDefs.h"
 #include "Scintilla.h"
 
+extern "C++" {
+
 // ----------------------------------------------------------------------------
 
 #define DIALOG_FONT_SIZE_INCR 0  // will increase default dialog font size
@@ -52,13 +54,9 @@ INT_PTR DisplayHelpDlgLng(HWND hwnd, UINT uidContent);
 INT_PTR CALLBACK AboutDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam);
 INT_PTR RunDlg(HWND hwnd,LPCWSTR lpstrDefault);
 bool OpenWithDlg(HWND hwnd,LPCWSTR lpstrFile);
-#ifdef __cplusplus
 extern "C++" bool FavoritesDlg(HWND hwnd, std::wstring& path);
-#endif
 bool AddToFavDlg(HWND hwnd, LPCWSTR targetPath);
-#ifdef __cplusplus
 extern "C++" bool FileMRUDlg(HWND hwnd, std::wstring& filePath);
-#endif
 bool ShellRevealInExplorer(LPCWSTR path);
 bool ChangeNotifyDlg(HWND hwnd);
 bool ColumnWrapDlg(HWND hwnd,UINT uidDlg,UINT * iNumber);
@@ -141,11 +139,7 @@ inline void InitWindowCommon(HWND hwnd, bool bSetExplorerTheme)
     } else {
         SetWindowTheme(hwnd, L"", L"");
     }
-#ifdef __cplusplus
     SetWindowLayoutRTL(hwnd, Settings.DialogsLayoutRTL);
-#else
-    SetWindowLayoutRTL(hwnd, SettingsDialogsLayoutRTL());
-#endif
 }
 
 
@@ -241,11 +235,7 @@ inline int ScaleFloatToDPI(HWND hwnd, float fVal)
 
 inline unsigned LargeIconDPI()
 {
-#ifdef __cplusplus
     return (unsigned)MulDiv(USER_DEFAULT_SCREEN_DPI, Settings2.LargeIconScalePrecent, 100);
-#else
-    return (unsigned)MulDiv(USER_DEFAULT_SCREEN_DPI, Settings2LargeIconScalePercent(), 100);
-#endif
 };
 
 // ----------------------------------------------------------------------------
@@ -270,21 +260,13 @@ void    UpdateUI(HWND hwnd);
 
 inline void SimpleBeep()
 {
-#ifdef __cplusplus
     if (!Settings.MuteMessageBeep) {
-#else
-    if (!SettingsMuteMessageBeep()) {
-#endif
         MessageBeep(0xFFFFFFFF);
     }
 }
 inline void AttentionBeep(UINT uType)
 {
-#ifdef __cplusplus
     if (!Settings.MuteMessageBeep) {
-#else
-    if (!SettingsMuteMessageBeep()) {
-#endif
         MessageBeep(uType & MB_ICONMASK);
     }
 }
@@ -327,7 +309,6 @@ INT_PTR ThemedDialogBoxParam(HINSTANCE hInstance, LPCTSTR lpTemplate, HWND hWndP
 HWND    CreateThemedDialogParam(HINSTANCE hInstance, LPCTSTR lpTemplate, HWND hWndParent, DLGPROC lpDialogFunc, LPARAM dwInitParam);
 void    CleanupDlgResources();
 
-#ifdef __cplusplus
 // filePath: initial file name in, selection out; initialDir: non-null, "" selects a default.
 extern "C++" bool OpenFileDlg(HWND hwnd, std::wstring& filePath, LPCWSTR initialDir);
 extern "C++" bool SaveFileDlg(HWND hwnd, std::wstring& filePath, const std::wstring& initialDir);
@@ -337,7 +318,6 @@ extern "C++" bool FileOpenDlg(HWND hwnd, std::wstring& filePath, LPCWSTR lpIniti
                               LPCWSTR lpFilter, LPCWSTR lpDefExt, DWORD dwFosOptions);
 extern "C++" bool FileSaveDlg(HWND hwnd, std::wstring& filePath, LPCWSTR lpInitialDir,
                               LPCWSTR lpFilter, LPCWSTR lpDefExt, DWORD dwFosOptions);
-#endif
 
 
 // --- Hook Procedures for Std-System Dialogs ---------------------------------
@@ -347,5 +327,7 @@ INT_PTR CALLBACK FontDialogHookProc(HWND hdlg, UINT uiMsg, WPARAM wParam, LPARAM
 INT_PTR CALLBACK ColorDialogHookProc(HWND hdlg, UINT uiMsg, WPARAM wParam, LPARAM lParam); // LPCCHOOKPROC
 
 // ----------------------------------------------------------------------------
+
+} // extern "C++"
 
 #endif //_NP3_DIALOGS_H_

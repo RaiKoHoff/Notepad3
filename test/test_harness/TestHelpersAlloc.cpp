@@ -3,7 +3,6 @@
 #include <stdexcept>
 #include <string>
 
-extern "C" {
 #include "Helpers.h"
 #include "PathLib.h"
 DWORD InfoBoxLastError(LPCWSTR message, DWORD error);
@@ -31,9 +30,7 @@ bool TestSetWorkingDirectory(LPCWSTR text)
         return false;
     }
 }
-}
 
-// C++ linkage, as DarkMode.h declares it; TestHelpers.c cannot define it.
 DWORD GetWindowsBuildNumber(LPDWORD, LPDWORD) { std::abort(); }
 
 #include "ResolveSelectionForOpen.inc"
@@ -46,7 +43,7 @@ static void CopyOut(WCHAR* output, size_t capacity, const std::wstring& text)
     }
 }
 
-extern "C" bool TestHyperlinkPathPreparation(LPCWSTR szUnEscW, bool* prepared)
+bool TestHyperlinkPathPreparation(LPCWSTR szUnEscW, bool* prepared)
 {
     *prepared = false;
 #include "HyperlinkPathPreparation.inc"
@@ -54,7 +51,7 @@ extern "C" bool TestHyperlinkPathPreparation(LPCWSTR szUnEscW, bool* prepared)
     return true;
 }
 
-extern "C" bool TestResolveSelectionForOpen(WCHAR* output, size_t capacity, int* line, bool* isDir)
+bool TestResolveSelectionForOpen(WCHAR* output, size_t capacity, int* line, bool* isDir)
 {
     std::wstring path;
     if (!_ResolveSelectionForOpen(path, line, isDir)) {
@@ -64,7 +61,7 @@ extern "C" bool TestResolveSelectionForOpen(WCHAR* output, size_t capacity, int*
     return true;
 }
 
-extern "C" bool TestResolveSelectionToPath(LPCWSTR token, WCHAR* output, size_t capacity, bool* isDir)
+bool TestResolveSelectionToPath(LPCWSTR token, WCHAR* output, size_t capacity, bool* isDir)
 {
     std::wstring path;
     bool const exists = ResolveSelectionToPath(token, path, isDir);
@@ -72,26 +69,26 @@ extern "C" bool TestResolveSelectionToPath(LPCWSTR token, WCHAR* output, size_t 
     return exists;
 }
 
-extern "C" bool TestExtractSelection(WCHAR* output, size_t capacity)
+bool TestExtractSelection(WCHAR* output, size_t capacity)
 {
     std::wstring token;
     bool const ok = ExtractSelectionOrTokenAtCaret(token);
     return SUCCEEDED(StringCchCopyW(output, capacity, token.c_str())) && ok;
 }
 
-extern "C" bool TestDirectoryView(LPCWSTR path, LPCWSTR expected)
+bool TestDirectoryView(LPCWSTR path, LPCWSTR expected)
 {
     return Path_DirectoryViewText(path) == std::wstring_view(expected);
 }
 
-extern "C" bool TestRemoveFileSpec(WCHAR* path, size_t capacity)
+bool TestRemoveFileSpec(WCHAR* path, size_t capacity)
 {
     std::wstring const directory(Path_DirectoryViewText(path));
     CopyOut(path, capacity, directory);
     return !directory.empty();
 }
 
-extern "C" bool TestCanonicalizeEx(WCHAR* path, size_t capacity, LPCWSTR base)
+bool TestCanonicalizeEx(WCHAR* path, size_t capacity, LPCWSTR base)
 {
     std::wstring text(path);
     if (!Path_CanonicalizeText(text, base)) {
@@ -101,7 +98,7 @@ extern "C" bool TestCanonicalizeEx(WCHAR* path, size_t capacity, LPCWSTR base)
     return true;
 }
 
-extern "C" int TestComparePaths(LPCWSTR first, LPCWSTR second, LPCWSTR base, bool normalize)
+int TestComparePaths(LPCWSTR first, LPCWSTR second, LPCWSTR base, bool normalize)
 {
     return Path_StrgComparePathText(first, second, base, normalize);
 }
@@ -110,19 +107,19 @@ static bool failNextNew;
 static int failNewAt;
 static int newCalls;
 
-extern "C" void TestFailNextNew(void)
+void TestFailNextNew(void)
 {
     failNextNew = true;
 }
 
-extern "C" void TestFailNewAt(int at)
+void TestFailNewAt(int at)
 {
     failNewAt = at;
     newCalls = 0;
 }
 
 // Disarms the counted fault and reports whether it fired.
-extern "C" bool TestNewFailed(void)
+bool TestNewFailed(void)
 {
     bool const failed = failNewAt == 0;
     failNewAt = 0;
@@ -130,7 +127,7 @@ extern "C" bool TestNewFailed(void)
 }
 
 // An armed allocation failure is meant for the function under test, not for this copy.
-extern "C" bool TestCanonicalizeWithDocAnchor(WCHAR* path, size_t capacity)
+bool TestCanonicalizeWithDocAnchor(WCHAR* path, size_t capacity)
 {
     bool const failNew = failNextNew;
     int const failAt = failNewAt;

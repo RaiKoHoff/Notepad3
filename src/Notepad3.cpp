@@ -155,18 +155,6 @@ SETTINGS_T  Settings{};
 SETTINGS_T  Defaults{};
 SETTINGS2_T Settings2{};
 
-extern "C" {
-#ifdef D_NP3_WIN10_DARK_MODE
-COLORREF Settings2DarkModeBkgColor(void) { return Settings2.DarkModeBkgColor; }
-COLORREF Settings2DarkModeBtnFaceColor(void) { return Settings2.DarkModeBtnFaceColor; }
-COLORREF Settings2DarkModeTxtColor(void) { return Settings2.DarkModeTxtColor; }
-#endif
-int Settings2LargeIconScalePercent(void) { return Settings2.LargeIconScalePrecent; }
-int SettingsDarkModeHighlightContrast(void) { return Settings.DarkModeHiglightContrast; }
-bool SettingsDialogsLayoutRTL(void) { return Settings.DialogsLayoutRTL; }
-bool SettingsMuteMessageBeep(void) { return Settings.MuteMessageBeep; }
-}
-
 PATHS_T Paths{};
 
 FOCUSEDVIEW_T  FocusedView = { 0 };

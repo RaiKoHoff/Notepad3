@@ -2,11 +2,9 @@
 #include <cstdlib>
 #include <cwchar>
 
-extern "C" {
 #include "Helpers.h"
 void TestFailNextNew(void);
 bool TestWaitFailure(void (*cancel)(void*), void* worker);
-}
 
 static int failures;
 #define CHECK(expr) do { if (!(expr)) { std::fprintf(stderr, "line %d: %s\n", __LINE__, #expr); ++failures; } } while (0)
@@ -39,7 +37,7 @@ static void CancelWorker(void* worker)
     BackgroundWorker_Cancel(static_cast<BackgroundWorker*>(worker));
 }
 
-extern "C" int TestBackgroundWorker(void)
+int TestBackgroundWorker(void)
 {
     BackgroundWorker worker;
     WorkerContext context{ &worker, CreateEventW(NULL, TRUE, FALSE, NULL), NULL, WAIT_FAILED, false };

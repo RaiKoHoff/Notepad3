@@ -11,7 +11,7 @@ HANDLE g_hndlScintilla;
 #define UNEXPECTED() do { fprintf(stderr, "Unexpected application stub: %s\n", __func__); abort(); } while (0)
 int timsort(void* base, size_t count, size_t width, int (*compare)(const void*, const void*))
 { (void)base; (void)count; (void)width; (void)compare; UNEXPECTED(); }
-DWORD InfoBoxLastError(LPCWSTR message, DWORD error)
+extern "C++" DWORD InfoBoxLastError(LPCWSTR message, DWORD error)
 { (void)message; (void)error; UNEXPECTED(); }
 extern "C++" DWORD GetWindowsBuildNumber(LPDWORD major, LPDWORD minor)
 { (void)major; (void)minor; UNEXPECTED(); }

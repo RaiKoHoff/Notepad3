@@ -32,7 +32,7 @@ void* operator new(size_t size)
 }
 void operator delete(void* p) noexcept { std::free(p); }
 void operator delete(void* p, size_t) noexcept { std::free(p); }
-extern "C" void DiagLog(const wchar_t*, ...) {}
+void DiagLog(const wchar_t*, ...) {}
 
 static std::vector<std::wstring> sources;
 static std::vector<std::wstring> deleted;

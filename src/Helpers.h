@@ -17,11 +17,9 @@
 #ifndef _NP3_HELPERS_H_
 #define _NP3_HELPERS_H_
 
-#ifdef __cplusplus
 extern "C++" {
 #include <string>
 }
-#endif
 
 #include "TypeDefs.h"
 
@@ -33,7 +31,11 @@ extern "C++" {
 
 #include "Scintilla.h"
 
+extern "C" {
 #include "timsort/timsort.h"
+}
+
+extern "C++" {
 
 // ============================================================================
 // ---  Disable/Enable some CodeAnalysis Warnings  ---
@@ -74,12 +76,12 @@ extern "C++" {
 #define DEFAULT_ALLOC_FLAGS (HEAP_CREATE_HARDENED)
 #endif
 
-static inline LPVOID AllocMem(size_t numBytes, DWORD dwFlags)
+inline LPVOID AllocMem(size_t numBytes, DWORD dwFlags)
 {
     return HeapAlloc(Globals.hndlProcessHeap, (dwFlags | DEFAULT_ALLOC_FLAGS), numBytes);
 }
 
-static inline LPVOID ReAllocMem(LPVOID lpMem, size_t numBytes, DWORD dwFlags)
+inline LPVOID ReAllocMem(LPVOID lpMem, size_t numBytes, DWORD dwFlags)
 {
     if (lpMem) {
         return HeapReAlloc(Globals.hndlProcessHeap, (dwFlags | DEFAULT_ALLOC_FLAGS), lpMem, numBytes);
@@ -87,7 +89,7 @@ static inline LPVOID ReAllocMem(LPVOID lpMem, size_t numBytes, DWORD dwFlags)
     return HeapAlloc(Globals.hndlProcessHeap, (dwFlags | DEFAULT_ALLOC_FLAGS), numBytes);
 }
 
-static inline LPVOID ReAllocGrowMem(LPVOID lpMem, size_t numBytes, DWORD dwFlags)
+inline LPVOID ReAllocGrowMem(LPVOID lpMem, size_t numBytes, DWORD dwFlags)
 {
     if (lpMem) {
         size_t const memSize = HeapSize(Globals.hndlProcessHeap, 0, lpMem);
@@ -102,12 +104,12 @@ static inline LPVOID ReAllocGrowMem(LPVOID lpMem, size_t numBytes, DWORD dwFlags
     return HeapAlloc(Globals.hndlProcessHeap, (dwFlags | DEFAULT_ALLOC_FLAGS), numBytes);
 }
 
-static inline bool FreeMem(LPVOID lpMem)
+inline bool FreeMem(LPVOID lpMem)
 {
     return (lpMem ? HeapFree(Globals.hndlProcessHeap, 0, lpMem) : true);
 }
 
-static inline size_t SizeOfMem(LPCVOID lpMem)
+inline size_t SizeOfMem(LPCVOID lpMem)
 {
     return (lpMem ? HeapSize(Globals.hndlProcessHeap, 0, lpMem) : 0);
 }
@@ -127,108 +129,108 @@ void DbgLog(const wchar_t *fmt, ...);
 // min/max
 #define _min_(x,y) (((x) > (y)) ? (y) : (x))
 #define _RETCMPMIN_  { return (x > y) ? y : x; }
-__forceinline int min_i(const int x, const int y) _RETCMPMIN_
-__forceinline unsigned int min_u(const unsigned int x, const unsigned int y) _RETCMPMIN_
-__forceinline long min_l(const long x, const long y) _RETCMPMIN_
-__forceinline long long min_ll(const long long x, const long long y) _RETCMPMIN_
-__forceinline long min_dw(const DWORD x, const DWORD y) _RETCMPMIN_
-__forceinline size_t min_s(const size_t x, const size_t y) _RETCMPMIN_
-__forceinline DocPos min_p(const DocPos x, const DocPos y) _RETCMPMIN_
-__forceinline DocLn min_ln(const DocLn x, const DocLn y) _RETCMPMIN_
-__forceinline DocPosCR min_cr(const DocPosCR x, const DocPosCR y) _RETCMPMIN_
-__forceinline float min_f(float x, float y) _RETCMPMIN_
+inline int min_i(const int x, const int y) _RETCMPMIN_
+inline unsigned int min_u(const unsigned int x, const unsigned int y) _RETCMPMIN_
+inline long min_l(const long x, const long y) _RETCMPMIN_
+inline long long min_ll(const long long x, const long long y) _RETCMPMIN_
+inline long min_dw(const DWORD x, const DWORD y) _RETCMPMIN_
+inline size_t min_s(const size_t x, const size_t y) _RETCMPMIN_
+inline DocPos min_p(const DocPos x, const DocPos y) _RETCMPMIN_
+inline DocLn min_ln(const DocLn x, const DocLn y) _RETCMPMIN_
+inline DocPosCR min_cr(const DocPosCR x, const DocPosCR y) _RETCMPMIN_
+inline float min_f(float x, float y) _RETCMPMIN_
 
 #define _max_(x,y) (((x) < (y)) ? (y) : (x))
 #define _RETCMPMAX_  { return (x < y) ? y : x; }
-__forceinline int max_i(int x, int y) _RETCMPMAX_
-__forceinline unsigned int max_u(unsigned int x, unsigned int y) _RETCMPMAX_
-__forceinline long max_l(const long x, const long y) _RETCMPMAX_
-__forceinline long long max_ll(const long long x, const long long y) _RETCMPMAX_
-__forceinline long max_dw(const DWORD x, const DWORD y) _RETCMPMAX_
-__forceinline size_t max_s(const size_t x, const size_t y) _RETCMPMAX_
-__forceinline DocPos max_p(const DocPos x, const DocPos y) _RETCMPMAX_
-__forceinline DocLn max_ln(const DocLn x, const DocLn y) _RETCMPMAX_
-__forceinline DocPosCR max_cr(const DocPosCR x, const DocPosCR y) _RETCMPMAX_
-__forceinline float max_f(float x, float y) _RETCMPMAX_
+inline int max_i(int x, int y) _RETCMPMAX_
+inline unsigned int max_u(unsigned int x, unsigned int y) _RETCMPMAX_
+inline long max_l(const long x, const long y) _RETCMPMAX_
+inline long long max_ll(const long long x, const long long y) _RETCMPMAX_
+inline long max_dw(const DWORD x, const DWORD y) _RETCMPMAX_
+inline size_t max_s(const size_t x, const size_t y) _RETCMPMAX_
+inline DocPos max_p(const DocPos x, const DocPos y) _RETCMPMAX_
+inline DocLn max_ln(const DocLn x, const DocLn y) _RETCMPMAX_
+inline DocPosCR max_cr(const DocPosCR x, const DocPosCR y) _RETCMPMAX_
+inline float max_f(float x, float y) _RETCMPMAX_
 
-__forceinline DocPos abs_p(const DocPos x) {
+inline DocPos abs_p(const DocPos x) {
     return (x >= 0LL) ? x : (0LL - x);
 }
 
 // swap
-__forceinline void swapi(int *a, int *b) {
+inline void swapi(int *a, int *b) {
     int t = *a;
     *a = *b;
     *b = t;
 }
-__forceinline void swapos(DocPos *a, DocPos *b) {
+inline void swapos(DocPos *a, DocPos *b) {
     DocPos t = *a;
     *a = *b;
     *b = t;
 }
 
 // clamp
-__forceinline int clampi(int x, int lower, int upper) {
+inline int clampi(int x, int lower, int upper) {
     return (x < lower) ? lower : ((x > upper) ? upper : x);
 }
 
-__forceinline unsigned clampu(unsigned x, unsigned lower, unsigned upper) {
+inline unsigned clampu(unsigned x, unsigned lower, unsigned upper) {
     return (x < lower) ? lower : ((x > upper) ? upper : x);
 }
 
-__forceinline unsigned clampul(unsigned long x, unsigned long lower, unsigned long upper) {
+inline unsigned clampul(unsigned long x, unsigned long lower, unsigned long upper) {
     return (x < lower) ? lower : ((x > upper) ? upper : x);
 }
 
-__forceinline long long clampll(long long x, long long lower, long long upper) {
+inline long long clampll(long long x, long long lower, long long upper) {
     return (x < lower) ? lower : ((x > upper) ? upper : x);
 }
 
-__forceinline DocPos clampp(DocPos x, DocPos lower, DocPos upper) {
+inline DocPos clampp(DocPos x, DocPos lower, DocPos upper) {
     return (x < lower) ? lower : ((x > upper) ? upper : x);
 }
 
-__forceinline DocPosU clamppu(DocPosU x, DocPosU lower, DocPosU upper) {
+inline DocPosU clamppu(DocPosU x, DocPosU lower, DocPosU upper) {
     return (x < lower) ? lower : ((x > upper) ? upper : x);
 }
 
-__forceinline DocLn d2ln(const double d)
+inline DocLn d2ln(const double d)
 {
     return (DocLn)llround(d);
 }
 
 // Like d2ln(), but safe for any double: NaN -> 0, out-of-range / Inf -> +/- 9.2233720368547748e18
 // (the largest double below 2^63), instead of the unspecified llround() result.
-__forceinline DocLn d2lnc(const double d)
+inline DocLn d2lnc(const double d)
 {
     const double dMax = 9.2233720368547748e18;
     return isnan(d) ? 0ll : d2ln((d > dMax) ? dMax : ((d < -dMax) ? -dMax : d));
 }
 
-__forceinline int f2int(const float f)
+inline int f2int(const float f)
 {
     return (int)lroundf(f);
 }
 
-__forceinline float Round10th(const float f) {
+inline float Round10th(const float f) {
     return (float)f2int(f * 10.0f) / 10;
 }
 
-__forceinline bool HasNonZeroFraction(const float f) {
+inline bool HasNonZeroFraction(const float f) {
     return ((f2int(f * 10.0f) % 10) != 0);
 }
 
-__forceinline bool IsKeyDown(int key) {
+inline bool IsKeyDown(int key) {
     return (((GetKeyState(key) >> 8) & 0xff) != 0);
 }
 
-__forceinline bool IsAsyncKeyDown(int key) {
+inline bool IsAsyncKeyDown(int key) {
     return (((GetAsyncKeyState(key) >> 8) & 0xff) != 0);
 }
 
 // ----------------------------------------------------------------------------
 
-static inline DWORD GetNumberOfProcessors()
+inline DWORD GetNumberOfProcessors()
 {
     SYSTEM_INFO sysinfo;
     GetSystemInfo(&sysinfo);
@@ -237,14 +239,14 @@ static inline DWORD GetNumberOfProcessors()
 
 // ----------------------------------------------------------------------------
 
-__forceinline bool Str2Int(LPCWSTR str, int* value)
+inline bool Str2Int(LPCWSTR str, int* value)
 {
     LPWSTR end;
     *value = (int)wcstol(str, &end, 10);
     return (str != end);
 }
 
-__forceinline bool Str2Float(LPCWSTR str, float* value)
+inline bool Str2Float(LPCWSTR str, float* value)
 {
     LPWSTR end;
     *value = (float)wcstod(str, &end);
@@ -258,7 +260,7 @@ void FloatToStr(float fValue, LPWSTR lpszStrg, int cchSize);
 
 #define RGB_SUB(X, Y) (((X) > (Y)) ? ((X) - (Y)) : ((Y) - (X)))
 
-__forceinline COLORREF CalcContrastColor(COLORREF rgb, int alpha) {
+inline COLORREF CalcContrastColor(COLORREF rgb, int alpha) {
 
     bool const mask = RGB_SUB(MulDiv(rgb >> 0, alpha, SC_ALPHA_OPAQUE) & SC_ALPHA_OPAQUE, 0x80) <= 0x20 &&
                       RGB_SUB(MulDiv(rgb >> 8, alpha, SC_ALPHA_OPAQUE) & SC_ALPHA_OPAQUE, 0x80) <= 0x20 &&
@@ -268,7 +270,7 @@ __forceinline COLORREF CalcContrastColor(COLORREF rgb, int alpha) {
 }
 
 
-__forceinline COLORREF AdjustColor(const COLORREF rgb, const int amount) {
+inline COLORREF AdjustColor(const COLORREF rgb, const int amount) {
 
     return RGB(clampu(GetRValue(rgb) + amount, 0, 0xFF),
                clampu(GetGValue(rgb) + amount, 0, 0xFF),
@@ -276,7 +278,7 @@ __forceinline COLORREF AdjustColor(const COLORREF rgb, const int amount) {
 }
 
 
-__forceinline COLORREF ContrastColor(const COLORREF rgb, const float factor)
+inline COLORREF ContrastColor(const COLORREF rgb, const float factor)
 {
     return RGB(clampu(f2int(factor * (GetRValue(rgb) - 128) + 128.0f), 0, 0xFF),
                clampu(f2int(factor * (GetGValue(rgb) - 128) + 128.0f), 0, 0xFF),
@@ -284,7 +286,7 @@ __forceinline COLORREF ContrastColor(const COLORREF rgb, const float factor)
 }
 
 
-__forceinline void ColorToHtmlCode(COLORREF rgb, LPWSTR strg, size_t count) {
+inline void ColorToHtmlCode(COLORREF rgb, LPWSTR strg, size_t count) {
     StringCchPrintf(strg, count, L"#%02X%02X%02X", (int)GetRValue(rgb), (int)GetGValue(rgb), (int)GetBValue(rgb));
 }
 
@@ -300,10 +302,10 @@ __forceinline void ColorToHtmlCode(COLORREF rgb, LPWSTR strg, size_t count) {
 
 //==== StrIs(Not)Empty() =============================================
 
-__forceinline bool StrIsEmptyA(LPCSTR s) {
+inline bool StrIsEmptyA(LPCSTR s) {
     return (!s || (*s == '\0'));
 }
-__forceinline bool StrIsEmptyW(LPCWSTR s) {
+inline bool StrIsEmptyW(LPCWSTR s) {
     return (!s || (*s == L'\0'));
 }
 
@@ -319,19 +321,12 @@ __forceinline bool StrIsEmptyW(LPCWSTR s) {
 
 //inline COLORREF GetBackgroundColor(HWND hwnd) { return GetBkColor(GetDC(hwnd)); }
 
-#ifdef __cplusplus
 #define NP3_DARK_BKG_COLOR (Settings2.DarkModeBkgColor)
 #define NP3_DARK_BUTTON_COLOR (Settings2.DarkModeBtnFaceColor)
 #define NP3_DARK_TEXT_COLOR (Settings2.DarkModeTxtColor)
 #define NP3_DARK_CONTRAST (Settings.DarkModeHiglightContrast)
-#else
-#define NP3_DARK_BKG_COLOR (Settings2DarkModeBkgColor())
-#define NP3_DARK_BUTTON_COLOR (Settings2DarkModeBtnFaceColor())
-#define NP3_DARK_TEXT_COLOR (Settings2DarkModeTxtColor())
-#define NP3_DARK_CONTRAST (SettingsDarkModeHighlightContrast())
-#endif
 
-static inline int SetModeBkColor(const HDC hdc, const bool bDarkMode)
+inline int SetModeBkColor(const HDC hdc, const bool bDarkMode)
 {
 #ifdef D_NP3_WIN10_DARK_MODE
     return SetBkColor(hdc, bDarkMode ? NP3_DARK_BKG_COLOR : GetSysColor(COLOR_WINDOW));
@@ -341,7 +336,7 @@ static inline int SetModeBkColor(const HDC hdc, const bool bDarkMode)
 #endif
 }
 
-static inline int SetModeBtnFaceColor(const HDC hdc, const bool bDarkMode)
+inline int SetModeBtnFaceColor(const HDC hdc, const bool bDarkMode)
 {
 #ifdef D_NP3_WIN10_DARK_MODE
     return SetBkColor(hdc, bDarkMode ? NP3_DARK_BUTTON_COLOR : GetSysColor(COLOR_BTNFACE));
@@ -351,7 +346,7 @@ static inline int SetModeBtnFaceColor(const HDC hdc, const bool bDarkMode)
 #endif
 }
 
-static inline COLORREF GetModeBkColor(const bool bDarkMode)
+inline COLORREF GetModeBkColor(const bool bDarkMode)
 {
 #ifdef D_NP3_WIN10_DARK_MODE
     return bDarkMode ? NP3_DARK_BKG_COLOR : (COLORREF)GetSysColor(COLOR_WINDOW);
@@ -361,7 +356,7 @@ static inline COLORREF GetModeBkColor(const bool bDarkMode)
 #endif
 }
 
-static inline COLORREF GetModeBtnfaceColor(const bool bDarkMode)
+inline COLORREF GetModeBtnfaceColor(const bool bDarkMode)
 {
 #ifdef D_NP3_WIN10_DARK_MODE
     return bDarkMode ? NP3_DARK_BUTTON_COLOR : (COLORREF)GetSysColor(COLOR_BTNFACE);
@@ -372,7 +367,7 @@ static inline COLORREF GetModeBtnfaceColor(const bool bDarkMode)
 }
 
 
-static inline int SetModeTextColor(const HDC hdc, const bool bDarkMode)
+inline int SetModeTextColor(const HDC hdc, const bool bDarkMode)
 {
 #ifdef D_NP3_WIN10_DARK_MODE
     //return SetTextColor(hdc, bDarkMode ? Settings2.DarkModeTxtColor : GetSysColor(COLOR_WINDOWTEXT));
@@ -383,7 +378,7 @@ static inline int SetModeTextColor(const HDC hdc, const bool bDarkMode)
 #endif
 }
 
-static inline COLORREF GetModeTextColor(const bool bDarkMode)
+inline COLORREF GetModeTextColor(const bool bDarkMode)
 {
 #ifdef D_NP3_WIN10_DARK_MODE
     //return bDarkMode ? Settings2.DarkModeTxtColor : (COLORREF)GetSysColor(COLOR_WINDOWTEXT);
@@ -397,7 +392,7 @@ static inline COLORREF GetModeTextColor(const bool bDarkMode)
 
 #ifdef D_NP3_WIN10_DARK_MODE
 
-static inline INT_PTR SetDarkModeCtlColors(const HDC hdc, const bool bDarkMode)
+inline INT_PTR SetDarkModeCtlColors(const HDC hdc, const bool bDarkMode)
 {
     if (bDarkMode) {
         SetBkColor(hdc, NP3_DARK_BKG_COLOR);
@@ -428,7 +423,7 @@ bool SetClipboardText(HWND hwnd, LPCWSTR pszTextW, size_t cchTextW);
 
 // ----------------------------------------------------------------------------
 
-static inline void GetCurrentMonitorResolution(HWND hwnd, int* pCXScreen, int* pCYScreen)
+inline void GetCurrentMonitorResolution(HWND hwnd, int* pCXScreen, int* pCYScreen)
 {
     HMONITOR const hMonitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
     MONITORINFO mi = { sizeof(MONITORINFO) };
@@ -438,7 +433,7 @@ static inline void GetCurrentMonitorResolution(HWND hwnd, int* pCXScreen, int* p
 }
 
 // FullHD? =>   0:'==',   -1:'<',   +1:'>'
-static inline int IsFullHD(HWND hwnd, int resX, int resY)
+inline int IsFullHD(HWND hwnd, int resX, int resY)
 {
     int cxScreen, cyScreen;
     GetCurrentMonitorResolution(hwnd, &cxScreen, &cyScreen);
@@ -464,7 +459,7 @@ bool IsProcessElevated();
 bool IsUserInAdminGroup();
 bool IsRunAsAdmin();
 
-#if defined(BACKGROUND_WORKER) && defined(__cplusplus)
+#if defined(BACKGROUND_WORKER)
 extern "C++" {
 // Lifecycle calls belong to one owner thread; the routine must not wait on that owner.
 void        BackgroundWorker_Init(BackgroundWorker* worker, HWND hwnd, LPCWSTR filePath);
@@ -472,10 +467,10 @@ void        BackgroundWorker_Start(BackgroundWorker* worker, _beginthreadex_proc
 void        BackgroundWorker_Cancel(BackgroundWorker* worker);
 void        BackgroundWorker_Destroy(BackgroundWorker* worker);
 
-static inline bool BackgroundWorker_Continue(BackgroundWorker* worker) {
+inline bool BackgroundWorker_Continue(BackgroundWorker* worker) {
     return worker && IS_VALID_HANDLE(worker->eventCancel) && WaitForSingleObject(worker->eventCancel, 0) == WAIT_TIMEOUT;
 }
-static inline void BackgroundWorker_End(BackgroundWorker* worker, unsigned int retcode) { if (worker) { _endthreadex(retcode); }}
+inline void BackgroundWorker_End(BackgroundWorker* worker, unsigned int retcode) { if (worker) { _endthreadex(retcode); }}
 }
 #endif
 
@@ -499,15 +494,15 @@ DWORD CheckMenuCommand(HMENU hmenu, UINT uId, bool checked);
 
 #define SetBtn(b) ((b) ? BST_CHECKED : BST_UNCHECKED)
 
-__forceinline bool IsButtonChecked(HWND hwnd, int iButtonID)
+inline bool IsButtonChecked(HWND hwnd, int iButtonID)
 {
     return (IsDlgButtonChecked(hwnd, iButtonID) == BST_CHECKED);
 }
-__forceinline bool IsButtonIntermediate(HWND hwnd, int iButtonID)
+inline bool IsButtonIntermediate(HWND hwnd, int iButtonID)
 {
     return (IsDlgButtonChecked(hwnd, iButtonID) == BST_INDETERMINATE);
 }
-__forceinline bool IsButtonUnchecked(HWND hwnd, int iButtonID)
+inline bool IsButtonUnchecked(HWND hwnd, int iButtonID)
 {
     return (IsDlgButtonChecked(hwnd, iButtonID) == BST_UNCHECKED);
 }
@@ -530,12 +525,10 @@ bool WriteFileXL(HANDLE hFile, const char* const lpBuffer, const size_t nNumberO
 bool  SplitFilePathLineNum(LPWSTR lpszPath, int *lineNum);
 bool  SplitFilePathLineColNum(LPWSTR lpszPath, int *lineNum, int *colNum);
 
-#ifdef __cplusplus
 extern "C++" bool ExtractSelectionOrTokenAtCaret(std::wstring& token);
 extern "C++" bool ResolveSelectionToPath(LPCWSTR token, std::wstring& output, bool* isDir);
 // Leaves path unchanged on failure, which is reported.
 extern "C++" bool Path_CanonicalizeWithDocAnchorText(std::wstring& path);
-#endif
 
 bool StrLTrimI(LPWSTR pszSource,LPCWSTR pszTrimChars);
 bool StrRTrimI(LPWSTR pszSource,LPCWSTR pszTrimChars);
@@ -543,7 +536,7 @@ bool StrRTrimI(LPWSTR pszSource,LPCWSTR pszTrimChars);
 bool StrTrimUTF8(LPSTR psz, LPCSTR pszTrimChars);
 char* StrStrIA_UTF8(const char* pszSource, const char* pszSub);
 
-static inline bool TrimSpcA(LPSTR lpString)
+inline bool TrimSpcA(LPSTR lpString)
 {
     if (!lpString || !*lpString) {
         return false;
@@ -551,7 +544,7 @@ static inline bool TrimSpcA(LPSTR lpString)
     return StrTrimUTF8(lpString, " \t\v");
 };
 
-static inline bool TrimSpcW(LPWSTR lpString)
+inline bool TrimSpcW(LPWSTR lpString)
 {
     if (!lpString || !*lpString) {
         return false;
@@ -612,7 +605,7 @@ ptrdiff_t WideCharToMultiByteEx(
     LPSTR lpMultiByteStr, ptrdiff_t cbMultiByte, LPCCH lpDefaultChar, LPBOOL lpUsedDefaultChar);
 #else
 
-__forceinline ptrdiff_t WideCharToMultiByteEx(
+inline ptrdiff_t WideCharToMultiByteEx(
     UINT CodePage, DWORD dwFlags, LPCWCH lpWideCharStr, ptrdiff_t cchWideChar,
     LPSTR lpMultiByteStr, ptrdiff_t cbMultiByte, LPCCH lpDefaultChar, LPBOOL lpUsedDefaultChar)
 {
@@ -629,7 +622,7 @@ ptrdiff_t MultiByteToWideCharEx(
     LPWSTR lpWideCharStr, ptrdiff_t cchWideChar);
 #else
 
-__forceinline ptrdiff_t MultiByteToWideCharEx(
+inline ptrdiff_t MultiByteToWideCharEx(
     UINT CodePage, DWORD dwFlags, LPCCH lpMultiByteStr, ptrdiff_t cbMultiByte,
     LPWSTR lpWideCharStr, ptrdiff_t cchWideChar)
 {
@@ -641,29 +634,29 @@ __forceinline ptrdiff_t MultiByteToWideCharEx(
 
 // ============================================================================
 
-__forceinline int wcscmp_s(const wchar_t* s1, const wchar_t* s2)
+inline int wcscmp_s(const wchar_t* s1, const wchar_t* s2)
 {
     return (s1 && s2) ? wcscmp(s1, s2) : ((s1 ? 1 : (s2 ? -1 : 0)));
 }
 
-__forceinline int wcscoll_s(const wchar_t* s1, const wchar_t* s2)
+inline int wcscoll_s(const wchar_t* s1, const wchar_t* s2)
 {
     return (s1 && s2) ? wcscoll(s1, s2) : ((s1 ? 1 : (s2 ? -1 : 0)));
 }
 
-__forceinline int wcsicmp_s(const wchar_t* s1, const wchar_t* s2)
+inline int wcsicmp_s(const wchar_t* s1, const wchar_t* s2)
 {
     return (s1 && s2) ? _wcsicmp(s1, s2) : ((s1 ? 1 : (s2 ? -1 : 0)));
 }
 
-__forceinline int wcsicoll_s(const wchar_t* s1, const wchar_t* s2)
+inline int wcsicoll_s(const wchar_t* s1, const wchar_t* s2)
 {
     return (s1 && s2) ? _wcsicoll(s1, s2) : ((s1 ? 1 : (s2 ? -1 : 0)));
 }
 
 // ============================================================================
 
-static inline void SwabEx(char* src, char* dest, size_t n)
+inline void SwabEx(char* src, char* dest, size_t n)
 {
     static int const max = (INT_MAX - (INT_MAX % 2));
 
@@ -712,7 +705,7 @@ bool StrDelChrA(LPSTR pszSource, LPCSTR pCharsToRemove);
 // inline size_t StringCchLenW(LPCWSTR s, size_t n) {
 //   n = (n ? n : STRSAFE_MAX_CCH); size_t len; return (size_t)(!s ? 0 : (SUCCEEDED(StringCchLengthW(s, n, &len)) ? len : n));
 // }
-static inline size_t StringCchLenW(LPCWSTR s, size_t n)
+inline size_t StringCchLenW(LPCWSTR s, size_t n)
 {
     n = (n ? n : STRSAFE_MAX_CCH);
     return (s ? wcsnlen_s(s, n) : 0LL);
@@ -720,7 +713,7 @@ static inline size_t StringCchLenW(LPCWSTR s, size_t n)
 // inline size_t StringCchLenA(LPCSTR s, size_t n) {
 //   n = (n ? n : STRSAFE_MAX_CCH); size_t len; return (size_t)(!s ? 0 : (SUCCEEDED(StringCchLengthA(s, n, &len)) ? len : n));
 // }
-static inline size_t StringCchLenA(LPCSTR s, size_t n)
+inline size_t StringCchLenA(LPCSTR s, size_t n)
 {
     n = (n ? n : STRSAFE_MAX_CCH);
     return (s ? strnlen_s(s, n) : 0LL);
@@ -733,12 +726,12 @@ static inline size_t StringCchLenA(LPCSTR s, size_t n)
 
 // ----------------------------------------------------------------------------
 
-static inline WCHAR* StrEndW(const WCHAR* pStart, size_t siz)
+inline WCHAR* StrEndW(const WCHAR* pStart, size_t siz)
 {
     // cppcheck-suppress cert-EXP05-C   // Attempt to cast away const - Intended(!)
     return (WCHAR*)(pStart + StringCchLenW(pStart, siz));
 }
-static inline char* StrEndA(const char* pStart, size_t siz)
+inline char* StrEndA(const char* pStart, size_t siz)
 {
     // cppcheck-suppress cert-EXP05-C   // Attempt to cast away const - Intended(!)
     return (char*)(pStart + StringCchLenA(pStart, siz));
@@ -751,7 +744,7 @@ static inline char* StrEndA(const char* pStart, size_t siz)
 
 // ----------------------------------------------------------------------------
 
-static inline void StrReplChrW(WCHAR* pStrg, const WCHAR chSearch, const WCHAR chReplace)
+inline void StrReplChrW(WCHAR* pStrg, const WCHAR chSearch, const WCHAR chReplace)
 {
     while (pStrg && *pStrg) {
         if (*pStrg == chSearch) {
@@ -760,7 +753,7 @@ static inline void StrReplChrW(WCHAR* pStrg, const WCHAR chSearch, const WCHAR c
         ++pStrg;
     }
 }
-static inline void StrReplChrA(CHAR* pStrg, const CHAR chSearch, const CHAR chReplace)
+inline void StrReplChrA(CHAR* pStrg, const CHAR chSearch, const CHAR chReplace)
 {
     while (pStrg && *pStrg) {
         if (*pStrg == chSearch) {
@@ -779,7 +772,7 @@ static inline void StrReplChrA(CHAR* pStrg, const CHAR chSearch, const CHAR chRe
 
 //==== StrSafe lstrcmp(),lstrcmpi() =============================================
 
-__forceinline bool IsSameCharSequence(const char* pSrc, const char* pCmp, CONST DocPos len) {
+inline bool IsSameCharSequence(const char* pSrc, const char* pCmp, CONST DocPos len) {
     DocPos i = 0;
     for (i = 0; (i < len) && (pSrc[i] == pCmp[i]); ++i) {}
     return (i == len);
@@ -809,10 +802,8 @@ __forceinline bool IsSameCharSequence(const char* pSrc, const char* pCmp, CONST 
 #endif
 
 
-#ifdef __cplusplus
 #undef NULL
 #define NULL nullptr
-#endif
 
 // ----------------------------------------------------------------------------
 
@@ -821,34 +812,34 @@ __forceinline bool IsSameCharSequence(const char* pSrc, const char* pCmp, CONST 
 #define IsOctalDigitW(wch) (((wch) >= L'0') && ((wch) <= L'7'))
 
 // Is the character an octal digit?
-__forceinline bool IsDigitA(const char ch)
+inline bool IsDigitA(const char ch)
 {
     return ((ch >= '0') && (ch <= '9'));
 }
-__forceinline bool IsDigitW(const WCHAR wch)
+inline bool IsDigitW(const WCHAR wch)
 {
     return ((wch >= L'0') && (wch <= L'9'));
 }
 
 // Is the character a white space char?
-__forceinline bool IsBlankCharA(const char ch)
+inline bool IsBlankCharA(const char ch)
 {
     return ((ch == ' ') || (ch == '\t'));
 }
-__forceinline bool IsBlankCharW(const WCHAR wch)
+inline bool IsBlankCharW(const WCHAR wch)
 {
     return ((wch == L' ') || (wch == L'\t'));
 }
 
 // no encoding for safe chars
-__forceinline bool IsAlphaNumericA(const char ch)
+inline bool IsAlphaNumericA(const char ch)
 {
     return ((ch >= '0') && (ch <= '9')) ||
            ((ch >= 'a') && (ch <= 'z')) ||
            ((ch >= 'A') && (ch <= 'Z'));
 }
 
-__forceinline bool IsAlphaNumericW(const WCHAR ch)
+inline bool IsAlphaNumericW(const WCHAR ch)
 {
     return
         ((ch >= L'0') && (ch <= L'9')) ||
@@ -857,7 +848,7 @@ __forceinline bool IsAlphaNumericW(const WCHAR ch)
 }
 
 // If the character is an hexadecimal digit, get its value.
-static inline int GetHexDigitA(const char ch)
+inline int GetHexDigitA(const char ch)
 {
     if (ch >= '0' && ch <= '9') {
         return ch - '0';
@@ -871,7 +862,7 @@ static inline int GetHexDigitA(const char ch)
     return -1;
 }
 
-static inline int GetHexDigitW(const WCHAR ch)
+inline int GetHexDigitW(const WCHAR ch)
 {
     if (ch >= L'0' && ch <= L'9') {
         return ch - L'0';
@@ -903,14 +894,14 @@ void CloseApplication();
 
 // ----------------------------------------------------------------------------
 
-static inline int PointSizeToFontHeight(const float fPtHeight, const HDC hdc) {
+inline int PointSizeToFontHeight(const float fPtHeight, const HDC hdc) {
     return -MulDiv(f2int(fPtHeight * 100.0f), GetDeviceCaps(hdc, LOGPIXELSY), 72 * SC_FONT_SIZE_MULTIPLIER);
 }
 
 // ----------------------------------------------------------------------------
 
 
-static inline LONG64 GetTicks_ms() {
+inline LONG64 GetTicks_ms() {
     LARGE_INTEGER freq;
     if (!QueryPerformanceFrequency(&freq)) {
         return (LONG64)GetTickCount64();
@@ -924,7 +915,7 @@ static inline LONG64 GetTicks_ms() {
 
 // ----------------------------------------------------------------------------
 
-__forceinline POINT POINTFromLParam(LPARAM lParam)
+inline POINT POINTFromLParam(LPARAM lParam)
 {
     POINT const pt = { GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
     return pt;
@@ -933,13 +924,13 @@ __forceinline POINT POINTFromLParam(LPARAM lParam)
 // ----------------------------------------------------------------------------
 
 #if 0
-__forceinline bool IsCursorVisible()
+inline bool IsCursorVisible()
 {
     CURSORINFO ci = { sizeof(CURSORINFO) };
     return GetCursorInfo(&ci) ? (ci.flags != 0UL) : true;
 }
 
-__forceinline bool IsMouseVanish()
+inline bool IsMouseVanish()
 {
     BOOL bMouseVanish = FALSE;
     return SystemParametersInfo(SPI_GETMOUSEVANISH, 0, &bMouseVanish, 0) ? bMouseVanish : false;
@@ -948,6 +939,8 @@ __forceinline bool IsMouseVanish()
 // ----------------------------------------------------------------------------
 #endif
 
+
+} // extern "C++"
 
 #endif //_NP3_HELPERS_H_
 

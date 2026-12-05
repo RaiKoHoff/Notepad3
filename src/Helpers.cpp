@@ -43,6 +43,7 @@ extern "C" {
 #include "Version.h"
 
 #include "Scintilla.h"
+} // extern "C"
 
 
 //=============================================================================
@@ -2706,7 +2707,6 @@ void CloseApplication()
     PostMessage(Globals.hwndMain, WM_CLOSE, 0, 0);
 }
 
-}
 
 ///////////////////////////////////////////////////////////////////////////////
 

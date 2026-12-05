@@ -43,7 +43,7 @@ void* operator new(size_t size) {
 }
 void operator delete(void* memory) noexcept { std::free(memory); }
 void operator delete(void* memory, size_t) noexcept { std::free(memory); }
-extern "C" void DiagLog(const wchar_t*, ...) { ++diagnostics; }
+void DiagLog(const wchar_t*, ...) { ++diagnostics; }
 
 static DWORD TestFileAttributes(LPCWSTR path) {
     size_t const length = wcslen(path);

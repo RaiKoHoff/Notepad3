@@ -36,7 +36,7 @@ try {
     $end = $notepadSource.IndexOf('                bool success = false;', $start, [StringComparison]::Ordinal)
     if ($start -lt 0 -or $end -lt 0) { throw 'Missing hyperlink path preparation' }
     Set-Content -LiteralPath (Join-Path $temp 'HyperlinkPathPreparation.inc') -Encoding utf8 -Value $notepadSource.Substring($start, $end - $start)
-    & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl /c $flags $options /FI`"$PSScriptRoot\TestHelpersFaults.h`" `"$HelpersSource`" /Fo:Helpers.obj && cl /c $flags /std:c++20 /EHa `"$root\src\PathLib.cpp`" /Fo:PathLib.obj && cl /c $flags /std:c++20 /EHsc /I`"$temp`" `"$PSScriptRoot\TestHelpersAlloc.cpp`" /Fo:TestHelpersAlloc.obj && cl /c $flags /std:c++20 /EHsc `"$PSScriptRoot\TestSettings.cpp`" /Fo:TestSettings.obj && $workerBuild cl $flags /std:c17 `"$PSScriptRoot\TestHelpers.c`" $workerObject TestHelpersAlloc.obj Helpers.obj PathLib.obj TestSettings.obj /Fe:TestHelpers.exe /link /OPT:REF /NODEFAULTLIB:user32-stub.lib /NODEFAULTLIB:uxtheme-stub.lib shell32.lib shlwapi.lib ole32.lib uuid.lib user32.lib advapi32.lib gdi32.lib"
+    & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl /c $flags $options /FI`"$PSScriptRoot\TestHelpersFaults.h`" `"$HelpersSource`" /Fo:Helpers.obj && cl /c $flags /std:c++20 /EHa `"$root\src\PathLib.cpp`" /Fo:PathLib.obj && cl /c $flags /std:c++20 /EHsc /I`"$temp`" `"$PSScriptRoot\TestHelpersAlloc.cpp`" /Fo:TestHelpersAlloc.obj && cl /c $flags /std:c++20 /EHsc `"$PSScriptRoot\TestSettings.cpp`" /Fo:TestSettings.obj && $workerBuild cl $flags /std:c++20 /EHsc `"$PSScriptRoot\TestHelpers.cpp`" $workerObject TestHelpersAlloc.obj Helpers.obj PathLib.obj TestSettings.obj /Fe:TestHelpers.exe /link /OPT:REF /NODEFAULTLIB:user32-stub.lib /NODEFAULTLIB:uxtheme-stub.lib shell32.lib shlwapi.lib ole32.lib uuid.lib user32.lib advapi32.lib gdi32.lib"
     if ($LASTEXITCODE -ne 0) { throw 'Helpers test build failed' }
     & (Join-Path $temp 'TestHelpers.exe')
     if ($LASTEXITCODE -ne 0) { throw 'Helpers tests failed' }
@@ -58,8 +58,8 @@ try {
         '#include <windows.h>', '#include <strsafe.h>', '#include <stdarg.h>',
         '#define COUNTOF(ar) ARRAYSIZE(ar)', '#define CONSTSTRGLEN(s) (COUNTOF(s)-1)',
         'extern "C" void WINAPI TestOutputDebugStringW(LPCWSTR);',
-        '#define OutputDebugStringW TestOutputDebugStringW', 'extern "C" {',
-        ($diagnosticFunctions -join "`n"), '}'
+        '#define OutputDebugStringW TestOutputDebugStringW',
+        ($diagnosticFunctions -join "`n")
     )
     & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl /c $flags /std:c++20 /EHsc `"$diagnosticSource`" /Fo:DiagnosticsRelease.obj && cl $flags /std:c++20 /EHsc `"$PSScriptRoot\TestDiagnostics.cpp`" DiagnosticsRelease.obj /Fe:TestDiagnosticsRelease.exe /link /OPT:REF /NODEFAULTLIB:user32-stub.lib /NODEFAULTLIB:uxtheme-stub.lib user32.lib"
     if ($LASTEXITCODE -ne 0) { throw 'Release diagnostics test build failed' }

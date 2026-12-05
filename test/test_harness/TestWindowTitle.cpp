@@ -38,7 +38,7 @@ void* operator new(size_t size) {
 void operator delete(void* memory) noexcept { std::free(memory); }
 void operator delete(void* memory, size_t) noexcept { std::free(memory); }
 
-extern "C" void DiagLog(const wchar_t*, ...) { ++diagnostics; }
+void DiagLog(const wchar_t*, ...) { ++diagnostics; }
 static int GetLngString(UINT id, LPWSTR output, int size) {
     LPCWSTR value = id == 1 ? L"Untitled" : id == 2 ? L"\"%s\"" : L"Locked";
     return SUCCEEDED(StringCchCopyW(output, size, value)) ? static_cast<int>(wcslen(output)) : 0;

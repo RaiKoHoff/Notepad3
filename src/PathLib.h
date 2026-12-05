@@ -20,7 +20,6 @@
 
 #include "TypeDefs.h"
 
-#ifdef __cplusplus
 extern "C++" {
 #include <string>
 #include <string_view>
@@ -101,8 +100,6 @@ bool Path_ResolveShortcutText(std::wstring& path);
 bool Path_GetLongPathNameText(std::wstring& path);
 // Writes the canonicalized target of link (unchanged on failure); a null target only validates the link.
 bool Path_GetLnkPathText(LPCWSTR link, std::wstring* target);
-}
-#endif
 
 #define PTHAPI __stdcall
 
@@ -110,20 +107,20 @@ bool Path_GetLnkPathText(LPCWSTR link, std::wstring* target);
 #define PATHLONG_MAX_CCH 0x8000 
 
 // ----------------------------------------------------------------------------
-__forceinline size_t max_sz(const size_t x, const size_t y) { return (x < y) ? y : x; }
+inline size_t max_sz(const size_t x, const size_t y) { return (x < y) ? y : x; }
 // ----------------------------------------------------------------------------
 
-__forceinline bool IsReadOnly(const DWORD dwFileAttr)
+inline bool IsReadOnly(const DWORD dwFileAttr)
 {
     return ((dwFileAttr != INVALID_FILE_ATTRIBUTES) && (dwFileAttr & FILE_ATTRIBUTE_READONLY));
 }
 
-__forceinline bool IsExistingFile(const DWORD dwFileAttr)
+inline bool IsExistingFile(const DWORD dwFileAttr)
 {
     return ((dwFileAttr != INVALID_FILE_ATTRIBUTES) && !(dwFileAttr & FILE_ATTRIBUTE_DIRECTORY));
 }
 
-__forceinline bool IsExistingDirectory(const DWORD dwFileAttr)
+inline bool IsExistingDirectory(const DWORD dwFileAttr)
 {
     return ((dwFileAttr != INVALID_FILE_ATTRIBUTES) && (dwFileAttr & FILE_ATTRIBUTE_DIRECTORY));
 }
@@ -136,3 +133,4 @@ bool PTHAPI Path_CreateDeskLnk(LPCWSTR pszDocumentPath, LPCWSTR pszDescription);
 // ============================================================================
 // ============================================================================
 
+} // extern "C++"

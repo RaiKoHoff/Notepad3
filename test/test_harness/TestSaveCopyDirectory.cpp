@@ -33,7 +33,7 @@ void* operator new(size_t size)
 }
 void operator delete(void* memory) noexcept { std::free(memory); }
 void operator delete(void* memory, size_t) noexcept { std::free(memory); }
-extern "C" void DiagLog(const wchar_t*, ...) { ++logs; }
+void DiagLog(const wchar_t*, ...) { ++logs; }
 
 #include "SaveCopyDirectory.inc"
 

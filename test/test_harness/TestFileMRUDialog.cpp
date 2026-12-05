@@ -19,7 +19,7 @@ void operator delete(void* p) noexcept { std::free(p); }
 void operator delete(void* p, size_t) noexcept { std::free(p); }
 
 static int diagnostics;
-extern "C" void DiagLog(const wchar_t*, ...) { ++diagnostics; }
+void DiagLog(const wchar_t*, ...) { ++diagnostics; }
 extern "C" DWORD_PTR WINAPI TestMRUGetFileInfo(LPCWSTR, DWORD, SHFILEINFOW* info, UINT, UINT) {
     info->iIcon = 1;
     return 1;

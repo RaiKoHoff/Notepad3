@@ -4,9 +4,8 @@
 #include <cstdlib>
 #include "Config\Config.h"
 
-extern "C" int iniSets = 0;
-extern "C" int iniDeletes = 0;
-// C++ linkage, as Notepad3.cpp defines them; TestMuiLanguage.c cannot define them.
+int iniSets = 0;
+int iniDeletes = 0;
 prefix_t g_mxSBPrefix[STATUS_SECTOR_COUNT];
 prefix_t g_mxSBPostfix[STATUS_SECTOR_COUNT];
 

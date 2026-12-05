@@ -53,6 +53,7 @@ extern "C" {
 #include "Config/Config.h"
 #include "DarkMode/DarkMode.h"
 #include "Dialogs.h"
+} // extern "C"
 
 //=============================================================================
 
@@ -8266,4 +8267,3 @@ void Handle_WM_PAINT(HWND hwnd)
 
 //  End of Dialogs.cpp
 
-} // extern "C"

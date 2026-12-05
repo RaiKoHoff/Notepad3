@@ -40,7 +40,7 @@ static bool countRejectedFrees;
 static int rejectedFrees;
 
 void TestFailNextCppAllocation(void);
-void DiagLog(const wchar_t* format, ...) { (void)format; ++diagnosticCount; }
+extern "C++" void DiagLog(const wchar_t* format, ...) { (void)format; ++diagnosticCount; }
 
 HANDLE WINAPI TestDlapiGetProp(HWND hwnd, LPCWSTR name)
 {

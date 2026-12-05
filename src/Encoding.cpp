@@ -31,6 +31,7 @@ extern "C" {
 #include "MuiLanguage.h"
 
 #include "Scintilla.h"
+} // extern "C"
 
 
 // ============================================================================
@@ -959,7 +960,6 @@ unsigned char * Encoding_Base64Decode(const unsigned char *src, const size_t len
 
 // ============================================================================
 
-} // extern "C"
 
 
 

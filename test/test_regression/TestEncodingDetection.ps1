@@ -45,7 +45,7 @@ try {
         (Get-Function $source 'void Encoding_AnalyzeText(')
         (Get-Function $source 'static const WCHAR* _EncodingDebugName(')
         (Get-Function $source 'static void _SetEncodingTitleInfo(const ENC_DET_T* result)')
-        (Get-Function $source 'extern "C" ENC_DET_T Encoding_DetectEncoding(')
+        (Get-Function $source 'ENC_DET_T Encoding_DetectEncoding(')
     )
     Set-Content (Join-Path $temp 'EncodingDetectionFunctions.inc') ($functions -join "`n") -Encoding ascii
     $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"

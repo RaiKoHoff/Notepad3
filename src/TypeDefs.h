@@ -52,16 +52,14 @@
 #include <strsafe.h>
 #include <intsafe.h>
 
-#ifndef __cplusplus
-#include <stdbool.h>
-#else
 extern "C++" {
 #include <string>
 }
-#endif
 
 #include "Sci_Position.h"
 #include "Scintilla.h"
+
+extern "C++" {
 
 // - explicitly use MAX_PATH vs. PATHLONG_MAX_CCH
 #define MAX_PATH_EXPLICIT MAX_PATH
@@ -120,11 +118,11 @@ typedef struct WININFO {
 
 typedef enum SCREEN_MODE { SCR_NORMAL = 0, SCR_FULL_SCREEN = 1 } SCREEN_MODE;
 
-__forceinline void RectFromWinInfo(const WININFO* const pWinInfo, LPRECT pRect)
+inline void RectFromWinInfo(const WININFO* const pWinInfo, LPRECT pRect)
 {
     SetRect(pRect, pWinInfo->x, pWinInfo->y, pWinInfo->x + pWinInfo->cx, pWinInfo->y + pWinInfo->cy);
 }
-__forceinline void WinInfoFromRect(LPCRECT pRect, WININFO* pWinInfo)
+inline void WinInfoFromRect(LPCRECT pRect, WININFO* pWinInfo)
 {
     pWinInfo->x = pRect->left;
     pWinInfo->y = pRect->top;
@@ -287,7 +285,6 @@ typedef struct FILEVARS {
 
 // --------------------------------------------------------------------------
 
-#ifdef __cplusplus
 typedef struct EDITFINDREPLACE {
 
     UINT fuFlags;
@@ -310,10 +307,6 @@ typedef struct EDITFINDREPLACE {
 typedef const EDITFINDREPLACE* const CLPCEDITFINDREPLACE;
 
 #define INIT_EFR_DATA  { 0, false, false, false, false, false, false, false, true, false, true, NULL, {}, {} }
-#else
-typedef struct EDITFINDREPLACE EDITFINDREPLACE, *LPEDITFINDREPLACE;
-typedef const EDITFINDREPLACE* const CLPCEDITFINDREPLACE;
-#endif
 
 #define IDMSG_SWITCHTOFIND    300
 #define IDMSG_SWITCHTOREPLACE 301
@@ -606,7 +599,6 @@ extern GLOBALS_T Globals;
 
 // ------------------------------------
 
-#ifdef __cplusplus
 typedef struct PATHS_T {
     
     std::wstring CurrentFile;
@@ -616,15 +608,11 @@ typedef struct PATHS_T {
     std::wstring WorkingDirectory;
 
 } PATHS_T, *PPATHS_T;
-#else
-typedef struct PATHS_T PATHS_T, *PPATHS_T;
-#endif
 
 extern PATHS_T Paths;
 
 // ------------------------------------
 
-#ifdef __cplusplus
 typedef struct SETTINGS_T {
 
     bool SaveSettings;
@@ -756,18 +744,10 @@ typedef struct SETTINGS_T {
     WCHAR CurrentThemeName[SMALL_BUFFER];
 
 } SETTINGS_T, *PSETTINGS_T;
-#else
-typedef struct SETTINGS_T SETTINGS_T, *PSETTINGS_T;
-#endif
 
 extern SETTINGS_T Defaults;
 extern SETTINGS_T Settings;
 
-#ifndef __cplusplus
-int SettingsDarkModeHighlightContrast(void);
-bool SettingsDialogsLayoutRTL(void);
-bool SettingsMuteMessageBeep(void);
-#endif
 
 #define IsMarkOccurrencesEnabled() (Settings.MarkOccurrences)
 #define IsFocusedViewAllowed() (IsMarkOccurrencesEnabled() && !Settings.MarkOccurrencesMatchVisible)
@@ -819,7 +799,6 @@ extern FLAGS_T DefaultFlags;
 
 //=============================================================================
 
-#ifdef __cplusplus
 typedef struct SETTINGS2_T {
 
     int     FileLoadWarningMB;
@@ -911,21 +890,12 @@ typedef struct SETTINGS2_T {
     const WCHAR* TextFontPrefPrioList[MICRO_BUFFER];
 
 } SETTINGS2_T, *PSETTINGS2_T;
-#else
-typedef struct SETTINGS2_T SETTINGS2_T, *PSETTINGS2_T;
-#endif
 
 #define Default_ExitOnESCSkipLevel 2
 
 extern SETTINGS2_T Settings2;
 extern WCHAR Default_PreferredLanguageLocaleName[];
 
-#ifndef __cplusplus
-COLORREF Settings2DarkModeBkgColor(void);
-COLORREF Settings2DarkModeBtnFaceColor(void);
-COLORREF Settings2DarkModeTxtColor(void);
-int Settings2LargeIconScalePercent(void);
-#endif
 
 
 //=============================================================================
@@ -942,7 +912,7 @@ extern FOCUSEDVIEW_T FocusedView;
 
 //=============================================================================
 
-#if defined(BACKGROUND_WORKER) && defined(__cplusplus)
+#if defined(BACKGROUND_WORKER)
 typedef struct BackgroundWorker {
     HWND   hwnd = NULL;
     HANDLE eventCancel = NULL;
@@ -1098,3 +1068,5 @@ inline void SetDialogIconNP3(HWND hwnd)
 // ----------------------------------------------------------------------------
 
 //=============================================================================
+
+} // extern "C++"

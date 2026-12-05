@@ -30,6 +30,7 @@ extern "C" {
 #include "Config/Config.h"
 
 #include "MuiLanguage.h"
+} // extern "C"
 
 //=============================================================================
 
@@ -680,6 +681,5 @@ int FormatLngStringA(LPSTR lpOutput, int nOutput, UINT uIdFormat, ...)
 
 //=============================================================================
 
-} // extern "C"
 
 ///   End of MuiLanguage.c   ///

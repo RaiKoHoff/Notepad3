@@ -73,12 +73,12 @@ static WCHAR wchEncodingInfo[MIDSZ_BUFFER] = { L'\0' };
 
 static void _SetEncodingTitleInfo(const ENC_DET_T* pEncDetInfo);
 
-extern "C" const WCHAR* Encoding_GetTitleInfo()
+const WCHAR* Encoding_GetTitleInfo()
 {
     return wchEncodingInfo;
 }
 
-extern "C" const char* Encoding_GetTitleInfoA()
+const char* Encoding_GetTitleInfoA()
 {
     static char chEncodingInfo[MIDSZ_BUFFER] = { '\0' };
     ::WideCharToMultiByte(CP_ACP, 0, wchEncodingInfo, -1, chEncodingInfo, (int)COUNTOF(chEncodingInfo), NULL, NULL);
@@ -187,7 +187,7 @@ extern "C" const char* Encoding_GetTitleInfoA()
 // "ISO-8859-10"
 // "ISO-8859-11"
 
-extern "C" NP2ENCODING g_Encodings[] = {
+NP2ENCODING g_Encodings[] = {
     /* 000 */{ NCP_ASCII_7BIT | NCP_ANSI | NCP_RECODE,              CP_ACP,   ENC_PARSE_NAM_ANSI,              IDS_ENC_ANSI,              L"" }, // CPI_ANSI_DEFAULT       0
     /* 001 */{ NCP_ASCII_7BIT | NCP_OEM | NCP_RECODE,               CP_OEMCP, ENC_PARSE_NAM_OEM,               IDS_ENC_OEM,               L"" }, // CPI_OEM                1
     /* 002 */{ NCP_UNICODE | NCP_UNICODE_BOM,                       CP_UTF8,  ENC_PARSE_NAM_UTF16LEBOM,        IDS_ENC_UTF16LEBOM,        L"" }, // CPI_UNICODEBOM         2
@@ -291,12 +291,12 @@ constexpr cpi_enc_t _CountOfEncodings()
     return static_cast<cpi_enc_t>(ARRAYSIZE(g_Encodings));
 }
 
-extern "C" cpi_enc_t Encoding_CountOf()
+cpi_enc_t Encoding_CountOf()
 {
     return _CountOfEncodings();
 }
 
-extern "C" void ChangeEncodingCodePage(const cpi_enc_t cpi, UINT newCP)
+void ChangeEncodingCodePage(const cpi_enc_t cpi, UINT newCP)
 {
     if (Encoding_IsValidIdx(cpi)) {
         g_Encodings[cpi].uCodePage = newCP;
@@ -849,7 +849,7 @@ static void _SetFileVars(const char* buffer, bool bHasSignature, LPFILEVARS lpfv
 //
 //  FileVars_Init()
 //
-extern "C" bool FileVars_GetFromData(const char* lpData, size_t cbData, LPFILEVARS lpfv)
+bool FileVars_GetFromData(const char* lpData, size_t cbData, LPFILEVARS lpfv)
 {
     ZeroMemory(lpfv, sizeof(FILEVARS));
     lpfv->bTabIndents = Settings.TabIndents;
@@ -887,7 +887,7 @@ extern "C" bool FileVars_GetFromData(const char* lpData, size_t cbData, LPFILEVA
 //
 //  FileVars_Apply()
 //
-extern "C" bool FileVars_Apply(LPFILEVARS lpfv)
+bool FileVars_Apply(LPFILEVARS lpfv)
 {
     int const _iTabWidth = (lpfv->mask & FV_TABWIDTH) ? lpfv->iTabWidth : Settings.TabWidth;
     SciCall_SetTabWidth(_iTabWidth);
@@ -917,7 +917,7 @@ extern "C" bool FileVars_Apply(LPFILEVARS lpfv)
 //
 //  FileVars_ParseInt()
 //
-extern "C" bool FileVars_ParseInt(const char* pszData, const char* pszName, int* piValue)
+bool FileVars_ParseInt(const char* pszData, const char* pszName, int* piValue)
 {
 
     char* pvStart = StrStrIA_UTF8(pszData, pszName);
@@ -973,7 +973,7 @@ extern "C" bool FileVars_ParseInt(const char* pszData, const char* pszName, int*
 //
 //  FileVars_ParseStr()
 //
-extern "C" bool FileVars_ParseStr(const char* pszData, const char* pszName, char* pszValue, int cchValue)
+bool FileVars_ParseStr(const char* pszData, const char* pszName, char* pszValue, int cchValue)
 {
 
     const char* pvStart = StrStrIA_UTF8(pszData, pszName);
@@ -1025,7 +1025,7 @@ extern "C" bool FileVars_ParseStr(const char* pszData, const char* pszName, char
 //
 //  FileVars_IsUTF8()
 //
-extern "C" bool FileVars_IsUTF8(LPFILEVARS lpfv)
+bool FileVars_IsUTF8(LPFILEVARS lpfv)
 {
     if (lpfv->mask & FV_ENCODING) {
         if (StrCmpIA(lpfv->chEncoding, "utf-8") == 0 || StrCmpIA(lpfv->chEncoding, "utf8") == 0) {
@@ -1040,7 +1040,7 @@ extern "C" bool FileVars_IsUTF8(LPFILEVARS lpfv)
 //
 //  FileVars_IsValidEncoding()
 //
-extern "C" bool FileVars_IsValidEncoding(LPFILEVARS lpfv)
+bool FileVars_IsValidEncoding(LPFILEVARS lpfv)
 {
     CPINFO cpi;
     if (lpfv->mask & FV_ENCODING && Encoding_IsValidIdx(lpfv->iEncoding)) {
@@ -1058,7 +1058,7 @@ extern "C" bool FileVars_IsValidEncoding(LPFILEVARS lpfv)
 //
 //  FileVars_GetEncoding()
 //
-extern "C" cpi_enc_t FileVars_GetEncoding(LPFILEVARS lpfv)
+cpi_enc_t FileVars_GetEncoding(LPFILEVARS lpfv)
 {
     if (lpfv->mask & FV_ENCODING) {
         return(lpfv->iEncoding);
@@ -1228,7 +1228,7 @@ static char* _BuildAnalysisSample(const char* lpData, size_t cbData, size_t* pcb
 
 // ============================================================================
 
-extern "C" ENC_DET_T Encoding_DetectEncoding(LPCWSTR path,
+ENC_DET_T Encoding_DetectEncoding(LPCWSTR path,
                                              const char* lpData, const size_t cbData,
                                              cpi_enc_t iAnalyzeHint,
                                              bool bSkipUTFDetection,

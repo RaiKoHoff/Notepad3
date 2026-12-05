@@ -33,7 +33,7 @@ try {
     $config = Get-Content -LiteralPath (Join-Path $root 'src\Config\Config.cpp') -Raw
     $functions = @('static bool _PrepareDefaultDirectory(', 'static void _LoadRedirectDefaultDirectory(', 'static bool _LoadToolSetting(', 'static bool _LoadDirectorySetting(', 'static bool _SavePathSettingText(', 'static bool _MRU_FindPathChecked(', 'bool MRU_FindPath(',
         'static bool _MRU_StorePath(', 'extern "C++" bool MRU_AddPathChecked(', 'bool MRU_AddPath(',
-        'bool MRU_Load(', 'bool MRU_MergeSave(', 'extern "C" void AddFilePathToRecentDocs(')
+        'bool MRU_Load(', 'bool MRU_MergeSave(', 'void AddFilePathToRecentDocs(')
     $extracted = foreach ($name in $functions) {
         $marker = $config.IndexOf($name, [StringComparison]::Ordinal)
         if ($marker -lt 0) { throw "Missing $name" }

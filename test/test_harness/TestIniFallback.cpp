@@ -37,7 +37,7 @@ extern "C" void TestFailLength();
 extern "C" bool TestLengthFailed();
 extern "C" void TestSetCacheMode(int);
 
-extern "C" void DiagLog(const wchar_t*, ...) { ++diagnostics; }
+void DiagLog(const wchar_t*, ...) { ++diagnostics; }
 static int moduleEnvCalls;
 static bool moduleEnvNull;
 static WCHAR moduleEnvValue[PATHLONG_MAX_CCH];
