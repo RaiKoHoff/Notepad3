@@ -5763,7 +5763,14 @@ void DialogGrepWin(HWND hwnd, LPCWSTR searchPattern)
             return;
         }
     }
-    if (!IsExistingFile(Path_GetFileAttributesPath(exe.c_str()))) {
+    // A failed query is reported rather than read as a missing executable or INI file.
+    WIN32_FILE_ATTRIBUTE_DATA attributes;
+    DWORD queried = Path_QueryAttributesPath(exe.c_str(), &attributes);
+    if (queried != ERROR_SUCCESS) {
+        InfoBoxLastError(L"DialogGrepWin", queried);
+        return;
+    }
+    if (!IsExistingFile(attributes.dwFileAttributes)) {
         // 2nd: %APPDATA%\Rizonesoft\Notepad3\grepWin\<exe>
         bool folderFailed = false;
         try {
@@ -5773,8 +5780,11 @@ void DialogGrepWin(HWND hwnd, LPCWSTR searchPattern)
             if (error == ERROR_SUCCESS) {
                 folderFailed = !Path_AppendText(appdata, L"Rizonesoft") || !Path_AppendText(appdata, L"Notepad3") ||
                     !Path_AppendText(appdata, L"grepWin") || !Path_AppendText(appdata, Constants.FileSearchGrepWin);
-                if (!folderFailed && IsExistingFile(Path_GetFileAttributesPath(appdata.c_str()))) {
-                    exe.swap(appdata);
+                if (!folderFailed) {
+                    queried = Path_QueryAttributesPath(appdata.c_str(), &attributes);
+                    if (queried == ERROR_SUCCESS && IsExistingFile(attributes.dwFileAttributes)) {
+                        exe.swap(appdata);
+                    }
                 }
             }
         }
@@ -5782,6 +5792,10 @@ void DialogGrepWin(HWND hwnd, LPCWSTR searchPattern)
         catch (const std::length_error&) { folderFailed = true; }
         if (folderFailed) {
             InfoBoxLastError(L"DialogGrepWin", ERROR_OUTOFMEMORY);
+            return;
+        }
+        if (queried != ERROR_SUCCESS) {
+            InfoBoxLastError(L"DialogGrepWin", queried);
             return;
         }
     }
@@ -5806,7 +5820,12 @@ void DialogGrepWin(HWND hwnd, LPCWSTR searchPattern)
         && (CompareStringOrdinal(wchExeFileName, -1, L"grepWinPortable.exe", -1, TRUE) == CSTR_EQUAL);
 
 
-    if (!IsExistingFile(Path_GetFileAttributesPath(exe.c_str()))) {
+    WIN32_FILE_ATTRIBUTE_DATA exeAttributes;
+    DWORD const exeQueried = Path_QueryAttributesPath(exe.c_str(), &exeAttributes);
+    if (exeQueried != ERROR_SUCCESS) {
+        InfoBoxLastError(L"DialogGrepWin", exeQueried);
+    }
+    else if (!IsExistingFile(exeAttributes.dwFileAttributes)) {
 
         InfoBoxLng(MB_ICONWARNING, NULL, bIsPortableApps ? IDS_MUI_ERR_GREPWIN_PORTAPPS : IDS_MUI_ERR_GREPWIN);
 
@@ -5962,7 +5981,13 @@ void DialogGrepWin(HWND hwnd, LPCWSTR searchPattern)
         std::wstring params;
         bool prepared = false;
         if (optionsReady) {
-            bool const iniExists = IsExistingFile(Path_GetFileAttributesPath(grepWinIniPath.c_str()));
+            WIN32_FILE_ATTRIBUTE_DATA iniAttributes;
+            DWORD const iniQueried = Path_QueryAttributesPath(grepWinIniPath.c_str(), &iniAttributes);
+            if (iniQueried != ERROR_SUCCESS) {
+                InfoBoxLastError(L"DialogGrepWin", iniQueried);
+                return;
+            }
+            bool const iniExists = IsExistingFile(iniAttributes.dwFileAttributes);
             std::wstring_view const searchDir = !Paths.CurrentFile.empty()
                 ? Path_DirectoryViewText(Paths.CurrentFile.c_str()) : std::wstring_view(Paths.WorkingDirectory.c_str());
             prepared = _PrepareGrepWinArguments(bIsPortableApps, iniExists, options.c_str(),
@@ -7769,13 +7794,18 @@ static DWORD _CanonicalizeInitialDir(LPCWSTR initialDir, std::wstring& directory
             else {
                 (void)Path_CanonicalizeText(directory, Paths.ModuleDirectory.c_str());
             }
-            if (IsExistingFile(Path_GetFileAttributesPath(directory.c_str()))) {
+            WIN32_FILE_ATTRIBUTE_DATA attributes;
+            DWORD const queried = Path_QueryAttributesPath(directory.c_str(), &attributes);
+            if (queried == ERROR_OUTOFMEMORY) { return queried; }
+            if (queried == ERROR_SUCCESS && IsExistingFile(attributes.dwFileAttributes)) {
                 directory.resize(Path_DirectoryViewText(directory.c_str()).size());
             }
         }
-        // An unavailable Documents folder keeps the directory; an allocation failure is reported.
-        DWORD error = ERROR_SUCCESS;
-        if (!IsExistingDirectory(Path_GetFileAttributesPath(directory.c_str()))) {
+        // A failed query or an unavailable Documents folder falls back; an allocation failure is reported.
+        WIN32_FILE_ATTRIBUTE_DATA attributes;
+        DWORD error = Path_QueryAttributesPath(directory.c_str(), &attributes);
+        if (error == ERROR_OUTOFMEMORY) { return error; }
+        if (error != ERROR_SUCCESS || !IsExistingDirectory(attributes.dwFileAttributes)) {
             error = Path_GetKnownFolderText(FOLDERID_Documents, directory);
         }
         if (bMustBeWritable && !Path_IsDirectoryWritablePath(directory.c_str())) {
@@ -7808,7 +7838,10 @@ static DWORD _ResolveOpenInitialDir(LPCWSTR initialDir, std::wstring& directory)
                 (void)Path_AbsoluteFromAppText(recent, true);
                 _GetParentDirText(recent);
             }
-            if (IsExistingDirectory(Path_GetFileAttributesPath(recent.c_str()))) {
+            WIN32_FILE_ATTRIBUTE_DATA attributes;
+            DWORD const queried = Path_QueryAttributesPath(recent.c_str(), &attributes);
+            if (queried == ERROR_OUTOFMEMORY) { return queried; }
+            if (queried == ERROR_SUCCESS && IsExistingDirectory(attributes.dwFileAttributes)) {
                 return _CanonicalizeInitialDir(recent.c_str(), directory, false);
             }
         }

@@ -230,6 +230,11 @@ Stage 6 batches in recorded order. Limitations still open are tracked in the [pl
   - `Path_CreateFavLnkPath` returns false without saving on a failed query, since Shell `Save` overwrites an existing link; its hand-prefixed `GetFileAttributesW` copy goes.
   - `TestToolbarPaths` covers a failed query for the variant and for both load modes; `TestPathLib` covers the Favorites link (shell mode 11, `ERROR_ACCESS_DENIED`), and its `GetFileAttributesExW` stub follows the shell modes.
   - The two-way Debug Win32/x64 symbol check is clean, Release Win32/x64 `ClCompile` passed without warnings, and `test\RunTests.ps1 -Suite all -Architecture x86,x64` passed all 44 runs. The linked Notepad3 build remains unverified.
+- Checked attribute query, open directory and grepWin: the user chose to split by impact.
+  - `_CanonicalizeInitialDir` and `_ResolveOpenInitialDir` treat a failed query like a missing directory, since the dialog still opens at a fallback, and return only `ERROR_OUTOFMEMORY`, as for the Documents lookup. Callers discard the directory on error.
+  - `DialogGrepWin` reports a failed query of the configured or `%APPDATA%` executable, of the final executable check and of the INI file through `InfoBoxLastError` and does not launch, instead of "grepWin not found" or a launch with the arguments for a missing INI file.
+  - `TestOpenDialogDirectory` covers failed and out-of-memory queries for the history and fallback directories; `TestRunDialog` covers a failed query at each grepWin probe.
+  - The two-way Debug Win32/x64 symbol check is clean, Release Win32/x64 `ClCompile` passed without warnings, and `test\RunTests.ps1 -Suite all -Architecture x86,x64` passed all 44 runs. The linked Notepad3 build remains unverified.
 
 ## Completed conversion and integration stages
 

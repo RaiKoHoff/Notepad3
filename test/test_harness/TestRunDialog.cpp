@@ -269,8 +269,14 @@ static bool TestGrepOptions(std::wstring& options) {
     return optionsReady;
 }
 static bool grepIniExists;
-static DWORD TestGrepIniAttributes(LPCWSTR) { return grepIniExists ? FILE_ATTRIBUTE_NORMAL : INVALID_FILE_ATTRIBUTES; }
-#define Path_GetFileAttributesPath TestGrepIniAttributes
+static DWORD grepIniQueryError;
+static DWORD TestGrepIniAttributes(LPCWSTR, WIN32_FILE_ATTRIBUTE_DATA* data) {
+    *data = {};
+    if (grepIniQueryError) { return grepIniQueryError; }
+    data->dwFileAttributes = grepIniExists ? FILE_ATTRIBUTE_NORMAL : INVALID_FILE_ATTRIBUTES;
+    return ERROR_SUCCESS;
+}
+#define Path_QueryAttributesPath TestGrepIniAttributes
 static int TestGrepInfoBox(UINT, LPCWSTR, UINT) { return 0; }
 #define InfoBoxLng TestGrepInfoBox
 #define IDS_MUI_ERR_GREPWIN_PORTAPPS 4
@@ -285,7 +291,7 @@ static void TestGrepLaunch(bool optionsReady) {
     static const std::wstring grepWinDir = L"C:\\grepWin";
 #include "GrepWinLaunch.inc"
 }
-#undef Path_GetFileAttributesPath
+#undef Path_QueryAttributesPath
 #undef InfoBoxLng
 static std::wstring TestGrepArguments(bool bIsPortableApps, bool iniExists, LPCWSTR searchPattern) {
     std::wstring result;
@@ -338,11 +344,15 @@ static DWORD TestBrowserAttributes(LPCWSTR path) {
 #undef Path_GetFileAttributesPath
 #include "DialogAdminExe.inc"
 #undef SearchPathW
-static DWORD TestGrepExecutableAttributes(LPCWSTR) {
-    bool const exists = ++grepExecutableChecks == 1 ? grepExecutableExists : grepAppdataExists;
-    return exists ? FILE_ATTRIBUTE_NORMAL : INVALID_FILE_ATTRIBUTES;
+static int grepQueryFailAt;
+static DWORD TestGrepExecutableAttributes(LPCWSTR, WIN32_FILE_ATTRIBUTE_DATA* data) {
+    *data = {};
+    if (++grepExecutableChecks == grepQueryFailAt) { return ERROR_ACCESS_DENIED; }
+    bool const exists = grepExecutableChecks == 1 ? grepExecutableExists : grepAppdataExists;
+    data->dwFileAttributes = exists ? FILE_ATTRIBUTE_NORMAL : INVALID_FILE_ATTRIBUTES;
+    return ERROR_SUCCESS;
 }
-#define Path_GetFileAttributesPath TestGrepExecutableAttributes
+#define Path_QueryAttributesPath TestGrepExecutableAttributes
 static void TestGrepPrepare() {
     grepExecutableChecks = 0;
     bool const armed = grepFailNewAt != 0;
@@ -371,7 +381,7 @@ static void TestGrepIni(LPCWSTR executable) {
     }
 }
 #undef InfoBoxLng
-#undef Path_GetFileAttributesPath
+#undef Path_QueryAttributesPath
 
 static int failures;
 #define CHECK(expr) do { if (!(expr)) { std::printf("Failed at line %d: %s\n", __LINE__, #expr); ++failures; } } while (0)
@@ -527,6 +537,14 @@ int main() {
     grepAppdataExists = false;
     TestGrepPrepare();
     CHECK(grepExecutable == L"C:\\missing\\grepWin.exe" && grepPreparedOptions == L"/custom");
+    // A failed query of either candidate is reported, not read as a missing executable.
+    for (int failAt = 1; failAt <= 2; ++failAt) {
+        toolErrors = 0;
+        grepQueryFailAt = failAt;
+        TestGrepPrepare();
+        CHECK(toolErrors == 1 && toolError == ERROR_ACCESS_DENIED);
+    }
+    grepQueryFailAt = 0;
     browserKnownFolder = false;
     grepExecutableExists = true;
     Settings2.GrepWinPath.assign(PATHLONG_MAX_CCH, L'x');
@@ -582,6 +600,11 @@ int main() {
     CHECK(grepPortable && grepIniPath == L"C:\\Apps\\Data\\settings\\grepwin.ini");
     TestGrepIni(L"grepWin.exe");
     CHECK(!grepPortable && grepIniPath == L"grepWin.exe\\grepwin.ini");
+    toolErrors = 0;
+    grepQueryFailAt = 1;
+    TestGrepIni(L"C:\\grepWin\\grepWin.exe");
+    CHECK(toolErrors == 1 && toolError == ERROR_ACCESS_DENIED && grepIniPath.empty());
+    grepQueryFailAt = 0;
     bool grepIniReachedEnd = false;
     for (int failure = 1; failure <= 32 && !grepIniReachedEnd; ++failure) {
         toolErrors = 0;
@@ -734,6 +757,12 @@ int main() {
     CHECK(launchedFile == L"C:\\grepWin\\grepWin.exe");
     CHECK(!launchedDirectoryNull && launchedDirectory == L"C:\\grepWin");
     CHECK(launchedArguments.find(L"/searchpath:\"C:\\Search Folder\"") != std::wstring::npos);
+    // A failed INI query is reported instead of launching with the arguments for a missing INI file.
+    launches = toolErrors = 0;
+    grepIniQueryError = ERROR_ACCESS_DENIED;
+    TestGrepLaunch(true);
+    CHECK(launches == 0 && toolErrors == 1 && toolError == ERROR_ACCESS_DENIED);
+    grepIniQueryError = 0;
     Paths.CurrentFile = L"D:\\current folder\\file.txt";
     launches = toolErrors = 0;
     TestGrepLaunch(true);

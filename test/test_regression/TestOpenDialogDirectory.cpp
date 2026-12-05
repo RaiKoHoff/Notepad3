@@ -71,6 +71,14 @@ static DWORD Path_GetFileAttributesPath(LPCWSTR path) {
     }
     return INVALID_FILE_ATTRIBUTES;
 }
+static std::wstring failQueryPath;
+static DWORD failQueryError;
+static DWORD Path_QueryAttributesPath(LPCWSTR path, WIN32_FILE_ATTRIBUTE_DATA* data) {
+    *data = {};
+    if (failQueryPath == path) { return failQueryError; }
+    data->dwFileAttributes = Path_GetFileAttributesPath(path);
+    return ERROR_SUCCESS;
+}
 static bool IsExistingFile(DWORD attributes) {
     return attributes != INVALID_FILE_ATTRIBUTES && !(attributes & FILE_ATTRIBUTE_DIRECTORY);
 }
@@ -164,6 +172,24 @@ int wmain() {
     checkError("fallback directory allocation failure", ERROR_OUTOFMEMORY);
     failLength = true;
     checkError("fallback directory length failure", ERROR_INSUFFICIENT_BUFFER);
+    // A failed query falls back like a missing directory; only an allocation failure is reported.
+    mru = { L"C:\\Recent\\file.txt" };
+    failQueryPath = L"C:\\Recent";
+    failQueryError = ERROR_ACCESS_DENIED;
+    check("failed history query falls back", L"C:\\Working");
+    failQueryError = ERROR_OUTOFMEMORY;
+    checkError("history query allocation failure", ERROR_OUTOFMEMORY);
+    mru.clear();
+    failQueryPath = L"C:\\Working";
+    failQueryError = ERROR_ACCESS_DENIED;
+    check("failed directory query falls back to Documents", L"C:\\Documents");
+    failQueryError = ERROR_OUTOFMEMORY;
+    if (_ResolveOpenInitialDir(L"", output) != ERROR_OUTOFMEMORY) {
+        std::cerr << "FAIL: directory query allocation failure\n"; // callers discard the output on error
+        ++failures;
+    }
+    output.clear();
+    failQueryPath.clear();
     Paths.WorkingDirectory = L"C:\\Missing";
     check("invalid working directory falls back to Documents", L"C:\\Documents");
     if (failures) { return 1; }
