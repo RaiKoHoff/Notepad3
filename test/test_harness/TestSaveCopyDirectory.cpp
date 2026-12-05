@@ -186,6 +186,13 @@ static DWORD TestNormalizeText(std::wstring& path, LPCWSTR base, bool realPath, 
     return Path_NormalizeText(path, base, realPath, searchPathIfRelative);
 }
 #define Path_NormalizeText TestNormalizeText
+static DWORD queryError;
+static DWORD TestQueryAttributes(LPCWSTR path, WIN32_FILE_ATTRIBUTE_DATA* data)
+{
+    if (queryError) { *data = {}; return queryError; }
+    return Path_QueryAttributesPath(path, data);
+}
+#define Path_QueryAttributesPath TestQueryAttributes
 #include "FileLoadPath.inc"
 
 static int failures;
@@ -545,6 +552,19 @@ int main()
     CHECK(FileLoad(L"C:\\work\\next.txt", FLF_DontSave, 0, 0));
     CHECK(!failNormalize && errors == 0 && testLoadedPath == L"C:\\work\\next.txt");
     CHECK(testReservedCapacity >= PATHLONG_MAX_CCH);
+    {
+        // A failed query reports its error instead of offering to create the file; a reload skips it.
+        WCHAR module[MAX_PATH];
+        CHECK(GetModuleFileNameW(NULL, module, ARRAYSIZE(module)) > 0);
+        bool missing = true;
+        CHECK(TestCreateQuery(false, module, &missing) && !missing);
+        CHECK(TestCreateQuery(false, L"C:\\missing\\np3-create.txt", &missing) && missing);
+        errors = 0;
+        queryError = ERROR_ACCESS_DENIED;
+        CHECK(!TestCreateQuery(false, module, &missing) && errors == 1 && reportedError == ERROR_ACCESS_DENIED);
+        CHECK(TestCreateQuery(true, module, &missing) && !missing && errors == 1);
+        queryError = 0;
+    }
     {
         // A failed reservation aborts before the save prompt.
         int const savesBefore = saves;

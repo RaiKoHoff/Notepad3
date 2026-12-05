@@ -5629,8 +5629,10 @@ static bool _PrepareWebTemplateImpl(LPCWSTR webTemplate, std::wstring& target,
     if (Settings.SaveBeforeRunningTools && !FileSave(FSF_Ask)) {
         return false;
     }
-    if (!IsExistingFile(Path_GetFileAttributesPath(Paths.CurrentFile.c_str()))) {
-        InfoBoxLastError(Paths.CurrentFile.c_str(), ERROR_FILE_NOT_FOUND);
+    WIN32_FILE_ATTRIBUTE_DATA attributes;
+    DWORD const queried = Path_QueryAttributesPath(Paths.CurrentFile.c_str(), &attributes);
+    if (queried != ERROR_SUCCESS || !IsExistingFile(attributes.dwFileAttributes)) {
+        InfoBoxLastError(Paths.CurrentFile.c_str(), queried != ERROR_SUCCESS ? queried : ERROR_FILE_NOT_FOUND);
         return false;
     }
 
@@ -13286,8 +13288,20 @@ static bool _FileLoad(LPCWSTR path, const FileLoadFlags fLoadFlags, const DocPos
         }
     }
 
+    // A failed query must not offer to create a file that may exist.
+    bool missing = false;
+    if (!bReloadFile) {
+        WIN32_FILE_ATTRIBUTE_DATA attributes;
+        DWORD const queried = Path_QueryAttributesPath(openPath.c_str(), &attributes);
+        if (queried != ERROR_SUCCESS) {
+            InfoBoxLastError(openPath.c_str(), queried);
+            return false;
+        }
+        missing = !IsExistingFile(attributes.dwFileAttributes);
+    }
+
     // Ask to create a new file...
-    if (!bReloadFile && !IsExistingFile(Path_GetFileAttributesPath(openPath.c_str()))) {
+    if (missing) {
         bool bCreateFile = s_flagQuietCreate;
         if (!bCreateFile) {
 

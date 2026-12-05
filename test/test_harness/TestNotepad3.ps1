@@ -353,6 +353,13 @@ try {
         'testReservedCapacity = loadedPath.capacity(); testLoadedPath = openPath; return true;', '}',
         'static bool _FileLoad(LPCWSTR path, const FileLoadFlags fLoadFlags, const DocPos, const DocLn) {',
         'testLoadedPath.clear(); return TestLoadPath(path, fLoadFlags); }') + $functions[3..4]
+    $queryStart = $source.IndexOf('    // A failed query must not offer to create', $fileLoadStart, [StringComparison]::Ordinal)
+    $queryEnd = if ($queryStart -ge 0) { $source.IndexOf('    // Ask to create a new file...', $queryStart, [StringComparison]::Ordinal) } else { -1 }
+    if ($queryStart -lt 0 -or $queryEnd -lt 0) { throw 'Missing FileLoad create query' }
+    $fileLoadText += @(
+        'static bool TestCreateQuery(bool bReloadFile, const std::wstring& openPath, bool* missingOut) {',
+        $source.Substring($queryStart, $queryEnd - $queryStart),
+        '*missingOut = missing; return true;', '}')
     Set-Content -LiteralPath (Join-Path $temp 'FileLoadPath.inc') -Encoding utf8 -Value $fileLoadText
     $editSource = Get-Content -LiteralPath (Join-Path $root 'src\Edit.cpp') -Raw
     $atomic = [regex]::Match($editSource, '(?ms)^static bool _PrepareAtomicSaveTemporaryFile\(.*?^\}')

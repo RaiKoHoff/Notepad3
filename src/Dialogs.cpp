@@ -2924,7 +2924,18 @@ static void _FileMRU_HandleSelection(HWND hwnd, HWND hwndLV, UINT command)
         if (error != ERROR_NOT_FOUND) { InfoBoxLastError(L"FileMRUDlg", error); }
         return;
     }
-    if (!IsExistingFile(Path_GetFileAttributesPath(path.c_str())) || command == IDC_REMOVE) {
+    bool removal = (command == IDC_REMOVE);
+    if (!removal) {
+        // A failed query must not offer to remove an entry that may exist.
+        WIN32_FILE_ATTRIBUTE_DATA attributes;
+        DWORD const queried = Path_QueryAttributesPath(path.c_str(), &attributes);
+        if (queried != ERROR_SUCCESS) {
+            InfoBoxLastError(path.c_str(), queried);
+            return;
+        }
+        removal = !IsExistingFile(attributes.dwFileAttributes);
+    }
+    if (removal) {
         int current = 0;
         if (!MRU_FindPath(Globals.pFileMRU, Paths.CurrentFile.c_str(), &current)) { current = -1; }
         LONG const answer = IsYesOkay(command) ? InfoBoxLng(MB_YESNO | MB_ICONWARNING, NULL, IDS_MUI_ERR_MRUDLG)

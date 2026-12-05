@@ -139,6 +139,13 @@ DWORD Path_GetFileAttributesPath(LPCWSTR) {
     if (bufferGrowthFails) { failNextNew = true; }
     return fileExists ? FILE_ATTRIBUTE_NORMAL : INVALID_FILE_ATTRIBUTES;
 }
+DWORD queryError = ERROR_SUCCESS;
+DWORD Path_QueryAttributesPath(LPCWSTR path, WIN32_FILE_ATTRIBUTE_DATA* data) {
+    *data = {};
+    if (queryError != ERROR_SUCCESS) { return queryError; }
+    data->dwFileAttributes = Path_GetFileAttributesPath(path);
+    return ERROR_SUCCESS;
+}
 bool IsExistingFile(DWORD attributes) {
     return attributes != INVALID_FILE_ATTRIBUTES && !(attributes & FILE_ATTRIBUTE_DIRECTORY);
 }
@@ -425,6 +432,7 @@ int wmain() {
         multiSelectionAllocationFails = false;
         savedPath.clear();
         saveResult = fileExists = launchResult = true;
+        queryError = ERROR_SUCCESS;
         reloadDuringSave = false;
         reloadDuringLaunch = false;
         changePathDuringLaunch = false;
@@ -1204,6 +1212,11 @@ int wmain() {
     RunAction();
     check("missing disk file reports error without launch",
         launches.empty() && reportedError == ERROR_FILE_NOT_FOUND);
+    preview();
+    queryError = ERROR_ACCESS_DENIED;
+    RunAction();
+    check("failed disk file query reports its error without launch",
+        launches.empty() && reportedError == ERROR_ACCESS_DENIED);
     preview();
     bufferGrowthFails = true;
     RunAction(CMD_WEBACTION3);

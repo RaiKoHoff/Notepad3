@@ -228,6 +228,13 @@ static void TestSendCommand(HWND, int) { ++updates; }
 #undef SendWMCommand
 #define SendWMCommand TestSendCommand
 
+static DWORD queryError;
+static DWORD TestQueryAttributes(LPCWSTR path, WIN32_FILE_ATTRIBUTE_DATA* data) {
+    if (queryError) { *data = {}; return queryError; }
+    return Path_QueryAttributesPath(path, data);
+}
+#define Path_QueryAttributesPath TestQueryAttributes
+
 static INT_PTR CALLBACK FileMRUDlgProc(HWND, UINT, WPARAM, LPARAM) { return FALSE; }
 static INT_PTR TestThemedDialog(HINSTANCE, LPCWSTR, HWND, DLGPROC, LPARAM);
 #define ThemedDialogBoxParam TestThemedDialog
@@ -415,8 +422,15 @@ int main()
 
     _FileMRU_HandleSelection(nullptr, nullptr, IDOK);
     CHECK(ended == 1 && resultPath == executable);
-
+    // A failed query neither opens the entry nor offers its removal.
+    queryError = ERROR_ACCESS_DENIED;
+    int const queryErrors = errors;
+    _FileMRU_HandleSelection(nullptr, nullptr, IDOK);
     selectedRow = 1;
+    _FileMRU_HandleSelection(nullptr, nullptr, IDOK);
+    CHECK(errors == queryErrors + 2 && lastError == ERROR_ACCESS_DENIED && ended == 1 && deleted == -1);
+    queryError = 0;
+
     reenterConfirmation = true;
     _FileMRU_HandleSelection(nullptr, nullptr, IDOK);
     CHECK(!reenterConfirmation && deleted == -1);
@@ -424,8 +438,10 @@ int main()
     _FileMRU_HandleSelection(nullptr, nullptr, IDC_REMOVE);
     CHECK(deleted == -1);
     currentRow = -1;
+    queryError = ERROR_ACCESS_DENIED;
     _FileMRU_HandleSelection(nullptr, nullptr, IDC_REMOVE);
     CHECK(deleted == 1);
+    queryError = 0;
     deleted = -1;
     browseOK = true;
     browseResult = first;
