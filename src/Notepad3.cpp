@@ -1376,6 +1376,9 @@ int WINAPI wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance, 
 {
     UNREFERENCED_PARAMETER(lpCmdLine);
 
+    // load DLLs only from System32 or by full path (DLL planting)
+    SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32);
+
     _invalid_parameter_handler const hNewInvalidParamHandler = InvalidParameterHandler;
     _hOldInvalidParamHandler= _set_invalid_parameter_handler(hNewInvalidParamHandler);
 
