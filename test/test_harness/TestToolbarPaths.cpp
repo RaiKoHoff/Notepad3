@@ -18,7 +18,7 @@ void* operator new(size_t size)
 void operator delete(void* p) noexcept { free(p); }
 void operator delete(void* p, size_t) noexcept { free(p); }
 
-static bool failCanonical, throwCanonical, failAppend, failRelative, failAbsolute, exists = true, loadBitmap = true;
+static bool failCanonical, throwCanonical, failAppend, failRelative, failAbsolute, exists = true, queryFails, loadBitmap = true;
 static int writes, deletes, logs, dialogCalls;
 static bool selectFile = true;
 static bool renderDirty;
@@ -57,7 +57,13 @@ static bool Path_AppendText(std::wstring& path, LPCWSTR name)
     path += name;
     return true;
 }
-static DWORD Path_GetFileAttributesPath(LPCWSTR) { return exists ? FILE_ATTRIBUTE_NORMAL : INVALID_FILE_ATTRIBUTES; }
+static DWORD Path_QueryAttributesPath(LPCWSTR, WIN32_FILE_ATTRIBUTE_DATA* data)
+{
+    *data = {};
+    if (queryFails) { return ERROR_ACCESS_DENIED; }
+    data->dwFileAttributes = exists ? FILE_ATTRIBUTE_NORMAL : INVALID_FILE_ATTRIBUTES;
+    return ERROR_SUCCESS;
+}
 static bool IsExistingFile(DWORD attributes) { return attributes != INVALID_FILE_ATTRIBUTES && !(attributes & FILE_ATTRIBUTE_DIRECTORY); }
 static LPCWSTR Path_FindFileNamePath(LPCWSTR path)
 {
@@ -167,7 +173,13 @@ int main()
     _UpdateToolbarBitmapVariant(L"C:\\a_long_directory", L"Hot.bmp", g_tchToolbarBitmapHot, L"BitmapHot");
     CHECK(g_tchToolbarBitmapHot.empty() && deletes == 1);
     exists = true;
-    deletes = 0;
+    deletes = logs = 0;
+    // A failed query is not a missing file: the variant keeps its setting.
+    g_tchToolbarBitmapHot = previousHot;
+    queryFails = true;
+    _UpdateToolbarBitmapVariant(L"C:\\a_long_directory", L"Hot.bmp", g_tchToolbarBitmapHot, L"BitmapHot");
+    CHECK(g_tchToolbarBitmapHot == previousHot && writes == 0 && deletes == 0 && logs == 1);
+    queryFails = false;
 
     bool dirty = false;
     bool preparationFailed = false;
@@ -181,6 +193,12 @@ int main()
     CHECK(g_tchToolbarBitmapDisabled == previous && preparationFailed && !dirty && deletes == 0);
     CHECK(_LoadConfiguredToolbarBitmap(g_tchToolbarBitmapDisabled, L"BitmapDisabled", true, &dirty, &preparationFailed));
     CHECK(g_tchToolbarBitmapDisabled == previous && !preparationFailed && !dirty);
+    for (bool const checkExists : { true, false }) {
+        queryFails = true;
+        CHECK(!_LoadConfiguredToolbarBitmap(g_tchToolbarBitmapDisabled, L"BitmapDisabled", checkExists, &dirty, &preparationFailed));
+        CHECK(g_tchToolbarBitmapDisabled == previous && preparationFailed && !dirty && deletes == 0);
+        queryFails = false;
+    }
     exists = false;
     CHECK(!_LoadConfiguredToolbarBitmap(g_tchToolbarBitmapDisabled, L"BitmapDisabled", true, &dirty, &preparationFailed));
     CHECK(g_tchToolbarBitmapDisabled.empty() && !preparationFailed && dirty && deletes == 1);

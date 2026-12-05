@@ -3537,7 +3537,12 @@ static void _UpdateToolbarBitmapVariant(LPCWSTR directory, LPCWSTR filename, std
         DiagLog(L"Toolbar bitmap path preparation failed\n");
         return;
     }
-    if (IsExistingFile(Path_GetFileAttributesPath(candidate.c_str()))) {
+    WIN32_FILE_ATTRIBUTE_DATA data;
+    if (Path_QueryAttributesPath(candidate.c_str(), &data) != ERROR_SUCCESS) {
+        DiagLog(L"Toolbar bitmap attribute query failed\n");
+        return;
+    }
+    if (IsExistingFile(data.dwFileAttributes)) {
         if (_SetToolbarBitmapPath(target, candidate.c_str())) {
             IniFileSetString(Paths.IniFile.c_str(), L"Toolbar Images", key, target.c_str());
         }
@@ -3667,7 +3672,14 @@ static HBITMAP _LoadConfiguredToolbarBitmap(std::wstring& path, LPCWSTR key, boo
         if (preparationFailed) { *preparationFailed = true; }
         return NULL;
     }
-    HBITMAP const bitmap = (!checkExists || IsExistingFile(Path_GetFileAttributesPath(file.c_str()))) ?
+    // A failed query keeps the setting, which only a missing or unloadable file removes.
+    WIN32_FILE_ATTRIBUTE_DATA data;
+    if (Path_QueryAttributesPath(file.c_str(), &data) != ERROR_SUCCESS) {
+        DiagLog(L"Toolbar bitmap attribute query failed\n");
+        if (preparationFailed) { *preparationFailed = true; }
+        return NULL;
+    }
+    HBITMAP const bitmap = (!checkExists || IsExistingFile(data.dwFileAttributes)) ?
         _LoadToolbarBitmapFile(file.c_str()) : NULL;
     if (!bitmap) {
         path.clear();

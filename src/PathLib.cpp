@@ -1808,15 +1808,12 @@ bool Path_CreateFavLnkPath(LPCWSTR lpszLinkName, LPCWSTR target, LPCWSTR directo
         return false;
     }
     std::wstring link;
-    std::wstring checkPath;
     try {
         link.assign(directory);
         if (_PathAppendText(link, lpszLinkName) != ERROR_SUCCESS) {
             return false;
         }
         Path_RenameExtensionText(link, L".lnk");
-        checkPath.assign(link);
-        _PrependLongPathPrefixText(checkPath);
     }
     catch (const std::bad_alloc&) {
         _LogPathFailure(L"Favorites link: allocation failed\n");
@@ -1826,7 +1823,13 @@ bool Path_CreateFavLnkPath(LPCWSTR lpszLinkName, LPCWSTR target, LPCWSTR directo
         _LogPathFailure(L"Favorites link: length limit exceeded\n");
         return false;
     }
-    if (!IsExistingFile(GetFileAttributesW(checkPath.c_str()))) {
+    WIN32_FILE_ATTRIBUTE_DATA data;
+    // Save overwrites, so a failed query must not read as "no link yet".
+    if (Path_QueryAttributesPath(link.c_str(), &data) != ERROR_SUCCESS) {
+        _LogPathFailure(L"Favorites link: attribute query failed\n");
+        return false;
+    }
+    if (!IsExistingFile(data.dwFileAttributes)) {
 
         IShellLink* psl = NULL;
         if (SUCCEEDED(CoCreateInstance(CLSID_ShellLink, NULL,

@@ -172,10 +172,18 @@ DWORD WINAPI TestPathGetFileAttributesW(LPCWSTR path) {
     }
     if (shellMode == 8) { return FILE_ATTRIBUTE_DIRECTORY; }
     if (shellMode == 9) { return FILE_ATTRIBUTE_NORMAL; }
+    if (shellMode == 11) { SetLastError(ERROR_ACCESS_DENIED); return INVALID_FILE_ATTRIBUTES; }
     if (shellMode) { SetLastError(ERROR_FILE_NOT_FOUND); return INVALID_FILE_ATTRIBUTES; }
     return GetFileAttributesW(path);
 }
 BOOL WINAPI TestPathGetFileAttributesExW(LPCWSTR path, GET_FILEEX_INFO_LEVELS level, LPVOID data) {
+    if (!attributeMode && shellMode) {
+        DWORD const attributes = TestPathGetFileAttributesW(path);
+        if (attributes == INVALID_FILE_ATTRIBUTES) { return FALSE; }
+        *static_cast<WIN32_FILE_ATTRIBUTE_DATA*>(data) = {};
+        static_cast<WIN32_FILE_ATTRIBUTE_DATA*>(data)->dwFileAttributes = attributes;
+        return TRUE;
+    }
     if (!attributeMode) { return GetFileAttributesExW(path, level, data); }
     attributePath[0] = L'\0';
     if (path) { StringCchCopyW(attributePath, ARRAYSIZE(attributePath), path); }

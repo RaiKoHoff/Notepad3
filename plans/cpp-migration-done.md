@@ -225,6 +225,11 @@ Stage 6 batches in recorded order. Limitations still open are tracked in the [pl
   - The file watcher is its first caller. Behavior change, approved: `ProbeFileWatch` keeps its state on a failed query and retries on the next probe instead of reporting deletion; `ResetFileObservationData` takes no baseline for a missing or failed query, as before. Other existence callers move per domain.
   - `TestPathLib` covers an existing directory, a missing file and directory, an invalid name (`ERROR_INVALID_NAME`) and the long-path allocation failure; `TestFileWatcher` covers a failed query before and after a deletion.
   - The two-way Debug Win32/x64 symbol check is clean, Release Win32/x64 `ClCompile` passed without warnings, and `test\RunTests.ps1 -Suite all -Architecture x86,x64` passed all 44 runs. The linked Notepad3 build remains unverified.
+- Checked attribute query, toolbar and Favorites link: both read a failed query as absence and then lost data. Behavior changes, approved:
+  - `_UpdateToolbarBitmapVariant` keeps the variant and its INI key on a failed query and logs. `_LoadConfiguredToolbarBitmap` queries in both modes; a failed query keeps the setting and reports through `preparationFailed`, so the default bitmap's failure also keeps `ToolBarTheme`. A missing or unloadable file still removes the setting.
+  - `Path_CreateFavLnkPath` returns false without saving on a failed query, since Shell `Save` overwrites an existing link; its hand-prefixed `GetFileAttributesW` copy goes.
+  - `TestToolbarPaths` covers a failed query for the variant and for both load modes; `TestPathLib` covers the Favorites link (shell mode 11, `ERROR_ACCESS_DENIED`), and its `GetFileAttributesExW` stub follows the shell modes.
+  - The two-way Debug Win32/x64 symbol check is clean, Release Win32/x64 `ClCompile` passed without warnings, and `test\RunTests.ps1 -Suite all -Architecture x86,x64` passed all 44 runs. The linked Notepad3 build remains unverified.
 
 ## Completed conversion and integration stages
 

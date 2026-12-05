@@ -504,6 +504,9 @@ int main()
     CHECK(Path_CreateFavLnkPath(L"", path.c_str(), other.c_str()) && TestShellSaves() == 1);
     TestSetShellMode(9);
     CHECK(!Path_CreateFavLnkPath(L"sample", path.c_str(), other.c_str()) && TestShellSaves() == 0);
+    // A failed existence query must not let Save overwrite an existing link.
+    TestSetShellMode(11);
+    CHECK(!Path_CreateFavLnkPath(L"sample", path.c_str(), other.c_str()) && TestShellSaves() == 0);
     TestSetShellMode(5);
     CHECK(!Path_CreateFavLnkPath(L"sample", path.c_str(), other.c_str()) && TestShellSaves() == 0);
     TestSetShellMode(6);
