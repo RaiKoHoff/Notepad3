@@ -17,9 +17,6 @@
 #define _MINIPATH_CONFIG_H_
 
 
-#ifdef __cplusplus
-extern "C" {
-#endif
 
 #include "Helpers.h"
 
@@ -110,9 +107,6 @@ BOOL IniFileIterateSection(LPCWSTR lpFilePath, LPCWSTR lpSectionName, IterSectio
 // ----------------------------------------------------------------------------
 
 
-#ifdef __cplusplus
-}
-#endif
 
 
 #endif //_MINIPATH_CONFIG_H_

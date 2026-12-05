@@ -17,9 +17,6 @@
 #ifndef _DLAPI_H_
 #define _DLAPI_H_
 
-#ifdef __cplusplus
-extern "C" { // C-Declarations
-#endif //__cplusplus
 
 
 
@@ -184,9 +181,6 @@ BOOL IL_GetDisplayName(LPSHELLFOLDER,
 
 
 
-#ifdef __cplusplus
-}
-#endif //__cplusplus
 
 
 #endif // _DLAPI_H_

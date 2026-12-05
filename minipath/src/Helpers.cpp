@@ -36,8 +36,6 @@
 #include <pathcch.h>
 #pragma comment(lib, "pathcch.lib")
 #include <algorithm>
-extern "C" {
-
 #include "minipath.h"
 #include "dlapi.h"
 #include "config.h"
@@ -144,8 +142,8 @@ int FormatLngStringA(LPSTR lpOutput, int nOutput, UINT uIdFormat, ...)
 //
 //  ExeNameFromWnd()
 //
-DWORD WINAPI GetModuleFileNameExW(HANDLE,HMODULE,LPTSTR,DWORD);
-BOOL WINAPI EnumProcessModules(HANDLE,HMODULE*,DWORD,LPDWORD);
+extern "C" DWORD WINAPI GetModuleFileNameExW(HANDLE,HMODULE,LPTSTR,DWORD);
+extern "C" BOOL WINAPI EnumProcessModules(HANDLE,HMODULE*,DWORD,LPDWORD);
 
 BOOL ExeNameFromWnd(HWND hwnd,LPWSTR szExeName,int cchExeName)
 {
@@ -2094,5 +2092,3 @@ WCHAR* StrNextTokW(WCHAR* strg, const WCHAR* tokens)
 
 
 ///   End of Helpers.c   \\\
-
-} // extern "C"

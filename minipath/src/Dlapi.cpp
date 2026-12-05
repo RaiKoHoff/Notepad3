@@ -25,8 +25,6 @@
 #include <shlwapi.h>
 #include <strsafe.h>
 #include <pathcch.h>
-extern "C" {
-
 #include "..\..\src\DarkMode\DarkMode.h"
 #include "helpers.h"
 #include "dlapi.h"
@@ -1649,5 +1647,3 @@ BOOL IL_GetDisplayName(LPSHELLFOLDER lpsf,
 
 
 ///   End of Dlapi.c   \\\
-
-} // extern "C"

@@ -30,8 +30,6 @@
 #include <shobjidl.h>
 #include <strsafe.h>
 #include <pathcch.h>
-extern "C" {
-
 #include "minipath.h"
 #include "dlapi.h"
 #include "config.h"
@@ -2983,5 +2981,3 @@ DWORD MsgBoxLastError(LPCWSTR lpszMessage, DWORD dwErrID)
 }
 
 // End of Dialogs.c
-
-} // extern "C"

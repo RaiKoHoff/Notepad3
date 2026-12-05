@@ -31,8 +31,6 @@
 #include <pathcch.h>
 #include <muiload.h>
 
-extern "C" {
-
 #include "dlapi.h"
 #include "dialogs.h"
 #include "config.h"
@@ -4080,5 +4078,3 @@ void SnapToDefaultPos(HWND hwnd)
 
 
 ///  End of minipath.c  \\\
-
-} // extern "C"

@@ -20,30 +20,28 @@
 
 // ----------------------------------------------------------------------------
 
-extern "C" {
 #include "Dlapi.h"
 #include "Dialogs.h"
 #include "minipath.h"
 #include "resource.h"
-}
 
-extern "C" HWND      hwndMain;
-extern "C" WCHAR     g_wchIniFile[MAX_PATH];
-extern "C" WCHAR     g_wchIniFile2[MAX_PATH];
-extern "C" WCHAR     g_wchNP3IniFile[MAX_PATH];
-extern "C" WCHAR     g_UsedLngLocaleName[LOCALE_NAME_MAX_LENGTH];
+extern HWND      hwndMain;
+extern WCHAR     g_wchIniFile[MAX_PATH];
+extern WCHAR     g_wchIniFile2[MAX_PATH];
+extern WCHAR     g_wchNP3IniFile[MAX_PATH];
+extern WCHAR     g_UsedLngLocaleName[LOCALE_NAME_MAX_LENGTH];
 
 //=============================================================================
 //
 // Flags
 //
-extern "C" int flagNoReuseWindow;
-extern "C" int flagStartAsTrayIcon;
-extern "C" int flagPortableMyDocs;
-extern "C" int flagGotoFavorites;
-extern "C" int flagNoFadeHidden;
-extern "C" int flagToolbarLook;
-extern "C" int flagPosParam;
+extern int flagNoReuseWindow;
+extern int flagStartAsTrayIcon;
+extern int flagPortableMyDocs;
+extern int flagGotoFavorites;
+extern int flagNoFadeHidden;
+extern int flagToolbarLook;
+extern int flagPosParam;
 
 
 // ----------------------------------------------------------------------------
@@ -148,7 +146,7 @@ BOOL ReleaseFileLock(HANDLE hFile, OVERLAPPED& rOvrLpd)
 static BOOL s_bIniFileCacheLoaded = FALSE;
 static CSimpleIni s_INI(s_bIsUTF8, s_bUseMultiKey, s_bUseMultiLine);
 
-extern "C" BOOL ResetIniFileCache()
+BOOL ResetIniFileCache()
 {
     s_INI.Reset();
     s_bIniFileCacheLoaded = false;
@@ -156,7 +154,7 @@ extern "C" BOOL ResetIniFileCache()
 }
 
 
-extern "C" BOOL LoadIniFileCache(LPCWSTR lpIniFilePath)
+BOOL LoadIniFileCache(LPCWSTR lpIniFilePath)
 {
     if (StrIsEmpty(lpIniFilePath) || !PathIsExistingFile(lpIniFilePath)) {
         return FALSE;
@@ -182,13 +180,13 @@ extern "C" BOOL LoadIniFileCache(LPCWSTR lpIniFilePath)
 }
 
 
-extern "C" BOOL IsIniFileCached()
+BOOL IsIniFileCached()
 {
     return s_bIniFileCacheLoaded;
 }
 
 
-extern "C" BOOL SaveIniFileCache(LPCWSTR lpIniFilePath)
+BOOL SaveIniFileCache(LPCWSTR lpIniFilePath)
 {
     if (!s_bIniFileCacheLoaded) {
         return false;
@@ -219,7 +217,7 @@ extern "C" BOOL SaveIniFileCache(LPCWSTR lpIniFilePath)
 //=============================================================================
 
 
-extern "C" size_t IniSectionGetString(LPCWSTR lpSectionName, LPCWSTR lpKeyName, LPCWSTR lpDefault,
+size_t IniSectionGetString(LPCWSTR lpSectionName, LPCWSTR lpKeyName, LPCWSTR lpDefault,
                                       LPWSTR lpReturnedString, size_t cchReturnedString)
 {
     bool bHasMultiple = false;
@@ -231,7 +229,7 @@ extern "C" size_t IniSectionGetString(LPCWSTR lpSectionName, LPCWSTR lpKeyName, 
 // ============================================================================
 
 
-extern "C" int IniSectionGetInt(LPCWSTR lpSectionName, LPCWSTR lpKeyName, int iDefault)
+int IniSectionGetInt(LPCWSTR lpSectionName, LPCWSTR lpKeyName, int iDefault)
 {
     bool bHasMultiple = false;
     auto const iValue = (int)s_INI.GetLongValue(lpSectionName, lpKeyName, (long)iDefault, &bHasMultiple);
@@ -241,7 +239,7 @@ extern "C" int IniSectionGetInt(LPCWSTR lpSectionName, LPCWSTR lpKeyName, int iD
 // ============================================================================
 
 
-extern "C" long IniSectionGetLong(LPCWSTR lpSectionName, LPCWSTR lpKeyName, long lDefault)
+long IniSectionGetLong(LPCWSTR lpSectionName, LPCWSTR lpKeyName, long lDefault)
 {
     bool bHasMultiple = false;
     auto const lValue = s_INI.GetLongValue(lpSectionName, lpKeyName, lDefault, &bHasMultiple);
@@ -251,7 +249,7 @@ extern "C" long IniSectionGetLong(LPCWSTR lpSectionName, LPCWSTR lpKeyName, long
 // ============================================================================
 
 
-extern "C" long long IniSectionGetLongLong(LPCWSTR lpSectionName, LPCWSTR lpKeyName, long long llDefault)
+long long IniSectionGetLongLong(LPCWSTR lpSectionName, LPCWSTR lpKeyName, long long llDefault)
 {
     bool bHasMultiple = false;
     auto const lValue = s_INI.GetLongLongValue(lpSectionName, lpKeyName, llDefault, &bHasMultiple);
@@ -261,7 +259,7 @@ extern "C" long long IniSectionGetLongLong(LPCWSTR lpSectionName, LPCWSTR lpKeyN
 // ============================================================================
 
 
-extern "C" double IniSectionGetDouble(LPCWSTR lpSectionName, LPCWSTR lpKeyName, double dDefault)
+double IniSectionGetDouble(LPCWSTR lpSectionName, LPCWSTR lpKeyName, double dDefault)
 {
     bool bHasMultiple = false;
     double const dValue = s_INI.GetDoubleValue(lpSectionName, lpKeyName, dDefault, &bHasMultiple);
@@ -271,7 +269,7 @@ extern "C" double IniSectionGetDouble(LPCWSTR lpSectionName, LPCWSTR lpKeyName, 
 // ============================================================================
 
 
-extern "C" BOOL IniSectionGetBool(LPCWSTR lpSectionName, LPCWSTR lpKeyName, BOOL bDefault)
+BOOL IniSectionGetBool(LPCWSTR lpSectionName, LPCWSTR lpKeyName, BOOL bDefault)
 {
     bool bHasMultiple = false;
     BOOL const bValue = (BOOL)s_INI.GetBoolValue(lpSectionName, lpKeyName, (bool)bDefault, &bHasMultiple);
@@ -281,7 +279,7 @@ extern "C" BOOL IniSectionGetBool(LPCWSTR lpSectionName, LPCWSTR lpKeyName, BOOL
 // ============================================================================
 
 
-extern "C" BOOL IniSectionSetString(LPCWSTR lpSectionName, LPCWSTR lpKeyName, LPCWSTR lpString)
+BOOL IniSectionSetString(LPCWSTR lpSectionName, LPCWSTR lpKeyName, LPCWSTR lpString)
 {
     SI_Error const rc = s_INI.SetValue(lpSectionName, lpKeyName, lpString, nullptr, !s_bUseMultiKey);
     return SI_Success(rc);
@@ -289,25 +287,25 @@ extern "C" BOOL IniSectionSetString(LPCWSTR lpSectionName, LPCWSTR lpKeyName, LP
 // ============================================================================
 
 
-extern "C" BOOL IniSectionSetInt(LPCWSTR lpSectionName, LPCWSTR lpKeyName, int iValue)
+BOOL IniSectionSetInt(LPCWSTR lpSectionName, LPCWSTR lpKeyName, int iValue)
 {
     SI_Error const rc = s_INI.SetLongValue(lpSectionName, lpKeyName, (long)iValue, nullptr, false, !s_bUseMultiKey);
     return SI_Success(rc);
 }
 
-extern "C" BOOL IniSectionSetLong(LPCWSTR lpSectionName, LPCWSTR lpKeyName, long lValue)
+BOOL IniSectionSetLong(LPCWSTR lpSectionName, LPCWSTR lpKeyName, long lValue)
 {
     SI_Error const rc = s_INI.SetLongValue(lpSectionName, lpKeyName, lValue, nullptr, false, !s_bUseMultiKey);
     return SI_Success(rc);
 }
 
-extern "C" BOOL IniSectionSetLongLong(LPCWSTR lpSectionName, LPCWSTR lpKeyName, long long llValue)
+BOOL IniSectionSetLongLong(LPCWSTR lpSectionName, LPCWSTR lpKeyName, long long llValue)
 {
     SI_Error const rc = s_INI.SetLongLongValue(lpSectionName, lpKeyName, llValue, nullptr, false, !s_bUseMultiKey);
     return SI_Success(rc);
 }
 
-extern "C" BOOL IniSectionSetHex(LPCWSTR lpSectionName, LPCWSTR lpKeyName, int iValue)
+BOOL IniSectionSetHex(LPCWSTR lpSectionName, LPCWSTR lpKeyName, int iValue)
 {
     SI_Error const rc = s_INI.SetLongValue(lpSectionName, lpKeyName, (long)iValue, nullptr, true, !s_bUseMultiKey);
     return SI_Success(rc);
@@ -315,7 +313,7 @@ extern "C" BOOL IniSectionSetHex(LPCWSTR lpSectionName, LPCWSTR lpKeyName, int i
 // ============================================================================
 
 
-extern "C" BOOL IniSectionSetDouble(LPCWSTR lpSectionName, LPCWSTR lpKeyName, double dValue)
+BOOL IniSectionSetDouble(LPCWSTR lpSectionName, LPCWSTR lpKeyName, double dValue)
 {
     SI_Error const rc = s_INI.SetDoubleValue(lpSectionName, lpKeyName, dValue, nullptr, !s_bUseMultiKey);
     return SI_Success(rc);
@@ -323,7 +321,7 @@ extern "C" BOOL IniSectionSetDouble(LPCWSTR lpSectionName, LPCWSTR lpKeyName, do
 // ============================================================================
 
 
-extern "C" BOOL IniSectionSetBool(LPCWSTR lpSectionName, LPCWSTR lpKeyName, BOOL bValue)
+BOOL IniSectionSetBool(LPCWSTR lpSectionName, LPCWSTR lpKeyName, BOOL bValue)
 {
     SI_Error const rc = s_INI.SetBoolValue(lpSectionName, lpKeyName, bValue, nullptr, !s_bUseMultiKey);
     return SI_Success(rc);
@@ -331,14 +329,14 @@ extern "C" BOOL IniSectionSetBool(LPCWSTR lpSectionName, LPCWSTR lpKeyName, BOOL
 // ============================================================================
 
 
-extern "C" BOOL IniSectionDelete(LPCWSTR lpSectionName, LPCWSTR lpKeyName, BOOL bRemoveEmpty)
+BOOL IniSectionDelete(LPCWSTR lpSectionName, LPCWSTR lpKeyName, BOOL bRemoveEmpty)
 {
     return s_INI.Delete(lpSectionName, lpKeyName, bRemoveEmpty);
 }
 // ============================================================================
 
 
-extern "C" BOOL IniSectionClear(LPCWSTR lpSectionName, BOOL bRemoveEmpty)
+BOOL IniSectionClear(LPCWSTR lpSectionName, BOOL bRemoveEmpty)
 {
     BOOL const ok = s_INI.Delete(lpSectionName, nullptr, bRemoveEmpty);
     if (!bRemoveEmpty) {
@@ -350,7 +348,7 @@ extern "C" BOOL IniSectionClear(LPCWSTR lpSectionName, BOOL bRemoveEmpty)
 // ============================================================================
 
 
-extern "C" BOOL IniClearAllSections(LPCWSTR lpPrefix, BOOL bRemoveEmpty)
+BOOL IniClearAllSections(LPCWSTR lpPrefix, BOOL bRemoveEmpty)
 {
     //auto const len = (size_t)lstrlen(lpPrefix);
     CSimpleIni::TNamesDepend Sections;
@@ -369,7 +367,7 @@ extern "C" BOOL IniClearAllSections(LPCWSTR lpPrefix, BOOL bRemoveEmpty)
 // ============================================================================
 
 
-extern "C" size_t IniFileGetString(LPCWSTR lpFilePath, LPCWSTR lpSectionName, LPCWSTR lpKeyName, LPCWSTR lpDefault,
+size_t IniFileGetString(LPCWSTR lpFilePath, LPCWSTR lpSectionName, LPCWSTR lpKeyName, LPCWSTR lpDefault,
                                    LPWSTR lpReturnedString, size_t cchReturnedString)
 {
     if (StrIsEmpty(lpFilePath)) {
@@ -401,7 +399,7 @@ extern "C" size_t IniFileGetString(LPCWSTR lpFilePath, LPCWSTR lpSectionName, LP
 // ============================================================================
 
 
-extern "C" BOOL IniFileSetString(LPCWSTR lpFilePath, LPCWSTR lpSectionName, LPCWSTR lpKeyName, LPCWSTR lpString)
+BOOL IniFileSetString(LPCWSTR lpFilePath, LPCWSTR lpSectionName, LPCWSTR lpKeyName, LPCWSTR lpString)
 {
     if (StrIsEmpty(lpFilePath)) {
         return false;
@@ -431,7 +429,7 @@ extern "C" BOOL IniFileSetString(LPCWSTR lpFilePath, LPCWSTR lpSectionName, LPCW
 // ============================================================================
 
 
-extern "C" int IniFileGetInt(LPCWSTR lpFilePath, LPCWSTR lpSectionName, LPCWSTR lpKeyName, int iDefault)
+int IniFileGetInt(LPCWSTR lpFilePath, LPCWSTR lpSectionName, LPCWSTR lpKeyName, int iDefault)
 {
     if (StrIsEmpty(lpFilePath)) {
         return iDefault;
@@ -459,7 +457,7 @@ extern "C" int IniFileGetInt(LPCWSTR lpFilePath, LPCWSTR lpSectionName, LPCWSTR 
 // ============================================================================
 
 
-extern "C" BOOL IniFileSetInt(LPCWSTR lpFilePath, LPCWSTR lpSectionName, LPCWSTR lpKeyName, int iValue)
+BOOL IniFileSetInt(LPCWSTR lpFilePath, LPCWSTR lpSectionName, LPCWSTR lpKeyName, int iValue)
 {
     if (StrIsEmpty(lpFilePath)) {
         return false;
@@ -486,7 +484,7 @@ extern "C" BOOL IniFileSetInt(LPCWSTR lpFilePath, LPCWSTR lpSectionName, LPCWSTR
 // ============================================================================
 
 
-extern "C" BOOL IniFileGetBool(LPCWSTR lpFilePath, LPCWSTR lpSectionName, LPCWSTR lpKeyName, BOOL bDefault)
+BOOL IniFileGetBool(LPCWSTR lpFilePath, LPCWSTR lpSectionName, LPCWSTR lpKeyName, BOOL bDefault)
 {
     if (StrIsEmpty(lpFilePath)) {
         return bDefault;
@@ -514,7 +512,7 @@ extern "C" BOOL IniFileGetBool(LPCWSTR lpFilePath, LPCWSTR lpSectionName, LPCWST
 // ============================================================================
 
 
-extern "C" BOOL IniFileSetBool(LPCWSTR lpFilePath, LPCWSTR lpSectionName, LPCWSTR lpKeyName, BOOL bValue)
+BOOL IniFileSetBool(LPCWSTR lpFilePath, LPCWSTR lpSectionName, LPCWSTR lpKeyName, BOOL bValue)
 {
     if (StrIsEmpty(lpFilePath)) {
         return false;
@@ -541,7 +539,7 @@ extern "C" BOOL IniFileSetBool(LPCWSTR lpFilePath, LPCWSTR lpSectionName, LPCWST
 // ============================================================================
 
 
-extern "C" BOOL IniFileDelete(LPCWSTR lpFilePath, LPCWSTR lpSectionName, LPCWSTR lpKeyName, BOOL bRemoveEmpty)
+BOOL IniFileDelete(LPCWSTR lpFilePath, LPCWSTR lpSectionName, LPCWSTR lpKeyName, BOOL bRemoveEmpty)
 {
     if (StrIsEmpty(lpFilePath)) {
         return false;
@@ -568,7 +566,7 @@ extern "C" BOOL IniFileDelete(LPCWSTR lpFilePath, LPCWSTR lpSectionName, LPCWSTR
 // ============================================================================
 
 
-extern "C" BOOL IniFileIterateSection(LPCWSTR lpFilePath, LPCWSTR lpSectionName, IterSectionFunc_t callBack)
+BOOL IniFileIterateSection(LPCWSTR lpFilePath, LPCWSTR lpSectionName, IterSectionFunc_t callBack)
 {
     if (StrIsEmpty(lpFilePath)) {
         return false;
@@ -983,7 +981,7 @@ void LoadFlags()
 //  LoadSettings()
 //
 //
-extern "C" LPWSTR lpFilterArg;
+extern LPWSTR lpFilterArg;
 
 #define GET_BOOL_VALUE_FROM_INISECTION(VARNAME,KEYNAME,DEFAULT) \
   Defaults.VARNAME = DEFAULT;                           \
