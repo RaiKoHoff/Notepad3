@@ -53,6 +53,8 @@ extern "C" {
 
 #include "Styles.h"
 
+} // extern "C"
+
 extern COLORREF  g_colorCustom[16];
 
 // removed from project, not MUI language compatible with ChooseFont()
@@ -6120,8 +6122,6 @@ void Style_SelectLexerDlg(HWND hwnd)
                   GetParent(hwnd), Style_SelectLexerDlgProc, (LPARAM)&selectedLexer))) {
         Style_SetLexer(Globals.hwndEdit, selectedLexer);
     }
-}
-
 }
 
 // End of Styles.cpp

@@ -65,7 +65,7 @@ extern "C" {
 
 //=============================================================================
 
-extern "C" void Style_SetMultiEdgeLine(const int colVec[], const size_t count);
+void Style_SetMultiEdgeLine(const int colVec[], const size_t count);
 
 //=============================================================================
 

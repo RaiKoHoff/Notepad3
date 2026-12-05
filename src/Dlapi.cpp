@@ -34,6 +34,8 @@ extern "C" {
 #include "PathLib.h"
 #include "Dlapi.h"
 
+} // extern "C"
+
 struct ListIconEntry {
     void* input;
     LVITEMW result;
@@ -1037,8 +1039,6 @@ bool IL_GetDisplayName(LPSHELLFOLDER lpsf,
         return SUCCEEDED(StrRetToBuf(&str,pidl,lpszDisplayName,nDisplayName));
     }
     return false;
-}
-
 }
 
 

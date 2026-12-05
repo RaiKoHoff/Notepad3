@@ -528,7 +528,7 @@ HGLOBAL AllocClipboardBlock(const void *data, size_t bytes) noexcept
 
 // ---- Public entry point ----------------------------------------------------
 
-extern "C" void EditCopyAsRTF(HWND hwnd)
+void EditCopyAsRTF(HWND hwnd)
 {
     try {
     DocPos startPos = SciCall_GetSelectionStart();

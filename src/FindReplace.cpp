@@ -39,6 +39,8 @@ extern "C" {
 #include "DarkMode/DarkMode.h"
 #include "uthash/utlist.h"
 
+} // extern "C"
+
 //=============================================================================
 
 static bool s_bSwitchedFindReplace = false;
@@ -2833,6 +2835,4 @@ static void _TransformReplaceBackslashes(LPSTR pszInput, bool bRegEx, int* iRepl
     if (*iReplaceMsg != SCI_REPLACETARGETRE) {
         UnSlashA(pszInput, CP_UTF8);
     }
-}
-
 }

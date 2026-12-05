@@ -51,6 +51,8 @@ extern "C" {
 
 #include "Edit.h"
 
+} // extern "C"
+
 
 #ifndef LCMAP_TITLECASE
 #define LCMAP_TITLECASE  0x00000300  // Title Case Letters bit mask
@@ -284,7 +286,7 @@ bool EditContainsWordDelimiter(LPCSTR text, size_t length)
 //
 //  EditSetNewText()
 //
-extern bool s_bFreezeAppTitle;
+extern "C" bool s_bFreezeAppTitle; // defined in the extern "C" body of Dialogs.cpp
 
 static void _PrepareDocBuffer(HWND hwnd)
 {
@@ -8308,5 +8310,3 @@ void EditFoldCmdKey(FOLD_MOVE move, FOLD_ACTION action)
 }
 
 ///   End of Edit.cpp   ///
-
-} // extern "C"

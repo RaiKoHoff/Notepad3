@@ -16,8 +16,6 @@ void TestSetBridgeSettings(void);
 void TestSetSettingsBridgeValues(void);
 CONSTANTS_T const Constants = { 0 };
 WCHAR Default_PreferredLanguageLocaleName[] = L"en-US";
-prefix_t g_mxSBPrefix[STATUS_SECTOR_COUNT];
-prefix_t g_mxSBPostfix[STATUS_SECTOR_COUNT];
 extern int iniSets;
 extern int iniDeletes;
 

@@ -30,6 +30,8 @@
 
 #include "TypeDefs.h"
 
+extern "C++" {
+
 /* Stock (i.e. already defined) filters */
 #define STOCK_FILTER_BELL               0x00000000
 #define STOCK_FILTER_BOX                0x00000001
@@ -61,3 +63,5 @@
 
 HBITMAP CreateResampledBitmap(HDC hdc, HBITMAP hBmpSource, DWORD dwWidth, DWORD dwHeight, DWORD dwFilter);
 HBITMAP CreateUserFilterResampledBitmap(HDC hdc, HBITMAP hBmpSource, DWORD dwWidth, DWORD dwHeight, double (*CustomFilterFunc)(double), double dRadius);
+
+} // extern "C++"

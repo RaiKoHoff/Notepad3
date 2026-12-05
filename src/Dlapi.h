@@ -18,9 +18,7 @@
 #ifndef _NP3_DLAPI_H_
 #define _NP3_DLAPI_H_
 
-#ifdef __cplusplus
-extern "C" { // C-Declarations
-#endif //__cplusplus
+extern "C++" {
 
 
 
@@ -159,9 +157,7 @@ bool IL_GetDisplayName(LPSHELLFOLDER lpsf,
 
 
 
-#ifdef __cplusplus
-}
-#endif //__cplusplus
+} // extern "C++"
 
 
 #endif //_NP3_DLAPI_H_

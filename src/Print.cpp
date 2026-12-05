@@ -54,8 +54,8 @@ extern "C" {
 
 
 
-extern "C" float Style_GetBaseFontSize();
-extern "C" void UpdateStatusbar(const bool bForceRedraw);
+float Style_GetBaseFontSize();
+void UpdateStatusbar(const bool bForceRedraw);
 
 // Stored objects...
 static HGLOBAL hDevMode = nullptr;
@@ -77,7 +77,7 @@ static void _StatusUpdatePrintPage(int iPageNum)
 //
 //  EditPrint() - Code from SciTE
 //
-extern "C" bool EditPrint(HWND hwnd,LPCWSTR pszDocTitle,LPCWSTR pszPageFormat)
+bool EditPrint(HWND hwnd,LPCWSTR pszDocTitle,LPCWSTR pszPageFormat)
 {
     // Don't print empty documents
     if (SendMessage(hwnd,SCI_GETLENGTH,0,0) == 0) {
@@ -617,7 +617,7 @@ CASE_WM_CTLCOLOR_SET:
 }
 
 
-extern "C" void EditPrintSetup(HWND hwnd)
+void EditPrintSetup(HWND hwnd)
 {
     DLGTEMPLATE* const pDlgTemplate = LoadThemedDialogTemplate(MAKEINTRESOURCE(IDD_MUI_PAGESETUP),Globals.hLngResContainer);
 

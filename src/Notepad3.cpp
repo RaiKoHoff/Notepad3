@@ -72,7 +72,6 @@ DEFINE_ENUM_FLAG_OPERATORS(FileLoadFlags)
 DEFINE_ENUM_FLAG_OPERATORS(FileSaveFlags)
 DEFINE_ENUM_FLAG_OPERATORS(HYPERLINK_OPS)
 
-extern "C" {
 
 #if (defined(_DEBUG) || defined(DEBUG)) && !defined(NDEBUG)
 #if defined(WIN32) && !defined(_WIN64)
@@ -15408,5 +15407,3 @@ void CALLBACK AutoSaveTimerProc(HWND hwnd, UINT uMsg, UINT_PTR idEvent, DWORD dw
 
 
 ///  End of Notepad3.cpp  ///
-
-} // extern "C"

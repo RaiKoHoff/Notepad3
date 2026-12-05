@@ -19,6 +19,8 @@
 
 #include "TypeDefs.h"
 #include "SciCall.h"
+extern "C++" {
+
 
 //==== Main Window ============================================================
 
@@ -267,6 +269,8 @@ inline void UserMarkerDeleteAll(const DocLn ln)
 }
 
 // ----------------------------------------------------------------------------
+
+} // extern "C++"
 
 #endif //_NP3_NOTEPAD3_H_
 ///   End of Notepad3.h   ///

@@ -21,6 +21,8 @@
 #include "SciCall.h"
 #include "TypeDefs.h"
 
+extern "C++" {
+
 void EditReplaceSelection(const char* text, bool bForceSel);
 void EditInitWordDelimiter(HWND hwnd);
 bool EditContainsWordDelimiter(LPCSTR text, size_t length);
@@ -151,6 +153,8 @@ void EditFoldCmdKey(FOLD_MOVE move, FOLD_ACTION action);
 
 
 #define NP3_BRACES_TO_MATCH "()[]{}"
+
+} // extern "C++"
 
 #endif //_NP3_EDIT_H_
 

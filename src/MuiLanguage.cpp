@@ -240,8 +240,8 @@ void SetMuiLanguage(const unsigned muiLngIndex) {
 //=============================================================================
 
 
-extern prefix_t  g_mxSBPrefix[STATUS_SECTOR_COUNT];
-extern prefix_t  g_mxSBPostfix[STATUS_SECTOR_COUNT];
+extern "C++" prefix_t  g_mxSBPrefix[STATUS_SECTOR_COUNT];
+extern "C++" prefix_t  g_mxSBPostfix[STATUS_SECTOR_COUNT];
 
 
 MUILANGUAGE MUI_LanguageDLLs[] = {

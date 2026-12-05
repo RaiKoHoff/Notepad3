@@ -82,10 +82,10 @@ size_t SciCall_GetSelText(const char* text) {
 }
 void EditSelectWordAtPos(DocPos, bool) { std::abort(); }
 #ifndef TEST_FIND_PREPARE
-LPEDITFINDREPLACE FindReplacePrepare() { ++prepared; return &selectionData; }
-void ReleaseEFR(LPEDITFINDREPLACE) {}
+extern "C++" LPEDITFINDREPLACE FindReplacePrepare() { ++prepared; return &selectionData; }
+extern "C++" void ReleaseEFR(LPEDITFINDREPLACE) {}
 #else
-int g_flagMatchText;
+extern "C++" { int g_flagMatchText; }
 #endif
 
 static LPCWSTR clipboardText = L"";

@@ -2,11 +2,11 @@
 
 The remaining work and decision gates are in [cpp-migration.md](cpp-migration.md); finished batches, including every string-migration batch, are recorded in [cpp-migration-done.md](cpp-migration-done.md#string-migration-progress). Read `AGENTS.md` and the relevant agent-trail guidance before continuing. This handoff is a snapshot, not permission to bypass decision gates.
 
-Snapshot: `cpp_dev_master` at `f9aee59e1`, 2026-12-05, with the MiniPath linkage stage 7 batch uncommitted in the worktree (see "Worktree and safety"). Stage 6 (retire `HPATHL`/`HSTRINGW` owners and interfaces) is complete; stage 7 (internal C++ linkage) is in progress; stages 8 and 9 remain.
+Snapshot: `cpp_dev_master` at `e5fba9ba9`, 2026-12-05, with the module-header linkage stage 7 batch uncommitted in the worktree (see "Worktree and safety"). Stage 6 (retire `HPATHL`/`HSTRINGW` owners and interfaces) is complete; stage 7 (internal C++ linkage) is in progress; stages 8 and 9 remain.
 
 ## Next session
 
-1. Recheck `git status`, HEAD and the plan; preserve all tracked and untracked work. If HEAD is still `f9aee59e1` and the MiniPath linkage batch is uncommitted, ask the user to commit it before starting new work (suggested subject: "Gave MiniPath C++ linkage."; its done entry is the last one under "String migration progress").
+1. Recheck `git status`, HEAD and the plan; preserve all tracked and untracked work. If HEAD is still `e5fba9ba9` and the module-header linkage batch is uncommitted, ask the user to commit it before starting new work (suggested subject: "Gave the Edit, FindReplace, Styles, Notepad3, Resample, EditRTF and Dlapi interfaces C++ linkage."; its done entry is the last one under "String migration progress").
 2. The user drives the work with "next in plan". Each time:
    1. Inventory the current stage's remaining work (see "Stage state" below) and propose the next cohesive batch with `AskUserQuestion`: three or four candidates, the recommended one first, and the shaping decision stated in the question.
    2. Implement the whole approved scope.
@@ -25,7 +25,7 @@ Snapshot: `cpp_dev_master` at `f9aee59e1`, 2026-12-05, with the MiniPath linkage
 
 Stage 6 is complete: no first-party code uses `HPATHL`, `HSTRINGW` or DynStrg, and every PathLib function takes or returns `std::wstring`/`LPCWSTR` (C++ linkage), except `Path_CreateDeskLnk`. `Path_ReleaseCaches()` empties the module, app-directory and current-directory caches for tests.
 
-The PathLib failure-reporting tiers are decided (see the plan's stage 7 paragraph). Stage 7 converted the 11 migration-only C test drivers, MiniPath's four C files and `src\crypto\crypto.c` to C++, and gave the shared DarkMode interface and then all of MiniPath C++ linkage. Next in the plan's order: the remaining production `extern "C"` blocks; the PathLib tier implementation is a separate candidate. Propose each batch with `AskUserQuestion`.
+The PathLib failure-reporting tiers are decided (see the plan's stage 7 paragraph). Stage 7 converted the 11 migration-only C test drivers, MiniPath's four C files and `src\crypto\crypto.c` to C++, and gave C++ linkage to the shared DarkMode interface, all of MiniPath, and the module headers without a C includer, whose `.cpp` files wrap only their includes. Next in the plan's order: the remaining production `extern "C"` blocks (style lexers, then the headers the two C harnesses pin); the PathLib tier implementation is a separate candidate. Propose each batch with `AskUserQuestion`.
 
 ## Patterns established in this phase
 
@@ -98,7 +98,7 @@ Found during the stage 6 retirement and not yet in the plan; offer them to the u
 
 ## Worktree and safety
 
-- At this handoff, HEAD is `f9aee59e1` and the worktree holds the uncommitted MiniPath linkage batch: `minipath\src` sources and headers plus the plan changes. The linked MiniPath build is the user's. Git warns that it cannot open a very long directory under `test\test_files`, which is expected test data. Preserve all tracked and untracked work and recheck status and HEAD in the fresh session. No fetch or remote-freshness check was performed.
+- At this handoff, HEAD is `e5fba9ba9` and the worktree holds the uncommitted module-header linkage batch: seven `src` headers, the `.cpp` files whose wrappers were narrowed or whose declarations follow, two harness files, and the plan changes. The linked Notepad3 build is the user's. Git warns that it cannot open a very long directory under `test\test_files`, which is expected test data. Preserve all tracked and untracked work and recheck status and HEAD in the fresh session. No fetch or remote-freshness check was performed.
 - On an earlier workstation, a mistyped MSBuild isolation import caused a Win32 build to regenerate shared `Bin\Release_x86_v145` artifacts, including application and MiniPath binaries, the language base DLL and 26 application MUIs. They were not restored or cleaned. Future builds must verify the exact import file and per-project output and post-build destinations before execution; see `agent-trail\build-and-test\windows-build-and-test.md`.
 - The `_tmp` resampler draft was untracked user work at review time, is not a drop-in replacement, and was not included in the migration commit. Its static review and unverified runtime behavior are recorded in the completed-work plan; do not assume the draft is still present.
 - The optional repository `.venv` may not exist on the new machine; if used, activate and deactivate it in the same shell transaction. Request additional libraries if needed and obtain approval before installation.

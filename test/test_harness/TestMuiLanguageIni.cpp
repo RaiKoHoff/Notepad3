@@ -6,6 +6,9 @@
 
 extern "C" int iniSets = 0;
 extern "C" int iniDeletes = 0;
+// C++ linkage, as Notepad3.cpp defines them; TestMuiLanguage.c cannot define them.
+prefix_t g_mxSBPrefix[STATUS_SECTOR_COUNT];
+prefix_t g_mxSBPostfix[STATUS_SECTOR_COUNT];
 
 [[noreturn]] static void Unexpected(const char* name)
 {

@@ -68,12 +68,12 @@ extern "C" {
 
 #include "DarkMode/DarkMode.h"
 
-extern "C" WCHAR              TBBUTTON_DEFAULT_IDS[];
-extern "C" const WCHAR* const TBBUTTON_DEFAULT_IDS_OLD;
+extern WCHAR              TBBUTTON_DEFAULT_IDS[];
+extern const WCHAR* const TBBUTTON_DEFAULT_IDS_OLD;
 
-extern "C" bool      g_iStatusbarVisible[STATUS_SECTOR_COUNT];
-extern "C" int       g_iStatusbarWidthSpec[STATUS_SECTOR_COUNT];
-extern "C" int       g_vSBSOrder[STATUS_SECTOR_COUNT];
+extern bool      g_iStatusbarVisible[STATUS_SECTOR_COUNT];
+extern int       g_iStatusbarWidthSpec[STATUS_SECTOR_COUNT];
+extern int       g_vSBSOrder[STATUS_SECTOR_COUNT];
 
 extern std::wstring g_tchToolbarBitmap;
 extern std::wstring g_tchToolbarBitmapHot;
@@ -3382,7 +3382,7 @@ static bool CreateNewDocument(const char* lpstrText, DocPosU lenText, int docOpt
 #endif
 
 
-extern "C" bool EditSetDocumentBuffer(const char* lpstrText, DocPosU lenText, bool reload)
+bool EditSetDocumentBuffer(const char* lpstrText, DocPosU lenText, bool reload)
 {
     bool const bLargerThan2GB = (lenText >= ((DocPosU)INT32_MAX));
     bool const bLargeFileLoaded = (lenText >= ((DocPosU)Settings2.FileLoadWarningMB << 20));
