@@ -1461,6 +1461,20 @@ bool Path_GetFileAttributesExPath(LPCWSTR path, GET_FILEEX_INFO_LEVELS level, LP
     return res;
 }
 
+DWORD Path_QueryAttributesPath(LPCWSTR path, WIN32_FILE_ATTRIBUTE_DATA* data)
+{
+    assert(path && data);
+    if (Path_GetFileAttributesExPath(path, GetFileExInfoStandard, data)) { return ERROR_SUCCESS; }
+    DWORD const error = GetLastError();
+    if (error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND) {
+        *data = {};
+        data->dwFileAttributes = INVALID_FILE_ATTRIBUTES;
+        return ERROR_SUCCESS;
+    }
+    if (error == ERROR_NOT_ENOUGH_MEMORY) { return ERROR_OUTOFMEMORY; }
+    return error != ERROR_SUCCESS ? error : ERROR_GEN_FAILURE;
+}
+
 // ----------------------------------------------------------------------------
 
 

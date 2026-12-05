@@ -605,7 +605,9 @@ static inline void ProbeFileWatch(LPCWSTR path, ULONG generation) {
         if (!active) { return; }
 
         WIN32_FILE_ATTRIBUTE_DATA current = {};
-        bool const exists = Path_GetFileAttributesExPath(path, GetFileExInfoStandard, &current);
+        // A failed query is not a deletion: keep the state and retry on the next probe.
+        if (Path_QueryAttributesPath(path, &current) != ERROR_SUCCESS) { return; }
+        bool const exists = current.dwFileAttributes != INVALID_FILE_ATTRIBUTES;
 
         AcquireSRWLockExclusive(&s_fileWatch.lock);
         if (generation != s_fileWatch.generation) {
@@ -657,7 +659,8 @@ static inline void SetFileObservationData(bool resetFlags, const WIN32_FILE_ATTR
 static inline void ResetFileObservationData(const bool bResetEvt) {
     WIN32_FILE_ATTRIBUTE_DATA snapshot = {};
     bool const valid = !Paths.CurrentFile.empty() &&
-        Path_GetFileAttributesExPath(Paths.CurrentFile.c_str(), GetFileExInfoStandard, &snapshot);
+        Path_QueryAttributesPath(Paths.CurrentFile.c_str(), &snapshot) == ERROR_SUCCESS &&
+        snapshot.dwFileAttributes != INVALID_FILE_ATTRIBUTES;
     SetFileObservationData(bResetEvt, valid ? &snapshot : NULL);
 }
 

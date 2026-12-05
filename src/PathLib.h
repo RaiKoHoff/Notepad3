@@ -72,6 +72,9 @@ bool Path_ReplaceFilePath(LPCWSTR replaced, LPCWSTR replacement);
 bool Path_MoveFileExPath(LPCWSTR source, LPCWSTR destination, DWORD flags);
 bool Path_GetFileAttributesExPath(LPCWSTR path, GET_FILEEX_INFO_LEVELS level, LPVOID info);
 DWORD Path_GetFileAttributesPath(LPCWSTR path);
+// ERROR_SUCCESS also for a missing path (ERROR_FILE_NOT_FOUND or ERROR_PATH_NOT_FOUND), which sets
+// dwFileAttributes to INVALID_FILE_ATTRIBUTES; any other Win32 error means the query failed.
+[[nodiscard]] DWORD Path_QueryAttributesPath(LPCWSTR path, WIN32_FILE_ATTRIBUTE_DATA* data);
 bool Path_SetFileAttributesPath(LPCWSTR path, DWORD attributes);
 HANDLE Path_CreateFilePath(LPCWSTR path, DWORD access, DWORD share, LPSECURITY_ATTRIBUTES sa,
                            DWORD creation, DWORD flagsAndAttributes, HANDLE templateFile);

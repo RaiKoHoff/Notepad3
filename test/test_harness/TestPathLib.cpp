@@ -168,8 +168,26 @@ int main()
         CHECK(consumed == prefixed);
         CHECK(consumed ? !faulted && GetLastError() == ERROR_NOT_ENOUGH_MEMORY && faultData.nFileSizeLow == 0 &&
             TestDiagnosticCount() == before + 1 : faulted && faultData.nFileSizeLow == 17);
+        TestFailNew(1);
+        DWORD const queried = Path_QueryAttributesPath(attributeInputs[input], &faultData);
+        TestFailNew(0);
+        CHECK(prefixed ? queried == ERROR_OUTOFMEMORY : queried == ERROR_SUCCESS);
     }
     TestSetAttributeMode(0);
+
+    WIN32_FILE_ATTRIBUTE_DATA queryData = {};
+    WCHAR queryDirectory[MAX_PATH];
+    DWORD const queryDirectoryLength = GetTempPathW(ARRAYSIZE(queryDirectory), queryDirectory);
+    CHECK(queryDirectoryLength > 0 && queryDirectoryLength < ARRAYSIZE(queryDirectory));
+    CHECK(Path_QueryAttributesPath(queryDirectory, &queryData) == ERROR_SUCCESS &&
+        IsExistingDirectory(queryData.dwFileAttributes));
+    std::wstring missing = std::wstring(queryDirectory) + L"np3-missing-7f3a\\file.txt";
+    CHECK(Path_QueryAttributesPath(missing.c_str(), &queryData) == ERROR_SUCCESS &&
+        queryData.dwFileAttributes == INVALID_FILE_ATTRIBUTES);
+    missing.resize(missing.size() - wcslen(L"\\file.txt"));
+    CHECK(Path_QueryAttributesPath(missing.c_str(), &queryData) == ERROR_SUCCESS &&
+        queryData.dwFileAttributes == INVALID_FILE_ATTRIBUTES);
+    CHECK(Path_QueryAttributesPath(L"C:\\invalid<name", &queryData) == ERROR_INVALID_NAME);
 
     Path_ReleaseCaches();
     std::wstring cached = L"retained";

@@ -6,6 +6,7 @@ static WIN32_FILE_ATTRIBUTE_DATA Snapshot(DWORD size) {
 
 static DWORD fileSize;
 static bool fileExists = true;
+static DWORD queryError;
 static bool registrationFails;
 static bool rearmFails;
 static bool waitFails;
@@ -47,7 +48,7 @@ static HANDLE TestCreateEvent(LPSECURITY_ATTRIBUTES attributes, BOOL manual, BOO
 
 static void DiagLog(const wchar_t*, ...) { ++diagnostics; }
 
-static bool TestGetAttributes(LPCWSTR path, GET_FILEEX_INFO_LEVELS, LPVOID data) {
+static DWORD TestQueryAttributes(LPCWSTR path, WIN32_FILE_ATTRIBUTE_DATA* data) {
     ++queries;
     DWORD const size = fileSize;
     if (replaceBaselineDuringProbe) {
@@ -62,8 +63,10 @@ static bool TestGetAttributes(LPCWSTR path, GET_FILEEX_INFO_LEVELS, LPVOID data)
         assert(WaitForSingleObject(releaseQuery, 5000) == WAIT_OBJECT_0);
         assert(wcscmp(path, L"owned") == 0);
     }
-    *static_cast<WIN32_FILE_ATTRIBUTE_DATA*>(data) = Snapshot(size);
-    return fileExists;
+    *data = Snapshot(size);
+    if (queryError) { return queryError; }
+    if (!fileExists) { data->dwFileAttributes = INVALID_FILE_ATTRIBUTES; }
+    return ERROR_SUCCESS;
 }
 
 static HANDLE TestFindFirst(LPCWSTR path, BOOL, DWORD) {
@@ -141,6 +144,22 @@ int main() {
     replaceBaselineDuringProbe = true;
     ProbeFileWatch(L"owned", s_fileWatch.generation);
     assert(queries == 2 && !IsFileChangedFlagSet());
+
+    // A failed query is not a deletion: it keeps the previous state either way.
+    queryError = ERROR_ACCESS_DENIED;
+    ProbeFileWatch(L"owned", s_fileWatch.generation);
+    assert(queries == 3 && !IsFileChangedFlagSet() && !IsFileDeletedFlagSet());
+    queryError = 0;
+    fileExists = false;
+    ProbeFileWatch(L"owned", s_fileWatch.generation);
+    assert(IsFileChangedFlagSet() && IsFileDeletedFlagSet());
+    fileExists = true;
+    queryError = ERROR_ACCESS_DENIED;
+    ProbeFileWatch(L"owned", s_fileWatch.generation);
+    assert(queries == 5 && IsFileChangedFlagSet() && IsFileDeletedFlagSet());
+    queryError = 0;
+    auto const replaced = Snapshot(20);
+    SetFileObservationData(true, &replaced);
 
     // A blocked probe may outlive Stop; it must not reassert discarded flags.
     fileExists = false;

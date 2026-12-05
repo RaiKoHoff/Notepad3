@@ -44,7 +44,7 @@ static LONG64 GetTicks_ms() { return (LONG64)GetTickCount64(); }
 static bool IsAppClosing() { return false; }
 static void CALLBACK WatchTimerProc(HWND, UINT, UINT_PTR, DWORD) {}
 
-static bool TestGetAttributes(LPCWSTR, GET_FILEEX_INFO_LEVELS, LPVOID);
+static DWORD TestQueryAttributes(LPCWSTR, WIN32_FILE_ATTRIBUTE_DATA*);
 static HANDLE TestFindFirst(LPCWSTR, BOOL, DWORD);
 static BOOL TestFindNext(HANDLE);
 static BOOL TestPostMessage(HWND, UINT, WPARAM, LPARAM);
@@ -55,7 +55,7 @@ static uintptr_t TestBeginThread(void*, unsigned, unsigned (__stdcall*)(void*), 
 static HANDLE TestCreateEvent(LPSECURITY_ATTRIBUTES, BOOL, BOOL, LPCWSTR);
 static void DiagLog(const wchar_t*, ...);
 
-#define Path_GetFileAttributesExPath TestGetAttributes
+#define Path_QueryAttributesPath TestQueryAttributes
 #define _beginthreadex TestBeginThread
 #undef CreateEvent
 #define CreateEvent TestCreateEvent
