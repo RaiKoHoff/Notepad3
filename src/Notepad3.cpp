@@ -2411,13 +2411,19 @@ HWND InitInstance(const HINSTANCE hInstance, int nCmdShow)
 
                     // check for temp file and delete, with its possible ".tmp" guard
                     LPCWSTR const snapshot = s_relaunchElevatedFile.c_str();
-                    if (IsExistingFile(Path_GetFileAttributesPath(snapshot))) {
+                    // A failed query may hide the loaded snapshot: delete it and keep the document unsaved.
+                    auto const mayExist = [](LPCWSTR path) {
+                        WIN32_FILE_ATTRIBUTE_DATA attributes;
+                        return Path_QueryAttributesPath(path, &attributes) != ERROR_SUCCESS ||
+                               IsExistingFile(attributes.dwFileAttributes);
+                    };
+                    if (mayExist(snapshot)) {
                         Path_DeleteFilePath(snapshot);
                         try {
                             LPCWSTR const extension = Path_FindExtensionPath(snapshot);
                             std::wstring guard(snapshot, extension ? static_cast<size_t>(extension - snapshot) : wcslen(snapshot));
                             guard.append(L".tmp");
-                            if (IsExistingFile(Path_GetFileAttributesPath(guard.c_str()))) {
+                            if (mayExist(guard.c_str())) {
                                 Path_DeleteFilePath(guard.c_str());
                             }
                         }
@@ -10213,7 +10219,13 @@ bool HandleHotSpotURLClicked(const DocPos position, const HYPERLINK_OPS operatio
                 fLoadFlags |= Settings.SkipUnicodeDetection ? FLF_SkipUnicodeDetect : FLF_None;
                 fLoadFlags |= Settings.SkipANSICodePageDetection ? FLF_SkipANSICPDetection : FLF_None;
 
-                DWORD const attributes = Path_GetFileAttributesPath(hyperlinkPath.c_str());
+                WIN32_FILE_ATTRIBUTE_DATA data;
+                DWORD const queried = Path_QueryAttributesPath(hyperlinkPath.c_str(), &data);
+                if (queried != ERROR_SUCCESS) {
+                    InfoBoxLastError(L"Hyperlink", queried);
+                    return true;
+                }
+                DWORD const attributes = data.dwFileAttributes;
                 if (IsExistingFile(attributes)) {
                     if (bReuseWindow) {
                         success = FileLoad(hyperlinkPath.c_str(), fLoadFlags, 0, 0);

@@ -379,6 +379,11 @@ int main()
     CHECK(!_FileMRU_HandleContextCmd(nullptr, nullptr, IDC_MRU_OPEN_FOLDER));
     CHECK(errors == beforeShellError + 3 && lastError == ERROR_OUTOFMEMORY);
     folderError = ERROR_SUCCESS;
+    // A failed query reports its error instead of opening the parent folder.
+    queryError = ERROR_ACCESS_DENIED;
+    CHECK(!_FileMRU_HandleContextCmd(nullptr, nullptr, IDC_MRU_OPEN_FOLDER));
+    CHECK(reveals == 3 && folderOpens == 2 && errors == beforeShellError + 4 && lastError == ERROR_ACCESS_DENIED);
+    queryError = 0;
     std::wstring path = L"unchanged";
     int item = -1;
     CHECK(_FileMRU_GetSelectedPath(nullptr, path, &item) == ERROR_SUCCESS && item == 0 && path == executable);

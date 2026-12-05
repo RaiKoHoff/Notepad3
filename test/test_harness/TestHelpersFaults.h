@@ -18,6 +18,7 @@ __declspec(noreturn) void TestFastFail(unsigned int code);
 #endif
 int WINAPI TestMultiByteToWideChar(UINT codePage, DWORD flags, LPCCH input, int inputLength, LPWSTR output, int outputLength);
 void WINAPI TestOutputDebugStringW(LPCWSTR message);
+DWORD TestQueryAttributesPath(LPCWSTR path, WIN32_FILE_ATTRIBUTE_DATA* data);
 
 #if defined(BACKGROUND_WORKER)
 #define WaitForSingleObject TestWaitForSingleObject
@@ -25,3 +26,4 @@ void WINAPI TestOutputDebugStringW(LPCWSTR message);
 #endif
 #define MultiByteToWideChar TestMultiByteToWideChar
 #define OutputDebugStringW TestOutputDebugStringW
+#define Path_QueryAttributesPath TestQueryAttributesPath

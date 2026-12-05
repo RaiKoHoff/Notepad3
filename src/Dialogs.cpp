@@ -2740,8 +2740,13 @@ static bool _FileMRU_HandleContextCmd(HWND hwnd, HWND hwndLV, UINT idCmd)
 
         switch (idCmd) {
         case IDC_MRU_OPEN_FOLDER: {
-            DWORD error = ERROR_SUCCESS;
-            if (IsExistingFile(Path_GetFileAttributesPath(path.c_str())) && _ShellRevealInExplorer(path.c_str(), &error)) {
+            WIN32_FILE_ATTRIBUTE_DATA attributes;
+            DWORD error = Path_QueryAttributesPath(path.c_str(), &attributes);
+            if (error != ERROR_SUCCESS) {
+                InfoBoxLastError(L"FileMRUDlg", error);
+                break;
+            }
+            if (IsExistingFile(attributes.dwFileAttributes) && _ShellRevealInExplorer(path.c_str(), &error)) {
                 break;
             }
             if (error != ERROR_SUCCESS) {

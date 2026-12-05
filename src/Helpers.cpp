@@ -1781,7 +1781,13 @@ bool ResolveSelectionToPath(LPCWSTR token, std::wstring& output, bool* isDir)
         return false;
     }
 
-    DWORD const attributes = Path_GetFileAttributesPath(output.c_str());
+    WIN32_FILE_ATTRIBUTE_DATA data;
+    DWORD const queried = Path_QueryAttributesPath(output.c_str(), &data);
+    if (queried != ERROR_SUCCESS) {
+        InfoBoxLastError(L"ResolveSelectionToPath", queried);
+        return false;
+    }
+    DWORD const attributes = data.dwFileAttributes;
     if (IsExistingFile(attributes)) {
         return true;
     }

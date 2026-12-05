@@ -38,6 +38,12 @@ extern "C" int timsort(void* base, size_t count, size_t width, int (*compare)(co
 { (void)base; (void)count; (void)width; (void)compare; UNEXPECTED(); }
 static int reportedErrors;
 static DWORD reportedError;
+static DWORD queryError;
+DWORD TestQueryAttributesPath(LPCWSTR path, WIN32_FILE_ATTRIBUTE_DATA* data)
+{
+    if (queryError) { *data = {}; return queryError; }
+    return Path_QueryAttributesPath(path, data);
+}
 DWORD InfoBoxLastError(LPCWSTR message, DWORD error)
 {
     if (!message || (wcscmp(message, L"ResolveSelectionToPath") != 0 &&
@@ -412,6 +418,11 @@ int main(void)
     CHECK(!ResolveSelectionToPath(exePath, resolved, &isDir));
     CHECK(!isDir && resolved[0] == L'\0');
     CHECK(reportedErrors == 1 && reportedError == ERROR_OUTOFMEMORY);
+    // A failed query reports its error instead of reading as a missing path.
+    queryError = ERROR_ACCESS_DENIED;
+    CHECK(!ResolveSelectionToPath(exePath, resolved, &isDir));
+    CHECK(reportedErrors == 2 && reportedError == ERROR_ACCESS_DENIED);
+    queryError = 0;
     resolveToken = exePath;
     CHECK(NewFaultsReportOnce(RunResolveSelection));
     CHECK(TestSetCurrentFile(NULL));
