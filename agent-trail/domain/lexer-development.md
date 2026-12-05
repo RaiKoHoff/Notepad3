@@ -4,8 +4,6 @@ When to read: Lexers, styles, themes
 
 Each language has an `EDITLEXER` definition in `src\StyleLexers\styleLex<name>.c` or `.cpp`. Register new lexers in the `Styles.cpp` lexer array, declare `extern EDITLEXER lex<name>;` in `src\StyleLexers\EditLexer.h`, add the source to `src\Notepad3.vcxproj` and its `.filters` file, and add localization string IDs.
 
-When inventorying definitions, `lexF77` is inside `#if 0` and is not registered; a textual definition count includes it ([source](../../src/StyleLexers/styleLexFortran.cpp#L104-L154), [registry](../../src/Styles.cpp#L65-L128)).
-
 ## Implementation touchpoints
 
 - **C++ conversion:** `EDITLEXER` ends in `Styles[]`, initialized by each lexer definition; preserve its layout, sentinel and linkage when converting. Verify the proposed representation with the actual C++ compiler before bulk conversion ([definition](../../src/StyleLexers/EditLexer.h#L35-L45), [example](../../src/StyleLexers/styleLexCPP.cpp#L46-L72)).

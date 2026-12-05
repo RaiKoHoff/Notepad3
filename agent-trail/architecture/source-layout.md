@@ -47,6 +47,6 @@ Notepad3 is a Windows-only Win32 C/C++ text editor built on Scintilla/Lexilla, d
 - `scintilla\pcre2\` ([version](../../scintilla/pcre2/version.txt)), `src\uchardet\`, `src\tinyexprcpp\`, `src\uthash\`, and `src\crypto\` (Rijndael/SHA-256 for AES-256).
 - grepWin is external and is not built from source. Pre-built executables are in `grepWin\portables\`; language files are in `grepWin\translations\`.
   - Runtime lookup in `src\Dialogs.cpp`: `Settings2.GrepWinPath` → `<ModuleDir>\grepWin\grepWin-x{64,86}_portable.exe` → `%APPDATA%\Rizonesoft\Notepad3\grepWin\`.
-  - `grepWinLangFileName[]` and `grepWinLangFileNamePortableApps[]` in `MuiLanguage.cpp` pair locales with `.lang` filenames. `DialogGrepWin` currently uses the matched locale field as the default `languagefile` value, then resolves the configured value before saving it ([source](../../src/Dialogs.cpp#L5519-L5559)).
+  - `grepWinLangFileName[]` and `grepWinLangFileNamePortableApps[]` in `MuiLanguage.cpp` pair locales with `.lang` filenames.
   - `Build\make_portable_*.cmd` packages both portable executables, LICENSE, and all `.lang` files.
   - ARM64 uses the x64 executable via emulation (`#if defined(_M_ARM64)` in `Notepad3.cpp`).

@@ -10,13 +10,9 @@ Constraints for first-party Scintilla calls and native zoom call-tip positioning
 - Adopting it means catching `Scintilla::Failure` at every window and dialog procedure that reaches a call: C++ exceptions must not propagate through Win32 callback frames, and [`MainWndProc`](../../src/Notepad3.cpp#L2597-L2599) has no handler.
 - On x86, do not cast the locally exported `Scintilla_DirectStatusFunction` to `Scintilla::FunctionDirect`: the [export](../../scintilla/win32/ScintillaWin.cxx#L4188-L4193) uses `SCI_METHOD` (`__stdcall`), whereas the [class pointer type](../../scintilla/include/ScintillaCall.h#L25) uses the default calling convention. If evaluating the class, obtain the matching function through [`SCI_GETDIRECTSTATUSFUNCTION`](../../scintilla/win32/ScintillaWin.cxx#L2272-L2279) instead, and respect its [window-thread requirement](../../scintilla/win32/ScintillaWin.cxx#L4158-L4165).
 
-Evidence: source inspection of the working tree based on `d9cc3ac61c224ed7aebd199819f169fa5acd90a`; runtime parity was not tested.
-
 ## Wrapper consistency
 
 - After changing `scintilla\include\Scintilla.iface` or a `DeclareSciCall*` line in `src\SciCall.h`, run [`check_scicall.py`](../../Build/scripts/check_scicall.py) (also step 3 of [`RegenerateFromIface.cmd`](../../scintilla/scripts/RegenerateFromIface.cmd)). It exits 1 when a wrapper's wParam/lParam slots or void return differ from the iface, or when a wrapper's message is not in the iface; the compiler catches neither, because the macros cast every argument.
-
-Evidence: on the `src\SciCall.h` of `14fe79ce4`, the checker exited 1 for `SciCall_StyleSetCharacterSet` (style slot missing) and for `SCI_ISIMEOPEN` / `SCI_ISIMEMODECJK`, which no Scintilla code handles.
 
 ## Reading document text
 

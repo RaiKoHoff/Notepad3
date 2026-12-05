@@ -42,16 +42,18 @@ Shell's [`StrRetToBufW`](https://learn.microsoft.com/en-us/windows/win32/api/shl
 | `Path_CreateFilePath` | `CreateFileW` |
 | `Path_DeleteFilePath` | `DeleteFileW` |
 | `Path_GetFileAttributes[Ex]Path` | `GetFileAttributes[Ex]W` |
+| `Path_QueryAttributesPath` | `GetFileAttributesExW`, telling a missing path from a failed query |
 | `Path_SetFileAttributesPath` | `SetFileAttributesW` |
 | `Path_ReplaceFilePath` | `ReplaceFileW` |
 | `Path_MoveFileExPath` | `MoveFileExW` |
+| `Path_CopyFilePath` | `CopyFileW` |
 | `Path_FindFirstFilePath` | `FindFirstFileW` |
 | `Path_CreateDirectoryExPath` | `SHCreateDirectoryExW` |
 | `IsExistingFile` / `IsExistingDirectory` on `Path_GetFileAttributesPath` | `GetFileAttributesW` plus a type check |
 
 - `Path_CreateFilePath()` preserves the `CreateFileW` last-error value across temporary-path cleanup, including the success status used by `CREATE_ALWAYS` and `OPEN_ALWAYS` to distinguish an existing file from a newly created one ([`CreateFileW`](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew)). `Path_MoveFileExPath()` similarly preserves the `MoveFileExW` error on failure. Capture these values before subsequent operations; injected-cleanup cases in `test\test_regression\TestCreateDirectory.cpp` cover both boundaries.
 - `Path_GetFileAttributesPath()` (`INVALID_FILE_ATTRIBUTES`) and `Path_GetFileAttributesExPath()` (`false`) report a missing file and a failed query alike; a failed allocation of the long-path copy sets `ERROR_NOT_ENOUGH_MEMORY` (`_CallWithLongPath`, which also preserves the API's last error). `IsExistingFile`/`IsExistingDirectory` cannot tell the cases apart; use `Path_QueryAttributesPath()` where a failed query must not read as absence.
-- `Path_ReplaceFilePath()` prefixes only the replaced path; its replacement string is passed through. `Path_MoveFileExPath()` prefixes only the destination; its source string is passed through. These wrappers do not make both arguments long-path safe.
+- `Path_ReplaceFilePath()` prefixes only the replaced path; its replacement string is passed through. `Path_MoveFileExPath()` prefixes only the destination; its source string is passed through. These wrappers do not make both arguments long-path safe; `Path_CopyFilePath()` prefixes both.
 - Compare nonempty paths with `Path_StrgComparePathText()` (`src\PathLib.cpp`): it normalizes only when `normalize` is true, then uses locale-independent, case-insensitive `CompareStringOrdinal`. Empty inputs are special: an empty first path returns `-1`, otherwise an empty second path returns `+1`; two empty paths do not compare equal. A normalization failure makes it compare the paths as given, which can read an alias as unequal; where a comparison decides a deletion, use `Path_ComparePathText()`, which reports the failure. For raw wide strings, prefer `CompareStringOrdinal(s1, -1, s2, -1, TRUE)` to retain ordinal rather than locale-dependent comparison.
 - `Path_NormalizeText` is best-effort: `ERROR_SUCCESS` does not mean every step succeeded. A failed expansion, canonicalization, long-path, shortcut or final-path step logs and continues; only allocation failures are reported ([declaration](../../src/PathLib.h#L34-L38)).
 - `Path_ResolveShortcutText` checks the `.lnk` extension and validates the link with `Path_GetLnkPathText(link, nullptr)`; a failed validation leaves the path unchanged and cannot distinguish an invalid link from a Shell or allocation failure. A successful validation does not guarantee that the following target extraction succeeds ([`Path_GetLnkPathText`](../../src/PathLib.cpp), with mocked Shell and allocation cases in `test\test_harness\TestPathBrowse.cpp`).

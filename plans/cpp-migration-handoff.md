@@ -1,104 +1,89 @@
 # C++ migration handoff
 
-The remaining work and decision gates are in [cpp-migration.md](cpp-migration.md); finished batches, including every string-migration batch, are recorded in [cpp-migration-done.md](cpp-migration-done.md#string-migration-progress). Read `AGENTS.md` and the relevant agent-trail guidance before continuing. This handoff is a snapshot, not permission to bypass decision gates.
+The remaining work and decision gates are in [cpp-migration.md](cpp-migration.md); finished batches are recorded in [cpp-migration-done.md](cpp-migration-done.md#string-migration-progress). Read `AGENTS.md` and the relevant agent-trail guidance before continuing. This handoff is a snapshot, not permission to bypass decision gates.
 
-Snapshot: `cpp_dev_master`, 2026-12-05, at `58b4ca7ca`, with the batch that closes the checked-query track uncommitted (see "Worktree and safety"). Stages 6 (retire `HPATHL`/`HSTRINGW` owners and interfaces) and 7 (internal C++ linkage) are complete in code, the PathLib transforms report Win32 errors, callers that act on a missing path use the checked attribute query (the plan lists the deliberate exceptions), and drop snapshots use the checked comparison `Path_ComparePathText` and the copy wrapper `Path_CopyFilePath`; stage 7's linked builds and stages 8 and 9 remain.
+Snapshot: `cpp_dev_master`, 2026-12-05, HEAD `cf7f2a43e`. The worktree holds an uncommitted agent-trail review (see "Worktree and safety"). Stages 6 (retire `HPATHL`/`HSTRINGW`/DynStrg) and 7 (internal C++ linkage) are complete in code. The checked attribute query track is closed. Next is stage 8; stage 7's linked builds and stage 9 remain.
 
 ## Next session
 
-1. Recheck `git status`, HEAD and the plan; preserve all tracked and untracked work. If the batch that closes the checked-query track is uncommitted, ask the user to commit it before starting new work (suggested subject: "Reported failed attribute queries at the remaining callers that act on them."; its done entry is the last one under "String migration progress").
+1. Recheck `git status`, HEAD and the plan; preserve all tracked and untracked work. If the agent-trail review is still uncommitted, ask the user to commit it first (suggested subject: "Pruned dated evidence and stale claims from the agent trail.").
 2. The user drives the work with "next in plan". Each time:
-   1. Inventory the current stage's remaining work (see "Stage state" below) and propose the next cohesive batch with `AskUserQuestion`: three or four candidates, the recommended one first, and the shaping decision stated in the question.
+   1. Propose the next batch with `AskUserQuestion`: three or four candidates, the recommended one first, the shaping decision stated in the question. The user prefers larger multi-batches (several related plan items in one batch) over micro-batches.
    2. Implement the whole approved scope.
-   3. Run the focused runners and compile-only builds (see "Verification recipe").
-   4. Add the batch entry at the end of "String migration progress" in `cpp-migration-done.md`, not in the plan. Rewrite any plan open point the batch makes wrong.
-   5. Check CRLF in every changed file and run the docs check.
-   6. End with a trail harvest. Recommend only durable traps; no nitpicks. Write to the trail only after the user agrees.
-   7. Give a commit message: a subject, a few bullets, and the line `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. The user stages and commits; use only read-only Git.
+   3. Verify (see "Verification recipe"): affected runners in parallel with the Debug symbol check and the Release `ClCompile`, then the full sweep.
+   4. Add the batch entry at the end of "String migration progress" in `cpp-migration-done.md`, not in the plan. Rewrite any plan statement the batch makes wrong; remove finished open points.
+   5. Check CRLF in every changed file and run `pwsh -NoProfile -File Build\scripts\Test-Docs.ps1`.
+   6. End with a trail harvest of recommended items only (durable traps, no nitpicks). Write to the trail only after the user agrees.
+   7. Give a commit message: a past-tense subject like the log's, a few bullets, and the line `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. The user stages and commits; use only read-only Git.
 3. Linked builds, manual GUI tests and hidden-window tests are the user's. Do not run them without approval. Dlapi runs only with `-Windowless`.
-4. Policy for text parameters: follow the [NULL/empty rule](../agent-trail/architecture/codebase-and-conventions.md#coding-conventions). C++ text parameters are non-null: assert in Debug, and convert NULL to `L""` once at the boundary. Never construct a `std::wstring`/`std::wstring_view` from a possibly-NULL pointer. Never report NULL or empty as out of memory. Existing NULL-tolerant PathLib text functions stay tolerant.
-5. Prefer cohesive domain batches over single-field commits; use smaller ones where risk warrants. Ask before material behavior changes, explain why preserving an old behavior makes no sense when recommending a change, and record broader findings as plan open points.
-6. A batch that touches many runners can split its harness work across parallel agents, one per runner group with disjoint files (the stage 6 retirement used five). Give each the working rules (read-only Git, CRLF, its own scratch subfolder, no edits under `src` or to shared runner files, both architectures green before reporting), keep production and shared files yourself, then review each report and rerun the full sweep.
-7. Another session may be reviewing `plans/cpp-migration.md` and the trail at the same time and editing them with the user's approval. Re-read a file before editing it, and do not restructure the plan's post-plan section; rewriting individual statements a batch makes wrong is fine.
+4. Text parameters follow the [NULL/empty rule](../agent-trail/architecture/codebase-and-conventions.md#coding-conventions): C++ text parameters are non-null (assert in Debug, convert NULL to `L""` once at the boundary). Never construct a `std::wstring`/`std::wstring_view` from a possibly-NULL pointer, and never report NULL or empty as out of memory.
+5. Ask before material behavior changes; when recommending one, say why keeping the old behavior makes no sense. Record broader findings as plan open points.
+6. A batch that touches many runners can split harness work across parallel agents, one per runner group with disjoint files. Give each the working rules (read-only Git, CRLF, its own scratch subfolder, no edits under `src` or to shared runner files, both architectures green before reporting), keep production and shared files yourself, then review each report and rerun the sweep.
+7. Another session may edit `plans/cpp-migration.md` and the trail with the user's approval. Re-read a file before editing it; do not restructure the plan's post-plan section.
+8. Rendering default: `Defaults.RenderingTechnology` stays a D2D mode (`SC_TECHNOLOGY_DIRECTWRITE` or `DIRECTWRITERETAIN`; ARM64 uses `DIRECTWRITERETAIN`). Never make GDI (0) or `DIRECTWRITEDC` (3) the default without approval; suggesting them as an INI override for a test is fine.
 
-## Stage state
+## Stage 8 candidates
 
-Stage 6 is complete: no first-party code uses `HPATHL`, `HSTRINGW` or DynStrg, and every PathLib function takes or returns `std::wstring`/`LPCWSTR` (C++ linkage), except `Path_CreateDeskLnk`. `Path_ReleaseCaches()` empties the module, app-directory and current-directory caches for tests.
+Plan item 8 has four parts plus one separately approved behavior change. Last proposed split:
 
-Stage 7 converted all 13 C test drivers, MiniPath's four C files and `src\crypto\crypto.c` to C++ and reached its end state: no wrappers or `extern "C++"` blocks remain, and `extern "C"` marks only real interop (the plan's "Current state" lists it). Its linked Notepad3 and MiniPath builds are the user's. The multi-step PathLib transforms return a `[[nodiscard]] DWORD` Win32 error, and `Path_QueryAttributesPath` tells a missing path from a failed query; the watcher, toolbar, Favorites link, open directory, grepWin and themes use it. Next in the plan's order: the snapshot callers together with the normalized-comparison and `CopyFileW` long-path points, then stage 8. Propose each batch with `AskUserQuestion`.
+- **TimSort removal and `StrReplaceAll` deletion** (recommended first): `std::stable_sort` for `EditSortLines` and the encoding list, `std::sort` for `ReadVectorFromString`; descending order by swapped comparator arguments; characterize `StrCmpLogicalW` transitivity; delete `src\timsort` with its project/filter entries and the `extern "C"` include wrapper in `src\Helpers.h`; delete `StrReplaceAll` and its `TestHelpers.cpp` cases (user-approved). Switching the shuffle to `std::shuffle` + `std::mt19937` needs its own approval.
+- **uthash family:** the `utarray`, `utlist` and `utstack` consumers listed in the plan; the INI opener-stack allocation failure is a known hazard.
+- **C-style COM:** remove `CINTERFACE` in Notepad3 and MiniPath, convert `lpVtbl` calls, add `STRICT_TYPED_ITEMIDS`. MiniPath needs `mpcompile.ps1 -Project minipath\minipath.vcxproj`.
+- **RAII and the PathLib/`std::filesystem` review:** assessment first, no blanket replacement.
 
-## Patterns established in this phase
-
-- **PathLib text forms:** `Path_XxxPath(LPCWSTR)`/`Path_XxxText(...)` are declared in `PathLib.h` and defined in `PathLib.cpp`.
-- **`std::wstring&` in/out transforms:** the body works on a candidate string and swaps it in on success. Win32 file wrappers go through `_CallWithLongPath`, which copies the path only when a long-path prefix applies and keeps the call's last error. `Path_NormalizeText` stays best-effort: a failed step logs and continues, and it reports only allocation failures.
-- **Views and lookups:**
-  - Views: `Path_DirectoryViewText`, `Path_RootViewText`, `Path_UnQuoteSpacesView`.
-  - Queries: `Path_FindFileNamePath`, `Path_FindExtensionPath`, `Path_IsRelativePath`, `Path_IsRootRelativePath`.
-  - Existence: `IsExistingFile`/`IsExistingDirectory(Path_GetFileAttributesPath(text))`.
-  - Other text forms: `Path_IsDirectoryWritablePath`, `Path_GetKnownFolderText`, and the text-text `Path_StrgComparePathText(first, second)` (allocation-free, no normalization).
-- **Startup helpers in `Notepad3.cpp`:** `_NormalizeStartupPath(destination, text, base, searchPath)` stores a normalized string and leaves the destination unchanged on failure.
-- **Error mapping:** `std::bad_alloc` becomes `ERROR_OUTOFMEMORY` and `std::length_error` becomes `ERROR_INSUFFICIENT_BUFFER`, caught at the function that returns the Win32 error. Exceptions must not escape callbacks such as `EnumWindows` procedures.
+`/EHs` stays; the plan's triage records that decision.
 
 ## Verification recipe
 
-- **Selecting runners:** grep `test\test_harness` and `test\test_regression` (`*.ps1`, `*.cpp`, `*.c`) for every changed signature and for old source text used in `$source.Contains(...)` markers and extraction anchors. Run only the matching runners, on x86 and x64: `pwsh -NoProfile -File test\<folder>\<Runner>.ps1 -Architecture x86|x64`. Runners that are often affected: `TestNotepad3`, `TestPathLib`, `TestDialogs`, `TestStyles`, `TestHelpers`, `TestEdit`, `TestWebTemplates`, `TestOpenDialogDirectory` and `TestCreateDirectory`. The last two are in `test\test_regression` and run only on x64 in its aggregate, but take `-Architecture`. Do not run `RunModuleTests.ps1` or `RunRegressionTests.ps1` for a bounded batch.
-- **Compile-only builds:** use the isolated Release Win32 and x64 `ClCompile` from [Windows build and test](../agent-trail/build-and-test/windows-build-and-test.md): MSBuild from `vswhere -latest -requires Microsoft.Component.MSBuild`, then per platform `MSBuild src\Notepad3.vcxproj /t:ClCompile /p:Configuration=Release /p:Platform=<Win32|x64> /p:BuildProjectReferences=false /p:IntDir=<scratch>\build\<platform>\int\ /p:OutDir=<scratch>\build\<platform>\out\ /nologo /v:minimal`, reporting `error`/`warning C` lines and the exit code. MSB8029 is expected. Scratchpad scripts do not survive the session; recreate this one as a small PowerShell script.
-- **Full sweep:** for a batch that touches PathLib or shared harness code, run these runners on x86 and x64: `TestPathLib`, `TestHelpers`, `TestCreateDirectory`, `TestNotepad3`, `TestDialogs`, `TestStyles`, `TestFindReplace`, `TestMuiLanguage`, `TestWebTemplates`, `TestFileWatcher`, `TestOpenDialogDirectory` and `TestDlapi`. Use `test\RunTests.ps1 -Tests <names>`, which runs them in parallel (`TestDlapi` windowless) and prints one summary; run it in the background.
-- **Harness conventions:**
-  - Extraction runners fail on a missing signature. Harnesses build only against the current source: the pre-migration mode branches and their runner markers were removed with stage 6, so update a harness together with the interface it tests.
-  - `TestHelpers.cpp` reaches the `std::wstring` forms through the shims in `TestHelpersAlloc.cpp`, which take WCHAR buffers.
-- **Fault injection:** use `failNewAt` loops that end when the injection is no longer consumed (`reachedEnd`). Where normalization is best-effort, assert "fails with out-of-memory or gives the correct result" rather than fixed failure indices. Drop the destination's capacity (`shrink_to_fit`, or assign a fresh string) when a case needs a store to allocate. PathLib allocates only through `operator new`: target a failure with an `operator new` fault, or, where the case means "normalization failed", with a `failNormalize` wrapper macro around `Path_NormalizeText` defined before the extracted `.inc` (`TestStartupPaths.cpp`). An exhaustive `operator new` loop must stay inside production's `catch`: arm it only around an extracted block (`grepFailNewAt` in `TestRunDialog.cpp`) or bound the indices (`TestDropPaths.cpp`), since a throw from a wrapper or fake ends the process with `0xC0000409`.
-- **Text editing:** files are CRLF. Edit with the Edit tool or a bytes script, never `sed -i`. Write scripts to the scratchpad (no heredocs or inline `python -c` with backslashes) and pass `< /dev/null` to Python.
+Scripts are in the ignored `workspace\cpp-migration\` (recreate them from these descriptions if missing):
+
+- `np3symcheck.ps1 [-Project <vcxproj>]`: Debug Win32/x64 `ClCompile` into `workspace\cpp-migration\build`, then `symcheck.ps1` compares `dumpbin /symbols` of all objects and prints `DUPLICATE` non-COMDAT definitions and unresolved C++ names not from the runtime. Empty output after the two `exit=0` lines is a pass.
+- `mpcompile.ps1 [-Project <vcxproj>] [-Platforms Win32,x64]`: isolated Release `ClCompile`. The script always exits 0: grep its output for `exit=|error C|warning C`.
+
+Steps:
+
+1. **Select runners:** grep both `test\test_harness` and `test\test_regression` for every changed signature, newly called PathLib function and old source text used in `$source.Contains(...)` markers or extraction anchors.
+2. **Run in parallel** (one message, separate background calls): `pwsh -NoProfile -File test\RunTests.ps1 -Tests <names> -Architecture x86,x64`, `np3symcheck.ps1` and `mpcompile.ps1`.
+3. **Full sweep** after those pass: `pwsh -NoProfile -File test\RunTests.ps1 -Suite all -Architecture x86,x64` in the background. Baseline at HEAD: 44 passed, 2 skipped (the two window runners).
+
+Harness patterns and traps:
+
+- Harnesses that compile a whole production file need a stub or redirect for each newly called PathLib function, or they fail to link: `TestHelpersFaults.h` (forced include, redirects `Path_QueryAttributesPath` in `Helpers.cpp`), the link-level stubs in `TestMuiLanguageIni.cpp`, and `test\test_regression\TestCreateDirectory.cpp`, which is easy to miss because it sits in `test_regression`.
+- Extraction runners build `.inc` files from production source and fail on a missing signature; update a harness together with the interface it tests. Macro redirection before the include is the usual seam.
+- `SET_FCT_GUARD`/`RESET_FCT_GUARD` (`src\TypeDefs.h`) open and close braces: no early `return` between them; put the failure first in an `else if` chain.
+- Fault injection: `failNewAt` loops end when the injection is no longer consumed (`reachedEnd`); arm only around the code under test, since a throw from a wrapper or fake ends the process with `0xC0000409`. Where normalization is best-effort, assert "fails with out-of-memory or gives the correct result".
+- Error mapping: `std::bad_alloc` becomes `ERROR_OUTOFMEMORY`, `std::length_error` becomes `ERROR_INSUFFICIENT_BUFFER`, caught at the function that returns the Win32 error. No exception may escape a Win32 callback, C ABI boundary or worker entry point.
+- Files are CRLF: edit with the Edit tool or a bytes script, never `sed -i`. Check by comparing `tr -cd '\n' < f | wc -c` with `tr -cd '\r' < f | wc -c`. Write scripts to the scratchpad (no heredocs, no `python -`) and pass `< /dev/null` to Python.
+
+## PathLib state
+
+- Failure tiers are in the plan's "Next" paragraph. `Path_QueryAttributesPath` returns `ERROR_SUCCESS` for an existing or missing path (missing sets `INVALID_FILE_ATTRIBUTES`) and any other error for a failed query; a failed query must not be read as "missing". The plan lists the 14 calls that stay unchecked on purpose.
+- `Path_ComparePathText(first, second, base, int* order)` is the checked normalized comparison; `Path_CopyFilePath(source, destination, failIfExists)` prefixes both paths.
+- `Path_GetCurrentDirectoryText` caches the first captured process directory until `Path_ReleaseCaches()`. Open With falls back to the module directory, Favorites to the original working directory, selection canonicalization to the current file's directory; preserve these distinct bases.
+- Deferred quirks (do not change during an unrelated batch): `Path_IsValidUNCPath` rejects a bare `\\server\share`; `Path_GetDisplayNamePath` logs failure without returning status; `RelaunchMultiInst` ignores `CreateProcessW` results.
 
 ## Commit-history notes
 
-- `7b84c9b90` has a misleading Run Browse subject: it migrates `RelaunchElevated`. `f7b9784ac` is the Run Browse batch, and `f33f890c4` migrates the elevated snapshots. The user accepted deferring the ownership race caused by reopening or replacing the reserved snapshot path; do not claim exclusive ownership.
-- `3285df77d` (find-pattern state) and `c205dd63a` (prepared find string) share a subject but are different batches. `_EditGetFindStrg` returns a pointer into static string storage that is valid only until the next mutation. The `TestFindReplace.ps1` legacy-source skip is not coverage.
-- `8d5ea1b62` and `f137edd6e` share a subject; both are needed (the scoped instance lookup and its `TestInstanceLookup.cpp`).
-- `228d3b291` keeps the unused `BackgroundWorker` behind `BACKGROUND_WORKER`. Its cancellation waits indefinitely; do not substitute it for the watcher or icon workers, which cancel without joining.
-- `3c946f8e7`: the column-support hint beside grepWin's `editorcmd` is not an implemented feature. For regex work the user chose the existing Scintilla/PCRE2 interface, not `std::regex`.
-- Still-open gates: stage-7 linked builds for the resampler (`8000b27f0`), the linked and UI integration of find/replace, and Dlapi's hidden-window mode, which the user declined on the shared desktop.
-
-## Carry-forward migration traps
-
-- Standard-string writable Win32 storage must be resized, not merely reserved, and returned lengths, terminators, embedded NULs and API failure conventions must be checked. Views are non-owning and not necessarily NUL-terminated. Avoid exceptions escaping Win32 callbacks, C ABI boundaries or worker entry points.
-- `Path_GetCurrentDirectoryText` caches the first captured process directory until `Path_ReleaseCaches()`, which also empties the module and app-directory caches. Startup captures it before `SetCurrentDirectoryW` switches to the module directory; a failed lookup falls back to the module directory. Open With uses the module directory as fallback, Favorites the original working directory, and selection canonicalization prefers the current file's directory and otherwise the working directory. Preserve these distinct bases.
-- `Path_NormalizeText` is best-effort and does not report internal step failures. Normalized `Path_StrgComparePathText` compares the paths as given after a failure; callers that must not read a failure as inequality use `Path_ComparePathText`. The plan lists the remaining normalized callers for later characterization. `RelaunchMultiInst` still ignores `CreateProcessW` results; partial-launch consequences are also unverified. The post-plan list includes measuring a possible shared `std::bad_alloc`/`std::length_error` reporting helper using generic messages and the caller's `__func__`; preserve diagnostic and boundary behavior if evaluating it.
-- Existing path quirks and cross-cutting failures are deferred in the active plan: `Path_IsValidUNCPath` rejects a bare `\\server\share`; the watcher never reports a file whose attribute query fails persistently; and `Path_GetDisplayNamePath` logs failure without returning status, potentially leaving a stale title. The latter two runtime consequences need further characterization; do not silently change these behaviors during an unrelated batch.
-- This session used isolated compiler-only Win32/x64 builds and unique focused-test directories; session-local build artifacts and local Copilot memories may not exist in a fresh session or on another machine. Consult the current build guidance and discover tools there. Do not equate compiler-only or stubbed tests with linked or real GUI/integration coverage.
+- `7b84c9b90` has a misleading Run Browse subject: it migrates `RelaunchElevated`; `f7b9784ac` is the Run Browse batch. The user accepted deferring the reserved-snapshot ownership race; do not claim exclusive ownership.
+- `3285df77d` and `c205dd63a` share a subject but are different batches; `8d5ea1b62` and `f137edd6e` share one and both are needed.
+- `228d3b291` keeps the unused `BackgroundWorker` behind `BACKGROUND_WORKER`; its cancellation waits indefinitely, so do not substitute it for the watcher or icon workers.
+- For regex work the user chose the existing Scintilla/PCRE2 interface, not `std::regex`.
+- Open gates: stage-7 linked builds (Notepad3, MiniPath, resampler `8000b27f0`), linked and UI integration of find/replace, Dlapi's hidden-window mode (declined on the shared desktop).
 
 ## Unrecorded findings
 
-Found during the stage 6 retirement and not yet in the plan; offer them to the user as plan open points or small fixes:
+Not yet in the plan; offer them as open points or small fixes:
 
-- `_LoadToolSetting` maps `"%NP3_TOOL_TEST%\browser.exe" /option` to `D:\Tools\browser.exe" /option`, keeping a stray quote; `TestPathPersistence.cpp` pins this behavior.
-- `Path_StrgComparePathText(L"", L"", …)` returns -1, so two empty paths compare unequal.
-- Dead runner leftover: `_PrepareMultiSelectionWebTemplate(` in the `TestWebTemplates.ps1` extraction list.
+- `_LoadToolSetting` maps `"%NP3_TOOL_TEST%\browser.exe" /option` to `D:\Tools\browser.exe" /option`, keeping a stray quote; `TestPathPersistence.cpp` pins it.
+- Dead runner leftover: `_PrepareMultiSelectionWebTemplate(` in the `TestWebTemplates.ps1` extraction list; the function no longer exists in `src`.
 - `minipath\plans\minipath-longpath-migration.md` still describes PathLib as built on DynStrg and `HPATHL`.
 - The `TestResolveSelectionToPath` shim hands production a fresh string, so no test shows whether `ResolveSelectionToPath` clears its output on entry.
-
-## Completed state and limits
-
-- Recent string migrations include WebTemplate targets and browser, new-instance, new-window and taskbar arguments, selection-path and token extraction, and INI lock diagnostics (`dfa525e1d` through `c14678482`). The user validated several steps, including successful settings reload closing the old editor only after the replacement starts. Per-step tests, approvals and GUI/linked-build limits are in the active plan.
-- Cross-cutting review fixes in `8b7926ec8` address long single-selection WebTemplates, executable-path retrieval and taskbar launch confirmation. Focused WebTemplate, PathLib, Helpers and Dialogs checks passed on x86/x64 and isolated Release Win32/x64 `ClCompile` succeeded. The taskbar handoff can still produce two windows if confirmation times out after a launch has started. Real Explorer behavior and a linked build were not exercised for this change.
-- Side quest `ccc9ce803` rebased `src\Config\SimpleIni.h` on supplied upstream 4.28 while retaining Notepad3/MiniPath handle I/O and settings behavior. Its header records local merge contracts and the upstream incremental-load rollback hazard. The user approved returning the setting default for overflowing integers. UTF-16 BOM decoding no longer mutates the input, embedded NULs are rejected after decoding, save errors are reported, and serialization happens before the in-place write; a write failure can still leave a partial INI. `TestSimpleIni.ps1` and `TestIniFileLock.ps1` passed on x86/x64; isolated Release Win32/x64 `ClCompile` passed for both Notepad3 and MiniPath. No linked build, live lock-contention check or GUI round trip was performed for this upgrade.
-- The file-preview URL pilot used a temporary `std::wstring` buffer and retained the PathLib and DynStrg bridges; its source change was subsequently reverted. The extracted WebTemplate harness passed 69 checks on both x86 and x64 against the pilot, including URL-buffer allocation failure; its path, editor, save and launch behavior is stubbed. Fresh isolated unsigned Release Win32/x64 solution builds passed for pre-pilot and pilot versions under matching settings and equal-length output paths. Each pilot executable grew 512 bytes, with unchanged direct and delayed imports. This is not a full replacement measurement or real PathLib/GUI validation.
-- Commit `8174ca02a` contains the worker lifecycle fixes, DynStrg destruction fix, Lexilla Python wrappers and focused regressions.
-- The user chose to retain Lexilla's `CreateLexer`: an application-side duplicate catalogue prototype did not honor `AddStaticLexerModule` registrations, and its isolated size measurement was not an equivalent application comparison. No vendored factory change was adopted.
-- The three Lexilla `.cmd` wrappers prefer the repository `.venv`, then `python.exe` on PATH, then `PYTHONHOME`; activation and deactivation are in the same command transaction. `LexillaGen.py` already generates the catalogue as part of a broader generation pass. It scans `lexers` and `lexers_x` and can rewrite multiple outputs; do not run it blindly in a shared checkout.
-- Icon jobs in `src\Dlapi.cpp` and `src\Dialogs.cpp` own copied paths or PIDLs, use worker-local COM, and apply results on the UI thread with run IDs and reference-counted lifetimes. Cancellation does not join a slow lookup. The file watcher in `src\Notepad3.cpp` likewise retires runs asynchronously, checks generations before publishing, and uses the load-handle snapshot as its baseline. Directory registration/rearm failure falls back to worker polling; configured poll-only mode and worker-start/wait failure use UI polling.
-- Focused watcher and Dlapi regressions passed on x86 and x64 after the final fixes, including blocked watcher retirement and failed notification retries. Isolated Release x64 `ClCompile` passed; it is not a linked build. Earlier focused Helpers, Dialogs/MRU and DynStrg/PathLib tests and Win32/x64 compile checks passed at their respective stages. Tests use controlled stubs and do not establish all editor integration, fault cases or ARM64 behavior.
-- The user reported that the suggested manual workflows seemed to work on a Release x64 build. The exact executable provenance, test-by-test coverage and slow-share conditions were not independently recorded; do not represent this as a verified full integration matrix. ARM64, AVX2, remaining completion builds, and cross-architecture runtime behavior remain open.
-- Main first-party C translation units and lexer definitions have been converted to C++; bundled C libraries remain outside that conversion. Notepad3-specific TinyExpr callers use the C++ adapter; the old C facade was removed.
-- Notepad3 and MiniPath use `/EHs`; explicit SEH guards remain, and C++ destructors are not guaranteed during SEH. Isolated Debug and Release Win32/x64 linked builds passed before the latest UCHARDET change. ARM64 and AVX2 completion builds, GUI behavior, and callback/allocation-failure boundaries remain unverified.
-- The application uses a stack-allocated C++ UCHARDET detector; the vendored C API is retained for other consumers. After migration, real-model parity tests passed 198 cases on both x86 and x64, including a separate injected charset-copy failure; the existing encoding regression passed. Fresh isolated linked Release Win32/x64 builds passed with expected PE architectures, detector object, libraries, base resources and 26 application MUIs. Prober-allocation failures and full editor-load behavior remain unverified.
-- Local module tests live under `test\test_harness` (indexed by `RunModuleTests.ps1`) and product regressions under `test\test_regression` (indexed by `RunRegressionTests.ps1`); CI runs neither. The encoding-detection regression (`TestEncodingDetection.ps1`) stubs the low-level detector, while the UCHARDET parity runner uses real models and a stub encoding mapping.
+- `agent-trail\playbooks\trail-harvest.md` is the only trail page with LF line endings.
 
 ## Worktree and safety
 
-- At this handoff, HEAD is `58b4ca7ca`, and the worktree holds the uncommitted batch that closes the checked-query track: `src\Helpers.cpp`, `src\Dialogs.cpp`, `src\Notepad3.cpp`, `TestHelpersFaults.h`, `TestHelpers.cpp`, `TestFileMRUDialog.cpp` and the plan files. The linked Notepad3 build is the user's. Git warns that it cannot open a very long directory under `test\test_files`, which is expected test data. Preserve all tracked and untracked work and recheck status and HEAD in the fresh session. No fetch or remote-freshness check was performed.
-- On an earlier workstation, a mistyped MSBuild isolation import caused a Win32 build to regenerate shared `Bin\Release_x86_v145` artifacts, including application and MiniPath binaries, the language base DLL and 26 application MUIs. They were not restored or cleaned. Future builds must verify the exact import file and per-project output and post-build destinations before execution; see `agent-trail\build-and-test\windows-build-and-test.md`.
-- The `_tmp` resampler draft was untracked user work at review time, is not a drop-in replacement, and was not included in the migration commit. Its static review and unverified runtime behavior are recorded in the completed-work plan; do not assume the draft is still present.
-- The optional repository `.venv` may not exist on the new machine; if used, activate and deactivate it in the same shell transaction. Request additional libraries if needed and obtain approval before installation.
-- Do not assume approval for GUI tests, shared outputs, dependency installation or restoration, other build configurations, or changing vendored patches. Preserve the alternate `other_sln\Notepad3DLL` project's existing out-of-scope status.
-- End each analysis or implementation task with the required trail harvest and ask before adding proposals. The user declined prior normalized-comparison, PathLib whitespace/unexpansion, INI-reader and Scintilla range-termination trail proposals; do not re-propose them unchanged. Related verified or unverified migration risks remain in the active plan or code.
+- Uncommitted at this handoff: the agent-trail review (`architecture\codebase-and-conventions.md`, `scintilla-api-usage.md`, `source-layout.md`, `build-and-test\focused-native-tests.md`, `native-test-coverage.md`, `windows-build-and-test.md`, `domain\encoding-detection.md`, `file-io.md`, `lexer-development.md`, `localization.md`, `pathlib.md`) and this handoff. Git warns that it cannot open a very long directory under `test\test_files`; that is expected test data. No fetch or remote-freshness check was performed.
+- An earlier mistyped MSBuild isolation import regenerated shared `Bin\Release_x86_v145` artifacts. Verify the exact import file and per-project output and post-build destinations before any build; see `agent-trail\build-and-test\windows-build-and-test.md`.
+- The optional `.venv` may not exist; if used, activate and deactivate it in the same shell call. Dependency installs are the user's.
+- Do not assume approval for GUI tests, shared outputs, other build configurations, vendored patches or the out-of-scope `other_sln\Notepad3DLL` project.
+- The user declined trail proposals on normalized comparison, PathLib whitespace/unexpansion, the INI reader and Scintilla range termination; do not re-propose them unchanged.
