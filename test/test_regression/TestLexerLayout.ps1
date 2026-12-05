@@ -93,7 +93,7 @@ try {
     $objects = (0..($lexerSources.Count - 1) | ForEach-Object { "Lexer$_.obj" }) -join ' '
     $buildScript = Join-Path $temp 'BuildLexerLayout.cmd'
     $buildCommands = @('@echo off') + @($compileCommands | ForEach-Object { "$_ || exit /b 1" })
-    $buildCommands += "cl /nologo /std:c++20 /EHsc /utf-8 /O2 /MT /W4 /WX /DNDEBUG /DD_NP3_WIN10_DARK_MODE /DUNICODE /D_UNICODE $includes /I`".`" `"%~2\test\test_harness\TestLexerLayout.cpp`" $objects /Fe:TestLexerLayout.exe"
+    $buildCommands += "cl /nologo /std:c++20 /EHsc /utf-8 /O2 /MT /W4 /WX /DNDEBUG /DD_NP3_WIN10_DARK_MODE /DUNICODE /D_UNICODE $includes /I`".`" `"%~2\test\test_regression\TestLexerLayout.cpp`" $objects /Fe:TestLexerLayout.exe"
     Set-Content -LiteralPath $buildScript -Value $buildCommands -Encoding utf8
     & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && call `"$buildScript`" `"$LexerSource`" `"$root`""
     if ($LASTEXITCODE -ne 0) { throw 'Lexer-layout test build failed' }

@@ -388,10 +388,8 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Save Copy directory test build failed' }
     & (Join-Path $temp 'TestSaveCopyDirectory.exe')
     if ($LASTEXITCODE -ne 0) { throw "Save Copy directory tests failed: $LASTEXITCODE" }
-    } elseif ($Notepad3Source -eq (Join-Path $root 'src\Notepad3.cpp')) {
-        throw 'Missing Save Copy directory migration'
     } else {
-        Write-Host 'Skipping Save Copy directory tests for alternate legacy source.'
+        throw 'Missing Save Copy directory migration'
     }
 
     if ($source.Contains('FileMRUDlg(hwnd, filePath)')) {
@@ -407,10 +405,8 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Recent file command test build failed' }
         & (Join-Path $temp 'TestRecentFileCommand.exe')
         if ($LASTEXITCODE -ne 0) { throw "Recent file command tests failed: $LASTEXITCODE" }
-    } elseif ($Notepad3Source -eq (Join-Path $root 'src\Notepad3.cpp')) {
-        throw 'Missing recent file result migration'
     } else {
-        Write-Host 'Skipping recent file result tests for alternate legacy source.'
+        throw 'Missing recent file result migration'
     }
 
     if ($source.Contains('static bool _SetToolbarBitmapPath(std::wstring& target, LPCWSTR path)')) {
@@ -463,10 +459,8 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Toolbar cross-unit link failed' }
     & (Join-Path $temp 'TestToolbarLink.exe')
     if ($LASTEXITCODE -ne 0) { throw "Toolbar cross-unit test failed: $LASTEXITCODE" }
-    } elseif ($Notepad3Source -eq (Join-Path $root 'src\Notepad3.cpp')) {
-        throw 'Missing toolbar path migration'
     } else {
-        Write-Host 'Skipping toolbar path tests for alternate legacy source.'
+        throw 'Missing toolbar path migration'
     }
 } finally {
     Get-ChildItem $temp -File | Remove-Item

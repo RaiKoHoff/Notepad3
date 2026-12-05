@@ -6,7 +6,6 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
-$alternateSource = [bool]$FindReplaceSource
 if (!$FindReplaceSource) { $FindReplaceSource = Join-Path $root 'src\FindReplace.cpp' }
 $FindReplaceSource = (Resolve-Path -LiteralPath $FindReplaceSource).Path
 $options = '/std:c++20 /EHa'
@@ -38,7 +37,7 @@ try {
     )
     Set-Content -LiteralPath $selection -Value $selectionSource -Encoding utf8
     $patternState = [regex]::Match($source, '(?m)^static std::wstring s_currentFindPattern;')
-    if (!$patternState.Success -and !$alternateSource) { throw 'Missing current find pattern state' }
+    if (!$patternState.Success) { throw 'Missing current find pattern state' }
     if ($patternState.Success) {
         $patternFunctions = foreach ($name in @('FindReplaceInit', 'FindReplaceRelease', 'IsFindPatternEmpty', 'GetFindPattern', 'SetFindPattern', 'SetFindPatternMB', 'LengthOfFindPattern', 'FindReplaceUseSelection', '_EditGetFindStrg')) {
             $start = [regex]::Match($source, "(?m)^(?:static )?(?:void|bool|size_t|LPCWSTR|LPEDITFINDREPLACE)\s+$name\([^\r\n]*\)\s*(?=\{)")
@@ -131,8 +130,6 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Find preparation test build failed' }
         & (Join-Path $temp 'TestFindPrepare.exe')
         if ($LASTEXITCODE -ne 0) { throw 'Find preparation tests failed' }
-    } else {
-        Write-Output 'Find pattern tests skipped for legacy source with incompatible state.'
     }
 } finally {
     Get-ChildItem $temp -File | Remove-Item

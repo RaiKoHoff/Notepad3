@@ -15,7 +15,6 @@
 #include <vector>
 
 using cpi_enc_t = int;
-using HPATHL = const wchar_t*;
 #include "EncodingDetectionTypes.inc"
 
 template<class A, class B> size_t min_s(A a, B b) { return (std::min)((size_t)a, (size_t)b); }
@@ -54,7 +53,7 @@ int Encoding_Forced(int) { return forcedEncoding; }
 bool FileVars_IsValidEncoding(FileVars*) { return Encoding_IsValid(fileVarEncoding); }
 int FileVars_GetEncoding(FileVars*) { return fileVarEncoding; }
 void FileVars_GetFromData(const char*, size_t, FileVars*) {}
-const wchar_t* Path_FindExtension(HPATHL) { return extension; }
+LPCWSTR Path_FindExtensionPath(LPCWSTR) { return extension; }
 int StringCchCompareXI(const wchar_t* a, const wchar_t* b) { return _wcsicmp(a, b); }
 static WCHAR wchEncodingInfo[1024] = L"";
 UINT Encoding_GetCodePage(int enc) {

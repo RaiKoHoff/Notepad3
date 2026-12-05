@@ -4,7 +4,7 @@ When to read: Bug fix, small feature, characterization test, focused check, or d
 
 Read only the procedure needed for the task. These are checklists, not permission to expand scope. Start at the repository root, consult the [topic index](../index.md), and verify relevant claims against code.
 
-Follow the [test-location policy](../../AGENTS.md#working-in-this-repository) for new harnesses. Register maintained local module runners as described in the [local test index](../../test/test_harness/README.md). These tests are not part of native CI.
+Follow the [test-location policy](../../AGENTS.md#working-in-this-repository) for new harnesses. Register maintained local runners in their folder's index, as described in the [regression test index](../../test/test_regression/README.md) and the [module test index](../../test/test_harness/README.md). CI runs none of these tests.
 
 ## Bug fix
 
@@ -50,9 +50,9 @@ Discover prerequisites using [Windows build and test](../build-and-test/windows-
 
 ```powershell
 # Encoding detector (Visual C++ build tools required).
-pwsh -NoProfile -File test\test_files\encoding\TestEncodingDetection.ps1
+pwsh -NoProfile -File test\test_regression\TestEncodingDetection.ps1 -Architecture x64
 # Open-directory resolver (in-memory path/MRU stubs, not dialog UI).
-pwsh -NoProfile -File test\test_harness\TestOpenDialogDirectory.ps1
+pwsh -NoProfile -File test\test_regression\TestOpenDialogDirectory.ps1
 # Documentation links and declared evidence.
 pwsh -NoProfile -File Build\scripts\Test-Docs.ps1
 ```

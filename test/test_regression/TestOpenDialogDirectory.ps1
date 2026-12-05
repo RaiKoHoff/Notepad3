@@ -11,10 +11,6 @@ $temp = Join-Path $tempRoot ('np3-open-directory-' + [guid]::NewGuid())
 [void](New-Item -ItemType Directory $temp)
 try {
     $source = Get-Content (Join-Path $root 'src\Dialogs.cpp') -Raw
-    if (!$source.Contains('static void _GetParentDirText(')) {
-        Write-Host 'Open-directory tests skipped: the source resolves the directory on a path handle.'
-        return
-    }
     $functions = foreach ($signature in @('static void _GetParentDirText(', 'static DWORD _CanonicalizeInitialDir(', 'static DWORD _FileMRU_ReadEntry(', 'static DWORD _ResolveOpenInitialDir(')) {
         $start = $source.IndexOf($signature, [StringComparison]::Ordinal)
         if ($start -lt 0) { throw "Missing $signature" }

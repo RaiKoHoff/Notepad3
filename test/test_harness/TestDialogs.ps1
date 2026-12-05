@@ -6,7 +6,6 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
-$alternateSource = [bool]$DialogsSource
 if (!$DialogsSource) { $DialogsSource = Join-Path $root 'src\Dialogs.cpp' }
 $DialogsSource = (Resolve-Path -LiteralPath $DialogsSource).Path
 $options = '/std:c++20 /EHa'
@@ -76,7 +75,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'MRU icon tests failed' }
 
     $mruData = [regex]::Match($source, '(?ms)^struct FileMRUDialogData \{.*?^};')
-    if (!$mruData.Success -and !$alternateSource) { throw 'Missing FileMRUDialogData' }
+    if (!$mruData.Success) { throw 'Missing FileMRUDialogData' }
     if ($mruData.Success) {
         $shellPath = [regex]::Match($source, '(?ms)^static DWORD _PathForShell\(.*?^\}')
         if (!$shellPath.Success) { throw 'Missing _PathForShell' }
@@ -112,8 +111,6 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'File MRU dialog test build failed' }
         & (Join-Path $temp 'TestFileMRUDialog.exe')
         if ($LASTEXITCODE -ne 0) { throw 'File MRU dialog tests failed' }
-    } else {
-        Write-Output 'File MRU dialog migration checks skipped for alternate source'
     }
 
     $dlapiSource = Get-Content -LiteralPath (Join-Path $root 'src\Dlapi.cpp') -Raw

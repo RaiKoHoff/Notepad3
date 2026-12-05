@@ -5,13 +5,7 @@ extern "C" {
 #include "..\..\src\TypeDefs.h"
 }
 
-#ifdef TEST_LEGACY_RESAMPLE_C
-extern "C" {
-#endif
 #include "..\..\src\Resample.h"
-#ifdef TEST_LEGACY_RESAMPLE_C
-}
-#endif
 
 GLOBALS_T Globals = {};
 

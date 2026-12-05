@@ -8,7 +8,6 @@ $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 if (!$ResampleSource) { $ResampleSource = Join-Path $root 'src\Resample.cpp' }
 $cppOptions = if ([IO.Path]::GetExtension($ResampleSource) -eq '.cpp') { '/std:c++20 /EHa' } else { '/DRESAMPLE_API=' }
-$legacyCaller = if ([IO.Path]::GetExtension($ResampleSource) -eq '.c') { '/DTEST_LEGACY_RESAMPLE_C' } else { '' }
 $tempRoot = Join-Path $root 'test\test_tmp'
 [void](New-Item -ItemType Directory -Force -Path $tempRoot)
 $temp = Join-Path $tempRoot ('np3-resample-' + [guid]::NewGuid())
@@ -19,7 +18,7 @@ try {
     if (!$vs) { throw 'Visual C++ build tools not found' }
     $vcvars = Join-Path $vs "VC\Auxiliary\Build\vcvars$($Architecture.Replace('x86', '32').Replace('x64', '64')).bat"
     $test = Join-Path $PSScriptRoot 'TestResample.cpp'
-    & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl /nologo /c /utf-8 /O2 /MT /W4 /WX $cppOptions /DNDEBUG /DD_NP3_WIN10_DARK_MODE /DUNICODE /D_UNICODE /I`"$root\src`" /I`"$root\scintilla\include`" `"$ResampleSource`" /Fo:Resample.obj && cl /nologo /std:c++20 /EHs /utf-8 /O2 /MT /W4 /WX $legacyCaller /DNDEBUG /DD_NP3_WIN10_DARK_MODE /DUNICODE /D_UNICODE /I`"$root\scintilla\include`" `"$test`" Resample.obj /Fe:TestResample.exe /link gdi32.lib user32.lib"
+    & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl /nologo /c /utf-8 /O2 /MT /W4 /WX $cppOptions /DNDEBUG /DD_NP3_WIN10_DARK_MODE /DUNICODE /D_UNICODE /I`"$root\src`" /I`"$root\scintilla\include`" `"$ResampleSource`" /Fo:Resample.obj && cl /nologo /std:c++20 /EHs /utf-8 /O2 /MT /W4 /WX /DNDEBUG /DD_NP3_WIN10_DARK_MODE /DUNICODE /D_UNICODE /I`"$root\scintilla\include`" `"$test`" Resample.obj /Fe:TestResample.exe /link gdi32.lib user32.lib"
     if ($LASTEXITCODE -ne 0) { throw 'Resampler test build failed' }
     & (Join-Path $temp 'TestResample.exe')
     if ($LASTEXITCODE -ne 0) { throw 'Resampler tests failed' }
