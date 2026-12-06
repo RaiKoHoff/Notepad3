@@ -380,8 +380,9 @@ int main()
             return TestIniFileOption(option.data(), rest.data(), len);
         };
         Paths.IniFile = L"previous.ini";
-        CHECK(runIniOption(L"f0", L"") == ERROR_SUCCESS && Paths.IniFile == L"*?");
+        CHECK(runIniOption(L"f0", L"") == ERROR_SUCCESS && Globals.CmdLnFlag_NoIniFile && Paths.IniFile.empty());
         CHECK(runIniOption(L"f", quotedLongIni.c_str()) == ERROR_SUCCESS && Paths.IniFile == L"\\\\?\\" + longIni);
+        CHECK(!Globals.CmdLnFlag_NoIniFile);
         CHECK(wcscmp(rest.data(), L"file.txt") == 0);
         Paths.IniFile = L"previous.ini";
         failNormalize = true;

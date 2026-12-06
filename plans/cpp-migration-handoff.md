@@ -26,7 +26,7 @@ Snapshot: `cpp_dev_master`, 2026-12-05, HEAD `cf7f2a43e`. The worktree holds an 
 
 TimSort, uthash and the C-style COM calls are done, and the runners have an ASan switch. Remaining candidates last proposed:
 
-- **Stage 8 assessment batches** ([assessment](cpp-migration-stage8-assessment.md)), in its order: only the optional `NormalizedPath` (batch 10) is left; the plan's PathLib open points, including the `std::filesystem` review, follow.
+- **Stage 8 assessment batches** ([assessment](cpp-migration-stage8-assessment.md)), done except the optional `NormalizedPath` type (batch 10), which waits for the plan's `std::filesystem` review; the plan's PathLib open points follow.
 - **`noexcept` callbacks and the always-false `max_size()` checks:** preparation for the fatal out-of-memory plan.
 - **C idioms:** `NULL` to `nullptr` first, then named casts and plain `struct`, one mechanical batch per idiom.
 
@@ -73,7 +73,6 @@ Harness patterns and traps:
 
 Not yet in the plan; offer them as open points or small fixes:
 
-- `_LoadToolSetting` maps `"%NP3_TOOL_TEST%\browser.exe" /option` to `D:\Tools\browser.exe" /option`, keeping a stray quote; `TestPathPersistence.cpp` pins it.
 - The `TestResolveSelectionToPath` shim hands production a fresh string, so no test shows whether `ResolveSelectionToPath` clears its output on entry.
 
 ## Worktree and safety

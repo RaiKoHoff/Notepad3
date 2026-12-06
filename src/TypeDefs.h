@@ -548,6 +548,7 @@ typedef struct GLOBALS_T {
     int       iWrapCol;
     unsigned  uAvailLngCount;
     bool      CmdLnFlag_PosParam;
+    bool      CmdLnFlag_NoIniFile;  // /f0: run without an INI file
     int       CmdLnFlag_AlwaysOnTop;
     int       CmdLnFlag_WindowPos;
     int       CmdLnFlag_ReuseWindow;

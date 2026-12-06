@@ -148,11 +148,13 @@ int main()
 
     TestSetCacheMode(1);
     CHECK(Path_GetAppDirectoryText(Paths.ModuleDirectory) && Paths.ModuleDirectory == L"D:\\first");
-    Paths.IniFile = L"*?";
+    Globals.CmdLnFlag_NoIniFile = true;
+    Paths.IniFile.clear();
     CHECK(FindIniFile(&found) == ERROR_SUCCESS && !found && moduleEnvCalls == 1 && !moduleEnvNull);
     CHECK(wcscmp(moduleEnvValue, L"D:\\first") == 0);
-    CHECK(Paths.IniFile == L"*?");
+    CHECK(Paths.IniFile.empty());
     CHECK(iniCheckCalls == 0);
+    Globals.CmdLnFlag_NoIniFile = false;
     Paths.IniFile = L"C:\\chosen.ini";
     checkSuccess = true;
     CHECK(FindIniFile(&found) == ERROR_SUCCESS && found && iniCheckCalls == 1 && Paths.IniFile == L"C:\\chosen.ini");
@@ -182,8 +184,10 @@ int main()
     checkSuccess = false;
 
     SetFallback(L"C:\\old.ini");
-    Paths.IniFile = L"*?";
+    Globals.CmdLnFlag_NoIniFile = true;
+    Paths.IniFile = L"C:\\ignored.ini";
     CHECK(TestIniFile(&present) == ERROR_SUCCESS && !present && Paths.IniFile.empty() && !*GetFallback());
+    Globals.CmdLnFlag_NoIniFile = false;
 
     Paths.IniFile = L"C:\\missing.ini";
     exists = false;

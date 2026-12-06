@@ -195,7 +195,9 @@ int main()
     struct { LPCWSTR input; LPCWSTR expected; } const toolCases[] = {
         { L"", L"" },
         { L"\"\"C:\\Program Files\\browser.exe\"\"", L"C:\\Program Files\\browser.exe" },
-        { L"\"%NP3_TOOL_TEST%\\browser.exe\" /option", L"D:\\Tools\\browser.exe\" /option" },
+        { L"\"%NP3_TOOL_TEST%\\browser.exe\" /option", L"\"D:\\Tools\\browser.exe\" /option" },
+        { L"'\"%CSIDL:DESKTOP%\\my browser.exe\" /a'", L"\"D:\\users\\desktop\\my browser.exe\" /a" },
+        { L"minipath.exe /option", L"minipath.exe /option" },
         { L"%CSIDL:DESKTOP%\\browser.exe", L"D:\\users\\desktop\\browser.exe" },
         { L"'''quoted.exe'''", L"quoted.exe" }
     };

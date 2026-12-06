@@ -1204,7 +1204,7 @@ DWORD FindIniFile(bool* found)
 
     SetEnvironmentVariableW(NOTEPAD3_MODULE_DIR_ENV_VAR, Paths.ModuleDirectory.c_str());
 
-    if (Paths.IniFile == L"*?") {
+    if (Globals.CmdLnFlag_NoIniFile) {
         return ERROR_SUCCESS;
     }
     try {
@@ -1254,7 +1254,7 @@ DWORD TestIniFile(bool* present)
 {
     if (present) { *present = false; }
 
-    if (Paths.IniFile == L"*?") {
+    if (Globals.CmdLnFlag_NoIniFile) {
         Paths.IniFileDefault.clear();
         Paths.IniFile.clear();
         return ERROR_SUCCESS;
@@ -1384,11 +1384,16 @@ static bool _LoadToolSetting(std::wstring& target, LPCWSTR section, LPCWSTR key)
             return false;
         }
         std::wstring value(source, length);
-        if (!value.empty()) {
-            StrTrimW(value.data(), L"\"'");
-            value.resize(wcslen(value.c_str()));
+        std::wstring trimmed(value);
+        if (!trimmed.empty()) {
+            StrTrimW(trimmed.data(), L"\"'");
+            trimmed.resize(wcslen(trimmed.c_str()));
         }
-        if (Path_ExpandToolSetting(value) != ERROR_SUCCESS || value.size() >= PATHLONG_MAX_CCH) {
+        // a quoted program followed by switches keeps its quotes; its users split it with ExtractFirstArgument
+        bool const hasSwitches = trimmed.find(L'"') != std::wstring::npos;
+        if (!hasSwitches) { value.swap(trimmed); }
+        DWORD const error = hasSwitches ? Path_ExpandCommandLine(value) : Path_ExpandToolSetting(value);
+        if (error != ERROR_SUCCESS || value.size() >= PATHLONG_MAX_CCH) {
             DiagLog(L"Settings: unable to prepare %s\n", key);
             return false;
         }

@@ -326,6 +326,13 @@ Stage 6 batches in recorded order. Limitations still open are tracked in the [pl
   - The plan's open points on root and filename parsing and on unexpansion are rewritten, the drive-number point is removed, and a `std::filesystem` review point is added.
   - Release Win32/x64 `ClCompile` passed without warnings, the Debug Win32/x64 symbol check is clean, and `test\RunTests.ps1 -Suite all -Architecture x86,x64` passed all 44 runs both plain and with `-Sanitize`. The linked Notepad3 build remains unverified.
 
+- Stage 8, INI marker flag and tool-setting quotes (assessment batch 10's prerequisite and an unrecorded finding), approved:
+  - `/f0` (`/fO`) sets `Globals.CmdLnFlag_NoIniFile` and clears `Paths.IniFile` instead of storing the `"*?"` marker in it; a later `/f <file>` clears the flag. `FindIniFile` and `TestIniFile` test the flag. The startup end state is unchanged: no INI file and no default INI path.
+  - `_LoadToolSetting` keeps the quotes of a quoted program followed by switches (`"%TOOLS%\browser.exe" /option` loads as `"D:\Tools\browser.exe" /option`) and expands it with `Path_ExpandCommandLine`; it used to trim both ends of the whole value, which left `D:\Tools\browser.exe" /option`, so `ExtractFirstArgument` in `DialogFileBrowse` and `DialogGrepWin` got the stray quote as part of the program. A value without an inner double quote is trimmed and expanded as before.
+  - The NormalizedPath type itself was deferred until the `std::filesystem` review (the user's choice).
+  - Tests: `TestStartupPaths.cpp` checks the flag for `/f0` and its reset by `/f <file>`, `TestIniFallback.cpp` sets the flag instead of the marker, and `TestPathPersistence.cpp` expects the quoted program with switches, a quoted token with a space, and an unquoted program with a switch.
+  - Release Win32/x64 `ClCompile` passed without warnings, the Debug Win32/x64 symbol check is clean, and `test\RunTests.ps1 -Suite all -Architecture x86,x64` passed all 44 runs both plain and with `-Sanitize`. The linked Notepad3 build and a real `/f0` start remain unverified.
+
 ## Completed conversion and integration stages
 
 These are the original stage instructions retained for context; inventory, characterization, and final validation still continue for remaining work in the active plan.

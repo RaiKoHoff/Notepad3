@@ -11621,14 +11621,13 @@ static DWORD ParseCmdLnOption(LPWSTR lp1, LPWSTR lp2, const size_t len)
 
         case L'F':
             if (*(lp1 + 1) == L'0' || *CharUpper(lp1 + 1) == L'O') {
-                try {
-                    Paths.IniFile.assign(L"*?");
-                }
-                catch (const std::bad_alloc&) { return ERROR_OUTOFMEMORY; }
+                Globals.CmdLnFlag_NoIniFile = true;
+                Paths.IniFile.clear();
             }
             else if (ExtractFirstArgument(lp2, lp1, lp2, (int)len)) {
                 DWORD const error = _PrepareIniFileArgument(lp1);
                 if (error != ERROR_SUCCESS) { return error; }
+                Globals.CmdLnFlag_NoIniFile = false;
             }
             break;
 
