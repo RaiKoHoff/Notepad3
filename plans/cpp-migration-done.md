@@ -333,6 +333,11 @@ Stage 6 batches in recorded order. Limitations still open are tracked in the [pl
   - Tests: `TestStartupPaths.cpp` checks the flag for `/f0` and its reset by `/f <file>`, `TestIniFallback.cpp` sets the flag instead of the marker, and `TestPathPersistence.cpp` expects the quoted program with switches, a quoted token with a space, and an unquoted program with a switch.
   - Release Win32/x64 `ClCompile` passed without warnings, the Debug Win32/x64 symbol check is clean, and `test\RunTests.ps1 -Suite all -Architecture x86,x64` passed all 44 runs both plain and with `-Sanitize`. The linked Notepad3 build and a real `/f0` start remain unverified.
 
+- Stage 8, `std::filesystem` review (the user's open point), approved as a read-only review:
+  - Three disposable probes (MSVC 19.52, x64, system long-path setting off) measured `<filesystem>` against PathLib: unprefixed long paths fail with error 206, `\\?\` paths work; `path::compare` and `lexically_relative` are case-sensitive; `lexically_normal` repeats the P2 root defects for UNC and `\\?\`; `equivalent` matches hard links, case variants and files held without sharing; `weakly_canonical` drops a `\\?\` prefix even beyond 260 characters; `create_directories` reports error 183 for a file at or above the path.
+  - The assessment gained a per-function table and six suggested behavior changes (S1-S6); at the user's request they are small changes that let PathLib delegate to `<filesystem>`. Its "PathLib stays" conclusion states the measured long-path result instead of calling it unverified, and the plan's open point lists the suggestions.
+  - No product code changed; the probes lived in the ignored `test\test_tmp` and are deleted.
+
 ## Completed conversion and integration stages
 
 These are the original stage instructions retained for context; inventory, characterization, and final validation still continue for remaining work in the active plan.

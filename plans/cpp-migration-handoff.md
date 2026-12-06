@@ -26,7 +26,7 @@ Snapshot: `cpp_dev_master`, 2026-12-05, HEAD `cf7f2a43e`. The worktree holds an 
 
 TimSort, uthash and the C-style COM calls are done, and the runners have an ASan switch. Remaining candidates last proposed:
 
-- **Stage 8 assessment batches** ([assessment](cpp-migration-stage8-assessment.md)), done except the optional `NormalizedPath` type (batch 10), which waits for the plan's `std::filesystem` review; the plan's PathLib open points follow.
+- **Stage 8 assessment batches** ([assessment](cpp-migration-stage8-assessment.md)), done; the `std::filesystem` review's suggestions S1-S6 are the next PathLib candidates (S6 first), then the plan's other PathLib open points. The `NormalizedPath` type is not worth building on `std::filesystem::path`.
 - **`noexcept` callbacks and the always-false `max_size()` checks:** preparation for the fatal out-of-memory plan.
 - **C idioms:** `NULL` to `nullptr` first, then named casts and plain `struct`, one mechanical batch per idiom.
 

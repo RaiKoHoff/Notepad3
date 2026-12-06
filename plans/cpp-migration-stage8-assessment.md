@@ -4,7 +4,7 @@ Plan item 8's last part ([plan](cpp-migration.md)), assessed read-only at `374c2
 
 ## Conclusions
 
-- **PathLib stays.** `std::filesystem` can replace none of its path-text functions without losing tested behavior: its `path::compare` and `hash_value` are case-sensitive (cppreference), its `lexically_normal` turns `a\..` into `.`, and nothing in it handles `%CSIDL:*%` tokens, quote trimming or environment expansion. Whether MSVC's `<filesystem>` handles paths over 260 characters without the opt-in is unverified (read `stl/src/filesystem.cpp` in microsoft/STL or run a 300-character fixture). Modern Win32 is the better target for PathLib's internals: `GetFullPathNameW`, `PathAllocCanonicalize`/`PathAllocCombine` (Windows 8, so always available), `CompareStringOrdinal`, and `CreateDirectoryW` loops.
+- **PathLib stays.** `std::filesystem` can replace none of its path-text functions without losing tested behavior: its `path::compare` and `hash_value` are case-sensitive (cppreference), its `lexically_normal` turns `a\..` into `.`, and nothing in it handles `%CSIDL:*%` tokens, quote trimming or environment expansion. MSVC's `<filesystem>` fails at 260 characters with the system long-path setting off unless given a `\\?\` path ([`std::filesystem` review](#stdfilesystem-review)). Modern Win32 is the better target for PathLib's internals: `GetFullPathNameW`, `PathAllocCanonicalize`/`PathAllocCombine` (Windows 8, so always available), `CompareStringOrdinal`, and `CreateDirectoryW` loops.
 - **OS floor:** the headers target Windows 10 1809 (`NTDDI_VERSION=0x0A000006`, `src\Notepad3.vcxproj:249`), but the runtime gate admits any Windows 10 (`IsWindows10OrGreater`, `src\Notepad3.cpp:1398`). An API newer than 1507 needs `GetProcAddress`, as `HasOptInToRemoveMaxPathLimit` does (`src\PathLib.cpp:309-315`). `Readme.md:77` still lists Windows 8.1, which the code refuses.
 - **RAII is narrowly justified only for function-local heap buffers with several exits.** The exception path is closed: all 18 functions that mix a `try` with a Win32 acquire/release pair keep the handle outside a narrow `try` (for example `src\PathLib.cpp:1753-1776`). The real defects are stale or double releases and allocation-failure leaks; most fixes are ownership corrections, not wrappers.
 - **A path type is worth having later, narrowly:** a `NormalizedPath` value over `std::wstring` with one case-insensitive ordinal equality, for the keys whose comparison rules diverge today (current file, INI file, instance lookup, drop snapshots, MRU equality). Not `std::filesystem::path` storage, whose comparisons are case-sensitive.
@@ -67,3 +67,50 @@ Fixes first, ordered by value and risk; each fits one review.
 8. **Real-path open and long directories (P5, P6, P7):** done; attribute access with backup semantics and full sharing, the UNC setting as a parameter, a self-deleting `CREATE_NEW` probe and a `CreateDirectoryW` walk. The atomic save's own `GetTempFileNameW` keeps the long-directory limit.
 9. **Cleanup (P8):** done; the CSIDL expansion has one implementation, each expansion keeps its quote rule, and `Path_IsRootRelativePath` tests for one leading separator instead of a drive number.
 10. **Optional `NormalizedPath`:** the `"*?"` marker in `Paths.IniFile` is replaced by `Globals.CmdLnFlag_NoIniFile`. The type itself waits for the plan's `std::filesystem` review; about eight writers would change, while the `.c_str()` and `.empty()` reads compile unchanged if the type keeps those members.
+
+## `std::filesystem` review
+
+Read-only review of each PathLib function against MSVC's `<filesystem>`, with disposable probes compiled by MSVC 19.52 (x64, no long-path opt-in in the probe; `RtlAreLongPathsEnabled` false). Notepad3's manifest declares `longPathAware` (`res\Notepad3.exe.manifest:21`), so with the system setting on, Win32 and `<filesystem>` both take long paths; the findings below concern the setting off.
+
+### Probe results
+
+- **Long paths:** unprefixed, `create_directories` fails at a 313-character path with error 206 after creating the first ten levels; `ofstream`, `copy_file` and `rename` fail below it. With a `\\?\` prefix, `create_directories`, `ofstream`, `directory_iterator`, `exists` and `remove_all` all work at 320 characters.
+- **Comparison:** `path("C:\\A").compare("c:\\a")` is -1 and `==` is false; `/` and `\` compare equal. `lexically_relative("C:\\A\\x", "c:\\a")` is empty.
+- **`lexically_normal`:** `a\..` gives `.`, `\\server\share\..\x` gives `\\server\x`, `\\?\C:\..\x` gives `\\?\x` (the P2 defects), `C:x\..\..` gives `C:..`; `C:\a\..` gives `C:\`.
+- **Decomposition:** `root_name` of `\\?\C:\x` and `\\?\UNC\...` is `\\?`; of `\\server\share` it is `\\server`, with `share` as the file name. `extension(".hidden")` is empty (PathLib: `.hidden`). `C:foo.txt` and `C:/folder/file.txt` give `foo.txt` and `file.txt`. `is_absolute` is false for `C:x` and `\rooted`.
+- **`operator/`:** `C:\base / D:\x` = `D:\x`, `/ \x` = `C:\x`, `/ D:x` = `D:x`, `/ C:x` = `C:\base\x`, `/ \\server\share\f` replaces.
+- **`absolute`** matches `GetFullPathNameW` (`C:x` → `C:\x`, `\rooted` → current drive root).
+- **`weakly_canonical`** resolves an existing prefix and a missing tail; for a `\\?\` input it returns the path unprefixed even beyond 260 characters.
+- **`equivalent`** compares file identity: true for a hard link, a case variant and a file held without sharing; false without an error for a missing path.
+- **`create_directories`** returns false without an error for an existing directory and error 183 both for an existing file and for a path below a file.
+
+### Per function
+
+| PathLib | `<filesystem>` candidate | Verdict |
+|---|---|---|
+| `Path_CanonicalizeText`, `_PathCanonicalizeBuffer` | `lexically_normal` | Keep: wrong root floor for UNC and `\\?\`, `a\..` → `.` |
+| `Path_StrgComparePathText`, `Path_ComparePathText` | `path::compare` | Keep: case-sensitive. `equivalent` fits same-file decisions (S3) |
+| `Path_RelativePathToText`, `Path_IsPrefixText` | `lexically_relative`, iterator compare | Keep: case-sensitive |
+| `Path_AppendText` | `operator/` | Fits after S4 (root-relative and drive-relative joins); still canonicalized by PathLib |
+| `Path_IsRelativePath`, `Path_IsRootRelativePath` | `is_absolute`, `has_root_name` | Fits after S4 |
+| `Path_FindFileNamePath`, `Path_FindExtensionPath`, `Path_DirectoryViewText`, `Path_RootViewText` | `filename`, `extension`, `parent_path`, `root_name` | Keep: return copies, not views into the input; `.hidden` extension and the UNC share differ, and the extension feeds lexer detection |
+| `Path_CreateDirectoryExPath` | `create_directories` | Fits with a `\\?\` path (S1) |
+| `Path_FindFirstFilePath` callers (theme scan, drop-snapshot pruning) | `directory_iterator` | Fits with a `\\?\` path (S2) |
+| `Path_NormalizeText` real-path step | `weakly_canonical` | Possible (S5) |
+| `Path_GetLongPathNameText` | `canonical` | Keep: `canonical` resolves links and junctions, `GetLongPathNameW` only short names |
+| `Path_CreateFilePath`, `Path_DeleteFilePath`, `Path_MoveFileExPath`, `Path_CopyFilePath`, `Path_ReplaceFilePath`, attribute wrappers | `remove`, `rename`, `copy_file`, `status` | Keep: callers depend on the Win32 last-error contracts (`ERROR_ALREADY_EXISTS` on success, `MOVEFILE_*` flags); `ReplaceFileW` has no equivalent |
+| `Path_GetCurrentDirectoryText` | `current_path` | Keep: cached by design |
+| Known folders, module path, CSIDL tokens, environment expansion and unexpansion, app-relative storage, display names, quoting, shortcuts, writable probe, browse dialog | none | Keep |
+
+A `NormalizedPath` built on `std::filesystem::path` is ruled out by the case-sensitive comparison and the `\\?\` root name; S3 covers most of its purpose for existing files.
+
+### Suggested behavior changes
+
+Each needs approval; S6 is the prerequisite of S1, S2 and S5.
+
+- **S6, `\\?\` for every `<filesystem>` call:** pass paths through `_LongPathPrefix` with no length minimum, so `<filesystem>` works with the system setting off. No behavior change by itself.
+- **S1, directory creation:** `Path_CreateDirectoryExPath` calls `create_directories` on the prefixed path instead of its walk. Change: a path below a file reports `HRESULT_FROM_WIN32(ERROR_FILE_EXISTS)` instead of the walk's path-not-found error; the other results stay.
+- **S2, enumeration:** the theme scan (`src\Styles.cpp`) and drop-snapshot pruning (`src\Notepad3.cpp`) use `directory_iterator`. Change: an enumeration failure is reported instead of reading as the end of the list (the plan's theme-discovery open point).
+- **S3, same-file identity:** the reload check, single-instance lookup, drop-snapshot comparison and settings soft-lock decide "same file" with `equivalent` when both paths exist, falling back to `Path_ComparePathText` otherwise. Change: hard links, short names, case variants and junction or mapped-drive aliases are the same file whatever `ResolveToUNCPaths` says.
+- **S4, the `<filesystem>` root model:** `Path_IsRelativePath` is true for drive-relative (`C:x`) and root-relative (`\x`) paths, and `Path_AppendText` joins like `operator/` (a root-relative fragment takes the base's root; a drive-relative fragment on another drive replaces the base). Change: those rare forms resolve correctly instead of giving `C:\base\x` for `\x` or staying unresolved for `C:x`; the manual root join in `_PrepareStartupArgument` becomes the generic one.
+- **S5, real path:** `Path_NormalizeText` resolves with `weakly_canonical` instead of opening the file for `GetFinalPathNameByHandleW`. Change: a file that does not exist yet resolves its existing directories (today it stays unresolved). The result must be re-prefixed beyond 260 characters, the `resolveUNC` skip stays, and whether a mapped drive resolves to UNC is unverified.
