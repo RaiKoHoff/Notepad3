@@ -34,8 +34,6 @@ bool TestCanonicalizeWithDocAnchor(WCHAR* path, size_t capacity);
 #define UNEXPECTED() do { fprintf(stderr, "Unexpected application stub: %s\n", __func__); abort(); } while (0)
 static bool allowPathDiagnostics;
 void WINAPI TestOutputDebugStringW(LPCWSTR message) { (void)message; if (!allowPathDiagnostics) UNEXPECTED(); }
-extern "C" int timsort(void* base, size_t count, size_t width, int (*compare)(const void*, const void*))
-{ (void)base; (void)count; (void)width; (void)compare; UNEXPECTED(); }
 static int reportedErrors;
 static DWORD reportedError;
 static DWORD queryError;
@@ -258,14 +256,6 @@ int main(void)
     CHECK(UnSlashCtrlW(escaped) == 5 && wcscmp(escaped, L"a\nb\tc") == 0);
     WCHAR text[32] = L"oneXXtwoXX";
     CHECK(StrCutIW(text, L"xx") == text && wcscmp(text, L"onetwo") == 0);
-
-    LPWSTR replaced = StrReplaceAll(L"alpha beta alpha", L"alpha", L"x");
-    CHECK(replaced && wcscmp(replaced, L"x beta x") == 0);
-    FreeMem(replaced);
-    replaced = StrReplaceAll(L"unchanged", L"missing", L"x");
-    CHECK(replaced && wcscmp(replaced, L"unchanged") == 0);
-    FreeMem(replaced);
-    CHECK(StrReplaceAll(L"unchanged", L"", L"x") == NULL);
 
     WCHAR exePath[MAX_PATH];
     CHECK(GetModuleFileNameW(NULL, exePath, ARRAYSIZE(exePath)) > 0);

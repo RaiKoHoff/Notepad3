@@ -43,9 +43,6 @@
     <Filter Include="Source Files\tinyexprcpp">
       <UniqueIdentifier>{60486982-91be-42d2-b154-86c2706ca60f}</UniqueIdentifier>
     </Filter>
-    <Filter Include="Source Files\timsort">
-      <UniqueIdentifier>{9a2064fb-b044-4ce5-91de-99fa06cc5222}</UniqueIdentifier>
-    </Filter>
     <Filter Include="Source Files\templates">
       <UniqueIdentifier>{e817f780-f742-48b4-bc9c-2ab762ced6bc}</UniqueIdentifier>
     </Filter>
@@ -450,12 +447,6 @@
     <ClCompile Include="StyleLexers\styleLexVerilog.cpp">
       <Filter>Source Files\StyleLexers</Filter>
     </ClCompile>
-    <ClCompile Include="timsort\timsort.c">
-      <Filter>Source Files\timsort</Filter>
-    </ClCompile>
-    <ClCompile Include="timsort\timsort_r.c">
-      <Filter>Source Files\timsort</Filter>
-    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Dlapi.h">
@@ -640,12 +631,6 @@
     </ClInclude>
     <ClInclude Include="tinyexprcpp\np3tinyexpr.h">
       <Filter>Source Files\tinyexprcpp</Filter>
-    </ClInclude>
-    <ClInclude Include="timsort\timsort.h">
-      <Filter>Source Files\timsort</Filter>
-    </ClInclude>
-    <ClInclude Include="timsort\timsort-impl.h">
-      <Filter>Source Files\timsort</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>

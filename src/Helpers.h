@@ -29,10 +29,6 @@
 
 #include "Scintilla.h"
 
-extern "C" {
-#include "timsort/timsort.h"
-}
-
 
 // ============================================================================
 // ---  Disable/Enable some CodeAnalysis Warnings  ---
@@ -60,9 +56,6 @@ extern "C" {
 #define CONSTSTRGLEN(s)  (COUNTOF(s)-1)
 
 #define NOOP ((void)0)
-
-//~#define NP3_SORT qsort   // not stable, O(n log n) worst-case performance, but O(n) best-case performance for already sorted data
-#define NP3_SORT timsort // stable, adaptive, iterative mergesort with O(n log n) worst-case and O(n) best-case performance
 
 // ============================================================================
 
@@ -552,9 +545,6 @@ inline bool TrimSpcW(LPWSTR lpString)
 #else
 #define TrimSpc TrimSpcA
 #endif
-
-// return memory ownership: use FreeMem() to delete returned string
-LPWSTR StrReplaceAll(LPCWSTR str, LPCWSTR from, LPCWSTR to);
 
 // lpArgs may equal lpArg1 if the existing input already fits in len characters including the NUL.
 bool ExtractFirstArgument(LPCWSTR lpArgs, LPWSTR lpArg1, LPWSTR lpArg2, int len);

@@ -14,6 +14,12 @@ static __forceinline bool StrIsEmptyW(LPCWSTR s) { return !s || *s == L'\0'; }
 static __forceinline int wcscoll_s(const wchar_t* a, const wchar_t* b) {
     return (a && b) ? wcscoll(a, b) : (a ? 1 : (b ? -1 : 0));
 }
+static __forceinline int wcsicoll_s(const wchar_t* a, const wchar_t* b) {
+    return (a && b) ? _wcsicoll(a, b) : (a ? 1 : (b ? -1 : 0));
+}
+static __forceinline int wcscmp_s(const wchar_t* a, const wchar_t* b) {
+    return (a && b) ? wcscmp(a, b) : (a ? 1 : (b ? -1 : 0));
+}
 
 LONG BeginUndoActionSelection(void);
 void EndUndoActionSelection(LONG token);
@@ -28,6 +34,9 @@ bool TestModifyDec(const char* text, bool increase, char* out, size_t size);
 bool TestModifyHex(const char* text, bool increase, char* out, size_t size);
 bool TestModifyBin(const char* text, bool increase, char* out, size_t size);
 int TestLogicalCompare(wchar_t* line1, wchar_t* key1, wchar_t* line2, wchar_t* key2, bool reverse);
+enum TestSortMode { TEST_SORT_STD, TEST_SORT_NOCASE, TEST_SORT_LOGICAL, TEST_SORT_LEXICOGRAPH, TEST_SORT_SHUFFLE };
+// keyOffsets (or NULL) gives each line's sort-column start; sorts lines in place
+void TestSortLines(wchar_t** lines, const int* keyOffsets, int count, int mode, bool descending);
 bool Sci_IsMultiOrRectangleSelection(void);
 LONG InfoBoxLng(UINT type, LPCWSTR setting, UINT id, ...);
 void DiagLog(LPCWSTR format, ...);

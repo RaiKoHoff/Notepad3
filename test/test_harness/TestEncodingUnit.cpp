@@ -26,11 +26,6 @@ UINT CodePageFromCharSet(const UINT charset) { (void)charset; return 0; }
 void ChangeEncodingCodePage(const cpi_enc_t cpi, UINT cp) { (void)cpi; (void)cp; }
 int LoadLngStringW(UINT id, LPWSTR buffer, int size) { (void)id; (void)buffer; (void)size; return 0; }
 extern "C" int Scintilla_InputCodePage(void) { return 0; }
-extern "C" int timsort(void* base, size_t count, size_t width, int (*compare)(const void*, const void*))
-{
-    (void)base; (void)count; (void)width; (void)compare;
-    return 0;
-}
 
 static int failures;
 #define CHECK(expr) do { if (!(expr)) { fprintf(stderr, "line %d: %s\n", __LINE__, #expr); ++failures; } } while (0)

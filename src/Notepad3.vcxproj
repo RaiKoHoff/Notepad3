@@ -1001,8 +1001,6 @@
     <ClCompile Include="StyleLexers\styleLexKiX.cpp" />
     <ClCompile Include="StyleLexers\styleLexKotlin.cpp" />
     <ClCompile Include="StyleLexers\styleLexVerilog.cpp" />
-    <ClCompile Include="timsort\timsort.c" />
-    <ClCompile Include="timsort\timsort_r.c" />
     <ClCompile Include="tinyexprcpp\tinyexpr.cpp">
       <DisableSpecificWarnings>4702;%(DisableSpecificWarnings)</DisableSpecificWarnings>
     </ClCompile>
@@ -1151,8 +1149,6 @@
     <ClInclude Include="crypto\sha-256.h" />
     <ClInclude Include="..\language\common_res.h" />
     <ClInclude Include="PathLib.h" />
-    <ClInclude Include="timsort\timsort-impl.h" />
-    <ClInclude Include="timsort\timsort.h" />
     <ClInclude Include="tinyexprcpp\tinyexpr.h" />
     <ClInclude Include="tinyexprcpp\np3tinyexpr.h" />
     <ClInclude Include="uchardet\uchardet\src\CharDistribution.h" />

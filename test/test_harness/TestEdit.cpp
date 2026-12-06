@@ -129,6 +129,125 @@ static int TestLogicalSort(void)
     return 0;
 }
 
+static int Sign(int value) { return (value > 0) - (value < 0); }
+
+// std::stable_sort needs a strict weak ordering; to stay in bounds it relies only on a deterministic, asymmetric comparator
+static int TestLogicalOrdering(void)
+{
+    static const wchar_t* const corpus[] = {
+        L"", L"a", L"A", L"a1", L"a01", L"a001", L"a1b", L"a01b", L"a1b1", L"a1b01", L"a10", L"a2", L"1", L"01", L"10", L"2",
+        L"-1", L"1.5", L"1.10", L"x 1", L"x1", L"12345678901234567890", L"12345678901234567891", L"item2", L"Item2", L"item02",
+        L"ss", L"\x0662", L"\x00B2", L"\x2082", L"\xFF12", L"\x00DF", L"a\x00ADb"
+    };
+    int const count = (int)COUNTOF(corpus);
+    int const asciiCount = count - 6;
+    for (int i = 0; i < count; ++i) {
+        CHECK(StrCmpLogicalW(corpus[i], corpus[i]) == 0);
+        for (int j = 0; j < count; ++j) {
+            CHECK(Sign(StrCmpLogicalW(corpus[i], corpus[j])) == -Sign(StrCmpLogicalW(corpus[j], corpus[i])));
+        }
+    }
+    for (int i = 0; i < asciiCount; ++i) {
+        for (int j = 0; j < asciiCount; ++j) {
+            int const ij = StrCmpLogicalW(corpus[i], corpus[j]);
+            for (int k = 0; k < asciiCount; ++k) {
+                int const jk = StrCmpLogicalW(corpus[j], corpus[k]);
+                int const ik = StrCmpLogicalW(corpus[i], corpus[k]);
+                CHECK(!(ij < 0 && jk < 0) || ik < 0);
+                CHECK(!(ij == 0 && jk == 0) || ik == 0);
+            }
+        }
+    }
+    // non-ASCII digits are not transitive ("10" < superscript 2 < Arabic-Indic 2 < "10"): the order is unspecified, not unsafe
+    WCHAR ten[] = L"10", superscript[] = L"\x00B2", arabic[] = L"\x0662";
+    wchar_t* cycle[] = { ten, superscript, arabic };
+    CHECK(StrCmpLogicalW(ten, superscript) < 0 && StrCmpLogicalW(superscript, arabic) < 0 && StrCmpLogicalW(arabic, ten) < 0);
+    TestSortLines(cycle, NULL, 3, TEST_SORT_LOGICAL, false);
+    CHECK(cycle[0] != cycle[1] && cycle[1] != cycle[2] && cycle[0] != cycle[2]);
+    return 0;
+}
+
+static bool SortsTo(wchar_t* const* input, const int* keyOffsets, int count, int mode, bool descending, wchar_t* const* expected)
+{
+    wchar_t* lines[16] = {};
+    memcpy(lines, input, count * sizeof(*lines));
+    TestSortLines(lines, keyOffsets, count, mode, descending);
+    return memcmp(lines, expected, count * sizeof(*lines)) == 0;
+}
+
+static int TestSortLineOrder(void)
+{
+    WCHAR one[] = L"one";
+    wchar_t* single[] = { one };
+    for (int mode = TEST_SORT_STD; mode <= TEST_SORT_SHUFFLE; ++mode) {
+        CHECK(SortsTo(single, NULL, 0, mode, false, single));
+        CHECK(SortsTo(single, NULL, 1, mode, false, single));
+    }
+
+    // identical lines tie in every mode and keep document order in both directions
+    WCHAR x1[] = L"x", y[] = L"y", x2[] = L"x";
+    wchar_t* dups[] = { x1, y, x2 };
+    wchar_t* const dupsAsc[] = { x1, x2, y };
+    wchar_t* const dupsDesc[] = { y, x1, x2 };
+    for (int mode = TEST_SORT_STD; mode <= TEST_SORT_LEXICOGRAPH; ++mode) {
+        CHECK(SortsTo(dups, NULL, 3, mode, false, dupsAsc));
+        CHECK(SortsTo(dups, NULL, 3, mode, true, dupsDesc));
+    }
+
+    // case variants tie without case; duplicate removal needs them adjacent
+    WCHAR b[] = L"b", abcUpper[] = L"ABC", a[] = L"a", abc[] = L"abc";
+    wchar_t* cases[] = { b, abcUpper, a, abc };
+    wchar_t* const nocaseAsc[] = { a, abcUpper, abc, b };
+    wchar_t* const nocaseDesc[] = { b, abcUpper, abc, a };
+    wchar_t* const caseAsc[] = { abcUpper, a, abc, b };
+    CHECK(SortsTo(cases, NULL, 4, TEST_SORT_NOCASE, false, nocaseAsc));
+    CHECK(SortsTo(cases, NULL, 4, TEST_SORT_NOCASE, true, nocaseDesc));
+    CHECK(SortsTo(cases, NULL, 4, TEST_SORT_STD, false, caseAsc));
+    CHECK(SortsTo(cases, NULL, 4, TEST_SORT_LEXICOGRAPH, false, caseAsc));
+
+    // logical numbering; missing and empty lines tie and sort first; case variants fall back to collation
+    WCHAR item10[] = L"item10", item2[] = L"item2", item2Upper[] = L"Item2", item1[] = L"item1", empty[] = L"";
+    wchar_t* items[] = { item10, item2, NULL, item2Upper, item1, empty };
+    wchar_t* const itemsAsc[] = { NULL, empty, item1, item2Upper, item2, item10 };
+    wchar_t* const itemsDesc[] = { item10, item2, item2Upper, item1, NULL, empty };
+    CHECK(SortsTo(items, NULL, 6, TEST_SORT_LOGICAL, false, itemsAsc));
+    CHECK(SortsTo(items, NULL, 6, TEST_SORT_LOGICAL, true, itemsDesc));
+
+    // column sorting compares from the column, then breaks ties on the full line
+    WCHAR b2[] = L"b 2", a1[] = L"a 1", c1[] = L"c 1";
+    wchar_t* columns[] = { b2, a1, c1 };
+    int const keyOffsets[] = { 2, 2, 2 };
+    wchar_t* const columnsAsc[] = { a1, c1, b2 };
+    wchar_t* const columnsDesc[] = { b2, c1, a1 };
+    CHECK(SortsTo(columns, keyOffsets, 3, TEST_SORT_STD, false, columnsAsc));
+    CHECK(SortsTo(columns, keyOffsets, 3, TEST_SORT_STD, true, columnsDesc));
+    return 0;
+}
+
+static int TestShuffle(void)
+{
+    WCHAR first[] = L"first", second[] = L"second", third[] = L"third";
+    wchar_t* const input[] = { first, second, third };
+    bool seen[27] = {};
+    for (int run = 0; run < 600; ++run) {
+        wchar_t* lines[] = { first, second, third };
+        TestSortLines(lines, NULL, 3, TEST_SORT_SHUFFLE, false);
+        int code = 0;
+        for (int i = 0; i < 3; ++i) {
+            int index = 0;
+            while (index < 3 && lines[i] != input[index]) ++index;
+            CHECK(index < 3);
+            code = code * 3 + index;
+        }
+        seen[code] = true;
+    }
+    int permutations = 0;
+    for (bool s : seen) permutations += s;
+    // all six orders occur, including the unchanged one that Sattolo's algorithm never produces
+    CHECK(permutations == 6 && seen[0 * 9 + 1 * 3 + 2]);
+    return 0;
+}
+
 static int TestCChars(void)
 {
     eventCount = 0;
@@ -175,7 +294,7 @@ static int TestTimestamp(void)
 
 int main(void)
 {
-    if (TestEOL() || TestNumbers() || TestSelection() || TestLogicalSort() || TestCChars() || TestTimestamp()) return 1;
+    if (TestEOL() || TestNumbers() || TestSelection() || TestLogicalSort() || TestLogicalOrdering() || TestSortLineOrder() || TestShuffle() || TestCChars() || TestTimestamp()) return 1;
     puts("Edit helper checks passed");
     return 0;
 }

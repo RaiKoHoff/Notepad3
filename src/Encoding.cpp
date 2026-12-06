@@ -23,6 +23,7 @@
 #include <commctrl.h>
 #include <stdlib.h>
 #include <assert.h>
+#include <algorithm>
 
 #include "uthash/utarray.h"
 
@@ -355,9 +356,10 @@ typedef struct _ee {
 }
 ENCODINGENTRY, *PENCODINGENTRY;
 
-int CmpEncoding(const void *s1, const void *s2)
+// for std::stable_sort: equal display names keep table order
+static bool CmpEncoding(const ENCODINGENTRY& e1, const ENCODINGENTRY& e2)
 {
-    return wcscmp_s(((const PENCODINGENTRY)s1)->wch, ((const PENCODINGENTRY)s2)->wch);
+    return wcscmp_s(e1.wch, e2.wch) < 0;
 }
 // ============================================================================
 
@@ -373,7 +375,7 @@ void Encoding_AddToListView(HWND hwnd, cpi_enc_t idSel, bool bRecodeOnly)
             pEE[i].id = i;
             GetLngString(g_Encodings[i].idsName, pEE[i].wch, COUNTOF(pEE[i].wch));
         }
-        NP3_SORT(pEE, Encoding_CountOf(), sizeof(ENCODINGENTRY), CmpEncoding);
+        std::stable_sort(pEE, pEE + Encoding_CountOf(), CmpEncoding);
 
         LVITEM lvi = { 0 };
         lvi.mask = LVIF_PARAM | LVIF_TEXT | LVIF_IMAGE;
@@ -459,7 +461,7 @@ void Encoding_AddToComboboxEx(HWND hwnd, cpi_enc_t idSel, bool bRecodeOnly)
             pEE[i].id = i;
             GetLngString(g_Encodings[i].idsName, pEE[i].wch, COUNTOF(pEE[i].wch));
         }
-        NP3_SORT(pEE, Encoding_CountOf(), sizeof(ENCODINGENTRY), CmpEncoding);
+        std::stable_sort(pEE, pEE + Encoding_CountOf(), CmpEncoding);
 
         COMBOBOXEXITEM cbei = { 0 };
         cbei.mask = CBEIF_TEXT | CBEIF_IMAGE | CBEIF_SELECTEDIMAGE | CBEIF_LPARAM;

@@ -15,7 +15,9 @@
 *******************************************************************************/
 
 #include "tinyexprcpp/np3tinyexpr.h"
+#include <algorithm>
 #include <new>
+#include <random>
 #include <stdexcept>
 
 
@@ -5677,50 +5679,28 @@ typedef int (*FNSTRLOGCMP)(const wchar_t*, const wchar_t*);
 
 // ----------------------------------------------------------------------------
 
-int CmpStd(const void *s1, const void *s2)
+int CmpStd(const SORTLINE* s1, const SORTLINE* s2)
 {
     //~StrCmp()
-    int const cmp =      wcscoll_s(((SORTLINE*)s1)->pwszSortEntry, ((SORTLINE*)s2)->pwszSortEntry);
-    return (cmp) ? cmp : wcscoll_s(((SORTLINE*)s1)->pwszLine, ((SORTLINE*)s2)->pwszLine);
-}
-
-int CmpStdRev(const void* s1, const void* s2)
-{
-    return -1 * CmpStd(s1, s2);
+    int const cmp =      wcscoll_s(s1->pwszSortEntry, s2->pwszSortEntry);
+    return (cmp) ? cmp : wcscoll_s(s1->pwszLine, s2->pwszLine);
 }
 
 
-int CmpStdI(const void* s1, const void* s2)
+int CmpStdI(const SORTLINE* s1, const SORTLINE* s2)
 {
     //~StrCmpI()
-    int const cmp =      wcsicoll_s(((SORTLINE*)s1)->pwszSortEntry, ((SORTLINE*)s2)->pwszSortEntry);
-    return (cmp) ? cmp : wcsicoll_s(((SORTLINE*)s1)->pwszLine, ((SORTLINE*)s2)->pwszLine);
-}
-
-int CmpStdIRev(const void* s1, const void* s2)
-{
-    return -1 * CmpStdI(s1, s2);
+    int const cmp =      wcsicoll_s(s1->pwszSortEntry, s2->pwszSortEntry);
+    return (cmp) ? cmp : wcsicoll_s(s1->pwszLine, s2->pwszLine);
 }
 
 // ----------------------------------------------------------------------------
 
-int CmpLexicographical(const void *s1, const void *s2)
+int CmpLexicographical(const SORTLINE* s1, const SORTLINE* s2)
 {
-    int const cmp =      wcscmp_s(((SORTLINE*)s1)->pwszSortEntry, ((SORTLINE*)s2)->pwszSortEntry);
-    return (cmp) ? cmp : wcscmp_s(((SORTLINE*)s1)->pwszLine, ((SORTLINE*)s2)->pwszLine);
+    int const cmp =      wcscmp_s(s1->pwszSortEntry, s2->pwszSortEntry);
+    return (cmp) ? cmp : wcscmp_s(s1->pwszLine, s2->pwszLine);
 }
-
-//int CmpLexicographicalI(const void* s1, const void* s2) {
-//  int const cmp = _wcsicmp(((SORTLINE*)s1)->pwszSortEntry, ((SORTLINE*)s2)->pwszSortEntry);
-//  return (cmp) ? cmp : _wcsicmp(((SORTLINE*)s1)->pwszLine, ((SORTLINE*)s2)->pwszLine);
-//}
-
-int CmpLexicographicalRev(const void* s1, const void* s2)
-{
-    return -1 * CmpLexicographical(s1, s2);
-}
-
-//int CmpLexicographicalIRev(const void* s1, const void* s2) { return -1 * CmpLexicographicalI(s1, s2); }
 
 // non inlined for function pointer
 static int _wcscmp_s(const wchar_t* s1, const wchar_t* s2)
@@ -5743,10 +5723,8 @@ static int _wcsicoll_s(const wchar_t* s1, const wchar_t* s2)
 // ----------------------------------------------------------------------------
 // ----------------------------------------------------------------------------
 
-int CmpStdLogical(const void *s1, const void *s2)
+int CmpStdLogical(const SORTLINE* line1, const SORTLINE* line2)
 {
-    const SORTLINE* const line1 = (const SORTLINE*)s1;
-    const SORTLINE* const line2 = (const SORTLINE*)s2;
     bool const hasLine1 = line1 && StrIsNotEmpty(line1->pwszLine);
     bool const hasLine2 = line2 && StrIsNotEmpty(line2->pwszLine);
     if (hasLine1 && hasLine2) {
@@ -5754,15 +5732,35 @@ int CmpStdLogical(const void *s1, const void *s2)
         if (cmp == 0) {
             cmp = StrCmpLogicalW(line1->pwszLine, line2->pwszLine);
         }
-        return (cmp) ? cmp : CmpStd(s1, s2);
+        return (cmp) ? cmp : CmpStd(line1, line2);
     } else {
         return hasLine1 ? 1 : (hasLine2 ? -1 : 0);
     }
 }
 
-int CmpStdLogicalRev(const void* s1, const void* s2)
+// ----------------------------------------------------------------------------
+
+// stable: distinct lines can compare equal (case, collation-ignorable characters, logical numbers) and keep document order
+static void _SortLines(SORTLINE* const pLines, DocLn const iLineCount, int const iSortFlags)
 {
-    return -1 * CmpStdLogical(s1, s2);
+    SORTLINE* const pEnd = pLines + iLineCount;
+    int (*pfnCmp)(const SORTLINE*, const SORTLINE*) = CmpStd;
+    if (iSortFlags & SORT_NOCASE) {
+        pfnCmp = CmpStdI;
+    } else if (iSortFlags & SORT_LOGICAL) {
+        pfnCmp = CmpStdLogical;
+    } else if (iSortFlags & SORT_LEXICOGRAPH) {
+        pfnCmp = CmpLexicographical;
+    }
+    if (iSortFlags & SORT_ASCENDING) {
+        std::stable_sort(pLines, pEnd, [pfnCmp](const SORTLINE& a, const SORTLINE& b) { return pfnCmp(&a, &b) < 0; });
+    } else if (iSortFlags & SORT_DESCENDING) {
+        // swapped arguments, not a reversed ascending result: equal lines keep document order
+        std::stable_sort(pLines, pEnd, [pfnCmp](const SORTLINE& a, const SORTLINE& b) { return pfnCmp(&b, &a) < 0; });
+    } else { /*if (iSortFlags & SORT_SHUFFLE)*/
+        static std::mt19937 s_engine{ std::random_device{}() };
+        std::shuffle(pLines, pEnd, s_engine);
+    }
 }
 
 // ----------------------------------------------------------------------------
@@ -5888,38 +5886,7 @@ void EditSortLines(HWND hwnd, int iSortFlags)
     }
     FreeMem(pmsz);
 
-    if (iSortFlags & SORT_ASCENDING) {
-        if (iSortFlags & SORT_NOCASE) {
-            NP3_SORT(pLines, iLineCount, sizeof(SORTLINE), CmpStdI);
-        } else if (iSortFlags & SORT_LOGICAL) {
-            NP3_SORT(pLines, iLineCount, sizeof(SORTLINE), CmpStdLogical);
-        } else if (iSortFlags & SORT_LEXICOGRAPH) {
-            NP3_SORT(pLines, iLineCount, sizeof(SORTLINE), CmpLexicographical);
-        } else {
-            NP3_SORT(pLines, iLineCount, sizeof(SORTLINE), CmpStd);
-        }
-    } else if (iSortFlags & SORT_DESCENDING) {
-        if (iSortFlags & SORT_NOCASE) {
-            NP3_SORT(pLines, iLineCount, sizeof(SORTLINE), CmpStdIRev);
-        } else if (iSortFlags & SORT_LOGICAL) {
-            NP3_SORT(pLines, iLineCount, sizeof(SORTLINE), CmpStdLogicalRev);
-        } else if (iSortFlags & SORT_LEXICOGRAPH) {
-            NP3_SORT(pLines, iLineCount, sizeof(SORTLINE), CmpLexicographicalRev);
-        } else {
-            NP3_SORT(pLines, iLineCount, sizeof(SORTLINE), CmpStdRev);
-        }
-    } else { /*if (iSortFlags & SORT_SHUFFLE)*/
-        srand((UINT)GetTicks_ms());
-        for (DocLn i = (iLineCount - 1); i > 0; --i) {
-            int j = rand() % i;
-            SORTLINE sLine = { NULL, NULL };
-            sLine.pwszLine = pLines[i].pwszLine;
-            sLine.pwszSortEntry = pLines[i].pwszSortEntry;
-            pLines[i] = pLines[j];
-            pLines[j].pwszLine = sLine.pwszLine;
-            pLines[j].pwszSortEntry = sLine.pwszSortEntry;
-        }
-    }
+    _SortLines(pLines, iLineCount, iSortFlags);
 
     DocLn const lenRes = cchTotal + (2 * iLineCount) + 1;
     char* const pmszResult = (char*)AllocMem(lenRes, HEAP_ZERO_MEMORY);
