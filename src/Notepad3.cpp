@@ -3312,6 +3312,7 @@ static bool _EvalTinyExpr(bool qmark)
             int const len = WideCharToMultiByte(np3::tinyexpr::codepage, (WC_COMPOSITECHECK | WC_DISCARDNS), lineBufW, -1, lineBuf, (lineLen + 1), &defchar, NULL);
             FreeMem(lineBufW);
             if (!len) {
+                FreeMem(lineBuf);
                 return false;
             }
 
@@ -3345,6 +3346,9 @@ static bool _EvalTinyExpr(bool qmark)
                 SciCall_ReplaceSel(chExpr);
                 return true;
             }
+        } else {
+            FreeMem(lineBuf);
+            FreeMem(lineBufW);
         }
     }
     return false;

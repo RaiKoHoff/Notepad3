@@ -135,7 +135,6 @@ static int _InfoBoxLng_GetDefaultBtnId(UINT uType)
 
 static INT_PTR CALLBACK _InfoBoxLngDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam)
 {
-    static HBITMAP hIconBmp = NULL;
     static HICON   hBoxIcon = NULL;
     static UINT dpi = USER_DEFAULT_SCREEN_DPI;
 
@@ -185,7 +184,7 @@ static INT_PTR CALLBACK _InfoBoxLngDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, 
         int const scxb = Scintilla_GetSystemMetricsForDpi(SM_CXICON, dpi);
         int const scyb = Scintilla_GetSystemMetricsForDpi(SM_CYICON, dpi);
 
-        hIconBmp = ResampleIconToBitmap(hwnd, hIconBmp, hBoxIcon, scxb, scyb);
+        HBITMAP const hIconBmp = ResampleIconToBitmap(hwnd, hBoxIcon, scxb, scyb);
         if (hIconBmp) {
             SetBitmapControl(hwnd, IDC_INFOBOXICON, hIconBmp);
         }
@@ -416,7 +415,7 @@ static INT_PTR CALLBACK _InfoBoxLngDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, 
         dpi = LOWORD(wParam);
         int const scxb = Scintilla_GetSystemMetricsForDpi(SM_CXICON, dpi);
         int const scyb = Scintilla_GetSystemMetricsForDpi(SM_CYICON, dpi);
-        hIconBmp = ResampleIconToBitmap(hwnd, hIconBmp, hBoxIcon, scxb, scyb);
+        HBITMAP const hIconBmp = ResampleIconToBitmap(hwnd, hBoxIcon, scxb, scyb);
         if (hIconBmp) {
             SetBitmapControl(hwnd, IDC_INFOBOXICON, hIconBmp);
         }
@@ -430,9 +429,7 @@ static INT_PTR CALLBACK _InfoBoxLngDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, 
         break;
 
     case WM_DESTROY:
-        if (hIconBmp) {
-            DeleteObject(hIconBmp);
-        }
+        SetBitmapControl(hwnd, IDC_INFOBOXICON, NULL);
         return TRUE;
 
 
@@ -699,7 +696,7 @@ DWORD InfoBoxLastError(LPCWSTR lpszMessage, DWORD dwErrID)
 
             INFOBOXLNG msgBox = { 0 };
             msgBox.uType = MB_OK | MB_ICONERROR | (Settings.DialogsLayoutRTL ? MB_RTLREADING : 0);
-            msgBox.lpstrMessage = lpDisplayBuf; // ownership transfers to _InfoBoxLngDlgProc
+            msgBox.lpstrMessage = lpDisplayBuf;
             msgBox.lpstrSetting = NULL;
             msgBox.bDisableCheckBox = true;
 
@@ -707,6 +704,9 @@ DWORD InfoBoxLastError(LPCWSTR lpszMessage, DWORD dwErrID)
             HWND const hwnd = focus ? focus : Globals.hwndMain;
             ThemedDialogBoxParam(Globals.hLngResContainer, MAKEINTRESOURCE(IDD_MUI_INFOBOX),
                                  hwnd, _InfoBoxLngDlgProc, (LPARAM)&msgBox);
+            if (msgBox.lpstrMessage) {
+                FreeMem(msgBox.lpstrMessage);
+            }
         }
         LocalFree(lpMsgBuf);
     }
@@ -1252,7 +1252,6 @@ INT_PTR CALLBACK AboutDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam
         int const height = ScaleIntByDPI(41, dpi);
         HBITMAP   hBmp   = (HBITMAP)LoadImage(Globals.hInstance, MAKEINTRESOURCE(IDR_RIZBITMAP), IMAGE_BITMAP, 0, 0, LR_CREATEDIBSECTION);
         SetBitmapControlResample(hwnd, IDC_RIZONEBMP, hBmp, width, height);
-        DeleteObject(hBmp);
     }
     break;
 
@@ -1261,6 +1260,7 @@ INT_PTR CALLBACK AboutDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam
         break;
 
     case WM_DESTROY:
+        SetBitmapControl(hwnd, IDC_RIZONEBMP, NULL);
         if (hVersionFont) {
             DeleteObject(hVersionFont);
             hVersionFont = NULL;
@@ -1287,7 +1287,6 @@ INT_PTR CALLBACK AboutDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam
         int const height = ScaleIntByDPI(41, dpi);
         HBITMAP   hBmp   = (HBITMAP)LoadImage(Globals.hInstance, MAKEINTRESOURCE(IDR_RIZBITMAP), IMAGE_BITMAP, 0, 0, LR_CREATEDIBSECTION);
         SetBitmapControlResample(hwnd, IDC_RIZONEBMP, hBmp, width, height);
-        DeleteObject(hBmp);
 
         HFONT const hFont = (HFONT)SendDlgItemMessage(hwnd, IDC_SCI_VERSION, WM_GETFONT, 0, 0);
         if (hFont) {
@@ -6820,11 +6819,14 @@ void ResizeDlgCtl(HWND hwndDlg, int nCtlId, int dx, int dy)
 //
 void SetBitmapControl(HWND hwnd, int nCtrlId, HBITMAP hBmp)
 {
-    HBITMAP hBmpOld = (HBITMAP)SendDlgItemMessage(hwnd, nCtrlId, STM_GETIMAGE, IMAGE_BITMAP, 0);
-    if (hBmpOld) {
+    HBITMAP const hBmpOld = (HBITMAP)SendDlgItemMessage(hwnd, nCtrlId, STM_SETIMAGE, IMAGE_BITMAP, (LPARAM)hBmp);
+    if (hBmpOld && (hBmpOld != hBmp)) {
         DeleteObject(hBmpOld);
     }
-    SendDlgItemMessage(hwnd, nCtrlId, STM_SETIMAGE, IMAGE_BITMAP, (LPARAM)hBmp);
+    // The control copies a bitmap with alpha pixels and then displays only the copy (STM_SETIMAGE).
+    if (hBmp && ((HBITMAP)SendDlgItemMessage(hwnd, nCtrlId, STM_GETIMAGE, IMAGE_BITMAP, 0) != hBmp)) {
+        DeleteObject(hBmp);
+    }
 }
 
 
@@ -6860,9 +6862,14 @@ void MakeBitmapButton(HWND hwnd, int nCtrlId, WORD uBmpId, int width, int height
     HBITMAP hBmp = (HBITMAP)LoadImage(Globals.hInstance, MAKEINTRESOURCE(uBmpId), IMAGE_BITMAP, 0, 0, LR_CREATEDIBSECTION);
     hBmp         = ResampleImageBitmap(hwnd, hBmp, width, height);
 
+    HIMAGELIST himlOld = NULL;
+    BUTTON_IMAGELIST bi = { 0 };
+    if (SendMessage(hwndCtrl, BCM_GETIMAGELIST, 0, (LPARAM)&bi)) {
+        himlOld = bi.himl;
+    }
+
     BITMAP bmp = { 0 };
     GetObject(hBmp, sizeof(BITMAP), &bmp);
-    BUTTON_IMAGELIST bi = { 0 };
     bi.himl = ImageList_Create(bmp.bmWidth, bmp.bmHeight, ILC_COLOR32 | ILC_MASK, 1, 0);
     ImageList_AddMasked(bi.himl, hBmp, CLR_DEFAULT);
 
@@ -6871,6 +6878,10 @@ void MakeBitmapButton(HWND hwnd, int nCtrlId, WORD uBmpId, int width, int height
     SetRect(&bi.margin, 0, 0, 0, 0);
     bi.uAlign = BUTTON_IMAGELIST_ALIGN_CENTER;
     SendMessage(hwndCtrl, BCM_SETIMAGELIST, 0, (LPARAM)&bi);
+
+    if (himlOld) {
+        ImageList_Destroy(himlOld);
+    }
 }
 
 
@@ -7371,11 +7382,8 @@ HBITMAP ConvertIconToBitmap(const HICON hIcon, int cx, int cy)
 //
 //  ResampleIconToBitmap()
 //
-HBITMAP ResampleIconToBitmap(HWND hwnd, HBITMAP hOldBmp, const HICON hIcon, const int cx, const int cy)
+HBITMAP ResampleIconToBitmap(HWND hwnd, const HICON hIcon, const int cx, const int cy)
 {
-    if (hOldBmp) {
-        DeleteObject(hOldBmp);
-    }
     //~return ConvertIconToBitmap(hwnd, hIcon, cx, cy);
     HBITMAP const hBmp = ConvertIconToBitmap(hIcon, 0, 0);
     return ResampleImageBitmap(hwnd, hBmp, cx, cy);

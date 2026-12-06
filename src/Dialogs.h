@@ -182,6 +182,7 @@ void ResizeDlgCtl(HWND hwndDlg, int nCtlId, int dx, int dy);
 HDWP DeferCtlPos(HDWP hdwp, HWND hwndDlg, int nCtlId, int dx, int dy, UINT uFlags);
 
 
+// Takes ownership of hBmp and deletes the bitmap it replaces; pass NULL on WM_DESTROY.
 void SetBitmapControl(HWND hwnd, int nCtrlId, HBITMAP hBmp);
 void SetBitmapControlResample(HWND hwnd, int nCtrlId, HBITMAP hBmp, int width, int height);
 void MakeBitmapButton(HWND hwnd, int nCtrlId, WORD uBmpId, int width, int height);
@@ -240,7 +241,7 @@ inline unsigned LargeIconDPI()
 // ----------------------------------------------------------------------------
 
 HBITMAP ConvertIconToBitmap(const HICON hIcon, const int cx, const int cy);
-HBITMAP ResampleIconToBitmap(HWND hwnd, HBITMAP hOldBmp, const HICON hIcon, const int cx, const int cy);
+HBITMAP ResampleIconToBitmap(HWND hwnd, const HICON hIcon, const int cx, const int cy);
 void    SetUACIcon(HWND hwnd, const HMENU hMenu, const UINT nItem);
 void    SetWinIcon(HWND hwnd, const HMENU hMenu, const UINT nItem);
 void    SetGrepWinIcon(HWND hwnd, const HMENU hMenu, const UINT nItem);

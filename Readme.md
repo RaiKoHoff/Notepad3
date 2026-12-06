@@ -74,7 +74,7 @@ Over 55 languages supported, including:
 
 ## System Requirements
 
-- **OS:** Windows 8.1, 10, or 11
+- **OS:** Windows 10 or 11
 - **Architectures:** x86 (Win32), x64, x64 with AVX2, ARM64
 
 ## Download & Install

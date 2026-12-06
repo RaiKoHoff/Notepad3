@@ -41,6 +41,22 @@ try {
     & (Join-Path $temp 'TestDialogs.exe')
     if ($LASTEXITCODE -ne 0) { throw 'Dialogs tests failed' }
 
+    $infoBox = [regex]::Match($source, '(?ms)^typedef struct _infbox \{.*?^\} INFOBOXLNG, \*LPINFOBOXLNG;')
+    if (!$infoBox.Success) { throw 'Missing INFOBOXLNG' }
+    $resourceFunctions = foreach ($signature in @('void SetBitmapControl(', 'void SetBitmapControlResample(', 'void MakeBitmapButton(', 'void DeleteBitmapButton(', 'DWORD InfoBoxLastError(')) {
+        $start = $source.IndexOf($signature, [StringComparison]::Ordinal)
+        if ($start -lt 0) { throw "Missing $signature" }
+        $body = $source.IndexOf('{', $start)
+        $end = [regex]::Match($source.Substring($body), '(?m)^}')
+        if (!$end.Success) { throw "Missing end of $signature" }
+        $source.Substring($start, $body + $end.Index + 1 - $start)
+    }
+    Set-Content -LiteralPath (Join-Path $temp 'DialogResources.inc') -Encoding utf8 -Value @($infoBox.Value, ($resourceFunctions -join "`n"))
+    & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl $flags /std:c++20 /EHsc /I`"$temp`" `"$PSScriptRoot\TestDialogResources.cpp`" /Fe:TestDialogResources.exe user32.lib"
+    if ($LASTEXITCODE -ne 0) { throw 'Dialog resource test build failed' }
+    & (Join-Path $temp 'TestDialogResources.exe')
+    if ($LASTEXITCODE -ne 0) { throw 'Dialog resource tests failed' }
+
     $config = Get-Content -LiteralPath (Join-Path $root 'src\Config\Config.cpp') -Raw
     $mruEnum = [regex]::Match($config, '(?ms)^int MRU_Enum\(.*?^\}')
     if (!$mruEnum.Success) { throw 'Missing MRU_Enum' }

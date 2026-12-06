@@ -643,9 +643,8 @@ char* EditGetClipboardText(HWND hwnd, bool bCheckEncoding, int* pLineCount, int*
             pmch = (char*)AllocMem((size_t)mlen2 + 1LL, HEAP_ZERO_MEMORY);
             if (pmch) {
                 StringCchCopyA(pmch, SizeOfMem(pmch), ptmp);
-                FreeMem(ptmp);
-                ptmp = NULL;
             }
+            FreeMem(ptmp);
         }
     } else {
         // count lines only
@@ -1829,6 +1828,7 @@ bool EditSaveFile(
                     FreeMem(lpData);
                 } else {
                     Globals.dwLastError = GetLastError();
+                    FreeMem(lpDataWide);
                 }
             } else {
                 Globals.dwLastError = GetLastError();
@@ -2513,6 +2513,8 @@ void EditChar2Hex(HWND hwnd)
     char* const ch = (char*)AllocMem(alloc, HEAP_ZERO_MEMORY);
     WCHAR* const wch = (WCHAR*)AllocMem(alloc * sizeof(WCHAR), HEAP_ZERO_MEMORY);
     if (!ch || !wch) {
+        FreeMem(ch);
+        FreeMem(wch);
         return;
     }
 
@@ -6961,6 +6963,7 @@ static INT_PTR CALLBACK EditModifyLinesDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
     case WM_DESTROY:
         //DeleteObject(hFontNormal);
         DeleteObject(hFontHover);
+        hFontHover = NULL;
         return FALSE;
 
     case WM_NCACTIVATE:
