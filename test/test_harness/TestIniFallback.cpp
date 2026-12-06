@@ -23,7 +23,8 @@ static bool failNewOnCreate;
 static bool checkSuccess;
 static bool expandSuccess = true;
 static bool relative;
-static bool relativeSuccess = true;
+static bool absoluteSuccess = true;
+static bool realAbsolute;
 static int creates, saves, warnings, diagnostics, errors;
 static DWORD reportedError;
 static std::wstring createdPath;
@@ -53,7 +54,11 @@ static bool TestCheck(std::wstring&) { ++iniCheckCalls; return checkSuccess; }
 static void TestLoadRedirect(LPCWSTR) {}
 static bool TestExpandText(std::wstring&) { return expandSuccess; }
 static bool TestRelativeText(LPCWSTR) { return relative; }
-static DWORD TestRelativeToAppText(std::wstring&, bool, bool, bool) { return relativeSuccess ? ERROR_SUCCESS : ERROR_OUTOFMEMORY; }
+static DWORD TestAbsoluteFromAppText(std::wstring& path, bool expand)
+{
+    if (realAbsolute) { return Path_AbsoluteFromAppText(path, expand); }
+    return absoluteSuccess ? ERROR_SUCCESS : ERROR_OUTOFMEMORY;
+}
 static DWORD TestCanonicalizeText(std::wstring&, LPCWSTR) { return ERROR_SUCCESS; }
 static LPCWSTR normalizedValue;
 static DWORD TestNormalizeText(std::wstring& path, LPCWSTR, bool, bool, bool)
@@ -78,9 +83,11 @@ static bool TestCreateIni(LPCWSTR path, DWORD* size)
 static DWORD TestAttributes(LPCWSTR) { return exists ? FILE_ATTRIBUTE_NORMAL : INVALID_FILE_ATTRIBUTES; }
 static DWORD queryError;
 static bool realQuery;
+static std::wstring firstQueriedPath;
 static DWORD TestQuery(LPCWSTR path, WIN32_FILE_ATTRIBUTE_DATA* data)
 {
     *data = {};
+    if (firstQueriedPath.empty()) { firstQueriedPath = path; }
     if (queryError) { return queryError; }
     if (realQuery) { return Path_QueryAttributesPath(path, data); }
     data->dwFileAttributes = TestAttributes(path);
@@ -104,7 +111,7 @@ static bool TestSaveCache(LPCWSTR) { ++cacheSaves; return true; }
 #define IniFileGetString TestReadRedirect
 #define Path_ExpandEnvStringsText TestExpandText
 #define Path_IsRelativePath TestRelativeText
-#define Path_RelativeToAppText TestRelativeToAppText
+#define Path_AbsoluteFromAppText TestAbsoluteFromAppText
 #define Path_CanonicalizeText TestCanonicalizeText
 #define Path_NormalizeText TestNormalizeText
 #define CreateIniFile TestCreateIni
@@ -284,10 +291,10 @@ int main()
     CHECK(!_HandleIniFileRedirect(L"Notepad3", L"Notepad3.ini", admin, 1));
     expandSuccess = true;
     relative = true;
-    relativeSuccess = false;
+    absoluteSuccess = false;
     CHECK(!_HandleIniFileRedirect(L"Notepad3", L"Notepad3.ini", admin, 1));
     relative = false;
-    relativeSuccess = true;
+    absoluteSuccess = true;
     CHECK(creates == beforePreparation && diagnostics == beforeDiagnostics + 4);
     CHECK(admin == L"C:\\admin.ini");
     CHECK(wcscmp(GetFallback(), L"C:\\existing-fallback.ini") == 0);
@@ -366,6 +373,35 @@ int main()
     createSuccess = false;
     CHECK(OpenSettingsFile("nosave") && !CloseSettingsFile("nosave", true) && cached && cacheSaves == 2);
     cached = false;
+
+    // A relative INI path or redirect target is relative to the application directory.
+    Path_ReleaseCaches();
+    TestSetCacheMode(1);
+    relative = true;
+    realAbsolute = true;
+    exists = true;
+    std::wstring relativeIni(L"sub\\np3.ini");
+    firstQueriedPath.clear();
+    CHECK(TestRealCheckIni(relativeIni) && relativeIni == L"D:\\first\\sub\\np3.ini");
+    CHECK(firstQueriedPath == L"D:\\first\\sub\\np3.ini");
+    admin = L"C:\\admin.ini";
+    redirectValue = L"sub\\np3.ini";
+    redirectReads = 0;
+    checkSuccess = false;
+    createSuccess = true;
+    CHECK(_HandleIniFileRedirect(L"Notepad3", L"Notepad3.ini", admin, 1));
+    CHECK(createdPath == L"D:\\first\\sub\\np3.ini" && admin == createdPath);
+    // Without an application directory the relative path is not looked up; the alternates are.
+    Path_ReleaseCaches();
+    TestSetCacheMode(3);
+    relativeIni = L"sub\\np3.ini";
+    firstQueriedPath.clear();
+    CHECK(TestRealCheckIni(relativeIni) && relativeIni != L"sub\\np3.ini");
+    CHECK(firstQueriedPath.size() > 25 && firstQueriedPath.ends_with(L"\\Rizonesoft\\Notepad3\\np3.ini"));
+    Path_ReleaseCaches();
+    TestSetCacheMode(0);
+    relative = false;
+    realAbsolute = false;
     std::printf("INI fallback characterization: %d failures\n", failures);
     return failures ? 1 : 0;
 }

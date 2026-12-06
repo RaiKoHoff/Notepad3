@@ -19,6 +19,7 @@ WCHAR Default_PreferredLanguageLocaleName[] = L"en-US";
 extern int iniSets;
 extern int iniDeletes;
 extern bool testLanguageLoad;
+extern int absoluteCalls, absoluteFailAt, queryCalls, diagnostics;
 static int infoBoxes;
 
 #define UNEXPECTED() do { fprintf(stderr, "Unexpected application stub: %s\n", __func__); abort(); } while (0)
@@ -109,6 +110,21 @@ int main(void)
     CHECK(MUI_LanguageDLLs[GetMUILanguageIndexByLocaleName(L"en-US")].bIsActive);
     CHECK(wcscmp(Globals.CurrentLngLocaleName, L"en-US") == 0);
     CHECK(infoBoxes == 1);
+
+    // A failed absolute conversion neither probes nor loads a path relative to the current directory.
+    testLanguageLoad = true;
+    absoluteFailAt = 1;
+    LoadLanguageResources(L"de-DE");
+    CHECK(absoluteCalls == 1 && queryCalls == 0 && diagnostics == 1);
+    CHECK(!MUI_LanguageDLLs[german].bHasDLL && Globals.hLngResContainer == Globals.hInstance);
+    CHECK(wcscmp(Globals.CurrentLngLocaleName, L"en-US") == 0 && infoBoxes == 2);
+    absoluteCalls = 0;
+    absoluteFailAt = 2;
+    LoadLanguageResources(L"de-DE");
+    CHECK(absoluteCalls == 2 && queryCalls == 1 && diagnostics == 1);
+    CHECK(MUI_LanguageDLLs[german].bHasDLL && Globals.hLngResContainer == Globals.hInstance);
+    CHECK(wcscmp(Globals.CurrentLngLocaleName, L"en-US") == 0 && infoBoxes == 3);
+    testLanguageLoad = false;
     if (failures) return 1;
     puts("MuiLanguage C-caller tests passed.");
     return 0;

@@ -15,10 +15,31 @@ prefix_t g_mxSBPostfix[STATUS_SECTOR_COUNT];
     std::abort();
 }
 
-DWORD Path_AbsoluteFromAppText(std::wstring&, bool) { Unexpected(__func__); }
-DWORD Path_QueryAttributesPath(LPCWSTR, WIN32_FILE_ATTRIBUTE_DATA*) { Unexpected(__func__); }
-void DiagLog(const wchar_t*, ...) { Unexpected(__func__); }
 bool testLanguageLoad = false; // LoadLanguageResources may read defaults
+int absoluteCalls = 0;
+int absoluteFailAt = 0; // fails that call, counted from 1
+int queryCalls = 0;
+int diagnostics = 0;
+DWORD Path_AbsoluteFromAppText(std::wstring& path, bool)
+{
+    if (!testLanguageLoad) { Unexpected(__func__); }
+    if (++absoluteCalls == absoluteFailAt) { return ERROR_PATH_NOT_FOUND; }
+    path.insert(0, L"C:\\app\\");
+    return ERROR_SUCCESS;
+}
+DWORD Path_QueryAttributesPath(LPCWSTR, WIN32_FILE_ATTRIBUTE_DATA* data)
+{
+    if (!testLanguageLoad) { Unexpected(__func__); }
+    ++queryCalls;
+    *data = {};
+    data->dwFileAttributes = FILE_ATTRIBUTE_NORMAL;
+    return ERROR_SUCCESS;
+}
+void DiagLog(const wchar_t*, ...)
+{
+    if (!testLanguageLoad) { Unexpected(__func__); }
+    ++diagnostics;
+}
 size_t IniFileGetString(LPCWSTR, LPCWSTR, LPCWSTR, LPCWSTR def, LPWSTR out, size_t cch)
 {
     if (!testLanguageLoad) { Unexpected(__func__); }

@@ -54,7 +54,7 @@ try {
     & (Join-Path $temp 'TestPathPersistence.exe')
     if ($LASTEXITCODE -ne 0) { throw 'Persistence tests failed' }
 
-    $fallbackSignatures = @('static void _ReportIniFileError(', 'bool CreateIniFile(', 'static bool _IniFileMayExist(', 'static void _SetIniFileFallback(', 'static DWORD _ReadIniRedirect(', 'static bool _HandleIniFileRedirect(', 'DWORD FindIniFile(', 'DWORD TestIniFile(', 'void CmdSaveSettingsNow(')
+    $fallbackSignatures = @('static void _ReportIniFileError(', 'bool CreateIniFile(', 'static bool _IniFileMayExist(', 'static bool _CheckAndSetIniFile(', 'static void _SetIniFileFallback(', 'static DWORD _ReadIniRedirect(', 'static bool _HandleIniFileRedirect(', 'DWORD FindIniFile(', 'DWORD TestIniFile(', 'void CmdSaveSettingsNow(')
     $fallbackFunctions = foreach ($signature in $fallbackSignatures) {
         $start = $config.IndexOf($signature, [StringComparison]::Ordinal)
         if ($start -lt 0) { throw "Missing $signature" }
@@ -65,6 +65,7 @@ try {
     }
     # The real CreateIniFile is tested under its own name; the redirect keeps the harness's fake.
     $fallbackFunctions[1] = $fallbackFunctions[1].Replace('bool CreateIniFile(', 'static bool TestRealCreateIni(')
+    $fallbackFunctions[3] = $fallbackFunctions[3].Replace('static bool _CheckAndSetIniFile(', 'static bool TestRealCheckIni(')
     $stackStart = $config.IndexOf('static LPCSTR s_OpenStackNames', [StringComparison]::Ordinal)
     $closeStart = $config.IndexOf('bool CloseSettingsFile(', [StringComparison]::Ordinal)
     if ($stackStart -lt 0 -or $closeStart -lt $stackStart) { throw 'Missing settings opener stack' }

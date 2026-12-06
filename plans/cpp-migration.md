@@ -88,14 +88,6 @@ After each batch, run the focused checks for all affected boundaries, distinguis
 
 Grouped by domain. Characterize before changing behavior, and obtain approval for each material change.
 
-### PathLib
-
-Work this track first: its contracts feed the other tracks.
-
-- **Review PathLib error handling and C++ results.** Audit remaining Win32 wrappers and callers for their specific last-error contracts, including statuses reported on success, and review allocation and long-path-prefix failure handling before calling Win32. Callers that ignore a transform's error carry `(void)`; review whether each should report it. A caller that must tell a failed query from a missing path uses `Path_QueryAttributesPath`; preserve required C/Win32 boundaries and obtain approval before changing behavior or ABI.
-- **Review display-name Unicode truncation.** `Path_GetDisplayNamePath` keeps surrogate pairs whole when it truncates or abbreviates, but can separate a combining character from its base; assess combining-character boundaries and actual rendering before proposing a compatible, separately approved change.
-- **Review Shell shortcut races and detection.** `Path_CreateFavLnkPath` checks for an existing file before Shell `Save` but does not reserve the name; a failed attribute query declines to save. Assess collision, access-error and target-change behavior and appropriate Shell-compatible remedies before changing these contracts. Real concurrent behavior is unverified.
-
 ### Configuration and INI
 
 - **INI string length ambiguity.** `_CopyIniString` drops a trailing high surrogate even when its output buffer is large enough, so a returned length can be one unit shorter than the source. Callers such as `_ReadIniRedirect` use returned length to detect oversized values; audit their boundaries and malformed-input handling before changing the shared reader. Real INI decoding and runtime consequences are unverified.

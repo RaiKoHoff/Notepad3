@@ -1015,11 +1015,12 @@ static bool _CheckAndSetIniFile(std::wstring& path)
         std::wstring candidate(path);
         Path_ExpandEnvStringsText(candidate);
 
-        bool result = false;
+        bool result = true;
         if (Path_IsRelativePath(candidate.c_str())) {
-            (void)Path_RelativeToAppText(candidate, false, false, true);
+            // A failed conversion reads as missing: the current directory is not the base.
+            result = Path_AbsoluteFromAppText(candidate, false) == ERROR_SUCCESS;
         }
-        result = _IniFileMayExist(candidate.c_str());
+        result = result && _IniFileMayExist(candidate.c_str());
 
         // ---  Alternate Search Paths  ---
 
@@ -1171,7 +1172,7 @@ static bool _HandleIniFileRedirect(LPCWSTR lpszSecName, LPCWSTR lpszKeyName, std
                 // Redirect target doesn't exist — try to create it
                 // (admin explicitly configured this redirect)
                 if (!Path_ExpandEnvStringsText(redirect) ||
-                    (Path_IsRelativePath(redirect.c_str()) && Path_RelativeToAppText(redirect, false, false, true) != ERROR_SUCCESS)) {
+                    (Path_IsRelativePath(redirect.c_str()) && Path_AbsoluteFromAppText(redirect, false) != ERROR_SUCCESS)) {
                     DiagLog(L"Settings: unable to prepare INI redirect\n");
                     break;
                 }
