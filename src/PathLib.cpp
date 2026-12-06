@@ -1654,7 +1654,19 @@ DWORD Path_GetLongPathNameText(std::wstring& path)
 //
 void Path_GetDisplayNamePath(LPWSTR lpszDisplayName, DWORD cchDisplayName, LPCWSTR path, LPCWSTR repl, bool bStripPath)
 {
-    Path_GetDisplayNamePathChecked(lpszDisplayName, cchDisplayName, path, repl, bStripPath);
+    if (Path_GetDisplayNamePathChecked(lpszDisplayName, cchDisplayName, path, repl, bStripPath) || !lpszDisplayName ||
+        cchDisplayName == 0 || StrIsEmptyW(path)) {
+        return;
+    }
+    // without allocating, and safe when path is the output buffer
+    LPCWSTR const name = bStripPath ? Path_FindFileNamePath(path) : path;
+    size_t length = wcslen(name);
+    if (length >= cchDisplayName) {
+        length = cchDisplayName - 1;
+        if (length > 0 && IS_HIGH_SURROGATE(name[length - 1])) { --length; }
+    }
+    wmemmove(lpszDisplayName, name, length);
+    lpszDisplayName[length] = L'\0';
 }
 
 bool Path_GetDisplayNamePathChecked(LPWSTR lpszDisplayName, DWORD cchDisplayName, LPCWSTR path, LPCWSTR repl, bool bStripPath)

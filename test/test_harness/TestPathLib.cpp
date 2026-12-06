@@ -599,21 +599,32 @@ int main()
     WCHAR displayAlias[64] = L"C:\\folder\\abcdefghijklmnopqrst.txt";
     Path_GetDisplayNamePath(displayAlias, 16, displayAlias, NULL, true);
     CHECK(wcscmp(displayAlias, L"abc ... txt") == 0);
-    for (int failure = 0; failure < 2; ++failure) {
+    // a failure leaves the checked form's output unchanged; the void form writes the plain name instead
+    for (int failure = 0; failure < 4; ++failure) {
         WCHAR display[64] = L"unchanged";
+        bool const checked = failure < 2;
         int const before = TestDiagnosticCount();
-        if (failure == 0) TestFailNew(1);
+        if (failure % 2 == 0) TestFailNew(1);
         else TestFailLength();
-        Path_GetDisplayNamePath(display, ARRAYSIZE(display), L"C:\\folder\\abcdefghijklmnopqrst.txt", NULL, true);
-        CHECK((failure ? TestLengthFailed() : TestNewFailed()) && TestDiagnosticCount() == before + 1);
-        CHECK(wcscmp(display, L"unchanged") == 0);
+        if (checked) {
+            CHECK(!Path_GetDisplayNamePathChecked(display, ARRAYSIZE(display), L"C:\\folder\\abcdefghijklmnopqrst.txt", NULL, true));
+        }
+        else {
+            Path_GetDisplayNamePath(display, ARRAYSIZE(display), L"C:\\folder\\abcdefghijklmnopqrst.txt", NULL, true);
+        }
+        CHECK((failure % 2 ? TestLengthFailed() : TestNewFailed()) && TestDiagnosticCount() == before + 1);
+        CHECK(wcscmp(display, checked ? L"unchanged" : L"abcdefghijklmnopqrst.txt") == 0);
     }
     WCHAR failedDisplayAlias[64] = L"C:\\folder\\abcdefghijklmnopqrst.txt";
     int const displayBefore = TestDiagnosticCount();
     TestFailNew(1);
     Path_GetDisplayNamePath(failedDisplayAlias, 16, failedDisplayAlias, NULL, true);
     CHECK(TestNewFailed() && TestDiagnosticCount() == displayBefore + 1);
-    CHECK(wcscmp(failedDisplayAlias, L"C:\\folder\\abcdefghijklmnopqrst.txt") == 0);
+    CHECK(wcscmp(failedDisplayAlias, L"abcdefghijklmno") == 0);
+    WCHAR failedSurrogate[12] = {};
+    TestFailNew(1);
+    Path_GetDisplayNamePath(failedSurrogate, ARRAYSIZE(failedSurrogate), surrogateName, NULL, false);
+    CHECK(TestNewFailed() && wcscmp(failedSurrogate, L"0123456789") == 0);
 
     WCHAR temp[MAX_PATH];
     WCHAR base[MAX_PATH];

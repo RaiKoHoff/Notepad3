@@ -375,6 +375,12 @@ Stage 6 batches in recorded order. Limitations still open are tracked in the [pl
   - Tests: `TestPathLib.cpp` expects the sibling folder unchanged and a forward slash to end the value.
   - The plan's open point is removed.
   - Release Win32/x64 `ClCompile` passed without warnings, the Debug Win32/x64 symbol check is clean, and `test\RunTests.ps1 -Suite all -Architecture x86,x64` passed all 44 runs both plain and with `-Sanitize`. The linked Notepad3 build remains unverified.
+- Stage 8, display-name failure fallback (the plan's open point), approved:
+  - The 13 remaining `Path_GetDisplayNamePath` callers were characterized for an allocation failure, which left their buffer unchanged: the load and save status texts (`src\Edit.cpp`) and the toolbar-bitmap and load error boxes (`src\Notepad3.cpp`) passed an uninitialized buffer to the message formatter; printing, the create prompt and the lock error reported an existing file as "Untitled"; the INI error messages, the Open With and Add to Favorites dialogs and the read-only error showed no name.
+  - The void `Path_GetDisplayNamePath` writes the file name (or the path) truncated, without the abbreviation, when the checked form fails. It allocates nothing, handles a path that is the output buffer and drops a trailing high surrogate. The callers are unchanged; `Path_GetDisplayNamePathChecked` still leaves its output unchanged, which save confirmation and `SetWindowTitle` rely on.
+  - Tests: `TestPathLib.cpp` fails the allocation and the length for both forms, the aliased call and a truncated surrogate pair.
+  - The plan's display-name failure open point is removed; combining characters stay an open point.
+  - Release Win32/x64 `ClCompile` passed without warnings, the Debug Win32/x64 symbol check is clean, and `test\RunTests.ps1 -Suite all -Architecture x86,x64` passed all 44 runs both plain and with `-Sanitize`. The linked Notepad3 build remains unverified.
 
 ## Completed conversion and integration stages
 

@@ -100,6 +100,7 @@ void Path_AppendQuotedSpaces(std::wstring& output, std::wstring_view source, boo
 std::wstring_view Path_UnQuoteSpacesView(std::wstring_view path);
 // Reports invalid output or allocation failure; truncation retains legacy behavior.
 bool Path_GetDisplayNamePathChecked(LPWSTR display, DWORD capacity, LPCWSTR path, LPCWSTR replacement, bool stripPath);
+// On failure writes the name (or path) truncated, without the abbreviation.
 void Path_GetDisplayNamePath(LPWSTR display, DWORD capacity, LPCWSTR path, LPCWSTR replacement, bool stripPath);
 // Unvalidated links are left unchanged.
 bool Path_ResolveShortcutText(std::wstring& path);
