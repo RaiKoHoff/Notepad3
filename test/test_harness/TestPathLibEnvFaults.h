@@ -17,6 +17,8 @@ extern HRESULT WINAPI TestPathCoCreateInstance(REFCLSID, LPUNKNOWN, DWORD, REFII
 extern DWORD WINAPI TestPathGetFileAttributesW(LPCWSTR);
 extern BOOL WINAPI TestPathGetFileAttributesExW(LPCWSTR, GET_FILEEX_INFO_LEVELS, LPVOID);
 extern HRESULT WINAPI TestPathCreateItem(LPCWSTR, IBindCtx*, REFIID, void**);
+extern FARPROC WINAPI TestPathGetProcAddress(HMODULE, LPCSTR);
+extern DWORD WINAPI TestPathGetFullPathNameW(LPCWSTR, DWORD, LPWSTR, LPWSTR*);
 #define GetEnvironmentVariableW TestPathGetEnvironmentVariableW
 #define OutputDebugStringW TestPathOutputDebugStringW
 #define SearchPathW TestSearchPathW
@@ -31,3 +33,5 @@ extern HRESULT WINAPI TestPathCreateItem(LPCWSTR, IBindCtx*, REFIID, void**);
 #define GetFileAttributesW TestPathGetFileAttributesW
 #define GetFileAttributesExW TestPathGetFileAttributesExW
 #define SHCreateItemFromParsingName TestPathCreateItem
+#define GetProcAddress TestPathGetProcAddress
+#define GetFullPathNameW TestPathGetFullPathNameW

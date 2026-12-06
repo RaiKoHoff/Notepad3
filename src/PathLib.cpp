@@ -298,81 +298,13 @@ static void _PathTrimText(std::wstring& text, wchar_t ch)
 
 static bool HasOptInToRemoveMaxPathLimit()
 {
-    static int s_MaxPathLimitRemoved = -1;
-
-    switch (s_MaxPathLimitRemoved) {
-
-    case -1: {
-        // Function pointer to driver function
-        BOOLEAN(WINAPI * pRtlAreLongPathsEnabled)(void) = NULL;
-        s_MaxPathLimitRemoved = 0; // at least called once
-        HMODULE const hNTdllDll = GetModuleHandle(L"ntdll.dll");
-        if (hNTdllDll) {
-            // get the function pointer to RtlAreLongPathsEnabled
-            pRtlAreLongPathsEnabled = (BOOLEAN(WINAPI*)(void))GetProcAddress(hNTdllDll, "RtlAreLongPathsEnabled");
-            if (pRtlAreLongPathsEnabled != NULL) {
-                s_MaxPathLimitRemoved = pRtlAreLongPathsEnabled() ? 1 : 0;
-            }
-        }
-        return (s_MaxPathLimitRemoved == 1);
-    }
-
-    case 1:
-        return true;
-
-    default:
-        break;
-    }
-    return false;
+    using RtlAreLongPathsEnabledFn = BOOLEAN(WINAPI*)(void);
+    static RtlAreLongPathsEnabledFn const pRtlAreLongPathsEnabled = []() -> RtlAreLongPathsEnabledFn {
+        HMODULE const hNTdllDll = GetModuleHandleW(L"ntdll.dll");
+        return hNTdllDll ? reinterpret_cast<RtlAreLongPathsEnabledFn>(GetProcAddress(hNTdllDll, "RtlAreLongPathsEnabled")) : nullptr;
+    }();
+    return pRtlAreLongPathsEnabled && pRtlAreLongPathsEnabled();
 }
-// ----------------------------------------------------------------------------
-
-
-// Prefix lifecycle:
-//   Added by: canonicalization and the long-path-name lookup during normalization.
-//   Stripped by: Path_NormalizeText() when realPath=true (after GetFinalPathNameByHandleW).
-//   Retained when: Path_NormalizeText() with realPath=false, or standalone Canonicalize.
-//
-// Only activates when RtlAreLongPathsEnabled() is false (no system opt-in) AND
-// path length >= MAX_PATH_EXPLICIT (260). On modern Windows 10+ with the long-path
-// registry key enabled, this is a no-op.
-//
-// External code should use PathLib wrapper functions (Path_CreateFilePath, Path_DeleteFilePath,
-// Path_GetFileAttributesPath, etc.) rather than calling Win32 APIs directly — the wrappers
-// apply the prefix to a copy when one is needed.
-// Returns the long-path prefix that replaces the first *replaced characters, or NULL when none applies.
-static LPCWSTR _LongPathPrefix(std::wstring_view path, size_t* replaced)
-{
-    if (HasOptInToRemoveMaxPathLimit() || path.size() < MAX_PATH_EXPLICIT) {
-        return NULL;
-    }
-    // already has long-path prefix (\\?\...) — skip
-    if (path.starts_with(PATHLONG_PREFIX)) {
-        return NULL;
-    }
-    if (path.starts_with(NETSHARE_PREFIX)) {
-        // skip device paths (\\.\...) — they already have a prefix
-        if (path[2] == L'.') {
-            return NULL;
-        }
-        // UNC path -- replace leading \\ with \\?\UNC\ prefix
-        *replaced = wcslen(NETSHARE_PREFIX);
-        return PATHUNC_PREFIX1;
-    }
-    // drive letter path -- prepend long-path prefix
-    *replaced = 0;
-    return PATHLONG_PREFIX;
-}
-
-static void _PrependLongPathPrefixText(std::wstring& path)
-{
-    size_t replaced = 0;
-    LPCWSTR const prefix = _LongPathPrefix(path, &replaced);
-    if (prefix) {
-        path.replace(0, replaced, prefix);
-    }
-}
-
 // ----------------------------------------------------------------------------
 
 static LPCWSTR _Path_SkipLPPrefixText(LPCWSTR start)
@@ -395,21 +327,69 @@ static void _LogPathFailure(LPCWSTR message)
     SetLastError(error);
 }
 
+// Prefix lifecycle:
+//   Added by: canonicalization and the long-path-name lookup during normalization.
+//   Stripped by: Path_NormalizeText() when realPath=true (after GetFinalPathNameByHandleW).
+//   Retained when: Path_NormalizeText() with realPath=false, or standalone Canonicalize.
+//
+// Only activates when RtlAreLongPathsEnabled() is false (no system opt-in) AND
+// path length >= MAX_PATH_EXPLICIT (260). On modern Windows 10+ with the long-path
+// registry key enabled, this is a no-op.
+//
+// External code should use PathLib wrapper functions (Path_CreateFilePath, Path_DeleteFilePath,
+// Path_GetFileAttributesPath, etc.) rather than calling Win32 APIs directly — the wrappers
+// apply the prefix to a copy when one is needed.
+// Gives the prefixed form of path in prefixed, or false when none applies. The prefix turns off Win32 path
+// resolution, so GetFullPathNameW first does what the unprefixed call would: '/', '.', '..' and relative paths.
+// A failed resolution leaves the path unprefixed. Can throw std::bad_alloc or std::length_error.
+static bool _LongPathPrefix(LPCWSTR path, std::wstring& prefixed)
+{
+    std::wstring_view const view(path);
+    if (HasOptInToRemoveMaxPathLimit() || view.size() < MAX_PATH_EXPLICIT) {
+        return false;
+    }
+    // already prefixed (\\?\...) or a device path (\\.\...)
+    if (view.starts_with(PATHLONG_PREFIX) || (view.starts_with(NETSHARE_PREFIX) && view[2] == L'.')) {
+        return false;
+    }
+    DWORD const size = GetFullPathNameW(path, 0, NULL, NULL);
+    if (size == 0) {
+        _LogPathFailure(L"Long path: resolution failed\n");
+        return false;
+    }
+    std::wstring full(size, L'\0');
+    DWORD const length = GetFullPathNameW(path, size, full.data(), NULL);
+    if (length == 0 || length >= size) {
+        _LogPathFailure(L"Long path: resolution failed\n");
+        return false;
+    }
+    full.resize(length);
+    if (full.starts_with(NETSHARE_PREFIX)) {
+        prefixed.assign(PATHUNC_PREFIX1).append(full, wcslen(NETSHARE_PREFIX));
+    }
+    else {
+        prefixed.assign(PATHLONG_PREFIX).append(full);
+    }
+    return true;
+}
+
+static void _PrependLongPathPrefixText(std::wstring& path)
+{
+    std::wstring prefixed;
+    if (_LongPathPrefix(path.c_str(), prefixed)) {
+        path.swap(prefixed);
+    }
+}
+
 // Calls call with path, long-path prefixed where needed. False, with ERROR_NOT_ENOUGH_MEMORY, when the
 // prefixed copy cannot be made; call is then not made.
 template <typename Call>
 static bool _CallWithLongPath(LPCWSTR path, Call call)
 {
-    size_t replaced = 0;
-    LPCWSTR const prefix = path ? _LongPathPrefix(path, &replaced) : NULL;
-    if (!prefix) {
-        call(path);
-        return true;
-    }
     std::wstring prefixed;
+    bool needed = false;
     try {
-        prefixed.assign(path);
-        prefixed.replace(0, replaced, prefix);
+        needed = path && _LongPathPrefix(path, prefixed);
     }
     catch (const std::bad_alloc&) {
         SetLastError(ERROR_NOT_ENOUGH_MEMORY);
@@ -420,6 +400,10 @@ static bool _CallWithLongPath(LPCWSTR path, Call call)
         SetLastError(ERROR_NOT_ENOUGH_MEMORY);
         _LogPathFailure(L"Long path: length limit exceeded\n");
         return false;
+    }
+    if (!needed) {
+        call(path);
+        return true;
     }
     call(prefixed.c_str());
     // Free the copy first so the caller sees the call's last error.

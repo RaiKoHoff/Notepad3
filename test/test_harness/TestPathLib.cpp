@@ -36,6 +36,7 @@ bool TestIniPathText();
 bool TestKnownFolderText();
 bool TestIsPrefixFaults();
 bool TestRelativePathToFaults();
+bool TestLongPathPrefix();
 void TestObservePath(LPCWSTR path, LPCWSTR expected);
 int TestObservedPathCalls();
 int TestObservedPathChanges();
@@ -719,6 +720,7 @@ int main()
     CHECK(Path_RelativePathToText(relative, other.c_str(), FILE_ATTRIBUTE_NORMAL, path.c_str(), FILE_ATTRIBUTE_NORMAL, &sameRoot) == ERROR_INVALID_PARAMETER);
     CHECK(relative == L"previous");
     CHECK(TestRelativePathToFaults());
+    CHECK(TestLongPathPrefix());
     other = base;
 
     CHECK(SetEnvironmentVariableW(L"NP3_PATHLIB_EXPAND_TEST", L"C:\\fixture folder"));
@@ -764,8 +766,8 @@ int main()
     CHECK(postPrefix == prefixInput || postPrefix == L"\\\\?\\" + prefixInput);
     std::wstring exactPath(prefixInput);
     TestSetLongPathMode(1);
-    // A prefixed path allocates once for the prefix before the result buffer.
-    CHECK(LongPathName(exactPath, postPrefix == prefixInput ? 1 : 2, false) == 0 && TestNewFailed());
+    // A prefixed path allocates the resolved path and its prefixed copy before the result buffer.
+    CHECK(LongPathName(exactPath, postPrefix == prefixInput ? 1 : 3, false) == 0 && TestNewFailed());
     CHECK(exactPath == postPrefix);
     TestSetLongPathMode(0);
 

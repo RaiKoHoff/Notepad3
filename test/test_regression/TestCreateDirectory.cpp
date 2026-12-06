@@ -83,12 +83,12 @@ static bool IsExistingDirectory(DWORD attr) {
 }
 // Forces the prefixed temporary copy regardless of the system's long-path opt-in.
 static bool g_forceLongPathPrefix = false;
-static LPCWSTR _LongPathPrefix(std::wstring_view, size_t* replaced) {
+static bool _LongPathPrefix(LPCWSTR path, std::wstring& prefixed) {
     if (!g_forceLongPathPrefix) {
-        return nullptr;
+        return false;
     }
-    *replaced = 0;
-    return L"\\\\?\\";
+    prefixed.assign(L"\\\\?\\").append(path);
+    return true;
 }
 static void _LogPathFailure(LPCWSTR) {}
 static void InfoBoxLastError(LPCWSTR message, DWORD error) {

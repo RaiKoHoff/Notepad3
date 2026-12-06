@@ -33,7 +33,7 @@ When to read: Any Win32 file/path call on path text
 
 Evidence scope: code inspection of long-path prefix conditions, comparison normalization/empty inputs, and two-path wrapper limitations; the `Path_CreateDirectoryExPath` result contract is additionally exercised by `test\test_regression\TestCreateDirectory.ps1` (agent-run at the commit above; the sub-248-character real-file-system cases only). The wrapper table is navigation, not a separately tested API guarantee. Human review is pending.
 
-Do not call Win32 file APIs directly with path text. Use the PathLib wrappers, which conditionally apply the `\\?\` prefix when long paths are not enabled and the path is at least 260 characters.
+Do not call Win32 file APIs directly with path text. Use the PathLib wrappers, which conditionally apply the `\\?\` prefix when long paths are not enabled and the path is at least 260 characters. They first resolve the path with `GetFullPathNameW` (`/`, `.`, `..`, relative paths), which the prefix would otherwise turn off; a failed resolution leaves the path unprefixed (`_LongPathPrefix`).
 
 Shell's [`StrRetToBufW`](https://learn.microsoft.com/en-us/windows/win32/api/shlwapi/nf-shlwapi-strrettobufw) truncates names that do not fit; a successful conversion does not by itself establish a complete path. `src\Dlapi.cpp:IL_GetDisplayName` uses this API for selected filenames.
 

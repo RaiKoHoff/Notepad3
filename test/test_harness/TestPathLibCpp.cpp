@@ -608,6 +608,66 @@ bool TestRelativePathToFaults()
     return true;
 }
 
+// 0: the system's long-path opt-in, 1: opted in, 2: not opted in.
+static int optInMode;
+static bool failFullPath;
+static BOOLEAN(WINAPI* realRtlAreLongPathsEnabled)(void);
+static BOOLEAN WINAPI TestRtlAreLongPathsEnabled()
+{
+    if (optInMode) { return optInMode == 1; }
+    return realRtlAreLongPathsEnabled && realRtlAreLongPathsEnabled();
+}
+FARPROC WINAPI TestPathGetProcAddress(HMODULE module, LPCSTR name)
+{
+    FARPROC const proc = GetProcAddress(module, name);
+    if (proc && strcmp(name, "RtlAreLongPathsEnabled") == 0) {
+        realRtlAreLongPathsEnabled = reinterpret_cast<BOOLEAN(WINAPI*)(void)>(proc);
+        return reinterpret_cast<FARPROC>(TestRtlAreLongPathsEnabled);
+    }
+    return proc;
+}
+DWORD WINAPI TestPathGetFullPathNameW(LPCWSTR path, DWORD size, LPWSTR output, LPWSTR* part)
+{
+    if (failFullPath) { SetLastError(ERROR_INVALID_NAME); return 0; }
+    return GetFullPathNameW(path, size, output, part);
+}
+
+bool TestLongPathPrefix()
+{
+    std::wstring const tail = std::wstring(MAX_PATH_EXPLICIT, L'x');
+    WCHAR cwd[MAX_PATH];
+    DWORD const cwdLength = GetCurrentDirectoryW(ARRAYSIZE(cwd), cwd);
+    if (cwdLength == 0 || cwdLength >= ARRAYSIZE(cwd)) { return false; }
+    std::wstring const cwdSlash = std::wstring(cwd) + (cwd[cwdLength - 1] == L'\\' ? L"" : L"\\");
+    struct Case { int optIn; bool failResolve; std::wstring input; std::wstring result; };
+    Case const cases[] = {
+        { 2, false, L"C:\\dir\\" + tail, L"\\\\?\\C:\\dir\\" + tail },
+        { 2, false, L"\\\\server\\share\\" + tail, L"\\\\?\\UNC\\server\\share\\" + tail },
+        { 2, false, L"rel\\" + tail, L"\\\\?\\" + cwdSlash + L"rel\\" + tail },
+        { 2, false, L"\\\\?\\C:\\dir\\" + tail, L"\\\\?\\C:\\dir\\" + tail },
+        { 2, false, L"C:\\dir\\short", L"C:\\dir\\short" },
+        { 2, true, L"C:\\dir\\" + tail, L"C:\\dir\\" + tail },
+        { 1, false, L"C:\\dir\\" + tail, L"C:\\dir\\" + tail },
+    };
+    bool ok = true;
+    for (Case const& c : cases) {
+        optInMode = c.optIn;
+        failFullPath = c.failResolve;
+        std::wstring path = c.input;
+        ok = ok && Path_CanonicalizeText(path, nullptr) == ERROR_SUCCESS && path == c.result;
+    }
+    // The wrappers resolve what canonicalization has not: '/', '.' and '..'.
+    optInMode = 2;
+    basicAttributeMode = 1;
+    std::wstring const raw = L"C:/dir/./sub/../" + tail;
+    ok = ok && Path_GetFileAttributesPath(raw.c_str()) == FILE_ATTRIBUTE_HIDDEN &&
+        std::wstring(attributePath) == L"\\\\?\\C:\\dir\\" + tail;
+    basicAttributeMode = 0;
+    optInMode = 0;
+    failFullPath = false;
+    return ok;
+}
+
 void* operator new(size_t size)
 {
     if (failLength && size >= failNewMinimum) { failLength = false; failNewMinimum = 0; throw std::length_error("injected"); }
