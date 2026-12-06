@@ -25,7 +25,7 @@
 
 //==== LV_ITEMDATA Structure ==================================================
 typedef struct tagLV_ITEMDATA { // lvid
-    LPITEMIDLIST  pidl; // Item Id
+    PITEMID_CHILD pidl; // Item Id
     LPSHELLFOLDER lpsf; // Parent IShellFolder Interface
 
 } LV_ITEMDATA, *LPLV_ITEMDATA;
@@ -132,7 +132,7 @@ typedef struct tagDL_FILTER { //dlf
 
 void DirList_CreateFilter(PDL_FILTER pdlf,LPCWSTR lpszFileSpec,bool);
 
-bool DirList_MatchFilter(LPSHELLFOLDER lpsf,LPCITEMIDLIST pidl,PDL_FILTER pdlf);
+bool DirList_MatchFilter(LPSHELLFOLDER lpsf,PCUITEMID_CHILD pidl,PDL_FILTER pdlf);
 
 
 
@@ -142,15 +142,15 @@ bool DirList_MatchFilter(LPSHELLFOLDER lpsf,LPCITEMIDLIST pidl,PDL_FILTER pdlf);
 #define _IL_Next(pidl) ((LPITEMIDLIST)(((LPBYTE)(pidl)) + pidl->mkid.cb))
 
 //==== IL_Create() ============================================================
-LPITEMIDLIST IL_Create(LPCITEMIDLIST pidl1,UINT cb1,
-                       LPCITEMIDLIST pidl2,UINT cb2);
+PIDLIST_ABSOLUTE IL_Create(PCIDLIST_ABSOLUTE pidl1,UINT cb1,
+                           PCUIDLIST_RELATIVE pidl2,UINT cb2);
 
 //==== IL_GetSize() ===========================================================
 UINT IL_GetSize(LPCITEMIDLIST pidl);
 
 //==== IL_GetDisplayName() ====================================================
 bool IL_GetDisplayName(LPSHELLFOLDER lpsf,
-                       LPCITEMIDLIST pidl,
+                       PCUITEMID_CHILD pidl,
                        DWORD dwFlags,LPWSTR lpszDisplayName,int nDisplayName);
 
 

@@ -17,7 +17,6 @@
 #ifndef _WIN32_WINNT
 #define _WIN32_WINNT _WIN32_WINNT_WIN10
 #endif
-#define CINTERFACE
 #include <windows.h>
 #include <commctrl.h>
 #include <process.h>
@@ -38,7 +37,7 @@
 typedef struct tagDLDATA { // dl
     HWND hwnd;                 // HWND of ListView Control
     UINT cbidl;                // Size of pidl
-    LPITEMIDLIST  pidl;        // Directory Id
+    PIDLIST_ABSOLUTE pidl;     // Directory Id
     LPSHELLFOLDER lpsf;        // IShellFolder Interface to pidl
     WCHAR szPath[MAX_PATH];     // Pathname to Directory Id
     int iDefIconFolder;        // Default Folder Icon
@@ -148,7 +147,7 @@ BOOL DirList_Destroy(HWND hwnd)
     }
 
     if (lpdl->lpsf) {
-        lpdl->lpsf->lpVtbl->Release(lpdl->lpsf);
+        lpdl->lpsf->Release();
     }
 
     // Free DirListData Property
@@ -225,8 +224,8 @@ int DirList_Fill(HWND hwnd,LPCWSTR lpszDir,DWORD grfFlags,LPCWSTR lpszFileSpec,
     LPSHELLFOLDER lpsfDesktop = NULL;
     LPSHELLFOLDER lpsf = NULL;
 
-    LPITEMIDLIST  pidl = NULL;
-    LPITEMIDLIST  pidlEntry = NULL;
+    PIDLIST_RELATIVE pidl = NULL;
+    PITEMID_CHILD pidlEntry = NULL;
 
     LPENUMIDLIST  lpe = NULL;
 
@@ -289,8 +288,7 @@ int DirList_Fill(HWND hwnd,LPCWSTR lpszDir,DWORD grfFlags,LPCWSTR lpszFileSpec,
     if (NOERROR == SHGetDesktopFolder(&lpsfDesktop)) {
 
         // Convert wszDir into a pidl
-        if (NOERROR == lpsfDesktop->lpVtbl->ParseDisplayName(
-                    lpsfDesktop,
+        if (NOERROR == lpsfDesktop->ParseDisplayName(
                     hwnd,
                     NULL,
                     wszDir,
@@ -301,8 +299,7 @@ int DirList_Fill(HWND hwnd,LPCWSTR lpszDir,DWORD grfFlags,LPCWSTR lpszFileSpec,
         {
 
             // Bind pidl to IShellFolder
-            if (NOERROR == lpsfDesktop->lpVtbl->BindToObject(
-                        lpsfDesktop,
+            if (NOERROR == lpsfDesktop->BindToObject(
                         pidl,
                         NULL,
                         IID_IShellFolder,
@@ -311,8 +308,7 @@ int DirList_Fill(HWND hwnd,LPCWSTR lpszDir,DWORD grfFlags,LPCWSTR lpszFileSpec,
             {
 
                 // Create an Enumeration object for lpsf
-                if (NOERROR == lpsf->lpVtbl->EnumObjects(
-                            lpsf,
+                if (NOERROR == lpsf->EnumObjects(
                             hwnd,
                             grfFlags,
                             &lpe))
@@ -320,8 +316,7 @@ int DirList_Fill(HWND hwnd,LPCWSTR lpszDir,DWORD grfFlags,LPCWSTR lpszFileSpec,
                 {
 
                     // Enumerate the contents of lpsf
-                    while (NOERROR == lpe->lpVtbl->Next(
-                                lpe,
+                    while (NOERROR == lpe->Next(
                                 1,
                                 &pidlEntry,
                                 NULL))
@@ -332,10 +327,9 @@ int DirList_Fill(HWND hwnd,LPCWSTR lpszDir,DWORD grfFlags,LPCWSTR lpszFileSpec,
                         // Check if it's part of the Filesystem
                         dwAttributes = SFGAO_FILESYSTEM | SFGAO_FOLDER;
 
-                        lpsf->lpVtbl->GetAttributesOf(
-                            lpsf,
+                        lpsf->GetAttributesOf(
                             1,
-                            (LPCITEMIDLIST*)&pidlEntry,
+                            &pidlEntry,
                             &dwAttributes);
 
                         if (dwAttributes & SFGAO_FILESYSTEM) {
@@ -348,7 +342,7 @@ int DirList_Fill(HWND hwnd,LPCWSTR lpszDir,DWORD grfFlags,LPCWSTR lpszFileSpec,
                                     lplvid->pidl = pidlEntry;
                                     lplvid->lpsf = lpsf;
 
-                                    lpsf->lpVtbl->AddRef(lpsf);
+                                    lpsf->AddRef();
 
                                     lvi.lParam = (LPARAM)lplvid;
 
@@ -367,7 +361,7 @@ int DirList_Fill(HWND hwnd,LPCWSTR lpszDir,DWORD grfFlags,LPCWSTR lpszFileSpec,
 
                     } // IEnumIDList::Next()
 
-                    lpe->lpVtbl->Release(lpe);
+                    lpe->Release();
 
                 } // IShellFolder::EnumObjects()
 
@@ -375,7 +369,7 @@ int DirList_Fill(HWND hwnd,LPCWSTR lpszDir,DWORD grfFlags,LPCWSTR lpszFileSpec,
 
         } // IShellFolder::ParseDisplayName()
 
-        lpsfDesktop->lpVtbl->Release(lpsfDesktop);
+        lpsfDesktop->Release();
 
     } // SHGetDesktopFolder()
 
@@ -383,13 +377,13 @@ int DirList_Fill(HWND hwnd,LPCWSTR lpszDir,DWORD grfFlags,LPCWSTR lpszFileSpec,
         CoTaskMemFree(lpdl->pidl);
     }
 
-    if (lpdl->lpsf && lpdl->lpsf->lpVtbl) {
-        lpdl->lpsf->lpVtbl->Release(lpdl->lpsf);
+    if (lpdl->lpsf) {
+        lpdl->lpsf->Release();
     }
 
     // Set lpdl
     lpdl->cbidl = IL_GetSize(pidl);
-    lpdl->pidl = pidl;
+    lpdl->pidl = static_cast<PIDLIST_ABSOLUTE>(pidl); // parsed by the desktop folder, hence absolute
     lpdl->lpsf = lpsf;
     lpdl->bNoFadeHidden = bNoFadeHidden;
 
@@ -443,7 +437,7 @@ void WINAPIV DirList_IconThread(LPVOID lpParam)
     (void)CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
 
     // Get IShellIcon
-    lpdl->lpsf->lpVtbl->QueryInterface(lpdl->lpsf,IID_IShellIcon,(void**)&lpshi);
+    lpdl->lpsf->QueryInterface(IID_IShellIcon,(void**)&lpshi);
 
     while (iItem < iMaxItem && WaitForSingleObject(lpdl->hExitThread,0) != WAIT_OBJECT_0) {
 
@@ -452,14 +446,14 @@ void WINAPIV DirList_IconThread(LPVOID lpParam)
         if (ListView_GetItem(hwnd,&lvi)) {
 
             SHFILEINFO shfi = { 0 };
-            LPITEMIDLIST pidl;
+            PIDLIST_ABSOLUTE pidl;
             DWORD dwAttributes = SFGAO_LINK | SFGAO_SHARE;
 
             lplvid = (LPLV_ITEMDATA)lvi.lParam;
 
             lvi.mask = LVIF_IMAGE;
 
-            if (!lpshi || NOERROR != lpshi->lpVtbl->GetIconOf(lpshi,lplvid->pidl,GIL_FORSHELL,&lvi.iImage)) {
+            if (!lpshi || NOERROR != lpshi->GetIconOf(lplvid->pidl,GIL_FORSHELL,&lvi.iImage)) {
                 pidl = IL_Create(lpdl->pidl,lpdl->cbidl,lplvid->pidl,0);
                 SHGetFileInfo((LPCWSTR)pidl,0,&shfi,sizeof(SHFILEINFO),SHGFI_PIDL | SHGFI_SYSICONINDEX | SHGFI_SMALLICON);
                 CoTaskMemFree(pidl);
@@ -471,9 +465,8 @@ void WINAPIV DirList_IconThread(LPVOID lpParam)
             lvi.state = 0;
 
             // Link and Share Overlay
-            lplvid->lpsf->lpVtbl->GetAttributesOf(
-                lplvid->lpsf,
-                1,(LPCITEMIDLIST*)&lplvid->pidl,
+            lplvid->lpsf->GetAttributesOf(
+                1,&lplvid->pidl,
                 &dwAttributes);
 
             if (dwAttributes & SFGAO_LINK) {
@@ -508,7 +501,7 @@ void WINAPIV DirList_IconThread(LPVOID lpParam)
     }
 
     if (lpshi) {
-        lpshi->lpVtbl->Release(lpshi);
+        lpshi->Release();
     }
 
     CoUninitialize();
@@ -575,7 +568,7 @@ BOOL DirList_DeleteItem(HWND hwnd,LPARAM lParam)
         // Free mem
         LPLV_ITEMDATA lplvid = (LPLV_ITEMDATA)lvi.lParam;
         CoTaskMemFree(lplvid->pidl);
-        lplvid->lpsf->lpVtbl->Release(lplvid->lpsf);
+        lplvid->lpsf->Release();
 
         CoTaskMemFree(lplvid);
 
@@ -605,8 +598,7 @@ int CALLBACK DirList_CompareProcFw(LPARAM lp1,LPARAM lp2,LPARAM lFlags)
     LPLV_ITEMDATA lplvid1 = (LPLV_ITEMDATA)lp1;
     LPLV_ITEMDATA lplvid2 = (LPLV_ITEMDATA)lp2;
 
-    hr = (lplvid1->lpsf->lpVtbl->CompareIDs(
-              lplvid1->lpsf,
+    hr = (lplvid1->lpsf->CompareIDs(
               lFlags,
               lplvid1->pidl,
               lplvid2->pidl));
@@ -617,8 +609,7 @@ int CALLBACK DirList_CompareProcFw(LPARAM lp1,LPARAM lp2,LPARAM lFlags)
         return(result);
     }
 
-    hr = (lplvid1->lpsf->lpVtbl->CompareIDs(
-              lplvid1->lpsf,
+    hr = (lplvid1->lpsf->CompareIDs(
               0,
               lplvid1->pidl,
               lplvid2->pidl));
@@ -638,8 +629,7 @@ int CALLBACK DirList_CompareProcRw(LPARAM lp1,LPARAM lp2,LPARAM lFlags)
     LPLV_ITEMDATA lplvid1 = (LPLV_ITEMDATA)lp1;
     LPLV_ITEMDATA lplvid2 = (LPLV_ITEMDATA)lp2;
 
-    hr = (lplvid1->lpsf->lpVtbl->CompareIDs(
-              lplvid1->lpsf,
+    hr = (lplvid1->lpsf->CompareIDs(
               lFlags,
               lplvid1->pidl,
               lplvid2->pidl));
@@ -650,8 +640,7 @@ int CALLBACK DirList_CompareProcRw(LPARAM lp1,LPARAM lp2,LPARAM lFlags)
         return(result);
     }
 
-    hr = (lplvid1->lpsf->lpVtbl->CompareIDs(
-              lplvid1->lpsf,
+    hr = (lplvid1->lpsf->CompareIDs(
               0,
               lplvid1->pidl,
               lplvid2->pidl));
@@ -755,8 +744,7 @@ int DirList_GetItem(HWND hwnd,int iItem,LPDLITEM lpdli)
                            DLE_DIR : DLE_FILE;
 
         //ULONG dwAttributes = SFGAO_FILESYSTEM;
-        /*lplvid->lpsf->lpVtbl->GetAttributesOf(
-                                lplvid->lpsf,
+        /*lplvid->lpsf->GetAttributesOf(
                                 1,
                                 &lplvid->pidl,
                                 &dwAttributes);
@@ -861,11 +849,10 @@ BOOL DirList_PropertyDlg(HWND hwnd,int iItem)
 
     lplvid = (LPLV_ITEMDATA)lvi.lParam;
 
-    if (NOERROR == lplvid->lpsf->lpVtbl->GetUIObjectOf(
-                lplvid->lpsf,
+    if (NOERROR == lplvid->lpsf->GetUIObjectOf(
                 GetParent(hwnd),  // Owner
                 1,                // Number of objects
-                (LPCITEMIDLIST*)&lplvid->pidl,    // pidl
+                &lplvid->pidl,    // pidl
                 IID_IContextMenu,
                 NULL,
                 (void**)&lpcm)) {
@@ -880,11 +867,11 @@ BOOL DirList_PropertyDlg(HWND hwnd,int iItem)
         cmi.dwHotKey = 0;
         cmi.hIcon = NULL;
 
-        if (NOERROR != lpcm->lpVtbl->InvokeCommand(lpcm,&cmi)) {
+        if (NOERROR != lpcm->InvokeCommand(&cmi)) {
             bSuccess = FALSE;
         }
 
-        lpcm->lpVtbl->Release(lpcm);
+        lpcm->Release();
 
     }
 
@@ -924,11 +911,10 @@ void DirList_DoDragDrop(HWND hwnd,LPARAM lParam)
 
         lplvid = (LPLV_ITEMDATA)lvi.lParam;
 
-        if (SUCCEEDED(lplvid->lpsf->lpVtbl->GetUIObjectOf(
-                          lplvid->lpsf,
+        if (SUCCEEDED(lplvid->lpsf->GetUIObjectOf(
                           GetParent(hwnd),
                           1,
-                          (LPCITEMIDLIST*)&lplvid->pidl,
+                          &lplvid->pidl,
                           IID_IDataObject,
                           NULL,
                           (void**)&lpdo))) {
@@ -937,8 +923,8 @@ void DirList_DoDragDrop(HWND hwnd,LPARAM lParam)
 
             DoDragDrop(lpdo,lpds,DROPEFFECT_COPY|DROPEFFECT_MOVE|DROPEFFECT_LINK,&dwEffect);
 
-            lpdo->lpVtbl->Release(lpdo);
-            lpds->lpVtbl->Release(lpds);
+            lpdo->Release();
+            lpds->Release();
 
         }
     }
@@ -1061,7 +1047,7 @@ void DirList_CreateFilter(PDL_FILTER pdlf,LPCWSTR lpszFileSpec,BOOL bExcludeFilt
 //
 //  Check if a specified item matches a given filter
 //
-BOOL DirList_MatchFilter(LPSHELLFOLDER lpsf,LPCITEMIDLIST pidl,PDL_FILTER pdlf)
+BOOL DirList_MatchFilter(LPSHELLFOLDER lpsf,PCUITEMID_CHILD pidl,PDL_FILTER pdlf)
 {
 
     int i;
@@ -1112,7 +1098,7 @@ BOOL DirList_MatchFilter(LPSHELLFOLDER lpsf,LPCITEMIDLIST pidl,PDL_FILTER pdlf)
 //  Internal Itemdata Structure
 //
 typedef struct tagDC_ITEMDATA {
-    LPITEMIDLIST  pidl;
+    PITEMID_CHILD pidl;
     LPSHELLFOLDER lpsf;
 
 } DC_ITEMDATA, *LPDC_ITEMDATA;
@@ -1152,8 +1138,8 @@ int DriveBox_Fill(HWND hwnd)
     LPSHELLFOLDER lpsfDesktop;
     LPSHELLFOLDER lpsf; // Workspace == CSIDL_DRIVES
 
-    LPITEMIDLIST  pidl;
-    LPITEMIDLIST  pidlEntry;
+    PIDLIST_ABSOLUTE pidl;
+    PITEMID_CHILD pidlEntry;
 
     LPENUMIDLIST  lpe;
 
@@ -1186,8 +1172,7 @@ int DriveBox_Fill(HWND hwnd)
         if (NOERROR == SHGetDesktopFolder(&lpsfDesktop)) {
 
             // Bind pidl to IShellFolder
-            if (NOERROR == lpsfDesktop->lpVtbl->BindToObject(
-                        lpsfDesktop,
+            if (NOERROR == lpsfDesktop->BindToObject(
                         pidl,
                         NULL,
                         IID_IShellFolder,
@@ -1196,8 +1181,7 @@ int DriveBox_Fill(HWND hwnd)
             {
 
                 // Create an Enumeration object for lpsf
-                if (NOERROR == lpsf->lpVtbl->EnumObjects(
-                            lpsf,
+                if (NOERROR == lpsf->EnumObjects(
                             hwnd,
                             grfFlags,
                             &lpe))
@@ -1205,8 +1189,7 @@ int DriveBox_Fill(HWND hwnd)
                 {
 
                     // Enumerate the contents of [My Computer]
-                    while (NOERROR == lpe->lpVtbl->Next(
-                                lpe,
+                    while (NOERROR == lpe->Next(
                                 1,
                                 &pidlEntry,
                                 NULL))
@@ -1217,10 +1200,9 @@ int DriveBox_Fill(HWND hwnd)
                         // Filesystem
                         dwAttributes = SFGAO_FILESYSTEM;
 
-                        lpsf->lpVtbl->GetAttributesOf(
-                            lpsf,
+                        lpsf->GetAttributesOf(
                             1,
-                            (LPCITEMIDLIST*)&pidlEntry,
+                            &pidlEntry,
                             &dwAttributes);
 
                         if (dwAttributes & SFGAO_FILESYSTEM) {
@@ -1238,7 +1220,7 @@ int DriveBox_Fill(HWND hwnd)
                                     lpdcid->pidl = pidlEntry;
                                     lpdcid->lpsf = lpsf;
 
-                                    lpsf->lpVtbl->AddRef(lpsf);
+                                    lpsf->AddRef();
 
                                     // Insert sorted ...
                                     {
@@ -1249,8 +1231,7 @@ int DriveBox_Fill(HWND hwnd)
 
                                         while ((SendMessage(hwnd, CBEM_GETITEM, 0, (LPARAM)&cbei2))) {
                                             lpdcid2 = (LPDC_ITEMDATA)cbei2.lParam;
-                                            HRESULT hr2 = (lpdcid->lpsf->lpVtbl->CompareIDs(
-                                                lpdcid->lpsf,
+                                            HRESULT hr2 = (lpdcid->lpsf->CompareIDs(
                                                 0,
                                                 lpdcid->pidl,
                                                 lpdcid2->pidl));
@@ -1276,11 +1257,11 @@ int DriveBox_Fill(HWND hwnd)
 
                     } // IEnumIDList::Next()
 
-                    lpe->lpVtbl->Release(lpe);
+                    lpe->Release();
 
                 } // IShellFolder::EnumObjects()
 
-                lpsf->lpVtbl->Release(lpsf);
+                lpsf->Release();
 
             } // IShellFolder::BindToObject()
 
@@ -1288,7 +1269,7 @@ int DriveBox_Fill(HWND hwnd)
 
         } // SHGetSpecialFolderLocation()
 
-        lpsfDesktop->lpVtbl->Release(lpsfDesktop);
+        lpsfDesktop->Release();
 
     } // SHGetDesktopFolder()
 
@@ -1409,11 +1390,10 @@ BOOL DriveBox_PropertyDlg(HWND hwnd)
     SendMessage(hwnd,CBEM_GETITEM,0,(LPARAM)&cbei);
     lpdcid = (LPDC_ITEMDATA)cbei.lParam;
 
-    if (NOERROR == lpdcid->lpsf->lpVtbl->GetUIObjectOf(
-                lpdcid->lpsf,
+    if (NOERROR == lpdcid->lpsf->GetUIObjectOf(
                 GetParent(hwnd),  // Owner
                 1,                // Number of objects
-                (LPCITEMIDLIST*)&lpdcid->pidl,    // pidl
+                &lpdcid->pidl,    // pidl
                 IID_IContextMenu,
                 NULL,
                 (void**)&lpcm)) {
@@ -1428,11 +1408,11 @@ BOOL DriveBox_PropertyDlg(HWND hwnd)
         cmi.dwHotKey = 0;
         cmi.hIcon = NULL;
 
-        if (NOERROR != lpcm->lpVtbl->InvokeCommand(lpcm,&cmi)) {
+        if (NOERROR != lpcm->InvokeCommand(&cmi)) {
             bSuccess = FALSE;
         }
 
-        lpcm->lpVtbl->Release(lpcm);
+        lpcm->Release();
 
     }
 
@@ -1466,7 +1446,7 @@ LRESULT DriveBox_DeleteItem(HWND hwnd,LPARAM lParam)
     // Free pidl
     CoTaskMemFree(lpdcid->pidl);
     // Release lpsf
-    lpdcid->lpsf->lpVtbl->Release(lpdcid->lpsf);
+    lpdcid->lpsf->Release();
 
     // Free lpdcid itself
     CoTaskMemFree(lpdcid);
@@ -1531,11 +1511,11 @@ LRESULT DriveBox_GetDispInfo(HWND hwnd,LPARAM lParam)
 // If cb2 is zero, the size of pidl2 is retrieved using
 // IL_GetSize(pidl2)
 //
-LPITEMIDLIST IL_Create(LPCITEMIDLIST pidl1,UINT cb1,
-                       LPCITEMIDLIST pidl2,UINT cb2)
+PIDLIST_ABSOLUTE IL_Create(PCIDLIST_ABSOLUTE pidl1,UINT cb1,
+                           PCUIDLIST_RELATIVE pidl2,UINT cb2)
 {
 
-    LPITEMIDLIST pidl;
+    PIDLIST_ABSOLUTE pidl;
 
     if (!pidl2) {
         return NULL;
@@ -1550,7 +1530,7 @@ LPITEMIDLIST IL_Create(LPCITEMIDLIST pidl1,UINT cb1,
     }
 
     // Allocate Memory
-    pidl = (LPITEMIDLIST)CoTaskMemAlloc(cb1 + cb2);
+    pidl = (PIDLIST_ABSOLUTE)CoTaskMemAlloc(cb1 + cb2);
 
     // Init new ITEMIDLIST
     if (pidl && pidl1) {
@@ -1602,13 +1582,13 @@ UINT IL_GetSize(LPCITEMIDLIST pidl)
 // dwFlags specify a SHGDN_xx value
 //
 BOOL IL_GetDisplayName(LPSHELLFOLDER lpsf,
-                       LPCITEMIDLIST pidl,
+                       PCUITEMID_CHILD pidl,
                        DWORD dwFlags,
                        LPWSTR lpszDisplayName,
                        int nDisplayName)
 {
     STRRET str;
-    if (NOERROR == lpsf->lpVtbl->GetDisplayNameOf(lpsf,pidl,dwFlags,&str)) {
+    if (NOERROR == lpsf->GetDisplayNameOf(pidl,dwFlags,&str)) {
         // Shlwapi.dll provides new function:
         return StrRetToBuf(&str,pidl,lpszDisplayName,nDisplayName);
 

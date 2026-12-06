@@ -16,7 +16,6 @@
 *                                                                             *
 *******************************************************************************/
 
-#define CINTERFACE
 #include <shlobj.h>
 #include <shellapi.h>
 #include <propkey.h>
@@ -245,7 +244,7 @@ static HRESULT _SetPropertyString(IPropertyStore* pps, REFPROPERTYKEY key, PCWST
     pv.vt = VT_LPWSTR;
     HRESULT hr = SHStrDupW(value, &pv.pwszVal);
     if (SUCCEEDED(hr)) {
-        hr = pps->lpVtbl->SetValue(pps, key, pv);
+        hr = pps->SetValue(key, pv);
         PropVariantClear(&pv);
     }
     return hr;
@@ -285,7 +284,7 @@ HRESULT SetWindowAppUserModelID(HWND hwnd, PCWSTR AppID, PCWSTR DisplayName)
         _SetPropertyString(pps, PKEY_AppUserModel_RelaunchDisplayNameResource, DisplayName);
 
         hr = _SetPropertyString(pps, PKEY_AppUserModel_ID, AppID);
-        pps->lpVtbl->Release(pps);
+        pps->Release();
         if (argumentFailure) {
             InfoBoxLastError(L"AppUserModelID", ERROR_OUTOFMEMORY);
         }
@@ -305,10 +304,10 @@ HRESULT ClearWindowAppUserModelID(HWND hwnd)
     if (SUCCEEDED(hr)) {
         PROPVARIANT pv;
         PropVariantInit(&pv); // VT_EMPTY removes the property
-        pps->lpVtbl->SetValue(pps, PKEY_AppUserModel_ID, pv);
-        pps->lpVtbl->SetValue(pps, PKEY_AppUserModel_RelaunchCommand, pv);
-        hr = pps->lpVtbl->SetValue(pps, PKEY_AppUserModel_RelaunchDisplayNameResource, pv);
-        pps->lpVtbl->Release(pps);
+        pps->SetValue(PKEY_AppUserModel_ID, pv);
+        pps->SetValue(PKEY_AppUserModel_RelaunchCommand, pv);
+        hr = pps->SetValue(PKEY_AppUserModel_RelaunchDisplayNameResource, pv);
+        pps->Release();
     }
     return hr;
 }
@@ -322,7 +321,7 @@ static HRESULT _GetAppIDFromStore(IPropertyStore* pps, LPWSTR AppID, size_t cchA
 {
     PROPVARIANT pv;
     PropVariantInit(&pv);
-    HRESULT hr = pps->lpVtbl->GetValue(pps, PKEY_AppUserModel_ID, &pv);
+    HRESULT hr = pps->GetValue(PKEY_AppUserModel_ID, &pv);
     if (SUCCEEDED(hr)) {
         hr = (pv.vt == VT_LPWSTR) ? StringCchCopy(AppID, cchAppID, pv.pwszVal) : E_FAIL;
         PropVariantClear(&pv);
@@ -336,7 +335,7 @@ HRESULT GetWindowAppUserModelID(HWND hwnd, LPWSTR AppID, size_t cchAppID)
     HRESULT hr = SHGetPropertyStoreForWindow(hwnd, IID_IPropertyStore, (void**)&pps);
     if (SUCCEEDED(hr)) {
         hr = _GetAppIDFromStore(pps, AppID, cchAppID);
-        pps->lpVtbl->Release(pps);
+        pps->Release();
     }
     return hr;
 }
@@ -358,7 +357,7 @@ HRESULT GetLaunchLinkAppUserModelID(LPWSTR AppID, size_t cchAppID)
     HRESULT hr = SHGetPropertyStoreFromParsingName(si.lpTitle, NULL, GPS_DEFAULT, IID_IPropertyStore, (void**)&pps);
     if (SUCCEEDED(hr)) {
         hr = _GetAppIDFromStore(pps, AppID, cchAppID);
-        pps->lpVtbl->Release(pps);
+        pps->Release();
     }
     return hr;
 }

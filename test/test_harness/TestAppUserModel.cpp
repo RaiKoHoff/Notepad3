@@ -1,4 +1,3 @@
-#define CINTERFACE
 #include <windows.h>
 #include <shobjidl.h>
 #include <propkey.h>
@@ -9,14 +8,11 @@
 #include <stdexcept>
 #include <string>
 #include "..\..\src\TypeDefs.h"
+#include "TestAppUserModelFakes.h"
 
-static IPropertyStoreVtbl storeVtbl{};
-static IPropertyStore store{ &storeVtbl };
-static HRESULT storeResult = S_OK;
 static HRESULT idResult = S_OK;
 static HRESULT stubCommandResult = S_OK;
 static int propertyCalls;
-static int releases;
 static WCHAR recordedCommand[256];
 static WCHAR display[256];
 static WCHAR appID[256];
@@ -49,11 +45,6 @@ bool Path_GetModuleFilePathText(std::wstring& output) {
     if (injectArgumentFailure) { failNextNew = true; }
     return true;
 }
-ULONG WINAPI ReleaseStore(IPropertyStore*) { ++releases; return 0; }
-HRESULT TestGetPropertyStore(HWND, REFIID, void** output) {
-    if (SUCCEEDED(storeResult)) { *output = &store; }
-    return storeResult;
-}
 HRESULT _SetPropertyString(IPropertyStore*, REFPROPERTYKEY key, PCWSTR value) {
     ++propertyCalls;
     if (IsEqualPropertyKey(key, PKEY_AppUserModel_RelaunchCommand)) {
@@ -81,7 +72,7 @@ static int failures;
 #define CHECK(expr) do { if (!(expr)) { std::printf("Failed at line %d: %s\n", __LINE__, #expr); ++failures; } } while (0)
 int main()
 {
-    storeVtbl.Release = ReleaseStore;
+    InstallPropertyStoreFake();
     HWND const hwnd = reinterpret_cast<HWND>(1);
     CHECK(SetWindowAppUserModelID(hwnd, L"NP3.Test", L"Notepad3") == S_OK);
     CHECK(propertyCalls == 3 && releases == 1);

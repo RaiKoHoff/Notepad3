@@ -37,7 +37,7 @@ Plan item 8 has four parts plus one separately approved behavior change. Last pr
 
 Scripts are in the ignored `workspace\cpp-migration\` (recreate them from these descriptions if missing):
 
-- `np3symcheck.ps1 [-Project <vcxproj>]`: Debug Win32/x64 `ClCompile` into `workspace\cpp-migration\build`, then `symcheck.ps1` compares `dumpbin /symbols` of all objects and prints `DUPLICATE` non-COMDAT definitions and unresolved C++ names not from the runtime. Empty output after the two `exit=0` lines is a pass.
+- `np3symcheck.ps1 [-Project <vcxproj>] [-Name <dir>]`: Debug Win32/x64 `ClCompile` into `workspace\cpp-migration\build\<dir>` (default `np3sym`; pass `-Name mpsym` for MiniPath, whose `Dialogs.obj`, `Dlapi.obj` and `Helpers.obj` would otherwise overwrite Notepad3's and fake unresolved symbols), then `symcheck.ps1` compares `dumpbin /symbols` of all objects and prints `DUPLICATE` non-COMDAT definitions and unresolved C++ names not from the runtime. Empty output after the two `exit=0` lines is a pass.
 - `mpcompile.ps1 [-Project <vcxproj>] [-Platforms Win32,x64]`: isolated Release `ClCompile`. The script always exits 0: grep its output for `exit=|error C|warning C`.
 
 Steps:

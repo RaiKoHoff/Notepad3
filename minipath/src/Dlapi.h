@@ -24,7 +24,7 @@
 
 //==== LV_ITEMDATA Structure ==================================================
 typedef struct tagLV_ITEMDATA { // lvid
-    LPITEMIDLIST  pidl; // Item Id
+    PITEMID_CHILD pidl; // Item Id
     LPSHELLFOLDER lpsf; // Parent IShellFolder Interface
 
 } LV_ITEMDATA, *LPLV_ITEMDATA;
@@ -144,7 +144,7 @@ typedef struct tagDL_FILTER { //dlf
 
 void DirList_CreateFilter(PDL_FILTER,LPCWSTR,BOOL);
 
-BOOL DirList_MatchFilter(LPSHELLFOLDER,LPCITEMIDLIST,PDL_FILTER);
+BOOL DirList_MatchFilter(LPSHELLFOLDER,PCUITEMID_CHILD,PDL_FILTER);
 
 
 
@@ -167,15 +167,15 @@ LRESULT DriveBox_GetDispInfo(HWND,LPARAM);
 #define _IL_Next(pidl) ((LPITEMIDLIST)(((LPBYTE)(pidl)) + pidl->mkid.cb))
 
 //==== IL_Create() ============================================================
-LPITEMIDLIST IL_Create(LPCITEMIDLIST,UINT,
-                       LPCITEMIDLIST,UINT);
+PIDLIST_ABSOLUTE IL_Create(PCIDLIST_ABSOLUTE,UINT,
+                           PCUIDLIST_RELATIVE,UINT);
 
 //==== IL_GetSize() ===========================================================
 UINT IL_GetSize(LPCITEMIDLIST);
 
 //==== IL_GetDisplayName() ====================================================
 BOOL IL_GetDisplayName(LPSHELLFOLDER,
-                       LPCITEMIDLIST,
+                       PCUITEMID_CHILD,
                        DWORD,LPWSTR,int);
 
 

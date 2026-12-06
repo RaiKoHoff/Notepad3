@@ -85,7 +85,7 @@ try {
     if (!$end.Success) { throw 'Missing Path_CreateDeskLnk end' }
     $function = $source.Substring($start, $body + $end.Index + 1 - $start)
     Set-Content -LiteralPath (Join-Path $temp 'DesktopLink.inc') -Encoding utf8 -Value $function
-    & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl $flags /std:c++20 /EHsc /I`"$temp`" `"$PSScriptRoot\TestDesktopLink.cpp`" PathLib.obj TestPathLibCpp.obj /Fe:TestDesktopLink.exe /link /OPT:REF shell32.lib shlwapi.lib ole32.lib uuid.lib user32.lib"
+    & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl $flags /std:c++20 /EHsc /I`"$temp`" `"$PSScriptRoot\TestDesktopLink.cpp`" `"$PSScriptRoot\TestDesktopLinkFakes.cpp`" PathLib.obj TestPathLibCpp.obj /Fe:TestDesktopLink.exe /link /OPT:REF shell32.lib shlwapi.lib ole32.lib uuid.lib user32.lib"
     if ($LASTEXITCODE -ne 0) { throw 'Desktop shortcut test build failed' }
     & (Join-Path $temp 'TestDesktopLink.exe')
     if ($LASTEXITCODE -ne 0) { throw 'Desktop shortcut tests failed' }

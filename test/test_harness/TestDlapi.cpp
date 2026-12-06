@@ -178,7 +178,7 @@ BOOL WINAPI TestDlapiPostMessage(HWND hwnd, UINT message, WPARAM wParam, LPARAM 
 
 typedef struct TestDirListData {
     UINT cbidl;
-    LPITEMIDLIST pidl;
+    PIDLIST_ABSOLUTE pidl;
     LPSHELLFOLDER folder;
 } TestDirListData;
 
@@ -376,7 +376,7 @@ static void CheckDirectoryPidl(LPCWSTR directory)
 static void CheckShellItem(LPCWSTR path, bool directory)
 {
     PIDLIST_ABSOLUTE absolute = NULL;
-    LPCITEMIDLIST child = NULL;
+    PCUITEMID_CHILD child = NULL;
     IShellFolder* parent = NULL;
     HRESULT hr = SHParseDisplayName(path, NULL, &absolute, 0, NULL);
     CHECK(SUCCEEDED(hr) && absolute);
@@ -391,7 +391,7 @@ static void CheckShellItem(LPCWSTR path, bool directory)
         CHECK(!IL_GetDisplayName(parent, child, SHGDN_FORPARSING, display, ARRAYSIZE(display)));
         failDisplayConversion = false;
 
-        LV_ITEMDATA listItem = { (LPITEMIDLIST)child, parent };
+        LV_ITEMDATA listItem = { (PITEMID_CHILD)child, parent };
         WCHAR filename[PATHLONG_MAX_CCH] = L"";
         DLITEM selected = { DLI_FILENAME | DLI_TYPE, filename, NULL, DLE_NONE };
         fakeListItem = &listItem;
@@ -493,13 +493,13 @@ int main(int argc, char** argv)
     CHECK(IL_GetSize(NULL) == 0);
     CHECK(IL_GetSize((LPCITEMIDLIST)first) == 4);
     CHECK(IL_Create(NULL, 0, NULL, 0) == NULL);
-    LPITEMIDLIST copy = IL_Create(NULL, 0, (LPCITEMIDLIST)second, 0);
+    PIDLIST_ABSOLUTE copy = IL_Create(NULL, 0, (PCUIDLIST_RELATIVE)second, 0);
     CHECK(copy && IL_GetSize(copy) == 4);
     if (copy) {
         CHECK(memcmp(copy, second, sizeof(second)) == 0);
         CoTaskMemFree(copy);
     }
-    LPITEMIDLIST combined = IL_Create((LPCITEMIDLIST)first, 0, (LPCITEMIDLIST)second, 0);
+    PIDLIST_ABSOLUTE combined = IL_Create((PCIDLIST_ABSOLUTE)first, 0, (PCUIDLIST_RELATIVE)second, 0);
     CHECK(combined && IL_GetSize(combined) == 8);
     if (combined) {
         const unsigned char expected[] = { 4, 0, 0x11, 0x22, 4, 0, 0x33, 0x44, 0, 0 };

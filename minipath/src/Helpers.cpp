@@ -26,7 +26,6 @@
 //~#define VC_EXTRALEAN 1
 //~#define WIN32_LEAN_AND_MEAN 1
 #define NOMINMAX 1
-#define CINTERFACE
 #include <windows.h>
 #include <shlobj.h>
 #include <shlwapi.h>
@@ -761,20 +760,20 @@ BOOL PathGetLnkPath(LPCWSTR pszLnkFile,LPWSTR pszResPath,int cchResPath)
                                    IID_IShellLink,(void**)&psl))) {
         IPersistFile *ppf;
 
-        if (SUCCEEDED(psl->lpVtbl->QueryInterface(psl,IID_IPersistFile,(void**)&ppf))) {
+        if (SUCCEEDED(psl->QueryInterface(IID_IPersistFile,(void**)&ppf))) {
             WCHAR wsz[MAX_PATH];
 
             /*MultiByteToWideChar(CP_ACP,MB_PRECOMPOSED,pszLnkFile,-1,wsz,MAX_PATH);*/
             StringCchCopy((WCHAR*)wsz, COUNTOF(wsz), pszLnkFile);
 
-            if (SUCCEEDED(ppf->lpVtbl->Load(ppf,wsz,STGM_READ))) {
-                if (NOERROR == psl->lpVtbl->GetPath(psl,pszResPath,cchResPath,&fd,0)) {
+            if (SUCCEEDED(ppf->Load(wsz,STGM_READ))) {
+                if (NOERROR == psl->GetPath(pszResPath,cchResPath,&fd,0)) {
                     bSucceeded = TRUE;
                 }
             }
-            ppf->lpVtbl->Release(ppf);
+            ppf->Release();
         }
-        psl->lpVtbl->Release(psl);
+        psl->Release();
     }
 
     // This additional check seems reasonable
@@ -862,20 +861,20 @@ BOOL PathCreateLnk(LPCWSTR pszLnkDir,LPCWSTR pszPath)
                                    IID_IShellLink,(void**)&psl))) {
         IPersistFile *ppf;
 
-        if (SUCCEEDED(psl->lpVtbl->QueryInterface(psl,IID_IPersistFile,(void**)&ppf))) {
+        if (SUCCEEDED(psl->QueryInterface(IID_IPersistFile,(void**)&ppf))) {
             WCHAR wsz[MAX_PATH];
 
             /*MultiByteToWideChar(CP_ACP,MB_PRECOMPOSED,tchLnkFileName,-1,wsz,MAX_PATH);*/
             StringCchCopy((WCHAR*)wsz, COUNTOF(wsz), tchLnkFileName);
 
-            if (NOERROR == psl->lpVtbl->SetPath(psl,pszPath) &&
-                    SUCCEEDED(ppf->lpVtbl->Save(ppf,wsz,TRUE))) {
+            if (NOERROR == psl->SetPath(pszPath) &&
+                    SUCCEEDED(ppf->Save(wsz,TRUE))) {
                 bSucceeded = TRUE;
             }
 
-            ppf->lpVtbl->Release(ppf);
+            ppf->Release();
         }
-        psl->lpVtbl->Release(psl);
+        psl->Release();
     }
 
     return(bSucceeded);
@@ -1125,7 +1124,7 @@ int FormatNumberStr(LPWSTR lpNumberStr)
 //
 void GetDefaultFavoritesDir(LPWSTR lpFavDir,int cchFavDir)
 {
-    LPITEMIDLIST pidl;
+    PIDLIST_ABSOLUTE pidl;
     if (NOERROR == SHGetSpecialFolderLocation(
                 NULL,CSIDL_PERSONAL,&pidl)) {
         SHGetPathFromIDList(pidl,lpFavDir);
@@ -1143,7 +1142,7 @@ void GetDefaultFavoritesDir(LPWSTR lpFavDir,int cchFavDir)
 void GetDefaultOpenWithDir(LPWSTR lpOpenWithDir,int cchOpenWithDir)
 {
 
-    LPITEMIDLIST pidl;
+    PIDLIST_ABSOLUTE pidl;
 
     if (NOERROR == SHGetSpecialFolderLocation(
                 NULL,CSIDL_DESKTOPDIRECTORY,&pidl)) {

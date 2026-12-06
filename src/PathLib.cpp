@@ -133,7 +133,6 @@
 #define NOMINMAX
 #define VC_EXTRALEAN 1
 #define WIN32_LEAN_AND_MEAN 1
-#define CINTERFACE
 #include <windows.h>
 #include <assert.h>
 #include <wchar.h>
@@ -1748,13 +1747,13 @@ bool Path_GetLnkPathText(LPCWSTR link, std::wstring* target)
             IID_IShellLink, (void**)&psl))) {
 
         IPersistFile* ppf = NULL;
-        if (SUCCEEDED(psl->lpVtbl->QueryInterface(psl, IID_IPersistFile, (void**)&ppf))) {
+        if (SUCCEEDED(psl->QueryInterface(IID_IPersistFile, (void**)&ppf))) {
 
-            if (SUCCEEDED(ppf->lpVtbl->Load(ppf, link, STGM_READ))) {
+            if (SUCCEEDED(ppf->Load(link, STGM_READ))) {
                 try {
                     std::wstring result(PATHLONG_MAX_CCH, L'\0');
                     WIN32_FIND_DATA fd = { 0 };
-                    if (NOERROR == psl->lpVtbl->GetPath(psl, result.data(), (int)result.size(), &fd, 0)) {
+                    if (NOERROR == psl->GetPath(result.data(), (int)result.size(), &fd, 0)) {
                         size_t const end = result.find(L'\0');
                         if (end != std::wstring::npos) {
                             result.resize(end);
@@ -1775,9 +1774,9 @@ bool Path_GetLnkPathText(LPCWSTR link, std::wstring* target)
                     _LogPathFailure(L"Shortcut target: length limit exceeded\n");
                 }
             }
-            ppf->lpVtbl->Release(ppf);
+            ppf->Release();
         }
-        psl->lpVtbl->Release(psl);
+        psl->Release();
     }
 
     return bSucceeded;
@@ -1864,17 +1863,17 @@ bool Path_CreateFavLnkPath(LPCWSTR lpszLinkName, LPCWSTR target, LPCWSTR directo
                 IID_IShellLink, (void**)&psl)))
         {
             IPersistFile* ppf = NULL;
-            if (SUCCEEDED(psl->lpVtbl->QueryInterface(psl, IID_IPersistFile, (void**)&ppf)))
+            if (SUCCEEDED(psl->QueryInterface(IID_IPersistFile, (void**)&ppf)))
             {
                 /*MultiByteToWideChar(CP_ACP,MB_PRECOMPOSED,tchLnkFileName,-1,wsz,MAX_PATH_EXPLICIT);*/
 
-                if (SUCCEEDED(psl->lpVtbl->SetPath(psl, target)) &&
-                    SUCCEEDED(ppf->lpVtbl->Save(ppf, link.c_str(), true))) {
+                if (SUCCEEDED(psl->SetPath(target)) &&
+                    SUCCEEDED(ppf->Save(link.c_str(), true))) {
                     bSucceeded = true;
                 }
-                ppf->lpVtbl->Release(ppf);
+                ppf->Release();
             }
-            psl->lpVtbl->Release(psl);
+            psl->Release();
         }
     }
     return bSucceeded;
@@ -1922,21 +1921,21 @@ bool PTHAPI Path_CreateDeskLnk(LPCWSTR pszDocumentPath, LPCWSTR pszDescription)
                     std::wstring executable;
                     IPersistFile* ppf = NULL;
                     if (Path_GetModuleFilePathText(executable) &&
-                        SUCCEEDED(psl->lpVtbl->QueryInterface(psl, IID_IPersistFile, (void**)&ppf))) {
-                        if (SUCCEEDED(psl->lpVtbl->SetPath(psl, executable.c_str())) &&
-                            SUCCEEDED(psl->lpVtbl->SetArguments(psl, args.c_str())) &&
-                            SUCCEEDED(psl->lpVtbl->SetDescription(psl, pszDescription)) &&
-                            SUCCEEDED(ppf->lpVtbl->Save(ppf, lnkfile.c_str(), true))) {
+                        SUCCEEDED(psl->QueryInterface(IID_IPersistFile, (void**)&ppf))) {
+                        if (SUCCEEDED(psl->SetPath(executable.c_str())) &&
+                            SUCCEEDED(psl->SetArguments(args.c_str())) &&
+                            SUCCEEDED(psl->SetDescription(pszDescription)) &&
+                            SUCCEEDED(ppf->Save(lnkfile.c_str(), true))) {
                             bSucceeded = true;
                         }
-                        ppf->lpVtbl->Release(ppf);
+                        ppf->Release();
                     }
                 }
                 catch (const std::bad_alloc&) {
                 }
                 catch (const std::length_error&) {
                 }
-                psl->lpVtbl->Release(psl);
+                psl->Release();
             }
         }
     }
@@ -1983,31 +1982,31 @@ static DWORD _PathBrowseDirectory(HWND hwndParent, LPCWSTR lpszTitle, LPCWSTR ba
     }
 
     DWORD dwOptions = 0;
-    pfd->lpVtbl->GetOptions(pfd, &dwOptions);
-    pfd->lpVtbl->SetOptions(pfd, dwOptions | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM);
+    pfd->GetOptions(&dwOptions);
+    pfd->SetOptions(dwOptions | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM);
 
     if (lpszTitle && *lpszTitle) {
-        pfd->lpVtbl->SetTitle(pfd, lpszTitle);
+        pfd->SetTitle(lpszTitle);
     }
 
     IShellItem *psiDir = NULL;
     if (!initial.empty()) {
         if (SUCCEEDED(SHCreateItemFromParsingName(initial.c_str(), NULL,
                 IID_IShellItem, (void **)&psiDir)) && psiDir) {
-            pfd->lpVtbl->SetFolder(pfd, psiDir);
-            psiDir->lpVtbl->Release(psiDir);
+            pfd->SetFolder(psiDir);
+            psiDir->Release();
         }
     }
 
-    hr = pfd->lpVtbl->Show(pfd, hwndParent);
+    hr = pfd->Show(hwndParent);
 
     DWORD error = _Win32ErrorFromHResult(hr);
     if (SUCCEEDED(hr)) {
         IShellItem *psiResult = NULL;
-        hr = pfd->lpVtbl->GetResult(pfd, &psiResult);
+        hr = pfd->GetResult(&psiResult);
         if (SUCCEEDED(hr) && psiResult) {
             LPWSTR pszPath = NULL;
-            hr = psiResult->lpVtbl->GetDisplayName(psiResult, SIGDN_FILESYSPATH, &pszPath);
+            hr = psiResult->GetDisplayName(SIGDN_FILESYSPATH, &pszPath);
             if (SUCCEEDED(hr) && pszPath) {
                 try {
                     std::wstring selected(pszPath);
@@ -2020,13 +2019,13 @@ static DWORD _PathBrowseDirectory(HWND hwndParent, LPCWSTR lpszTitle, LPCWSTR ba
                 error = _Win32ErrorFromHResult(hr);
             }
             CoTaskMemFree(pszPath);
-            psiResult->lpVtbl->Release(psiResult);
+            psiResult->Release();
         } else {
             error = _Win32ErrorFromHResult(hr);
         }
     }
 
-    pfd->lpVtbl->Release(pfd);
+    pfd->Release();
     return error;
 }
 

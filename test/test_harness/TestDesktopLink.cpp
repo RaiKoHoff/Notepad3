@@ -1,4 +1,3 @@
-#define CINTERFACE
 #include <windows.h>
 #include <shlobj.h>
 #include <shobjidl.h>
@@ -7,53 +6,18 @@
 #include <new>
 #include <stdexcept>
 #include "PathLib.h"
+#include "TestDesktopLinkFakes.h"
 SETTINGS_T Settings{};
 void TestFailNew(int at);
 bool TestNewFailed();
 void TestFailLength();
 bool TestLengthFailed();
 
-static IShellLinkWVtbl linkVtbl{};
-static IPersistFileVtbl persistVtbl{};
-static IShellLinkW link{ &linkVtbl };
-static IPersistFile persist{ &persistVtbl };
-static WCHAR arguments[1024];
-static WCHAR executablePath[1024];
-static WCHAR shortcutFilename[1024];
-static int saves;
-static int linkCreates;
-static int linkReleases;
-static int persistReleases;
-static int failSetter;
 static bool failModule;
-static bool mutateModuleDuringQuery;
-static std::wstring moduleText = L"C:\\Notepad3\\Notepad3.exe";
-static bool failSave;
 static bool failNewLink;
 static bool unterminatedLink;
 static bool maxLengthLink;
 
-static HRESULT STDMETHODCALLTYPE TestQueryInterface(IShellLinkW*, REFIID, void** result) {
-    if (mutateModuleDuringQuery) { moduleText = L"D:\\changed\\Notepad3.exe"; }
-    *result = &persist;
-    return S_OK;
-}
-static ULONG STDMETHODCALLTYPE TestLinkRelease(IShellLinkW*) { ++linkReleases; return 0; }
-static ULONG STDMETHODCALLTYPE TestPersistRelease(IPersistFile*) { ++persistReleases; return 0; }
-static HRESULT STDMETHODCALLTYPE TestSetPath(IShellLinkW*, LPCWSTR text) {
-    if (text) { StringCchCopyW(executablePath, ARRAYSIZE(executablePath), text); }
-    return failSetter == 1 ? E_FAIL : S_OK;
-}
-static HRESULT STDMETHODCALLTYPE TestSetArguments(IShellLinkW*, LPCWSTR text) {
-    if (text) { StringCchCopyW(arguments, ARRAYSIZE(arguments), text); }
-    return failSetter == 2 ? E_FAIL : S_OK;
-}
-static HRESULT STDMETHODCALLTYPE TestSetDescription(IShellLinkW*, LPCWSTR) { return failSetter == 3 ? E_FAIL : S_OK; }
-static HRESULT STDMETHODCALLTYPE TestSave(IPersistFile*, LPCOLESTR filename, BOOL) {
-    ++saves;
-    if (filename) { StringCchCopyW(shortcutFilename, ARRAYSIZE(shortcutFilename), filename); }
-    return failSave ? E_FAIL : S_OK;
-}
 static DWORD TestDesktopFolderText(REFKNOWNFOLDERID, std::wstring& output) {
     output = L"C:\\Desktop";
     return ERROR_SUCCESS;
@@ -76,11 +40,6 @@ static BOOL WINAPI TestNewLinkInfo(LPCWSTR, LPCWSTR, LPWSTR output, BOOL*, UINT)
     }
     return SUCCEEDED(StringCchCopyW(output, MAX_PATH, L"C:\\Desktop\\test.lnk"));
 }
-static HRESULT WINAPI TestCoCreateInstance(REFCLSID, LPUNKNOWN, DWORD, REFIID, LPVOID* result) {
-    ++linkCreates;
-    *result = &link;
-    return S_OK;
-}
 #define Path_GetKnownFolderText TestDesktopFolderText
 #define Path_GetModuleFilePathText TestModuleFilePathText
 #define SHGetNewLinkInfoW TestNewLinkInfo
@@ -92,13 +51,7 @@ static bool StrIsEmptyW(LPCWSTR text) { return !text || !*text; }
 static int failures;
 #define CHECK(expr) do { if (!(expr)) { std::printf("Failed line %d: %s\n", __LINE__, #expr); ++failures; } } while (0)
 int main() {
-    linkVtbl.QueryInterface = TestQueryInterface;
-    linkVtbl.Release = TestLinkRelease;
-    linkVtbl.SetPath = TestSetPath;
-    linkVtbl.SetArguments = TestSetArguments;
-    linkVtbl.SetDescription = TestSetDescription;
-    persistVtbl.Release = TestPersistRelease;
-    persistVtbl.Save = TestSave;
+    InstallDesktopLinkFakes();
 
     LPCWSTR const document = L"C:\\Work Folder\\document.txt";
     CHECK(Path_CreateDeskLnk(document, L"description"));

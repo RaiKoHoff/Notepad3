@@ -21,7 +21,6 @@
 #define OEMRESOURCE  // use OBM_ resource constants
 #define VC_EXTRALEAN 1
 #define WIN32_LEAN_AND_MEAN 1
-#define CINTERFACE
 #include <windows.h>
 #include <shlobj.h>
 #include <shellapi.h>
@@ -74,36 +73,36 @@ BOOL GetDirectory(HWND hwndParent,int iTitle,LPWSTR pszFolder,LPCWSTR pszBase,BO
     }
 
     DWORD dwOptions = 0;
-    pfd->lpVtbl->GetOptions(pfd, &dwOptions);
-    pfd->lpVtbl->SetOptions(pfd, dwOptions | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM);
+    pfd->GetOptions(&dwOptions);
+    pfd->SetOptions(dwOptions | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM);
 
-    pfd->lpVtbl->SetTitle(pfd, szTitle);
+    pfd->SetTitle(szTitle);
 
     IShellItem *psiDir = NULL;
     if (SUCCEEDED(SHCreateItemFromParsingName(szBase, NULL,
             IID_IShellItem, (void **)&psiDir))) {
-        pfd->lpVtbl->SetFolder(pfd, psiDir);
-        psiDir->lpVtbl->Release(psiDir);
+        pfd->SetFolder(psiDir);
+        psiDir->Release();
     }
 
     BOOL fOk = FALSE;
-    hr = pfd->lpVtbl->Show(pfd, hwndParent);
+    hr = pfd->Show(hwndParent);
     if (SUCCEEDED(hr)) {
         IShellItem *psiResult = NULL;
-        hr = pfd->lpVtbl->GetResult(pfd, &psiResult);
+        hr = pfd->GetResult(&psiResult);
         if (SUCCEEDED(hr)) {
             LPWSTR pszPath = NULL;
-            hr = psiResult->lpVtbl->GetDisplayName(psiResult, SIGDN_FILESYSPATH, &pszPath);
+            hr = psiResult->GetDisplayName(SIGDN_FILESYSPATH, &pszPath);
             if (SUCCEEDED(hr) && pszPath) {
                 StringCchCopy(pszFolder, MAX_PATH, pszPath);
                 CoTaskMemFree(pszPath);
                 fOk = TRUE;
             }
-            psiResult->lpVtbl->Release(psiResult);
+            psiResult->Release();
         }
     }
 
-    pfd->lpVtbl->Release(pfd);
+    pfd->Release();
     return fOk;
 }
 
@@ -135,36 +134,36 @@ BOOL GetDirectory2(HWND hwndParent,int iTitle,LPWSTR pszFolder,const KNOWNFOLDER
     }
 
     DWORD dwOptions = 0;
-    pfd->lpVtbl->GetOptions(pfd, &dwOptions);
-    pfd->lpVtbl->SetOptions(pfd, dwOptions | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM);
+    pfd->GetOptions(&dwOptions);
+    pfd->SetOptions(dwOptions | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM);
 
-    pfd->lpVtbl->SetTitle(pfd, szTitle);
+    pfd->SetTitle(szTitle);
 
     IShellItem *psiDir = NULL;
     if (SUCCEEDED(SHCreateItemFromParsingName(szBasePath, NULL,
             IID_IShellItem, (void **)&psiDir))) {
-        pfd->lpVtbl->SetFolder(pfd, psiDir);
-        psiDir->lpVtbl->Release(psiDir);
+        pfd->SetFolder(psiDir);
+        psiDir->Release();
     }
 
     BOOL fOk = FALSE;
-    hr = pfd->lpVtbl->Show(pfd, hwndParent);
+    hr = pfd->Show(hwndParent);
     if (SUCCEEDED(hr)) {
         IShellItem *psiResult = NULL;
-        hr = pfd->lpVtbl->GetResult(pfd, &psiResult);
+        hr = pfd->GetResult(&psiResult);
         if (SUCCEEDED(hr)) {
             LPWSTR pszPath = NULL;
-            hr = psiResult->lpVtbl->GetDisplayName(psiResult, SIGDN_FILESYSPATH, &pszPath);
+            hr = psiResult->GetDisplayName(SIGDN_FILESYSPATH, &pszPath);
             if (SUCCEEDED(hr) && pszPath) {
                 StringCchCopy(pszFolder, MAX_PATH, pszPath);
                 CoTaskMemFree(pszPath);
                 fOk = TRUE;
             }
-            psiResult->lpVtbl->Release(psiResult);
+            psiResult->Release();
         }
     }
 
-    pfd->lpVtbl->Release(pfd);
+    pfd->Release();
     return fOk;
 }
 
@@ -235,13 +234,13 @@ INT_PTR CALLBACK RunDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
                 IID_IFileOpenDialog, (void **)&pfd);
             if (SUCCEEDED(hr)) {
                 DWORD dwOptions = 0;
-                pfd->lpVtbl->GetOptions(pfd, &dwOptions);
-                pfd->lpVtbl->SetOptions(pfd, dwOptions
+                pfd->GetOptions(&dwOptions);
+                pfd->SetOptions(dwOptions
                     | FOS_FILEMUSTEXIST | FOS_NOCHANGEDIR | FOS_DONTADDTORECENT
                     | FOS_PATHMUSTEXIST | FOS_SHAREAWARE | FOS_NODEREFERENCELINKS
                     | FOS_FORCEFILESYSTEM);
 
-                pfd->lpVtbl->SetTitle(pfd, szTitle);
+                pfd->SetTitle(szTitle);
 
                 // Convert double-null filter to COMDLG_FILTERSPEC
                 COMDLG_FILTERSPEC filterSpec[8];
@@ -256,20 +255,20 @@ INT_PTR CALLBACK RunDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
                     ++filterCount;
                 }
                 if (filterCount > 0) {
-                    pfd->lpVtbl->SetFileTypes(pfd, (UINT)filterCount, filterSpec);
+                    pfd->SetFileTypes((UINT)filterCount, filterSpec);
                 }
 
                 if (szFile[0]) {
-                    pfd->lpVtbl->SetFileName(pfd, szFile);
+                    pfd->SetFileName(szFile);
                 }
 
-                hr = pfd->lpVtbl->Show(pfd, hwnd);
+                hr = pfd->Show(hwnd);
                 if (SUCCEEDED(hr)) {
                     IShellItem *psiResult = NULL;
-                    hr = pfd->lpVtbl->GetResult(pfd, &psiResult);
+                    hr = pfd->GetResult(&psiResult);
                     if (SUCCEEDED(hr)) {
                         LPWSTR pszPath = NULL;
-                        hr = psiResult->lpVtbl->GetDisplayName(psiResult, SIGDN_FILESYSPATH, &pszPath);
+                        hr = psiResult->GetDisplayName(SIGDN_FILESYSPATH, &pszPath);
                         if (SUCCEEDED(hr) && pszPath) {
                             StringCchCopy(szFile, COUNTOF(szFile), pszPath);
                             CoTaskMemFree(pszPath);
@@ -280,10 +279,10 @@ INT_PTR CALLBACK RunDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
                             }
                             SetDlgItemText(hwnd,IDC_COMMANDLINE,szFile);
                         }
-                        psiResult->lpVtbl->Release(psiResult);
+                        psiResult->Release();
                     }
                 }
-                pfd->lpVtbl->Release(pfd);
+                pfd->Release();
             }
 
             PostMessage(hwnd,WM_NEXTDLGCTL,1,0);
@@ -1176,13 +1175,13 @@ INT_PTR CALLBACK ProgPageProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
                 IID_IFileOpenDialog, (void **)&pfd);
             if (SUCCEEDED(hr)) {
                 DWORD dwOptions = 0;
-                pfd->lpVtbl->GetOptions(pfd, &dwOptions);
-                pfd->lpVtbl->SetOptions(pfd, dwOptions
+                pfd->GetOptions(&dwOptions);
+                pfd->SetOptions(dwOptions
                     | FOS_FILEMUSTEXIST | FOS_NOCHANGEDIR | FOS_DONTADDTORECENT
                     | FOS_PATHMUSTEXIST | FOS_SHAREAWARE | FOS_NODEREFERENCELINKS
                     | FOS_FORCEFILESYSTEM);
 
-                pfd->lpVtbl->SetTitle(pfd, szTitle);
+                pfd->SetTitle(szTitle);
 
                 // Convert double-null filter to COMDLG_FILTERSPEC
                 COMDLG_FILTERSPEC filterSpec[8];
@@ -1197,20 +1196,20 @@ INT_PTR CALLBACK ProgPageProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
                     ++filterCount;
                 }
                 if (filterCount > 0) {
-                    pfd->lpVtbl->SetFileTypes(pfd, (UINT)filterCount, filterSpec);
+                    pfd->SetFileTypes((UINT)filterCount, filterSpec);
                 }
 
                 if (szFile[0]) {
-                    pfd->lpVtbl->SetFileName(pfd, szFile);
+                    pfd->SetFileName(szFile);
                 }
 
-                hr = pfd->lpVtbl->Show(pfd, hwnd);
+                hr = pfd->Show(hwnd);
                 if (SUCCEEDED(hr)) {
                     IShellItem *psiResult = NULL;
-                    hr = pfd->lpVtbl->GetResult(pfd, &psiResult);
+                    hr = pfd->GetResult(&psiResult);
                     if (SUCCEEDED(hr)) {
                         LPWSTR pszPath = NULL;
-                        hr = psiResult->lpVtbl->GetDisplayName(psiResult, SIGDN_FILESYSPATH, &pszPath);
+                        hr = psiResult->GetDisplayName(SIGDN_FILESYSPATH, &pszPath);
                         if (SUCCEEDED(hr) && pszPath) {
                             StrCpyN(tchBuf, pszPath, COUNTOF(tchBuf));
                             CoTaskMemFree(pszPath);
@@ -1221,10 +1220,10 @@ INT_PTR CALLBACK ProgPageProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
                             }
                             SetDlgItemText(hwnd,IDC_QUICKVIEW,tchBuf);
                         }
-                        psiResult->lpVtbl->Release(psiResult);
+                        psiResult->Release();
                     }
                 }
-                pfd->lpVtbl->Release(pfd);
+                pfd->Release();
             }
 
             PostMessage(hwnd,WM_NEXTDLGCTL,1,0);
@@ -2657,13 +2656,13 @@ INT_PTR CALLBACK FindTargetDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lPar
                 IID_IFileOpenDialog, (void **)&pfd);
             if (SUCCEEDED(hr)) {
                 DWORD dwOptions = 0;
-                pfd->lpVtbl->GetOptions(pfd, &dwOptions);
-                pfd->lpVtbl->SetOptions(pfd, dwOptions
+                pfd->GetOptions(&dwOptions);
+                pfd->SetOptions(dwOptions
                     | FOS_FILEMUSTEXIST | FOS_NOCHANGEDIR | FOS_DONTADDTORECENT
                     | FOS_PATHMUSTEXIST | FOS_SHAREAWARE | FOS_NODEREFERENCELINKS
                     | FOS_FORCEFILESYSTEM);
 
-                pfd->lpVtbl->SetTitle(pfd, szTitle);
+                pfd->SetTitle(szTitle);
 
                 // Convert double-null filter to COMDLG_FILTERSPEC
                 COMDLG_FILTERSPEC filterSpec[8];
@@ -2678,20 +2677,20 @@ INT_PTR CALLBACK FindTargetDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lPar
                     ++filterCount;
                 }
                 if (filterCount > 0) {
-                    pfd->lpVtbl->SetFileTypes(pfd, (UINT)filterCount, filterSpec);
+                    pfd->SetFileTypes((UINT)filterCount, filterSpec);
                 }
 
                 if (szFile[0]) {
-                    pfd->lpVtbl->SetFileName(pfd, szFile);
+                    pfd->SetFileName(szFile);
                 }
 
-                hr = pfd->lpVtbl->Show(pfd, hwnd);
+                hr = pfd->Show(hwnd);
                 if (SUCCEEDED(hr)) {
                     IShellItem *psiResult = NULL;
-                    hr = pfd->lpVtbl->GetResult(pfd, &psiResult);
+                    hr = pfd->GetResult(&psiResult);
                     if (SUCCEEDED(hr)) {
                         LPWSTR pszPath = NULL;
-                        hr = psiResult->lpVtbl->GetDisplayName(psiResult, SIGDN_FILESYSPATH, &pszPath);
+                        hr = psiResult->GetDisplayName(SIGDN_FILESYSPATH, &pszPath);
                         if (SUCCEEDED(hr) && pszPath) {
                             StrCpyN(tchBuf, pszPath, COUNTOF(tchBuf));
                             CoTaskMemFree(pszPath);
@@ -2703,11 +2702,11 @@ INT_PTR CALLBACK FindTargetDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lPar
                             }
                             SetDlgItemText(hwnd,IDC_TARGETPATH,tchBuf);
                         }
-                        psiResult->lpVtbl->Release(psiResult);
+                        psiResult->Release();
                     }
                 }
 
-                pfd->lpVtbl->Release(pfd);
+                pfd->Release();
             }
 
             // set focus to edit control

@@ -79,7 +79,7 @@ try {
     if (!$end.Success) { throw 'Missing SetWindowAppUserModelID end' }
     $appUserModel = $source.Substring($start, $body + $end.Index + 1 - $start)
     Set-Content -LiteralPath (Join-Path $temp 'AppUserModel.inc') -Encoding utf8 -Value $appUserModel
-    & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl $flags /std:c++20 /EHsc /I`"$temp`" `"$PSScriptRoot\TestAppUserModel.cpp`" /Fe:TestAppUserModel.exe /link /OPT:REF ole32.lib uuid.lib user32.lib"
+    & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl $flags /std:c++20 /EHsc /I`"$temp`" `"$PSScriptRoot\TestAppUserModel.cpp`" `"$PSScriptRoot\TestAppUserModelFakes.cpp`" /Fe:TestAppUserModel.exe /link /OPT:REF ole32.lib uuid.lib user32.lib"
     if ($LASTEXITCODE -ne 0) { throw 'AppUserModel test build failed' }
     & (Join-Path $temp 'TestAppUserModel.exe')
     if ($LASTEXITCODE -ne 0) { throw 'AppUserModel tests failed' }

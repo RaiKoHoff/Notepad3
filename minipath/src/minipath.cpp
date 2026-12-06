@@ -19,7 +19,6 @@
 #endif
 #define VC_EXTRALEAN 1
 #define WIN32_LEAN_AND_MEAN 1
-#define CINTERFACE
 #include <windows.h>
 #include <commctrl.h>
 #include <shlobj.h>
@@ -697,12 +696,12 @@ static BOOL _MiniPathSaveFileDlg(HWND hwnd, LPWSTR szFile, int cchFile,
     }
 
     DWORD dwOpts = 0;
-    pfd->lpVtbl->GetOptions(pfd, &dwOpts);
-    pfd->lpVtbl->SetOptions(pfd, dwOpts | FOS_OVERWRITEPROMPT | FOS_PATHMUSTEXIST |
+    pfd->GetOptions(&dwOpts);
+    pfd->SetOptions(dwOpts | FOS_OVERWRITEPROMPT | FOS_PATHMUSTEXIST |
                             FOS_NOCHANGEDIR | FOS_DONTADDTORECENT | FOS_NODEREFERENCELINKS);
 
     if (lpTitle && *lpTitle) {
-        pfd->lpVtbl->SetTitle(pfd, lpTitle);
+        pfd->SetTitle(lpTitle);
     }
 
     // Convert double-null-terminated filter string to COMDLG_FILTERSPEC
@@ -728,7 +727,7 @@ static BOOL _MiniPathSaveFileDlg(HWND hwnd, LPWSTR szFile, int cchFile,
                     p += lstrlenW(p) + 1;
                     ++i;
                 }
-                pfd->lpVtbl->SetFileTypes(pfd, (UINT)count, spec);
+                pfd->SetFileTypes((UINT)count, spec);
                 LocalFree(spec);
             }
         }
@@ -738,36 +737,36 @@ static BOOL _MiniPathSaveFileDlg(HWND hwnd, LPWSTR szFile, int cchFile,
         IShellItem *psi = NULL;
         if (SUCCEEDED(SHCreateItemFromParsingName(lpInitialDir, NULL,
                 IID_IShellItem, (void **)&psi))) {
-            pfd->lpVtbl->SetFolder(pfd, psi);
-            psi->lpVtbl->Release(psi);
+            pfd->SetFolder(psi);
+            psi->Release();
         }
     }
 
     if (szFile[0]) {
         LPCWSTR fn = PathFindFileName(szFile);
         if (fn && *fn) {
-            pfd->lpVtbl->SetFileName(pfd, fn);
+            pfd->SetFileName(fn);
         }
     }
 
     BOOL result = FALSE;
 
-    hr = pfd->lpVtbl->Show(pfd, hwnd);
+    hr = pfd->Show(hwnd);
 
     if (SUCCEEDED(hr)) {
         IShellItem *psi = NULL;
-        if (SUCCEEDED(pfd->lpVtbl->GetResult(pfd, &psi))) {
+        if (SUCCEEDED(pfd->GetResult(&psi))) {
             LPWSTR path = NULL;
-            if (SUCCEEDED(psi->lpVtbl->GetDisplayName(psi, SIGDN_FILESYSPATH, &path))) {
+            if (SUCCEEDED(psi->GetDisplayName(SIGDN_FILESYSPATH, &path))) {
                 lstrcpyn(szFile, path, cchFile);
                 CoTaskMemFree(path);
                 result = TRUE;
             }
-            psi->lpVtbl->Release(psi);
+            psi->Release();
         }
     }
 
-    pfd->lpVtbl->Release(pfd);
+    pfd->Release();
     return result;
 }
 

@@ -13,7 +13,6 @@
 *                                                                             *
 *                                                                             *
 *******************************************************************************/
-#define CINTERFACE
 #include "Helpers.h"
 
 #include <windowsx.h>
@@ -7940,43 +7939,43 @@ static bool _ShowFileOpenDialog(
     }
 
     DWORD dwOptions = 0;
-    pfd->lpVtbl->GetOptions(pfd, &dwOptions);
-    pfd->lpVtbl->SetOptions(pfd, dwOptions | dwFosOptions);
+    pfd->GetOptions(&dwOptions);
+    pfd->SetOptions(dwOptions | dwFosOptions);
 
     COMDLG_FILTERSPEC *filterSpec = NULL;
     int const filterCount = _ConvertFilterStrToSpec(lpFilter, &filterSpec);
     if (filterCount > 0) {
-        pfd->lpVtbl->SetFileTypes(pfd, (UINT)filterCount, filterSpec);
+        pfd->SetFileTypes((UINT)filterCount, filterSpec);
     }
 
     if (lpDefExt && *lpDefExt) {
-        pfd->lpVtbl->SetDefaultExtension(pfd, lpDefExt);
+        pfd->SetDefaultExtension(lpDefExt);
     }
 
     if (lpInitialDir && *lpInitialDir) {
         IShellItem *psiDir = NULL;
         if (SUCCEEDED(SHCreateItemFromParsingName(lpInitialDir, NULL,
                 IID_IShellItem, (void **)&psiDir))) {
-            pfd->lpVtbl->SetFolder(pfd, psiDir);
-            psiDir->lpVtbl->Release(psiDir);
+            pfd->SetFolder(psiDir);
+            psiDir->Release();
         }
     }
 
     if (!filePath.empty()) {
         LPCWSTR fileName = Path_FindFileNamePath(filePath.c_str());
         if (fileName && *fileName) {
-            pfd->lpVtbl->SetFileName(pfd, fileName);
+            pfd->SetFileName(fileName);
         }
     }
 
-    hr = pfd->lpVtbl->Show(pfd, hwndOwner);
+    hr = pfd->Show(hwndOwner);
 
     if (SUCCEEDED(hr)) {
         IShellItem *psiResult = NULL;
-        hr = pfd->lpVtbl->GetResult(pfd, &psiResult);
+        hr = pfd->GetResult(&psiResult);
         if (SUCCEEDED(hr) && psiResult) {
             LPWSTR pszPath = NULL;
-            hr = psiResult->lpVtbl->GetDisplayName(psiResult, SIGDN_FILESYSPATH, &pszPath);
+            hr = psiResult->GetDisplayName(SIGDN_FILESYSPATH, &pszPath);
             if (SUCCEEDED(hr) && pszPath) {
                 try {
                     std::wstring selectedPath(pszPath);
@@ -7993,7 +7992,7 @@ static bool _ShowFileOpenDialog(
                 error = hr == E_OUTOFMEMORY ? ERROR_OUTOFMEMORY : ERROR_GEN_FAILURE;
             }
             CoTaskMemFree(pszPath);
-            psiResult->lpVtbl->Release(psiResult);
+            psiResult->Release();
         } else {
             error = hr == E_OUTOFMEMORY ? ERROR_OUTOFMEMORY : ERROR_GEN_FAILURE;
         }
@@ -8002,7 +8001,7 @@ static bool _ShowFileOpenDialog(
     if (filterSpec) {
         FreeMem(filterSpec);
     }
-    pfd->lpVtbl->Release(pfd);
+    pfd->Release();
     if (error != ERROR_SUCCESS) {
         InfoBoxLastError(L"OpenFileDlg", error);
     }
@@ -8034,43 +8033,43 @@ static bool _ShowFileSaveDialog(
     }
 
     DWORD dwOptions = 0;
-    pfd->lpVtbl->GetOptions(pfd, &dwOptions);
-    pfd->lpVtbl->SetOptions(pfd, dwOptions | dwFosOptions);
+    pfd->GetOptions(&dwOptions);
+    pfd->SetOptions(dwOptions | dwFosOptions);
 
     COMDLG_FILTERSPEC *filterSpec = NULL;
     int const filterCount = _ConvertFilterStrToSpec(lpFilter, &filterSpec);
     if (filterCount > 0) {
-        pfd->lpVtbl->SetFileTypes(pfd, (UINT)filterCount, filterSpec);
+        pfd->SetFileTypes((UINT)filterCount, filterSpec);
     }
 
     if (lpDefExt && *lpDefExt) {
-        pfd->lpVtbl->SetDefaultExtension(pfd, lpDefExt);
+        pfd->SetDefaultExtension(lpDefExt);
     }
 
     if (lpInitialDir && *lpInitialDir) {
         IShellItem *psiDir = NULL;
         if (SUCCEEDED(SHCreateItemFromParsingName(lpInitialDir, NULL,
                 IID_IShellItem, (void **)&psiDir))) {
-            pfd->lpVtbl->SetFolder(pfd, psiDir);
-            psiDir->lpVtbl->Release(psiDir);
+            pfd->SetFolder(psiDir);
+            psiDir->Release();
         }
     }
 
     if (!filePath.empty()) {
         LPCWSTR fileName = Path_FindFileNamePath(filePath.c_str());
         if (fileName && *fileName) {
-            pfd->lpVtbl->SetFileName(pfd, fileName);
+            pfd->SetFileName(fileName);
         }
     }
 
-    hr = pfd->lpVtbl->Show(pfd, hwndOwner);
+    hr = pfd->Show(hwndOwner);
 
     if (SUCCEEDED(hr)) {
         IShellItem *psiResult = NULL;
-        hr = pfd->lpVtbl->GetResult(pfd, &psiResult);
+        hr = pfd->GetResult(&psiResult);
         if (SUCCEEDED(hr) && psiResult) {
             LPWSTR pszPath = NULL;
-            hr = psiResult->lpVtbl->GetDisplayName(psiResult, SIGDN_FILESYSPATH, &pszPath);
+            hr = psiResult->GetDisplayName(SIGDN_FILESYSPATH, &pszPath);
             if (SUCCEEDED(hr) && pszPath) {
                 try {
                     std::wstring selectedPath(pszPath);
@@ -8087,7 +8086,7 @@ static bool _ShowFileSaveDialog(
                 error = hr == E_OUTOFMEMORY ? ERROR_OUTOFMEMORY : ERROR_GEN_FAILURE;
             }
             CoTaskMemFree(pszPath);
-            psiResult->lpVtbl->Release(psiResult);
+            psiResult->Release();
         } else {
             error = hr == E_OUTOFMEMORY ? ERROR_OUTOFMEMORY : ERROR_GEN_FAILURE;
         }
@@ -8096,7 +8095,7 @@ static bool _ShowFileSaveDialog(
     if (filterSpec) {
         FreeMem(filterSpec);
     }
-    pfd->lpVtbl->Release(pfd);
+    pfd->Release();
     if (error != ERROR_SUCCESS) {
         InfoBoxLastError(L"SaveFileDlg", error);
     }

@@ -1,4 +1,3 @@
-#define CINTERFACE
 #include <windows.h>
 #include <shellapi.h>
 #include <shlobj.h>
