@@ -1173,12 +1173,6 @@
     <ClInclude Include="uchardet\uchardet\src\nsUTF8Prober.h" />
     <ClInclude Include="uchardet\uchardet\src\prmem.h" />
     <ClInclude Include="uchardet\uchardet\src\uchardet.h" />
-    <ClInclude Include="uthash\utarray.h" />
-    <ClInclude Include="uthash\uthash.h" />
-    <ClInclude Include="uthash\utlist.h" />
-    <ClInclude Include="uthash\utringbuffer.h" />
-    <ClInclude Include="uthash\utstack.h" />
-    <ClInclude Include="uthash\utstring.h" />
     <ClInclude Include="Config\Config.h" />
     <ClInclude Include="Config\SimpleIni.h" />
     <ClInclude Include="DarkMode\DarkMode.h" />

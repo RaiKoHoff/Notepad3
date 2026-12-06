@@ -224,6 +224,34 @@ static int TestSortLineOrder(void)
     return 0;
 }
 
+static bool AutoCWords(const std::vector<const char*>& input, bool ignoreCase, const std::vector<std::string>& expected)
+{
+    std::vector<std::string> words;
+    for (const char* word : input) {
+        TestInsertAutoCWord(words, word, strlen(word), ignoreCase);
+    }
+    return words == expected;
+}
+
+static int TestAutoCompleteWords(void)
+{
+    // ignore-case order (SC_ORDER_PRESORTED): case variants stay, the latest first; exact repeats are dropped
+    CHECK(AutoCWords({ "apple", "Apple", "apple", "Apple" }, true, { "Apple", "apple" }));
+    CHECK(AutoCWords({ "beta", "Alpha", "alpha", "gamma", "Beta", "beta", "alpha" }, true, { "alpha", "Alpha", "Beta", "beta", "gamma" }));
+    // case-sensitive order without repeats
+    CHECK(AutoCWords({ "beta", "Alpha", "alpha", "beta" }, false, { "alpha", "Alpha", "beta" }));
+
+    std::vector<std::string> words;
+    CHECK(TestInsertAutoCWord(words, "word", 4, true) && !TestInsertAutoCWord(words, "word", 4, true));
+    CHECK(!TestInsertAutoCWord(words, "", 0, true) && words.size() == 1);
+    // the length bounds the word, and an embedded NUL ends it
+    CHECK(TestInsertAutoCWord(words, "wordy", 3, true) && words[0] == "wor");
+    CHECK(!TestInsertAutoCWord(words, "wor\0d", 5, true));
+    std::string const longWord(300, 'x');
+    CHECK(TestInsertAutoCWord(words, longWord.c_str(), longWord.size(), true) && words.back().size() == 239);
+    return 0;
+}
+
 static int TestShuffle(void)
 {
     WCHAR first[] = L"first", second[] = L"second", third[] = L"third";
@@ -294,7 +322,7 @@ static int TestTimestamp(void)
 
 int main(void)
 {
-    if (TestEOL() || TestNumbers() || TestSelection() || TestLogicalSort() || TestLogicalOrdering() || TestSortLineOrder() || TestShuffle() || TestCChars() || TestTimestamp()) return 1;
+    if (TestEOL() || TestNumbers() || TestSelection() || TestLogicalSort() || TestLogicalOrdering() || TestSortLineOrder() || TestShuffle() || TestAutoCompleteWords() || TestCChars() || TestTimestamp()) return 1;
     puts("Edit helper checks passed");
     return 0;
 }

@@ -44,7 +44,7 @@ Notepad3 is a Windows-only Win32 C/C++ text editor built on Scintilla/Lexilla, d
 ## Libraries and external tools
 
 - `scintilla\` and `lexilla\`, each with NP3 patch records in its `np3_patches` folder and offline documentation in its `doc` folder. Read their current [Scintilla](../../scintilla/version.txt) and [Lexilla](../../lexilla/version.txt) version files instead of relying on copied version numbers.
-- `scintilla\pcre2\` ([version](../../scintilla/pcre2/version.txt)), `src\uchardet\`, `src\tinyexprcpp\`, `src\uthash\`, and `src\crypto\` (Rijndael/SHA-256 for AES-256).
+- `scintilla\pcre2\` ([version](../../scintilla/pcre2/version.txt)), `src\uchardet\`, `src\tinyexprcpp\`, and `src\crypto\` (Rijndael/SHA-256 for AES-256).
 - grepWin is external and is not built from source. Pre-built executables are in `grepWin\portables\`; language files are in `grepWin\translations\`.
   - Runtime lookup in `src\Dialogs.cpp`: `Settings2.GrepWinPath` → `<ModuleDir>\grepWin\grepWin-x{64,86}_portable.exe` → `%APPDATA%\Rizonesoft\Notepad3\grepWin\`.
   - `grepWinLangFileName[]` and `grepWinLangFileNamePortableApps[]` in `MuiLanguage.cpp` pair locales with `.lang` filenames.

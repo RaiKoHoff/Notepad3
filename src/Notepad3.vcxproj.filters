@@ -16,9 +16,6 @@
     <Filter Include="Source Files\StyleLexers">
       <UniqueIdentifier>{82f9cc2d-9173-4af4-8967-5fd2e5f8aef7}</UniqueIdentifier>
     </Filter>
-    <Filter Include="Source Files\uthash">
-      <UniqueIdentifier>{24604833-5c1e-421c-813a-34c6a48bf6f9}</UniqueIdentifier>
-    </Filter>
     <Filter Include="Source Files\uchardet">
       <UniqueIdentifier>{552b0328-5242-47b6-927a-4b5f787f3979}</UniqueIdentifier>
     </Filter>
@@ -595,24 +592,6 @@
     </ClInclude>
     <ClInclude Include="uchardet\uchardet\src\uchardet.h">
       <Filter>Source Files\uchardet</Filter>
-    </ClInclude>
-    <ClInclude Include="uthash\utstring.h">
-      <Filter>Source Files\uthash</Filter>
-    </ClInclude>
-    <ClInclude Include="uthash\utstack.h">
-      <Filter>Source Files\uthash</Filter>
-    </ClInclude>
-    <ClInclude Include="uthash\utringbuffer.h">
-      <Filter>Source Files\uthash</Filter>
-    </ClInclude>
-    <ClInclude Include="uthash\utlist.h">
-      <Filter>Source Files\uthash</Filter>
-    </ClInclude>
-    <ClInclude Include="uthash\uthash.h">
-      <Filter>Source Files\uthash</Filter>
-    </ClInclude>
-    <ClInclude Include="uthash\utarray.h">
-      <Filter>Source Files\uthash</Filter>
     </ClInclude>
     <ClInclude Include="uchardet\uchardet\src\prmem.h">
       <Filter>Source Files\uchardet</Filter>

@@ -62,7 +62,6 @@
 #include "FindReplace.h"
 #include "Notepad3.h"
 #include "MuiLanguage.h"
-#include "uthash/utstack.h"
 
 #include "DarkMode/DarkMode.h"
 
@@ -432,21 +431,17 @@ bool SaveIniFileCache(LPCWSTR iniPath)
 //  OpenSettingsFile()
 //
 
-typedef struct iniOpen_t {
-    CHAR fctname[80];
-    struct iniOpen_t* next;
-} iniOpen_t;
-
-static iniOpen_t * s_pOpenStackHead = NULL; /* important- initialize to NULL! */
-static bool s_bIFCReadOnly = true;
+// The depth cannot fail to grow. Openers pass string literals; their names feed only the Debug nesting check.
+static LPCSTR s_OpenStackNames[8] = { NULL };
+static int    s_iOpenStackDepth = 0;
+static bool   s_bIFCReadOnly = true;
 
 static inline void pushStackHead(LPCSTR fctname)
 {
-    auto* pOpenBy = (iniOpen_t*)AllocMem(sizeof(iniOpen_t), HEAP_ZERO_MEMORY);
-    if (pOpenBy) {
-        StringCchCopyA(pOpenBy->fctname, COUNTOF(pOpenBy->fctname), fctname);
-        STACK_PUSH(s_pOpenStackHead, pOpenBy);
+    if (s_iOpenStackDepth < (int)COUNTOF(s_OpenStackNames)) {
+        s_OpenStackNames[s_iOpenStackDepth] = fctname;
     }
+    ++s_iOpenStackDepth;
 }
 
 bool OpenSettingsFile(LPCSTR fctname)
@@ -478,10 +473,11 @@ bool OpenSettingsFile(LPCSTR fctname)
 static inline void popCheckStackHead(LPCSTR fctname)
 {
     UNREFERENCED_PARAMETER(fctname); // NDEBUG mode
-    iniOpen_t* pOpenBy = NULL;
-    STACK_POP(s_pOpenStackHead, pOpenBy);
-    assert(StrCmpA(fctname, pOpenBy->fctname) == 0);
-    FreeMem(pOpenBy);
+    if (s_iOpenStackDepth <= 0) {
+        return;
+    }
+    --s_iOpenStackDepth;
+    assert((s_iOpenStackDepth >= (int)COUNTOF(s_OpenStackNames)) || (StrCmpA(fctname, s_OpenStackNames[s_iOpenStackDepth]) == 0));
 }
 
 bool CloseSettingsFile(LPCSTR fctname, bool bSaveSettings)
@@ -489,10 +485,10 @@ bool CloseSettingsFile(LPCSTR fctname, bool bSaveSettings)
     UNREFERENCED_PARAMETER(fctname);
 
     if (!IsIniFileCached()) {
-        assert(STACK_EMPTY(s_pOpenStackHead));
+        assert(s_iOpenStackDepth == 0);
         return false;
     }
-    assert(!STACK_EMPTY(s_pOpenStackHead));
+    assert(s_iOpenStackDepth > 0);
     popCheckStackHead(fctname);
 
     if (Globals.bCanSaveIniFile) {
@@ -502,7 +498,7 @@ bool CloseSettingsFile(LPCSTR fctname, bool bSaveSettings)
         }
 
         bool bSaved = false;
-        if (STACK_EMPTY(s_pOpenStackHead)) {
+        if (s_iOpenStackDepth == 0) {
             if (!s_bIFCReadOnly) {
                 bSaved = SaveIniFileCache(Paths.IniFile.c_str());
             }
@@ -510,7 +506,7 @@ bool CloseSettingsFile(LPCSTR fctname, bool bSaveSettings)
         }
         return bSaved;
     }
-    assert(STACK_EMPTY(s_pOpenStackHead));
+    assert(s_iOpenStackDepth == 0);
     return false;
 }
 

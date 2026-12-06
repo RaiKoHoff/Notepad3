@@ -339,13 +339,11 @@ typedef struct CmdMessageQueue_t {
     UINT  cmd;
     WPARAM wparam;
     LPARAM lparam;
-    LONG64                    delay;
-    struct CmdMessageQueue_t* next;
-    struct CmdMessageQueue_t* prev;
+    LONG64 delay;
 
 } CmdMessageQueue_t;
 
-#define MESSAGE_QUEUE_INIT(hwnd,cmd,wp,lp)  { (hwnd), (cmd), MAKEWPARAM((wp), 1), ((LPARAM)(DWORD)(lp)), -1, NULL, NULL }
+#define MESSAGE_QUEUE_INIT(hwnd,cmd,wp,lp)  { (hwnd), (cmd), MAKEWPARAM((wp), 1), ((LPARAM)(DWORD)(lp)), -1 }
 #define MQ_WM_CMD_INIT(hw,wp,lp)            MESSAGE_QUEUE_INIT((hw), WM_COMMAND, (wp), (lp))
 
 // --------------------------------------------------------------------------

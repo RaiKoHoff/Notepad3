@@ -1,6 +1,7 @@
 #include <windows.h>
 #include <shlobj.h>
 #include <strsafe.h>
+#include <cassert>
 #include <cstdio>
 #include <new>
 #include <stdexcept>
@@ -91,6 +92,12 @@ static bool TestSave(bool) { ++saves; return true; }
 static LONG TestMessage(UINT, LPCWSTR, UINT, ...) { ++warnings; return IDYES; }
 static bool TestYes(LONG answer) { return LOWORD(answer) == IDYES; }
 static DWORD TestError(LPCWSTR, DWORD error) { ++errors; reportedError = error; return error; }
+static bool cached;
+static int cacheLoads, cacheSaves;
+static bool TestIsCached() { return cached; }
+static bool TestResetCache() { cached = false; return true; }
+static bool TestLoadCache(LPCWSTR) { ++cacheLoads; cached = true; return true; }
+static bool TestSaveCache(LPCWSTR) { ++cacheSaves; return true; }
 
 #define _CheckAndSetIniFile TestCheck
 #define _LoadRedirectDefaultDirectory TestLoadRedirect
@@ -109,6 +116,10 @@ static DWORD TestError(LPCWSTR, DWORD error) { ++errors; reportedError = error; 
 #define IsYesOkay TestYes
 #define InfoBoxLastError TestError
 #define SetEnvironmentVariableW TestSetEnvironmentVariable
+#define IsIniFileCached TestIsCached
+#define ResetIniFileCache TestResetCache
+#define LoadIniFileCache TestLoadCache
+#define SaveIniFileCache TestSaveCache
 #define IDS_MUI_CREATEINI_FAIL 1
 #define IDS_MUI_INIFILE_READONLY 2
 #define IDS_MUI_SAVEDSETTINGS 3
@@ -328,6 +339,29 @@ int main()
     CHECK(TestRealCreateIni(iniPath.c_str(), &size) && size == 0);
     CHECK(DeleteFileW(iniPath.c_str()));
     realQuery = false;
+
+    // settings opener stack: nested opens share one cache; the outermost close saves once if any close asked to
+    Paths.IniFile = L"C:\\App\\Notepad3.ini";
+    createSuccess = true;
+    cached = false;
+    cacheLoads = cacheSaves = 0;
+    CHECK(OpenSettingsFile("outer") && OpenSettingsFile("inner") && cacheLoads == 1);
+    CHECK(!CloseSettingsFile("inner", true) && cached && cacheSaves == 0);
+    CHECK(CloseSettingsFile("outer", false) && !cached && cacheSaves == 1);
+    CHECK(OpenSettingsFile("readonly") && !CloseSettingsFile("readonly", false) && !cached && cacheSaves == 1);
+    // nesting deeper than the name slots still balances
+    for (int depth = 0; depth < 12; ++depth) {
+        CHECK(OpenSettingsFile("deep"));
+    }
+    for (int depth = 1; depth < 12; ++depth) {
+        CHECK(!CloseSettingsFile("deep", true) && cached);
+    }
+    CHECK(CloseSettingsFile("deep", true) && !cached && cacheSaves == 2);
+    CHECK(!CloseSettingsFile("unopened", true) && cacheSaves == 2);
+    // without a save permission nothing is written, but the stack still balances
+    createSuccess = false;
+    CHECK(OpenSettingsFile("nosave") && !CloseSettingsFile("nosave", true) && cached && cacheSaves == 2);
+    cached = false;
     std::printf("INI fallback characterization: %d failures\n", failures);
     return failures ? 1 : 0;
 }

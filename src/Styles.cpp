@@ -28,14 +28,13 @@
 #include <new>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 #include "ILexer.h"
 #include "Lexilla.h"
 #include "lexers_x/SciXLexer.h"
 #include "tinyexprcpp/np3tinyexpr.h"
 
-
-#include "uthash/utarray.h"
 
 #include "PathLib.h"
 #include "Edit.h"
@@ -5178,19 +5177,6 @@ static void _UpdateTitleText(HWND hwnd)
 }
 
 
-static void _style_copy(void* _dst, const void* _src) {
-    LPCWSTR const * src = (LPCWSTR const *)_src;
-    LPWSTR * dst = (LPWSTR *)_dst;
-    *dst = *src ? StrDup(*src) : NULL;
-}
-
-static void _style_dtor(void *_elt) {
-    LPWSTR * const elt = (LPWSTR *)_elt;
-    if (*elt) { LocalFree(*elt); }
-}
-
-static UT_icd _style_icd = { sizeof(LPWSTR), NULL, _style_copy, _style_dtor };
-
 INT_PTR CALLBACK Style_CustomizeSchemesDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam)
 {
     static HWND       hwndTV;
@@ -5204,7 +5190,7 @@ INT_PTR CALLBACK Style_CustomizeSchemesDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
     static int        iDMHighliteContrast = 75;
 
     static WCHAR      tchTmpBuffer[StyleEditBufferSize] = {L'\0'};
-    static UT_array  *pStylesBackup = NULL;
+    static std::vector<std::wstring> stylesBackup; // empty: Cancel restores nothing
 
     switch (umsg) {
     case WM_INITDIALOG: {
@@ -5214,12 +5200,6 @@ INT_PTR CALLBACK Style_CustomizeSchemesDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
         InitWindowCommon(hwnd, true);
 
         _UpdateTitleText(hwnd);
-
-        if (pStylesBackup) {
-            utarray_free(pStylesBackup);
-            pStylesBackup = NULL;
-        }
-        utarray_new(pStylesBackup, &_style_icd);
 
 #ifdef D_NP3_WIN10_DARK_MODE
         if (UseDarkMode()) {
@@ -5247,14 +5227,20 @@ INT_PTR CALLBACK Style_CustomizeSchemesDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
         SetDlgItemText(hwnd, IDC_STYLEEDIT_HELP, tchTmpBuffer);
 
         // Backup Styles
-        for (auto const pLex : g_pLexArray) {
-            LPCWSTR const pExt = pLex->szExtensions;
-            utarray_push_back(pStylesBackup, &pExt);
-            int i = 0;
-            while (pLex->Styles[i].iStyle != -1) {
-                LPCWSTR const pVal = pLex->Styles[i++].szValue;
-                utarray_push_back(pStylesBackup, &pVal);
+        stylesBackup.clear();
+        try {
+            for (auto const pLex : g_pLexArray) {
+                stylesBackup.emplace_back(pLex->szExtensions);
+                for (int i = 0; pLex->Styles[i].iStyle != -1; ++i) {
+                    stylesBackup.emplace_back(pLex->Styles[i].szValue);
+                }
             }
+        }
+        catch (const std::bad_alloc&) {
+            // without a backup, Cancel could not undo edits: close before any
+            DiagLog(L"Customize schemes backup failed: out of memory\n");
+            stylesBackup.clear();
+            PostWMCommand(hwnd, IDCANCEL);
         }
 
         hwndTV    = GetDlgItem(hwnd, IDC_STYLELIST);
@@ -5452,10 +5438,7 @@ CASE_WM_CTLCOLOR_SET:
         DeleteBitmapButton(hwnd, IDC_NEXTSTYLE);
 
         // free old backup
-        if (pStylesBackup) {
-            utarray_free(pStylesBackup);
-            pStylesBackup = NULL;
-        }
+        std::vector<std::wstring>().swap(stylesBackup);
 
         if (hFontTitle) {
             DeleteObject(hFontTitle);
@@ -5846,18 +5829,17 @@ CASE_WM_CTLCOLOR_SET:
                 _ApplyDialogItemText(hwnd, pCurrentLexer, pCurrentStyle, iCurStyleIdx, bIsStyleSelected);
 
                 // Restore Styles from Backup
-                LPWSTR * pStyle = (LPWSTR*)utarray_front(pStylesBackup);
+                size_t iBackup = 0;
                 for (auto const pLex : g_pLexArray) {
-                    StringCchCopy(pLex->szExtensions, COUNTOF(pLex->szExtensions), *pStyle);
-                    pStyle = (LPWSTR*)utarray_next(pStylesBackup, (void*)pStyle);
-                    int i = 0;
-                    while (pStyle && (pLex->Styles[i].iStyle != -1)) {
+                    if (iBackup >= stylesBackup.size()) {
+                        break;
+                    }
+                    StringCchCopy(pLex->szExtensions, COUNTOF(pLex->szExtensions), stylesBackup[iBackup++].c_str());
+                    for (int i = 0; (iBackup < stylesBackup.size()) && (pLex->Styles[i].iStyle != -1); ++i) {
                         // normalize
                         tchTmpBuffer[0] = L'\0'; // clear
-                        Style_CopyStyles_IfNotDefined(*pStyle, tchTmpBuffer, COUNTOF(tchTmpBuffer));
+                        Style_CopyStyles_IfNotDefined(stylesBackup[iBackup++].c_str(), tchTmpBuffer, COUNTOF(tchTmpBuffer));
                         StringCchCopy(pLex->Styles[i].szValue, COUNTOF(pLex->Styles[i].szValue), tchTmpBuffer);
-                        ++i;
-                        pStyle = (LPWSTR*)utarray_next(pStylesBackup, (void*)pStyle);
                     }
                 }
                 Style_ResetCurrentLexer(Globals.hwndEdit);

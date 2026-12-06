@@ -55,7 +55,6 @@
 #include "Styles.h"
 #include "Dialogs.h"
 #include "crypto/crypto.h"
-#include "uthash/utlist.h"
 #include "Encoding.h"
 #include "FindReplace.h"
 #include "VersionEx.h"
@@ -425,32 +424,17 @@ void EnableDocChangeNotification(const int evm)
 //  Delay Message Queue Handling  (TODO: MultiThreading)
 //
 
-static CmdMessageQueue_t* MessageQueue = NULL;
+static std::vector<CmdMessageQueue_t> MessageQueue; // entries stay queued; a delay of -1 is idle
 
 // ----------------------------------------------------------------------------
 
-static int msgcmp(void* mqc1, void* mqc2)
+static bool _MQ_IsSameCmd(const CmdMessageQueue_t& mqc1, const CmdMessageQueue_t& mqc2)
 {
-    const CmdMessageQueue_t* const pMQC1 = (CmdMessageQueue_t*)mqc1;
-    const CmdMessageQueue_t* const pMQC2 = (CmdMessageQueue_t*)mqc2;
-
-    if ((pMQC1->cmd == pMQC2->cmd)
-        && (pMQC1->hwnd == pMQC2->hwnd)
-        && (pMQC1->wparam == pMQC2->wparam) // command
-        && (pMQC1->lparam == pMQC2->lparam) // true/false
-    ) {
-        return 0; // equal
-    }
-    return 1;
+    return (mqc1.cmd == mqc2.cmd)
+        && (mqc1.hwnd == mqc2.hwnd)
+        && (mqc1.wparam == mqc2.wparam)  // command
+        && (mqc1.lparam == mqc2.lparam); // true/false
 }
-
-//~static int sortcmp(void *mqc1, void *mqc2) {
-//~
-//~    const CmdMessageQueue_t *const pMQC1 = (CmdMessageQueue_t *)mqc1;
-//~    const CmdMessageQueue_t *const pMQC2 = (CmdMessageQueue_t *)mqc2;
-//~
-//~    return (pMQC1->delay - pMQC2->delay);
-//~}
 
 // ----------------------------------------------------------------------------
 
@@ -468,15 +452,16 @@ static void _MQ_AppendCmd(CmdMessageQueue_t* const pMsgQCmd, LONG64 cycles)
 
     cycles = clampll(cycles, 0, _MQ_ms2cycl(60000));
 
-    CmdMessageQueue_t* pmqc = NULL;
-    DL_SEARCH(MessageQueue, pmqc, pMsgQCmd, msgcmp);
+    auto const pmqc = std::find_if(MessageQueue.begin(), MessageQueue.end(),
+                                   [pMsgQCmd](const CmdMessageQueue_t& mqc) { return _MQ_IsSameCmd(mqc, *pMsgQCmd); });
 
-    if (!pmqc) { // NOT found, create one
-        pmqc = (CmdMessageQueue_t*)AllocMem(sizeof(CmdMessageQueue_t), HEAP_ZERO_MEMORY);
-        if (pmqc) {
-            *pmqc = *pMsgQCmd;
-            pmqc->delay = cycles;
-            DL_APPEND(MessageQueue, pmqc);
+    if (pmqc == MessageQueue.end()) { // NOT found, create one
+        try {
+            MessageQueue.push_back(*pMsgQCmd);
+            MessageQueue.back().delay = cycles;
+        }
+        catch (const std::bad_alloc&) {
+            DiagLog(L"Message queue append failed: out of memory\n");
         }
     } else {
         if ((pmqc->delay > 0) && (cycles > 0)) {
@@ -488,20 +473,7 @@ static void _MQ_AppendCmd(CmdMessageQueue_t* const pMsgQCmd, LONG64 cycles)
     if (0 == cycles) {
         PostMessage(pMsgQCmd->hwnd, pMsgQCmd->cmd, pMsgQCmd->wparam, pMsgQCmd->lparam);
     }
-    //~DL_SORT(MessageQueue, sortcmp); // next scheduled first
 }
-// ----------------------------------------------------------------------------
-
-/* not used yet
-static void _MQ_DropAll()
-{
-    CmdMessageQueue_t *pmqc = NULL;
-    DL_FOREACH(MessageQueue, pmqc)
-    {
-        pmqc->delay = -1;
-    }
-}
-*/
 // ----------------------------------------------------------------------------
 
 
@@ -517,13 +489,12 @@ static void CALLBACK MQ_ExecuteNext(HWND hwnd, UINT uMsg, UINT_PTR idEvent, DWOR
     UNREFERENCED_PARAMETER(idEvent); // must be IDT_TIMER_MRKALL
     UNREFERENCED_PARAMETER(dwTime);  // This is the value returned by the GetTickCount() function
 
-    CmdMessageQueue_t* pmqc = NULL;
-    DL_FOREACH(MessageQueue, pmqc) {
-        if (pmqc->delay >= 0) {
-            --(pmqc->delay);  // count down
+    for (CmdMessageQueue_t& mqc : MessageQueue) {
+        if (mqc.delay >= 0) {
+            --(mqc.delay);  // count down
         }
-        if (pmqc->delay == 0) {
-            PostMessage(pmqc->hwnd, pmqc->cmd, pmqc->wparam, pmqc->lparam);
+        if (mqc.delay == 0) {
+            PostMessage(mqc.hwnd, mqc.cmd, mqc.wparam, mqc.lparam);
         }
     }
 }
@@ -1209,12 +1180,7 @@ static void _CleanUpResources(const HWND hwnd, bool bIsInitialized)
         Globals.pStdDarkModeIniStyles = NULL;
     }
 
-    CmdMessageQueue_t* pmqc = NULL;
-    CmdMessageQueue_t* dummy = NULL;
-    DL_FOREACH_SAFE(MessageQueue, pmqc, dummy) {
-        DL_DELETE(MessageQueue, pmqc);
-        FreeMem(pmqc);
-    }
+    MessageQueue.clear();
 
     StopFileWatch(hwnd);
 

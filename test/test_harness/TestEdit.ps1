@@ -19,7 +19,9 @@ try {
     if (!$sortLine.Success) { throw 'Missing SORTLINE' }
     $sortOrder = [regex]::Match($source, '(?ms)^enum SortOrderMask \{.*?^\};')
     if (!$sortOrder.Success) { throw 'Missing SortOrderMask' }
-    $functions = foreach ($name in @('EditReplaceSelection', 'EditDetectEOLMode', '_BumpUInt', '_ParseUInt32', '_ModifyDec', '_ModifyHex', '_ModifyBin', 'CmpStd', 'CmpStdI', 'CmpLexicographical', 'CmpStdLogical', '_SortLines', '_ReplaceCCharsInUndo', '_EditCChars', 'EditEscapeCChars', 'EditUnescapeCChars', 'EditUpdateTimestamps')) {
+    $autoCWordLen = [regex]::Match($source, '(?m)^#define _MAX_AUTOC_WORD_LEN .*$')
+    if (!$autoCWordLen.Success) { throw 'Missing _MAX_AUTOC_WORD_LEN' }
+    $functions = foreach ($name in @('EditReplaceSelection', 'EditDetectEOLMode', '_BumpUInt', '_ParseUInt32', '_ModifyDec', '_ModifyHex', '_ModifyBin', 'CmpStd', 'CmpStdI', 'CmpLexicographical', 'CmpStdLogical', '_SortLines', '_InsertAutoCWord', '_ReplaceCCharsInUndo', '_EditCChars', 'EditEscapeCChars', 'EditUnescapeCChars', 'EditUpdateTimestamps')) {
         $start = [regex]::Match($source, "(?m)^(?:static\s+)?(?:unsigned int|void|bool|int)\s+$name\(")
         if (!$start.Success) { throw "Missing $name" }
         $body = $source.IndexOf('{', $start.Index)
@@ -36,6 +38,7 @@ try {
         'void operator delete(void* p, size_t) noexcept { free(p); }',
         $sortLine.Value,
         $sortOrder.Value,
+        $autoCWordLen.Value,
         'GLOBALS_T Globals = {}; SETTINGS2_T Settings2{};',
         'void TestInitTimestamp(void) { Globals.hwndEdit = (HWND)1; StringCchCopyW(Settings2.TimeStampRegEx, COUNTOF(Settings2.TimeStampRegEx), L"timestamp-regular-expression"); }',
         'void TestFailTimestampAllocation(int allocation) { failTimestampAllocation = allocation; }',
@@ -47,6 +50,7 @@ try {
         'bool TestModifyHex(const char* s, bool inc, char* out, size_t size) { return _ModifyHex(s, inc, out, size); }',
         'bool TestModifyBin(const char* s, bool inc, char* out, size_t size) { return _ModifyBin(s, inc, out, size); }',
         'int TestLogicalCompare(wchar_t* a, wchar_t* ka, wchar_t* b, wchar_t* kb, bool reverse) { SORTLINE x = { a, ka }, y = { b, kb }; return reverse ? CmpStdLogical(&y, &x) : CmpStdLogical(&x, &y); }',
+        'bool TestInsertAutoCWord(std::vector<std::string>& words, const char* word, size_t length, bool ignoreCase) { return _InsertAutoCWord(words, word, length, ignoreCase); }',
         'void TestSortLines(wchar_t** lines, const int* keyOffsets, int count, int mode, bool descending) { static const int modes[] = { 0, SORT_NOCASE, SORT_LOGICAL, SORT_LEXICOGRAPH }; int const flags = (mode == TEST_SORT_SHUFFLE) ? SORT_SHUFFLE : (modes[mode] | (descending ? SORT_DESCENDING : SORT_ASCENDING)); SORTLINE sorted[16] = {}; if (count > (int)COUNTOF(sorted)) abort(); for (int i = 0; i < count; ++i) { sorted[i].pwszLine = lines[i]; sorted[i].pwszSortEntry = (lines[i] && keyOffsets) ? lines[i] + keyOffsets[i] : lines[i]; } _SortLines(sorted, count, flags); for (int i = 0; i < count; ++i) { lines[i] = sorted[i].pwszLine; } }'
     )
     Set-Content -LiteralPath $selection -Value $selectionSource -Encoding utf8

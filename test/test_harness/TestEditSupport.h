@@ -6,6 +6,8 @@
 #include <stdlib.h>
 #include <shlwapi.h>
 #include <wchar.h>
+#include <string>
+#include <vector>
 
 #define COUNTOF(ar) ARRAYSIZE(ar)
 static __forceinline DocLn max_ln(DocLn x, DocLn y) { return x < y ? y : x; }
@@ -37,6 +39,7 @@ int TestLogicalCompare(wchar_t* line1, wchar_t* key1, wchar_t* line2, wchar_t* k
 enum TestSortMode { TEST_SORT_STD, TEST_SORT_NOCASE, TEST_SORT_LOGICAL, TEST_SORT_LEXICOGRAPH, TEST_SORT_SHUFFLE };
 // keyOffsets (or NULL) gives each line's sort-column start; sorts lines in place
 void TestSortLines(wchar_t** lines, const int* keyOffsets, int count, int mode, bool descending);
+bool TestInsertAutoCWord(std::vector<std::string>& words, const char* word, size_t length, bool ignoreCase);
 bool Sci_IsMultiOrRectangleSelection(void);
 LONG InfoBoxLng(UINT type, LPCWSTR setting, UINT id, ...);
 void DiagLog(LPCWSTR format, ...);

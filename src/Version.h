@@ -67,7 +67,6 @@
 #define VERSION_PCRE2                  L"PCRE2 v" _W(_STRG(PCRE2_VER))
 #define VERSION_UCHARDET               L"UChardet v" _W(_STRG(UCHARDET_VER))
 #define VERSION_TINYEXPR               L"TinyExpr v" _W(_STRG(TINYEXPR_VER))
-#define VERSION_UTHASH                 L"UTHash v" _W(_STRG(UTHASH_VER))
 
 // ============================================================================
 

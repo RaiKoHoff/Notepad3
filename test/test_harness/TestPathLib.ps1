@@ -65,6 +65,13 @@ try {
     }
     # The real CreateIniFile is tested under its own name; the redirect keeps the harness's fake.
     $fallbackFunctions[1] = $fallbackFunctions[1].Replace('bool CreateIniFile(', 'static bool TestRealCreateIni(')
+    $stackStart = $config.IndexOf('static LPCSTR s_OpenStackNames', [StringComparison]::Ordinal)
+    $closeStart = $config.IndexOf('bool CloseSettingsFile(', [StringComparison]::Ordinal)
+    if ($stackStart -lt 0 -or $closeStart -lt $stackStart) { throw 'Missing settings opener stack' }
+    $closeBody = $config.IndexOf('{', $closeStart)
+    $closeEnd = [regex]::Match($config.Substring($closeBody), '(?m)^}')
+    if (!$closeEnd.Success) { throw 'Missing CloseSettingsFile end' }
+    $fallbackFunctions += $config.Substring($stackStart, $closeBody + $closeEnd.Index + 1 - $stackStart)
     Set-Content -LiteralPath (Join-Path $temp 'IniFallback.inc') -Encoding utf8 -Value ($fallbackFunctions -join "`n")
     & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl $flags /std:c++20 /EHsc /I`"$temp`" `"$PSScriptRoot\TestIniFallback.cpp`" PathLib.obj TestPathLibCpp.obj /Fe:TestIniFallback.exe /link /OPT:REF shell32.lib shlwapi.lib ole32.lib uuid.lib user32.lib"
     if ($LASTEXITCODE -ne 0) { throw 'INI fallback test build failed' }

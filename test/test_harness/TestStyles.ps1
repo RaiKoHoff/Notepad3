@@ -17,7 +17,7 @@ try {
     $source = Get-Content -LiteralPath $StylesSource -Raw
     $registry = [regex]::Match($source, '(?ms)^static PEDITLEXER g_pLexArray\[\] = \{.*?^\};')
     if (!$registry.Success) { throw 'Missing lexer registry' }
-    $functions = foreach ($name in @('Style_StrHasAttributeEx', 'Style_StrHasAttribute', 'Style_SniffShebang', 'Style_MatchLexer', 'Style_WildcardMatchLexer', '_style_copy', '_style_dtor')) {
+    $functions = foreach ($name in @('Style_StrHasAttributeEx', 'Style_StrHasAttribute', 'Style_SniffShebang', 'Style_MatchLexer', 'Style_WildcardMatchLexer')) {
         $start = [regex]::Match($source, "(?m)^(?:static\s+)?(?:__forceinline\s+)?(?:bool|void|PEDITLEXER)\s+$name\(")
         if (!$start.Success) { throw "Missing $name" }
         $body = $source.IndexOf('{', $start.Index)
@@ -28,9 +28,7 @@ try {
     $selection = Join-Path $temp ('StyleSelection' + [IO.Path]::GetExtension($StylesSource))
     $selectionSource = @(
         '#include "Helpers.h"', '#include "Styles.h"',
-        $registry.Value, ($functions -join "`n"),
-        'LPWSTR Style_TestCopy(LPCWSTR input) { LPWSTR output = NULL; _style_copy(&output, &input); return output; }',
-        'void Style_TestFree(LPWSTR* value) { _style_dtor(value); }'
+        $registry.Value, ($functions -join "`n")
     )
     Set-Content -LiteralPath $selection -Value $selectionSource -Encoding utf8
     $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"

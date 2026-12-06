@@ -6,8 +6,6 @@
 PEDITLEXER Style_SniffShebang(char* text);
 PEDITLEXER Style_MatchLexer(LPCWSTR match, bool checkNames);
 PEDITLEXER Style_WildcardMatchLexer(LPCWSTR fileName);
-LPWSTR Style_TestCopy(LPCWSTR input);
-void Style_TestFree(LPWSTR* value);
 
 static int failures;
 #define CHECK(expr) do { if (!(expr)) { fprintf(stderr, "line %d: %s\n", __LINE__, #expr); ++failures; } } while (0)
@@ -36,16 +34,6 @@ int main(void)
     CHECK(Style_WildcardMatchLexer(L"legacy") == NULL);
     CHECK(Style_WildcardMatchLexer(L"unknown.zzz") == NULL);
     CHECK(Style_WildcardMatchLexer(L"") == NULL);
-
-    WCHAR original[] = L"style";
-    LPWSTR copy = Style_TestCopy(original);
-    CHECK(copy && copy != original && wcscmp(copy, original) == 0);
-    original[0] = L'S';
-    CHECK(copy && wcscmp(copy, L"style") == 0);
-    Style_TestFree(&copy);
-    copy = Style_TestCopy(NULL);
-    CHECK(copy == NULL);
-    Style_TestFree(&copy);
 
     if (failures) return 1;
     puts("Styles selection tests passed.");

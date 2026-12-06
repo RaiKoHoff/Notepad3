@@ -25,8 +25,6 @@
 #include <assert.h>
 #include <algorithm>
 
-#include "uthash/utarray.h"
-
 #include "Encoding.h"
 #include "MuiLanguage.h"
 
