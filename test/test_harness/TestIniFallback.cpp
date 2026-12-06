@@ -56,7 +56,7 @@ static bool TestRelativeText(LPCWSTR) { return relative; }
 static DWORD TestRelativeToAppText(std::wstring&, bool, bool, bool) { return relativeSuccess ? ERROR_SUCCESS : ERROR_OUTOFMEMORY; }
 static DWORD TestCanonicalizeText(std::wstring&, LPCWSTR) { return ERROR_SUCCESS; }
 static LPCWSTR normalizedValue;
-static DWORD TestNormalizeText(std::wstring& path, LPCWSTR, bool, bool)
+static DWORD TestNormalizeText(std::wstring& path, LPCWSTR, bool, bool, bool)
 {
     if (normalizedValue) { path = normalizedValue; }
     return ERROR_SUCCESS;

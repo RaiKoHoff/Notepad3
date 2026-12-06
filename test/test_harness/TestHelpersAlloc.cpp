@@ -100,7 +100,7 @@ bool TestCanonicalizeEx(WCHAR* path, size_t capacity, LPCWSTR base)
 
 int TestComparePaths(LPCWSTR first, LPCWSTR second, LPCWSTR base, bool normalize)
 {
-    return Path_StrgComparePathText(first, second, base, normalize);
+    return Path_StrgComparePathText(first, second, base, normalize, false);
 }
 
 static bool failNextNew;

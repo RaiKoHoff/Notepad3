@@ -953,7 +953,7 @@ static DWORD _NormalizeStartupPath(std::wstring& destination, LPCWSTR text, LPCW
     assert(text && base);
     try {
         std::wstring path(text);
-        DWORD const error = Path_NormalizeText(path, base, true, searchPathIfRelative);
+        DWORD const error = Path_NormalizeText(path, base, true, searchPathIfRelative, Settings.ResolveToUNCPaths);
         if (error != ERROR_SUCCESS) { return error; }
         if (*text && path.empty()) { return ERROR_OUTOFMEMORY; }
         destination.swap(path);
@@ -1990,7 +1990,7 @@ static BOOL CALLBACK _EnumWndProc2(HWND hwnd, LPARAM lParam)
             }
             try {
                 std::wstring candidate(wchFileName);
-                DWORD const error = Path_NormalizeText(candidate, Paths.WorkingDirectory.c_str(), true, false);
+                DWORD const error = Path_NormalizeText(candidate, Paths.WorkingDirectory.c_str(), true, false, Settings.ResolveToUNCPaths);
                 if (error != ERROR_SUCCESS) {
                     lookup->error = error;
                     return FALSE;
@@ -2024,7 +2024,7 @@ static InstanceLookupResult FindOtherInstance(HWND* phwnd, LPCWSTR path)
     InstanceLookup lookup{};
     try {
         lookup.path.assign(path);
-        DWORD const error = Path_NormalizeText(lookup.path, Paths.WorkingDirectory.c_str(), true, false);
+        DWORD const error = Path_NormalizeText(lookup.path, Paths.WorkingDirectory.c_str(), true, false, Settings.ResolveToUNCPaths);
         if (error != ERROR_SUCCESS) {
             InfoBoxLastError(L"FindOtherInstance", error);
             return InstanceLookupResult::Failed;
@@ -2352,7 +2352,7 @@ HWND InitInstance(const HINSTANCE hInstance, int nCmdShow)
             if (s_IsThisAnElevatedRelaunch && !s_argFilePath.empty()) {
                 try {
                     originalPath.assign(s_argFilePath);
-                    (void)Path_NormalizeText(originalPath, Paths.WorkingDirectory.c_str(), true, false);
+                    (void)Path_NormalizeText(originalPath, Paths.WorkingDirectory.c_str(), true, false, Settings.ResolveToUNCPaths);
                 }
                 catch (const std::bad_alloc&) {
                     InfoBoxLastError(L"Relaunch", ERROR_OUTOFMEMORY);
@@ -4523,8 +4523,8 @@ static void _PruneOldDropSnapshots(DWORD maxAgeSecs)
         }
         // Never delete our own currently-loaded snapshot, nor one whose comparison failed.
         int order = 0;
-        if (Path_StrgComparePathText(file.c_str(), Paths.CurrentFile.c_str(), NULL, false) != 0 &&
-            Path_ComparePathText(file.c_str(), Paths.CurrentFile.c_str(), Paths.ModuleDirectory.c_str(), &order) == ERROR_SUCCESS &&
+        if (Path_StrgComparePathText(file.c_str(), Paths.CurrentFile.c_str(), NULL, false, Settings.ResolveToUNCPaths) != 0 &&
+            Path_ComparePathText(file.c_str(), Paths.CurrentFile.c_str(), Paths.ModuleDirectory.c_str(), Settings.ResolveToUNCPaths, &order) == ERROR_SUCCESS &&
             order != 0) {
             Path_DeleteFilePath(file.c_str());
         }
@@ -4570,7 +4570,7 @@ static bool _RegisterDropSnapshot(LPCWSTR path)
     }
     for (const std::wstring& registered : s_dropSnapshots) {
         int order = 0;
-        DWORD const error = Path_ComparePathText(registered.c_str(), path, Paths.ModuleDirectory.c_str(), &order);
+        DWORD const error = Path_ComparePathText(registered.c_str(), path, Paths.ModuleDirectory.c_str(), Settings.ResolveToUNCPaths, &order);
         if (error != ERROR_SUCCESS) {
             SetLastError(error);
             return false;
@@ -4607,8 +4607,8 @@ static void _CleanupDropSnapshots(bool dropAll)
         int order = 0;
         bool const keep = !dropAll &&
                           !Paths.CurrentFile.empty() &&
-                          (Path_StrgComparePathText(path, Paths.CurrentFile.c_str(), NULL, false) == 0 ||
-                           Path_ComparePathText(path, Paths.CurrentFile.c_str(), Paths.ModuleDirectory.c_str(), &order) != ERROR_SUCCESS ||
+                          (Path_StrgComparePathText(path, Paths.CurrentFile.c_str(), NULL, false, Settings.ResolveToUNCPaths) == 0 ||
+                           Path_ComparePathText(path, Paths.CurrentFile.c_str(), Paths.ModuleDirectory.c_str(), Settings.ResolveToUNCPaths, &order) != ERROR_SUCCESS ||
                            order == 0);
         if (keep) {
             ++i;
@@ -4819,7 +4819,7 @@ LRESULT MsgDropFiles(HWND hwnd, WPARAM wParam, LPARAM lParam)
                 }
             } else {
                 bool const sameFile = (Path_StrgComparePathText(effective, Paths.CurrentFile.c_str(),
-                                                                 Paths.ModuleDirectory.c_str(), true) == 0);
+                                                                 Paths.ModuleDirectory.c_str(), true, Settings.ResolveToUNCPaths) == 0);
                 bool const spawnThis = bForceNew || (i > 0);
                 if (spawnThis) {
                     if (spawned >= cap) {
@@ -9791,7 +9791,7 @@ static DWORD _PrepareFileUrlTooltip(const char* url, DocPos length, std::wstring
         }
         std::wstring path(candidate);
         // Normalization is best-effort; it reports only allocation failures.
-        DWORD const error = Path_NormalizeText(path, Paths.WorkingDirectory.c_str(), true, false);
+        DWORD const error = Path_NormalizeText(path, Paths.WorkingDirectory.c_str(), true, false, Settings.ResolveToUNCPaths);
         if (error != ERROR_SUCCESS) { return error; }
         output.swap(path);
         return ERROR_SUCCESS;
@@ -13262,7 +13262,7 @@ static bool _FileLoad(LPCWSTR path, const FileLoadFlags fLoadFlags, const DocPos
     }
     // best-effort
     try {
-        (void)Path_NormalizeText(openPath, Paths.WorkingDirectory.c_str(), true, Flags.bSearchPathIfRelative);
+        (void)Path_NormalizeText(openPath, Paths.WorkingDirectory.c_str(), true, Flags.bSearchPathIfRelative, Settings.ResolveToUNCPaths);
     }
     catch (const std::bad_alloc&) {
         DiagLog(L"FileLoad path normalization failed: out of memory\n");
@@ -13271,7 +13271,7 @@ static bool _FileLoad(LPCWSTR path, const FileLoadFlags fLoadFlags, const DocPos
         DiagLog(L"FileLoad path normalization failed: length limit exceeded\n");
     }
 
-    if (!bReloadFile && Path_StrgComparePathText(openPath.c_str(), Paths.CurrentFile.c_str(), Paths.WorkingDirectory.c_str(), true) == 0) {
+    if (!bReloadFile && Path_StrgComparePathText(openPath.c_str(), Paths.CurrentFile.c_str(), Paths.WorkingDirectory.c_str(), true, Settings.ResolveToUNCPaths) == 0) {
         return false;
     }
     if (!bReloadFile && Flags.bSingleFileInstance) {
@@ -13429,7 +13429,7 @@ static bool _FileLoad(LPCWSTR path, const FileLoadFlags fLoadFlags, const DocPos
         }
 
         // consistent settings file handling (if loaded in editor)
-        Flags.bSettingsFileSoftLocked = (Path_StrgComparePathText(openPath.c_str(), Paths.IniFile.c_str(), Paths.WorkingDirectory.c_str(), true) == 0);
+        Flags.bSettingsFileSoftLocked = (Path_StrgComparePathText(openPath.c_str(), Paths.IniFile.c_str(), Paths.WorkingDirectory.c_str(), true, Settings.ResolveToUNCPaths) == 0);
 
         // the .LOG feature ... (initial open only)
         if (!bReloadFile && IsFileVarLogFile()) {
@@ -13917,7 +13917,7 @@ bool FileSave(FileSaveFlags fSaveFlags)
                 if (!(fSaveFlags & FSF_SaveCopy)) {
                     // normalize for consistency with FileLoad (resolve long names, real path); best-effort
                     try {
-                        (void)Path_NormalizeText(filePath, Paths.WorkingDirectory.c_str(), true, false);
+                        (void)Path_NormalizeText(filePath, Paths.WorkingDirectory.c_str(), true, false, Settings.ResolveToUNCPaths);
                     }
                     catch (const std::bad_alloc&) {
                         DiagLog(L"Save As path normalization failed: out of memory\n");

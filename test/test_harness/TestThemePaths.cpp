@@ -98,8 +98,8 @@ static BOOL TestCheckMenu(HMENU, UINT, UINT, UINT, UINT) { return TRUE; }
 static void TestResetLexer(HWND) {}
 static void TestUpdateMargins(bool) {}
 static void TestUpdateUI(HWND) {}
-static int TestComparePaths(LPCWSTR, LPCWSTR, LPCWSTR, bool) { return 1; }
-static DWORD TestNormalizeText(std::wstring&, LPCWSTR, bool, bool) { return ERROR_SUCCESS; }
+static int TestComparePaths(LPCWSTR, LPCWSTR, LPCWSTR, bool, bool) { return 1; }
+static DWORD TestNormalizeText(std::wstring&, LPCWSTR, bool, bool, bool) { return ERROR_SUCCESS; }
 static HANDLE TestCreateFileText(LPCWSTR, DWORD, DWORD, LPSECURITY_ATTRIBUTES, DWORD disposition, DWORD, HANDLE) {
     creationDisposition = disposition;
     concurrentFileTruncated = disposition == CREATE_ALWAYS;

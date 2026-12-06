@@ -9,7 +9,7 @@ Every runner compiles production code (a whole unit or extracted functions) into
 | Runner | Not covered |
 |---|---|
 | Encoding detection | The editor load path and the real UCHARDET models; see [Encoding diagnostics and tests](../domain/encoding-diagnostics-and-tests.md#regression-coverage) |
-| Create directory | Paths of 248 characters or more. It uses the real file system and injects raw `SHCreateDirectoryExW` statuses; `-PathLibSource <file>` substitutes another source, such as a pre-fix copy, to show a regression failing |
+| Create directory | Paths of 248 characters or more. It uses the real file system and injects `CreateDirectoryW` statuses; `-PathLibSource <file>` substitutes another source, such as a pre-fix copy, to show a regression failing |
 | Open directory | Real PathLib and file-system behaviour and environment expansion: paths and MRU are in-memory stubs |
 | Resampler | The dialog, and allocation failures other than the horizontal buffers |
 | Lexer layout, EditLexer, Styles | Scintilla calls are stubbed |

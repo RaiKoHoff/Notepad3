@@ -1228,7 +1228,7 @@ bool Style_ImportFromFile(LPCWSTR path)
     bool const bHaveFileResource = (*path != L'\0');
     bool bIsStdIniFile = false;
     if (bHaveFileResource) {
-        bIsStdIniFile = (Path_StrgComparePathText(path, Paths.IniFile.c_str(), Paths.ModuleDirectory.c_str(), true) == 0);
+        bIsStdIniFile = (Path_StrgComparePathText(path, Paths.IniFile.c_str(), Paths.ModuleDirectory.c_str(), true, Settings.ResolveToUNCPaths) == 0);
     }
 
     bool result = bIsStdIniFile ? OpenSettingsFile(__func__) : (bHaveFileResource ? LoadIniFileCache(path) : true);
@@ -1486,7 +1486,7 @@ static bool _Style_ExportToFile(LPCWSTR path, bool bForceAll, bool* preparationF
         DiagLog(L"Themes: unable to prepare theme export path\n");
         return false;
     }
-    bool const bIsStdIniFile = (Path_StrgComparePathText(exportPath.c_str(), Paths.IniFile.c_str(), Paths.ModuleDirectory.c_str(), true) == 0);
+    bool const bIsStdIniFile = (Path_StrgComparePathText(exportPath.c_str(), Paths.IniFile.c_str(), Paths.ModuleDirectory.c_str(), true, Settings.ResolveToUNCPaths) == 0);
 
     // special handling of standard .ini-file
     bool ok = false;
@@ -1499,7 +1499,7 @@ static bool _Style_ExportToFile(LPCWSTR path, bool bForceAll, bool* preparationF
     } else {
         // Normalization is best-effort: on failure the path stays as given.
         try {
-            (void)Path_NormalizeText(exportPath, Paths.WorkingDirectory.c_str(), true, false);
+            (void)Path_NormalizeText(exportPath, Paths.WorkingDirectory.c_str(), true, false, Settings.ResolveToUNCPaths);
         }
         catch (const std::bad_alloc&) {}
         catch (const std::length_error&) {}

@@ -99,11 +99,11 @@ static bool TestCopyFile(LPCWSTR source, LPCWSTR destination, bool failIfExists)
     return true;
 }
 static bool TestDeleteFilePath(LPCWSTR path) { deleted.emplace_back(path); return true; }
-static int TestCompare(LPCWSTR a, LPCWSTR b, LPCWSTR, bool)
+static int TestCompare(LPCWSTR a, LPCWSTR b, LPCWSTR, bool, bool)
 {
     return CompareStringOrdinal(a, -1, b, -1, TRUE) - CSTR_EQUAL;
 }
-static DWORD TestComparePaths(LPCWSTR a, LPCWSTR b, LPCWSTR, int* order)
+static DWORD TestComparePaths(LPCWSTR a, LPCWSTR b, LPCWSTR, bool, int* order)
 {
     if (failNormalizedCompare) { return ERROR_OUTOFMEMORY; }
     *order = CompareStringOrdinal(a, -1, b, -1, TRUE) - CSTR_EQUAL;

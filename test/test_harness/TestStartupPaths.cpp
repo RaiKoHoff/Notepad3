@@ -57,10 +57,10 @@ static int TestMruEnum(LPMRULIST, int, LPWSTR output, int capacity)
 #undef MRU_Enum
 #define MRU_Enum TestMruEnum
 static bool failNormalize;
-static DWORD TestNormalizeText(std::wstring& path, LPCWSTR base, bool realPath, bool searchPathIfRelative)
+static DWORD TestNormalizeText(std::wstring& path, LPCWSTR base, bool realPath, bool searchPathIfRelative, bool resolveUNC)
 {
     if (failNormalize) { failNormalize = false; return ERROR_OUTOFMEMORY; }
-    return Path_NormalizeText(path, base, realPath, searchPathIfRelative);
+    return Path_NormalizeText(path, base, realPath, searchPathIfRelative, resolveUNC);
 }
 #define Path_NormalizeText TestNormalizeText
 

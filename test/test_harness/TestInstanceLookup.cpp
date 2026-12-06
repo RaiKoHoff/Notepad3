@@ -29,10 +29,10 @@ void operator delete(void* memory, size_t) noexcept { std::free(memory); }
 
 static WCHAR const s_wchWndClass[] = L"Notepad3Test";
 static bool failNormalize;
-static DWORD TestNormalizeText(std::wstring& path, LPCWSTR base, bool realPath, bool searchPathIfRelative)
+static DWORD TestNormalizeText(std::wstring& path, LPCWSTR base, bool realPath, bool searchPathIfRelative, bool resolveUNC)
 {
     if (failNormalize) { failNormalize = false; return ERROR_OUTOFMEMORY; }
-    return Path_NormalizeText(path, base, realPath, searchPathIfRelative);
+    return Path_NormalizeText(path, base, realPath, searchPathIfRelative, resolveUNC);
 }
 #define Path_NormalizeText TestNormalizeText
 static std::wstring nestedPath;
@@ -115,7 +115,7 @@ int main()
     CHECK(FindOtherInstance(&found, L"") == InstanceLookupResult::NotFound && !found);
     CHECK(FindOtherInstance(&found, L"C:\\LOOKUP\\OUTER.TXT") == InstanceLookupResult::Found && found == secondWindow);
     LPCWSTR const dottedPath = L"C:\\lookup\\folder\\..\\outer.txt";
-    CHECK(Path_StrgComparePathText(dottedPath, outerPath.c_str(), Paths.WorkingDirectory.c_str(), true) == 0);
+    CHECK(Path_StrgComparePathText(dottedPath, outerPath.c_str(), Paths.WorkingDirectory.c_str(), true, false) == 0);
     CHECK(FindOtherInstance(&found, dottedPath) == InstanceLookupResult::Found && found == secondWindow);
     failFirstWindow = true;
     CHECK(FindOtherInstance(&found, outerPath.c_str()) == InstanceLookupResult::Found && found == secondWindow);

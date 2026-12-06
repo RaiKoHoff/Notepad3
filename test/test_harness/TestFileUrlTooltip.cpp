@@ -64,10 +64,10 @@ static HRESULT TestPathCreateFromUrl(LPCWSTR url, LPWSTR path, DWORD* length, DW
 }
 #define PathCreateFromUrlW TestPathCreateFromUrl
 static bool failNormalize;
-static DWORD TestNormalizeText(std::wstring& path, LPCWSTR base, bool realPath, bool searchPathIfRelative)
+static DWORD TestNormalizeText(std::wstring& path, LPCWSTR base, bool realPath, bool searchPathIfRelative, bool resolveUNC)
 {
     if (failNormalize) { failNormalize = false; return ERROR_OUTOFMEMORY; }
-    return Path_NormalizeText(path, base, realPath, searchPathIfRelative);
+    return Path_NormalizeText(path, base, realPath, searchPathIfRelative, resolveUNC);
 }
 #define Path_NormalizeText TestNormalizeText
 

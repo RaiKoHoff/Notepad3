@@ -7,7 +7,6 @@
 #include <shlwapi.h>
 #include "PathLib.h"
 
-void TestSetResolveToUNCPaths(bool value);
 void TestSetEnvMode(int mode);
 void TestSetSearchMode(int mode);
 void TestSetFinalMode(int mode);
@@ -302,9 +301,9 @@ int main()
 
     path = L"C:\\work\\folder";
     other = L"c:\\WORK\\folder";
-    CHECK(Path_StrgComparePathText(path.c_str(), other.c_str(), NULL, false) == 0);
-    CHECK(Path_StrgComparePathText(empty.c_str(), empty.c_str(), NULL, false) == -1);
-    CHECK(Path_StrgComparePathText(path.c_str(), empty.c_str(), NULL, false) == 1);
+    CHECK(Path_StrgComparePathText(path.c_str(), other.c_str(), NULL, false, false) == 0);
+    CHECK(Path_StrgComparePathText(empty.c_str(), empty.c_str(), NULL, false, false) == -1);
+    CHECK(Path_StrgComparePathText(path.c_str(), empty.c_str(), NULL, false, false) == 1);
     struct PrefixCase { LPCWSTR prefix; LPCWSTR target; bool result; } const prefixCases[] = {
         { L"C:\\folder", L"c:\\FOLDER\\child", true },
         { L"C:\\folder", L"C:\\folder2", false },
@@ -633,37 +632,37 @@ int main()
     }
     CHECK(canonicalizeReachedEnd);
     path = L"one\\..\\two.txt";
-    CHECK(Path_NormalizeText(path, base, false, false) == ERROR_SUCCESS);
+    CHECK(Path_NormalizeText(path, base, false, false, false) == ERROR_SUCCESS);
     CHECK(path == expected);
     path = L"one\\..\\two.txt";
-    CHECK(Path_StrgComparePathText(path.c_str(), expected, base, true) == 0);
-    CHECK(Path_StrgComparePathText(L"C:\\Work\\File.txt", L"c:\\work\\file.TXT", NULL, false) == 0);
-    CHECK(Path_StrgComparePathText(L"C:\\Work\\File.txt", L"C:\\Work\\Other.txt", NULL, false) < 0);
-    CHECK(Path_StrgComparePathText(L"C:\\Work\\File.txt", L"", NULL, false) > 0);
-    CHECK(Path_StrgComparePathText(L"", L"C:\\Work\\File.txt", NULL, false) < 0);
+    CHECK(Path_StrgComparePathText(path.c_str(), expected, base, true, false) == 0);
+    CHECK(Path_StrgComparePathText(L"C:\\Work\\File.txt", L"c:\\work\\file.TXT", NULL, false, false) == 0);
+    CHECK(Path_StrgComparePathText(L"C:\\Work\\File.txt", L"C:\\Work\\Other.txt", NULL, false, false) < 0);
+    CHECK(Path_StrgComparePathText(L"C:\\Work\\File.txt", L"", NULL, false, false) > 0);
+    CHECK(Path_StrgComparePathText(L"", L"C:\\Work\\File.txt", NULL, false, false) < 0);
     CHECK(Path_StrgComparePathText(L"C:\\Work\\File.txt", L"c:\\work\\file.TXT") == 0);
     // An exact match must not allocate, so it survives allocation failure.
     TestFailNew(1);
-    CHECK(Path_StrgComparePathText(L"C:\\Work\\File.txt", L"c:\\work\\file.TXT", NULL, false) == 0);
+    CHECK(Path_StrgComparePathText(L"C:\\Work\\File.txt", L"c:\\work\\file.TXT", NULL, false, false) == 0);
     CHECK(!TestNewFailed());
     TestFailNew(0);
     int order = 1;
     path = L"one\\..\\two.txt";
-    CHECK(Path_ComparePathText(path.c_str(), expected, base, &order) == ERROR_SUCCESS && order == 0);
-    CHECK(Path_ComparePathText(path.c_str(), L"C:\\Work\\Other.txt", base, &order) == ERROR_SUCCESS && order != 0);
-    CHECK(Path_ComparePathText(L"", L"C:\\Work\\File.txt", base, &order) == ERROR_SUCCESS && order < 0);
+    CHECK(Path_ComparePathText(path.c_str(), expected, base, false, &order) == ERROR_SUCCESS && order == 0);
+    CHECK(Path_ComparePathText(path.c_str(), L"C:\\Work\\Other.txt", base, false, &order) == ERROR_SUCCESS && order != 0);
+    CHECK(Path_ComparePathText(L"", L"C:\\Work\\File.txt", base, false, &order) == ERROR_SUCCESS && order < 0);
     // A failed normalization must not read as unequal; the unchecked form then compares as given.
     order = 7;
     TestFailNew(1);
-    CHECK(Path_ComparePathText(path.c_str(), expected, base, &order) == ERROR_OUTOFMEMORY && order == 7);
+    CHECK(Path_ComparePathText(path.c_str(), expected, base, false, &order) == ERROR_OUTOFMEMORY && order == 7);
     CHECK(TestNewFailed());
     TestFailNew(1);
-    CHECK(Path_StrgComparePathText(path.c_str(), expected, base, true) != 0);
+    CHECK(Path_StrgComparePathText(path.c_str(), expected, base, true, false) != 0);
     TestFailNew(0);
     path = L"%TEMP%\\subdir\\..\\item.txt";
     other = path;
-    CHECK(Path_NormalizeText(path, path.c_str(), false, false) == ERROR_SUCCESS && !path.empty());
-    CHECK(Path_NormalizeText(other, L"%TEMP%\\subdir\\..\\item.txt", false, false) == ERROR_SUCCESS && !other.empty());
+    CHECK(Path_NormalizeText(path, path.c_str(), false, false, false) == ERROR_SUCCESS && !path.empty());
+    CHECK(Path_NormalizeText(other, L"%TEMP%\\subdir\\..\\item.txt", false, false, false) == ERROR_SUCCESS && !other.empty());
     CHECK(path == other);
 
     struct RelativeCase {
@@ -776,7 +775,7 @@ int main()
     for (int mode = 1; mode <= 3; mode += 2) {
         TestSetSearchMode(mode);
         path = L"needle.txt";
-        CHECK(Path_NormalizeText(path, other.c_str(), false, true) == ERROR_SUCCESS && !path.empty());
+        CHECK(Path_NormalizeText(path, other.c_str(), false, true, false) == ERROR_SUCCESS && !path.empty());
         CHECK(TestSearchCalls() == 1);
         CHECK(path == (mode == 1 ? L"C:\\resolved\\needle.txt" : L"needle.txt"));
     }
@@ -786,7 +785,7 @@ int main()
         int const before = TestDiagnosticCount();
         if (failure == 1) TestFailLargeNew();
         if (failure == 2) TestFailLargeLength();
-        CHECK(Path_NormalizeText(path, other.c_str(), false, true) == ERROR_SUCCESS && !path.empty());
+        CHECK(Path_NormalizeText(path, other.c_str(), false, true, false) == ERROR_SUCCESS && !path.empty());
         CHECK(TestDiagnosticCount() == before + 1);
         CHECK(TestSearchCalls() == (failure == 1 || failure == 2 ? 0 : 1));
         CHECK((failure != 1 || TestNewFailed()) && (failure != 2 || TestLengthFailed()));
@@ -794,6 +793,31 @@ int main()
         CHECK(path == L"needle.txt");
     }
     TestSetSearchMode(0);
+
+    {
+        WCHAR probePattern[MAX_PATH];
+        swprintf_s(probePattern, ARRAYSIZE(probePattern), L"%sNP3%08lX*.tmp", temp, GetCurrentProcessId());
+        auto const probeLeft = [&probePattern]() {
+            WIN32_FIND_DATAW data;
+            HANDLE const find = FindFirstFileW(probePattern, &data);
+            if (find == INVALID_HANDLE_VALUE) return false;
+            FindClose(find);
+            return true;
+        };
+        CHECK(Path_IsDirectoryWritablePath(temp) && !probeLeft());
+        CHECK(!Path_IsDirectoryWritablePath(L""));
+        std::wstring const missingDir = std::wstring(temp) + L"np3-missing-" + std::to_wstring(GetCurrentProcessId());
+        CHECK(!Path_IsDirectoryWritablePath(missingDir.c_str()));
+        std::wstring const longRoot = std::wstring(temp) + L"np3-long-" + std::to_wstring(GetCurrentProcessId());
+        std::wstring longDir = longRoot;
+        while (longDir.size() < 300) longDir += L"\\long-component-name";
+        CHECK(Path_CreateDirectoryExPath(longDir.c_str()) == S_OK);
+        CHECK(Path_IsDirectoryWritablePath(longDir.c_str()));
+        for (std::wstring dir = longDir; dir.size() > longRoot.size(); dir.resize(dir.find_last_of(L'\\'))) {
+            CHECK(RemoveDirectoryW((L"\\\\?\\" + dir).c_str()));
+        }
+        CHECK(RemoveDirectoryW(longRoot.c_str()));
+    }
 
     WCHAR tempFile[MAX_PATH];
     UINT const created = GetTempFileNameW(temp, L"np3", 0, tempFile);
@@ -822,17 +846,16 @@ int main()
             CHECK(file != INVALID_HANDLE_VALUE && error == ERROR_ALREADY_EXISTS);
             if (file != INVALID_HANDLE_VALUE) CloseHandle(file);
         }
-        TestSetResolveToUNCPaths(true);
         path = tempFile;
-        CHECK(Path_NormalizeText(path, other.c_str(), false, false) == ERROR_SUCCESS && !path.empty());
+        CHECK(Path_NormalizeText(path, other.c_str(), false, false, true) == ERROR_SUCCESS && !path.empty());
         std::wstring const normalized = path;
         TestSetFinalMode(1);
-        CHECK(Path_NormalizeText(path, other.c_str(), true, false) == ERROR_SUCCESS && !path.empty());
+        CHECK(Path_NormalizeText(path, other.c_str(), true, false, true) == ERROR_SUCCESS && !path.empty());
         CHECK(TestFinalCalls() == 1 && path == L"C:\\resolved\\final.txt");
         for (int mode = 6; mode <= 7; ++mode) {
             path = tempFile;
             TestSetFinalMode(mode);
-            CHECK(Path_NormalizeText(path, other.c_str(), true, false) == ERROR_SUCCESS && !path.empty());
+            CHECK(Path_NormalizeText(path, other.c_str(), true, false, true) == ERROR_SUCCESS && !path.empty());
             CHECK(TestFinalCalls() == 1 && path == L"\\\\server\\share\\file.txt");
         }
         for (int failure = 0; failure < 4; ++failure) {
@@ -841,7 +864,7 @@ int main()
             int const before = TestDiagnosticCount();
             if (failure == 2) TestFailLargeNew();
             if (failure == 3) TestFailLargeLength();
-            CHECK(Path_NormalizeText(path, other.c_str(), true, false) == ERROR_SUCCESS && !path.empty());
+            CHECK(Path_NormalizeText(path, other.c_str(), true, false, true) == ERROR_SUCCESS && !path.empty());
             CHECK(TestDiagnosticCount() == before + 1);
             CHECK(TestFinalCalls() == (failure == 2 || failure == 3 ? 0 : 1));
             CHECK((failure != 2 || TestNewFailed()) && (failure != 3 || TestLengthFailed()));
@@ -849,9 +872,23 @@ int main()
         }
         path = tempFile;
         TestSetFinalMode(0);
-        CHECK(Path_NormalizeText(path, other.c_str(), true, false) == ERROR_SUCCESS && !path.empty());
+        CHECK(Path_NormalizeText(path, other.c_str(), true, false, true) == ERROR_SUCCESS && !path.empty());
         CHECK(TestFinalCalls() == 1 && GetFileAttributesW(path.c_str()) != INVALID_FILE_ATTRIBUTES);
-        TestSetResolveToUNCPaths(false);
+        path = tempFile;
+        TestSetFinalMode(1);
+        CHECK(Path_NormalizeText(path, other.c_str(), true, false, false) == ERROR_SUCCESS);
+        CHECK(TestFinalCalls() == 0 && path == normalized);
+        HANDLE const held = CreateFileW(tempFile, GENERIC_READ, 0, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+        CHECK(held != INVALID_HANDLE_VALUE);
+        path = tempFile;
+        TestSetFinalMode(1);
+        CHECK(Path_NormalizeText(path, other.c_str(), true, false, true) == ERROR_SUCCESS);
+        CHECK(TestFinalCalls() == 1 && path == L"C:\\resolved\\final.txt");
+        if (held != INVALID_HANDLE_VALUE) CloseHandle(held);
+        path = normalized.substr(0, normalized.find_last_of(L'\\'));
+        TestSetFinalMode(1);
+        CHECK(Path_NormalizeText(path, other.c_str(), true, false, true) == ERROR_SUCCESS);
+        CHECK(TestFinalCalls() == 1 && path == L"C:\\resolved\\final.txt");
         TestSetFinalMode(0);
         std::wstring const copyFile = std::wstring(tempFile) + L".copy";
         CHECK(Path_CopyFilePath(tempFile, copyFile.c_str(), true));

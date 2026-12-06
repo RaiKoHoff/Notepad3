@@ -6,7 +6,6 @@ PATHS_T Paths{};
 #endif
 
 void TestSetDefaultEncoding(cpi_enc_t value) { Settings.DefaultEncoding = value; }
-void TestSetResolveToUNCPaths(bool value) { Settings.ResolveToUNCPaths = value; }
 void TestSetSettingsBridgeValues(void)
 {
     Settings.DarkModeHiglightContrast = 37;

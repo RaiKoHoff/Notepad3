@@ -1238,7 +1238,7 @@ DWORD FindIniFile(bool* found)
             }
         }
 
-        (void)Path_NormalizeText(ini, Paths.ModuleDirectory.c_str(), true, false);
+        (void)Path_NormalizeText(ini, Paths.ModuleDirectory.c_str(), true, false, Settings.ResolveToUNCPaths);
         Paths.IniFile.swap(ini);
     }
     catch (const std::bad_alloc&) { return ERROR_OUTOFMEMORY; }
@@ -1261,7 +1261,7 @@ DWORD TestIniFile(bool* present)
     }
     try {
         std::wstring ini(Paths.IniFile);
-        (void)Path_NormalizeText(ini, Paths.ModuleDirectory.c_str(), true, false);
+        (void)Path_NormalizeText(ini, Paths.ModuleDirectory.c_str(), true, false, Settings.ResolveToUNCPaths);
 
         if (!_IniFileMayExist(ini.c_str())) {
             _SetIniFileFallback(ini.c_str());
@@ -1290,7 +1290,7 @@ bool CreateIniFile(LPCWSTR iniPath, DWORD* pdwFileSize_out)
     try {
         std::wstring const directory(Path_DirectoryViewText(iniPath));
         if (!directory.empty()) {
-            // Use SHCreateDirectoryExW to create all intermediate directories - fixes #5075
+            // create all intermediate directories - fixes #5075
             hr = Path_CreateDirectoryExPath(directory.c_str());
         }
     }

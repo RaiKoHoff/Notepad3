@@ -341,11 +341,12 @@ static void _LogPathFailure(LPCWSTR message)
 // apply the prefix to a copy when one is needed.
 // Gives the prefixed form of path in prefixed, or false when none applies. The prefix turns off Win32 path
 // resolution, so GetFullPathNameW first does what the unprefixed call would: '/', '.', '..' and relative paths.
-// A failed resolution leaves the path unprefixed. Can throw std::bad_alloc or std::length_error.
-static bool _LongPathPrefix(LPCWSTR path, std::wstring& prefixed)
+// A failed resolution leaves the path unprefixed; paths shorter than limit stay unprefixed too.
+// Can throw std::bad_alloc or std::length_error.
+static bool _LongPathPrefix(LPCWSTR path, std::wstring& prefixed, size_t limit = MAX_PATH_EXPLICIT)
 {
     std::wstring_view const view(path);
-    if (HasOptInToRemoveMaxPathLimit() || view.size() < MAX_PATH_EXPLICIT) {
+    if (HasOptInToRemoveMaxPathLimit() || view.size() < limit) {
         return false;
     }
     // already prefixed (\\?\...) or a device path (\\.\...)
@@ -384,12 +385,12 @@ static void _PrependLongPathPrefixText(std::wstring& path)
 // Calls call with path, long-path prefixed where needed. False, with ERROR_NOT_ENOUGH_MEMORY, when the
 // prefixed copy cannot be made; call is then not made.
 template <typename Call>
-static bool _CallWithLongPath(LPCWSTR path, Call call)
+static bool _CallWithLongPath(LPCWSTR path, Call call, size_t limit = MAX_PATH_EXPLICIT)
 {
     std::wstring prefixed;
     bool needed = false;
     try {
-        needed = path && _LongPathPrefix(path, prefixed);
+        needed = path && _LongPathPrefix(path, prefixed, limit);
     }
     catch (const std::bad_alloc&) {
         SetLastError(ERROR_NOT_ENOUGH_MEMORY);
@@ -842,7 +843,7 @@ int Path_StrgComparePathText(LPCWSTR first, LPCWSTR second)
     return _ComparePathTextOrdinal(first, -1, second, -1);
 }
 
-DWORD Path_ComparePathText(LPCWSTR first, LPCWSTR second, LPCWSTR base, int* order)
+DWORD Path_ComparePathText(LPCWSTR first, LPCWSTR second, LPCWSTR base, bool resolveUNC, int* order)
 {
     assert(first && second && order);
     if (StrIsEmptyW(first) || StrIsEmptyW(second)) {
@@ -852,8 +853,8 @@ DWORD Path_ComparePathText(LPCWSTR first, LPCWSTR second, LPCWSTR base, int* ord
     try {
         std::wstring firstText(first);
         std::wstring secondText(second);
-        DWORD error = Path_NormalizeText(firstText, base, true, false);
-        if (error == ERROR_SUCCESS) { error = Path_NormalizeText(secondText, base, true, false); }
+        DWORD error = Path_NormalizeText(firstText, base, true, false, resolveUNC);
+        if (error == ERROR_SUCCESS) { error = Path_NormalizeText(secondText, base, true, false, resolveUNC); }
         if (error != ERROR_SUCCESS) { return error; }
         *order = _ComparePathTextOrdinal(firstText.c_str(), (int)firstText.length(),
                                          secondText.c_str(), (int)secondText.length());
@@ -870,11 +871,11 @@ DWORD Path_ComparePathText(LPCWSTR first, LPCWSTR second, LPCWSTR base, int* ord
 }
 
 // A failed comparison compares the paths as given.
-int Path_StrgComparePathText(LPCWSTR first, LPCWSTR second, LPCWSTR base, bool normalize)
+int Path_StrgComparePathText(LPCWSTR first, LPCWSTR second, LPCWSTR base, bool normalize, bool resolveUNC)
 {
     assert(first && second);
     int order = 0;
-    if (normalize && Path_ComparePathText(first, second, base, &order) == ERROR_SUCCESS) {
+    if (normalize && Path_ComparePathText(first, second, base, resolveUNC, &order) == ERROR_SUCCESS) {
         return order;
     }
     return _ComparePathTextOrdinal(first, -1, second, -1);
@@ -1561,20 +1562,66 @@ HANDLE Path_FindFirstFilePath(LPCWSTR path, LPWIN32_FIND_DATAW lpFindData)
 // ----------------------------------------------------------------------------
 
 
+// Creates path and its missing parents. SHCreateDirectoryExW is limited to 248 characters even with the
+// long-path opt-in; walking back only while the parent is missing avoids parsing the root.
 HRESULT Path_CreateDirectoryExPath(LPCWSTR path)
 {
-    // SHCreateDirectoryExW returns a raw Win32 error code (not an HRESULT).
-    DWORD dwStatus = ERROR_NOT_ENOUGH_MEMORY;
-    _CallWithLongPath(path, [&](LPCWSTR longPath) { dwStatus = (DWORD)SHCreateDirectoryExW(NULL, longPath, NULL); });
+    if (StrIsEmptyW(path) || _Path_IsRelativeText(path, wcslen(path))) {
+        return HRESULT_FROM_WIN32(ERROR_BAD_PATHNAME);
+    }
+    std::wstring directory;
+    try {
+        directory.assign(path);
+    }
+    catch (const std::bad_alloc&) {
+        _LogPathFailure(L"Create directory: allocation failed\n");
+        return HRESULT_FROM_WIN32(ERROR_NOT_ENOUGH_MEMORY);
+    }
+    catch (const std::length_error&) {
+        _LogPathFailure(L"Create directory: length limit exceeded\n");
+        return HRESULT_FROM_WIN32(ERROR_NOT_ENOUGH_MEMORY);
+    }
+    size_t const full = directory.size();
+    auto const isSeparator = [&directory](size_t pos) { return directory[pos] == L'\\' || directory[pos] == L'/'; };
+    // creates directory[0, length): ERROR_SUCCESS or the Win32 error
+    auto const create = [&directory](size_t length) {
+        WCHAR const saved = directory[length];
+        directory[length] = L'\0';
+        BOOL created = FALSE;
+        SetLastError(ERROR_NOT_ENOUGH_MEMORY);
+        // unprefixed, CreateDirectoryW leaves room for an 8.3 file name: MAX_PATH - 12
+        _CallWithLongPath(directory.c_str(), [&](LPCWSTR longPath) { created = CreateDirectoryW(longPath, NULL); },
+                          MAX_PATH_EXPLICIT - 12);
+        DWORD const error = created ? ERROR_SUCCESS : GetLastError();
+        directory[length] = saved;
+        return error;
+    };
 
-    if (dwStatus == ERROR_SUCCESS) {
+    size_t length = full;
+    DWORD error = create(length);
+    while (error == ERROR_PATH_NOT_FOUND) {
+        size_t parent = length;
+        while (parent > 0 && isSeparator(parent - 1)) { --parent; }
+        while (parent > 0 && !isSeparator(parent - 1)) { --parent; }
+        if (parent == 0) { break; }
+        length = parent;
+        error = create(length);
+    }
+    while ((error == ERROR_SUCCESS || error == ERROR_ALREADY_EXISTS) && length < full) {
+        while (length < full && isSeparator(length)) { ++length; }
+        if (length == full) { break; }
+        while (length < full && !isSeparator(length)) { ++length; }
+        error = create(length);
+    }
+
+    if (error == ERROR_SUCCESS) {
         return S_OK;
     }
-    if ((dwStatus == ERROR_ALREADY_EXISTS) || (dwStatus == ERROR_FILE_EXISTS)) {
+    if (length == full && (error == ERROR_ALREADY_EXISTS || error == ERROR_FILE_EXISTS)) {
         // the same status is reported for an existing file: only a directory is "already exists"
         return HRESULT_FROM_WIN32(IsExistingDirectory(Path_GetFileAttributesPath(path)) ? ERROR_ALREADY_EXISTS : ERROR_FILE_EXISTS);
     }
-    return HRESULT_FROM_WIN32(dwStatus);
+    return HRESULT_FROM_WIN32(error);
 }
 
 // ----------------------------------------------------------------------------
@@ -1808,14 +1855,33 @@ bool Path_ResolveShortcutText(std::wstring& path)
 //
 bool Path_IsDirectoryWritablePath(LPCWSTR path)
 {
-    // try creating a temp file — tests actual write permission
-    WCHAR wchTempFile[MAX_PATH_EXPLICIT + 1] = { L'\0' };
-    bool bWritable = false;
-    _CallWithLongPath(path, [&](LPCWSTR longPath) { bWritable = GetTempFileNameW(longPath, L"NP3", 0, wchTempFile); });
-    if (bWritable) {
-        DeleteFileW(wchTempFile);
+    // create a self-deleting probe file, which tests actual write permission; GetTempFileNameW is not long-path aware
+    if (StrIsEmptyW(path)) { return false; }
+    std::wstring probe;
+    for (DWORD attempt = 0; attempt < 16; ++attempt) {
+        WCHAR name[32] = { L'\0' };
+        StringCchPrintfW(name, COUNTOF(name), L"NP3%08lX%08lX.tmp", GetCurrentProcessId(), GetTickCount() + attempt);
+        try {
+            probe.assign(path);
+        }
+        catch (const std::bad_alloc&) {
+            _LogPathFailure(L"Writable directory probe: allocation failed\n");
+            return false;
+        }
+        catch (const std::length_error&) {
+            _LogPathFailure(L"Writable directory probe: length limit exceeded\n");
+            return false;
+        }
+        if (_PathAppendText(probe, name) != ERROR_SUCCESS) { return false; }
+        HANDLE const hFile = Path_CreateFilePath(probe.c_str(), GENERIC_WRITE, 0, NULL, CREATE_NEW,
+                                                 FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, NULL);
+        if (IS_VALID_HANDLE(hFile)) {
+            CloseHandle(hFile);
+            return true;
+        }
+        if (GetLastError() != ERROR_FILE_EXISTS) { return false; }
     }
-    return bWritable;
+    return false;
 }
 // ----------------------------------------------------------------------------
 
@@ -2090,7 +2156,7 @@ static DWORD _PathCanonicalizeExText(std::wstring& path, LPCWSTR base)
 //
 // Best-effort: a failed step logs and keeps the result so far; an error only when an allocation
 // outside those steps fails, which leaves path unchanged.
-DWORD Path_NormalizeText(std::wstring& path, LPCWSTR base, bool realPath, bool searchPathIfRelative)
+DWORD Path_NormalizeText(std::wstring& path, LPCWSTR base, bool realPath, bool searchPathIfRelative, bool resolveUNC)
 {
     try {
         std::wstring candidate(path);
@@ -2147,20 +2213,21 @@ DWORD Path_NormalizeText(std::wstring& path, LPCWSTR base, bool realPath, bool s
 
             // Skip GetFinalPathNameByHandleW for drive-letter paths when UNC resolution is disabled
             bool bSkipRealPath = false;
-            if (!Settings.ResolveToUNCPaths) {
+            if (!resolveUNC) {
                 LPCWSTR const skip = _Path_SkipLPPrefixText(candidate.c_str());
                 bSkipRealPath = (skip && iswalpha(skip[0]) && skip[1] == L':');
             }
 
             if (!bSkipRealPath) {
-                // get real path name (based on version developed by zufuliu)
-                HANDLE const hFile = CreateFileW(candidate.c_str(), // file to open
-                    GENERIC_READ,                         // open for reading
-                    FILE_SHARE_READ | FILE_SHARE_WRITE,   // share anyway
-                    NULL,                                 // default security
-                    OPEN_EXISTING,                        // existing file only
-                    FILE_ATTRIBUTE_NORMAL,                // normal file
-                    NULL);                                // no attr. template
+                // get real path name (based on version developed by zufuliu); backup semantics open directories,
+                // and attribute access with full sharing opens files that others hold without read sharing
+                HANDLE const hFile = CreateFileW(candidate.c_str(),
+                    FILE_READ_ATTRIBUTES,
+                    FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                    NULL,
+                    OPEN_EXISTING,
+                    FILE_FLAG_BACKUP_SEMANTICS,
+                    NULL);
 
                 if (IS_VALID_HANDLE(hFile)) {
                     try {

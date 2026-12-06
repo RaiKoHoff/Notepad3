@@ -1,5 +1,5 @@
 #include <windows.h>
-#include <shlobj.h>
+#include <shlwapi.h>
 #include <strsafe.h>
 #include <cstdlib>
 #include <filesystem>
@@ -9,19 +9,19 @@
 #include <string>
 #include <tuple>
 
-#pragma comment(lib, "shell32.lib")
+#pragma comment(lib, "shlwapi.lib")
 
 // Exercise the production Path_CreateDirectoryExPath and its three result-checking callers
 // (extracted from the sources) against the real file system. Only PathLib helpers and UI
-// hooks are stubbed; SHCreateDirectoryExW is forwarded to the real API unless a raw Win32
-// status is injected for failures that cannot be reproduced reliably.
+// hooks are stubbed; CreateDirectoryW is forwarded to the real API unless a Win32 status is
+// injected for failures that cannot be reproduced reliably.
 
 #define PTHAPI __stdcall
 #define COUNTOF(ar) ARRAYSIZE(ar)
 #define MAX_PATH_EXPLICIT MAX_PATH
 #define IS_VALID_HANDLE(HNDL) ((HNDL) && ((HNDL) != INVALID_HANDLE_VALUE))
 
-static int g_inject = -1; // >= 0: status returned by SHCreateDirectoryExW without touching the file system
+static int g_inject = -1; // >= 0: status of every CreateDirectoryW call, without touching the file system
 static int g_createFileCalls = 0;
 static int g_infoBoxCalls = 0;
 static DWORD g_openError = 0;
@@ -49,14 +49,15 @@ void* operator new(size_t size)
 void operator delete(void* memory) noexcept { std::free(memory); }
 void operator delete(void* memory, size_t) noexcept { std::free(memory); }
 
-static int WINAPI TestSHCreateDirectoryExW(HWND hwnd, LPCWSTR path, const SECURITY_ATTRIBUTES* sa)
+static BOOL WINAPI TestCreateDirectoryW(LPCWSTR path, LPSECURITY_ATTRIBUTES sa)
 {
     if (g_inject >= 0) {
-        return g_inject;
+        SetLastError(static_cast<DWORD>(g_inject));
+        return g_inject == ERROR_SUCCESS;
     }
-    return ::SHCreateDirectoryExW(hwnd, path, sa);
+    return ::CreateDirectoryW(path, sa);
 }
-#define SHCreateDirectoryExW TestSHCreateDirectoryExW
+#define CreateDirectoryW TestCreateDirectoryW
 
 static bool Path_AppendText(std::wstring& path, LPCWSTR more) {
     if (!path.empty() && path.back() != L'\\') {
@@ -83,7 +84,7 @@ static bool IsExistingDirectory(DWORD attr) {
 }
 // Forces the prefixed temporary copy regardless of the system's long-path opt-in.
 static bool g_forceLongPathPrefix = false;
-static bool _LongPathPrefix(LPCWSTR path, std::wstring& prefixed) {
+static bool _LongPathPrefix(LPCWSTR path, std::wstring& prefixed, size_t) {
     if (!g_forceLongPathPrefix) {
         return false;
     }
@@ -91,6 +92,8 @@ static bool _LongPathPrefix(LPCWSTR path, std::wstring& prefixed) {
     return true;
 }
 static void _LogPathFailure(LPCWSTR) {}
+static bool StrIsEmptyW(LPCWSTR s) { return !s || !*s; }
+static bool _Path_IsRelativeText(LPCWSTR path, size_t) { return PathIsRelativeW(path) != FALSE; }
 static void InfoBoxLastError(LPCWSTR message, DWORD error) {
     ++g_infoBoxCalls;
     g_reportedError = error ? error : GetLastError();
@@ -190,6 +193,15 @@ int wmain()
     fs::path const newDir = root / L"new" / L"nested";
     check("created: S_OK", create(newDir.wstring()) == S_OK);
     check("created: directory exists", fs::is_directory(newDir));
+    check("trailing separator: S_OK", create((root / L"trailing" / L"dir").wstring() + L"\\") == S_OK);
+    check("trailing separator: existing directory", create((root / L"trailing" / L"dir").wstring() + L"\\") == hrExists);
+    std::wstring longDir = root.wstring();
+    while (longDir.size() < 300) { longDir += L"\\long-component-name"; }
+    g_forceLongPathPrefix = true;
+    check("long path: S_OK", create(longDir) == S_OK);
+    g_forceLongPathPrefix = false;
+    DWORD const longAttributes = GetFileAttributesW((L"\\\\?\\" + longDir).c_str());
+    check("long path: directory exists", IsExistingDirectory(longAttributes));
     check("existing directory: ERROR_ALREADY_EXISTS", create(existingDir.wstring()) == hrExists);
     check("conflicting file: ERROR_FILE_EXISTS, failure", create(conflictFile.wstring()) == hrFileExists && FAILED(hrFileExists));
     check("path below a file: failure", FAILED(create((conflictFile / L"sub").wstring())));
@@ -197,7 +209,6 @@ int wmain()
     check("illegal characters: failure", FAILED(create((root / L"a?b").wstring())));
     check("injected access denied", create(existingDir.wstring(), ERROR_ACCESS_DENIED) == HRESULT_FROM_WIN32(ERROR_ACCESS_DENIED));
     check("injected path not found", create(existingDir.wstring(), ERROR_PATH_NOT_FOUND) == HRESULT_FROM_WIN32(ERROR_PATH_NOT_FOUND));
-    check("injected cancelled", create(existingDir.wstring(), ERROR_CANCELLED) == HRESULT_FROM_WIN32(ERROR_CANCELLED));
     check("injected FILE_EXISTS on a directory", create(existingDir.wstring(), ERROR_FILE_EXISTS) == hrExists);
     check("injected FILE_EXISTS on a file", create(conflictFile.wstring(), ERROR_FILE_EXISTS) == hrFileExists);
     check("injected ALREADY_EXISTS on a file", create(conflictFile.wstring(), ERROR_ALREADY_EXISTS) == hrFileExists);
@@ -293,7 +304,7 @@ int wmain()
     check("recreate: access denied rejected", !recreate((root / L"re-denied").wstring(), ERROR_ACCESS_DENIED));
 
     std::error_code ec;
-    fs::remove_all(root, ec);
+    fs::remove_all(L"\\\\?\\" + root.wstring(), ec);
     if (failures) {
         return 1;
     }
