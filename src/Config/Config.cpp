@@ -2977,7 +2977,7 @@ static bool _MRU_FindPathChecked(LPMRULIST pmru, LPCWSTR path, int* iIndex, bool
                     complete = false;
                     break;
                 }
-                if (StringCchCompareXI(candidate.c_str(), target.c_str()) == 0) {
+                if (Path_StrgComparePathText(candidate.c_str(), target.c_str()) == 0) {
                     *found = true;
                     break;
                 }

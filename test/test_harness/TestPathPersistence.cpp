@@ -359,6 +359,9 @@ int main()
     CHECK(!already && list.iCaretPos[0] == 30 && wcscmp(list.pszItems[0], L"D:\\app\\first.txt") == 0);
     CHECK(!MRU_FindPath(&list, NULL, &index));
     CHECK(MRU_FindPath(&list, L"D:\\app\\second.txt", &index) && index == 1);
+    // Ordinal, as the file system compares: case folds beyond ASCII, a soft hyphen is not ignored.
+    CHECK(MRU_FindPath(&list, L"D:\\APP\\SECOND.TXT", &index) && index == 1);
+    CHECK(!MRU_FindPath(&list, L"D:\\app\\sec\u00ADond.txt", &index));
 
     Flags.ShellUseSystemMRU = true;
     AddFilePathToRecentDocs(L"D:\\app\\sub\\..\\first.txt");

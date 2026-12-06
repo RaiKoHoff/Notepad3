@@ -830,6 +830,13 @@ static int _ComparePathTextOrdinal(LPCWSTR first, int firstLength, LPCWSTR secon
     return CompareStringOrdinal(first, firstLength, second, secondLength, TRUE) - CSTR_EQUAL;
 }
 
+// The first count characters match under the ordinal case rule of _ComparePathTextOrdinal.
+static bool _PathTextEqualOrdinal(LPCWSTR first, LPCWSTR second, size_t count)
+{
+    int const length = static_cast<int>(count);
+    return CompareStringOrdinal(first, length, second, length, TRUE) == CSTR_EQUAL;
+}
+
 int Path_StrgComparePathText(LPCWSTR first, LPCWSTR second)
 {
     return _ComparePathTextOrdinal(first, -1, second, -1);
@@ -1303,7 +1310,7 @@ DWORD Path_IsPrefixText(LPCWSTR prefix, LPCWSTR path, bool* result)
         if (error != ERROR_SUCCESS) { return error; }
         size_t const length = prefixCopy.size();
         *result = length > 0 && pathCopy.size() >= length &&
-            _wcsnicmp(pathCopy.c_str(), prefixCopy.c_str(), length) == 0 &&
+            _PathTextEqualOrdinal(pathCopy.c_str(), prefixCopy.c_str(), length) &&
             (pathCopy.size() == length || pathCopy[length] == L'\\' || prefixCopy.back() == L'\\');
         return ERROR_SUCCESS;
     }
@@ -1323,7 +1330,7 @@ static size_t _PathCommonPrefixLength(std::wstring_view first, std::wstring_view
 {
     size_t const limit = min_s(first.size(), second.size());
     size_t cnt = 0;
-    while (cnt < limit && towupper(first[cnt]) == towupper(second[cnt])) { ++cnt; }
+    while (cnt < limit && _PathTextEqualOrdinal(&first[cnt], &second[cnt], 1)) { ++cnt; }
     return cnt;
 }
 
@@ -2251,7 +2258,7 @@ DWORD Path_RelativePathToText(std::wstring& recv, LPCWSTR from, DWORD attr_from,
         size_t const max_cmp = min_s(hfrom_len, hto_len);
         size_t i = 0;
         for (i = 0; i < max_cmp; ++i) {
-            if (_wcsnicmp(&hfrom_buf[i], &hto_buf[i], 1) != 0) {
+            if (!_PathTextEqualOrdinal(&hfrom_buf[i], &hto_buf[i], 1)) {
                 break;
             }
         }
@@ -2264,7 +2271,7 @@ DWORD Path_RelativePathToText(std::wstring& recv, LPCWSTR from, DWORD attr_from,
         size_t const lenf = (r - hfrom_buf);
         size_t const lent = (s - hto_buf);
 
-        bool const same_root = root_f && root_t && (lenf == lent) && (_wcsnicmp(hfrom_buf, hto_buf, lenf) == 0);
+        bool const same_root = root_f && root_t && (lenf == lent) && _PathTextEqualOrdinal(hfrom_buf, hto_buf, lenf);
 
         if (same_root) {
 

@@ -296,6 +296,11 @@ Stage 6 batches in recorded order. Limitations still open are tracked in the [pl
   - `HasOptInToRemoveMaxPathLimit` caches the `RtlAreLongPathsEnabled` pointer instead of its first result, so `TestPathLibEnvFaults.h` can switch the opt-in state through a `GetProcAddress` redirect; `GetFullPathNameW` is redirected too.
   - `TestLongPathPrefix` (`TestPathLibCpp.cpp`) covers drive, UNC, relative, already prefixed and short paths, a failed resolution, the opted-in state, and a wrapper call whose `/`, `.` and `..` reach the API resolved. It fails against the old source. The long-path-name fault test counts two allocations before the result buffer for a prefixed path (the resolved path and its prefixed copy), and the `TestCreateDirectory.cpp` stub follows the changed signature.
   - Release Win32/x64 `ClCompile` passed without warnings, the Debug Win32/x64 symbol check is clean, and `test\RunTests.ps1 -Suite all -Architecture x86,x64` passed all 44 runs both plain and with `-Sanitize`. The linked Notepad3 build and a real long-path run with the opt-in off remain unverified.
+- Stage 8, one comparison rule (assessment batch 6, P4), approved:
+  - `Path_IsPrefixText`, `Path_RelativePathToText` and `_PathCommonPrefixLength` compare through `_PathTextEqualOrdinal` (`CompareStringOrdinal` with case folding), the rule `Path_StrgComparePathText` already used. `_wcsnicmp` in the default "C" locale folded only ASCII, so `C:\Ärger` did not prefix `C:\ärger\child`. `_PathCommonPrefixLength` only decides whether the app folder shares its first character with Program Files.
+  - The MRU lookup (`_MRU_FindPathChecked`) compares through `Path_StrgComparePathText` instead of `StrCmpIW`. A probe showed that `StrCmpIW` reports `second.txt` and `sec<soft hyphen>ond.txt` as equal, two distinct file names on NTFS.
+  - Tests: an `Ä`/`ä` row each in the prefix and relative-path tables (both fail against the old source), and in `TestPathPersistence.cpp` an upper-case lookup that matches and a soft-hyphen lookup that must not.
+  - Release Win32/x64 `ClCompile` passed without warnings, the Debug Win32/x64 symbol check is clean, and `test\RunTests.ps1 -Suite all -Architecture x86,x64` passed all 44 runs both plain and with `-Sanitize`. The linked Notepad3 build remains unverified.
 
 ## Completed conversion and integration stages
 

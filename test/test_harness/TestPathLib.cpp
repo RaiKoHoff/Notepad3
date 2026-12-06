@@ -311,6 +311,7 @@ int main()
         { L"C:\\folder", L"C:\\folder", true },
         { L"C:\\folder\\", L"C:\\folder\\child", true },
         { L"C:\\", L"C:\\folder", true },
+        { L"C:\\\u00C4rger", L"C:\\\u00E4rger\\child", true },
         { L"C:\\folder\\..\\item", L"C:\\item\\child", true },
         { L"C:/folder", L"C:\\folder\\child", true },
         { L"C:\\longer", L"C:\\long", false },
@@ -686,7 +687,8 @@ int main()
         { L"\\\\server\\share\\one\\file", FILE_ATTRIBUTE_NORMAL, L"\\\\server\\share\\two\\file", FILE_ATTRIBUTE_NORMAL, true, L"..\\two\\file" },
         { L"relative\\one", FILE_ATTRIBUTE_NORMAL, L"relative\\two", FILE_ATTRIBUTE_NORMAL, false, L"relative\\two" },
         { L"C:\\a\\b", FILE_ATTRIBUTE_DIRECTORY, L"C:\\a\\b2\\f.txt", FILE_ATTRIBUTE_NORMAL, true, L"..\\b2\\f.txt" },
-        { L"C:\\a\\b\\c", FILE_ATTRIBUTE_DIRECTORY, L"C:\\a\\b", FILE_ATTRIBUTE_NORMAL, true, L"..\\..\\b" }
+        { L"C:\\a\\b\\c", FILE_ATTRIBUTE_DIRECTORY, L"C:\\a\\b", FILE_ATTRIBUTE_NORMAL, true, L"..\\..\\b" },
+        { L"C:\\\u00C4rger", FILE_ATTRIBUTE_DIRECTORY, L"C:\\\u00E4rger\\f.txt", FILE_ATTRIBUTE_NORMAL, true, L"f.txt" }
     };
     std::wstring relative = L"previous";
     bool sameRoot = false;
