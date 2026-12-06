@@ -513,7 +513,10 @@ bool Path_UnExpandEnvStringsText(std::wstring& path)
 // ----------------------------------------------------------------------------
 
 
+static LPCWSTR _Path_SkipRootText(LPCWSTR path, size_t length);
+
 // Resolves "." and ".." in place; the result never outgrows the input.
+// Like GetFullPathNameW, ".." never climbs above a drive or share root.
 static void _PathCanonicalizeBuffer(LPWSTR const path)
 {
     size_t const cch = wcslen(path) + 1;
@@ -521,6 +524,9 @@ static void _PathCanonicalizeBuffer(LPWSTR const path)
 
     // Replace forward slashes with backslashes
     _PathFixBackslashes(path);
+
+    LPCWSTR const rootEnd = _Path_SkipRootText(path, cch - 1);
+    size_t const rootLen = (rootEnd != path + cch - 1) ? static_cast<size_t>(rootEnd - path) : 0;
 
     // Move back to the beginning of the string
     size_t i, j, k;
@@ -548,7 +554,7 @@ static void _PathCanonicalizeBuffer(LPWSTR const path)
                         path[k++] = L'\\';
                     }
                 }
-                else if (k > 1) {
+                else if (k > 1 && k > rootLen) {
                     // Remove the final slash if necessary
                     if (path[i] == L'\0')
                         k--;
@@ -564,6 +570,9 @@ static void _PathCanonicalizeBuffer(LPWSTR const path)
                     // Append a slash if necessary
                     if (path[i] == L'\\')
                         path[k++] = L'\\';
+                }
+                else if (k <= rootLen) {
+                    // ".." at the root: drop it
                 }
                 else if (k > 1) {
                     // Search the path for the previous slash
@@ -583,7 +592,9 @@ static void _PathCanonicalizeBuffer(LPWSTR const path)
                         }
 
                         // Append a slash if necessary
-                        if (k == 0 && path[0] == L'\\')
+                        if (k < rootLen)
+                            k = rootLen;
+                        else if (k == 0 && path[0] == L'\\')
                             path[k++] = L'\\';
                         else if (path[i] == L'\\')
                             path[k++] = L'\\';
@@ -1308,7 +1319,8 @@ DWORD Path_IsPrefixText(LPCWSTR prefix, LPCWSTR path, bool* result)
         if (error != ERROR_SUCCESS) { return error; }
         size_t const length = prefixCopy.size();
         *result = length > 0 && pathCopy.size() >= length &&
-            _wcsnicmp(pathCopy.c_str(), prefixCopy.c_str(), length) == 0;
+            _wcsnicmp(pathCopy.c_str(), prefixCopy.c_str(), length) == 0 &&
+            (pathCopy.size() == length || pathCopy[length] == L'\\' || prefixCopy.back() == L'\\');
         return ERROR_SUCCESS;
     }
     catch (const std::bad_alloc&) {
@@ -2272,11 +2284,11 @@ DWORD Path_RelativePathToText(std::wstring& recv, LPCWSTR from, DWORD attr_from,
 
         if (same_root) {
 
-            // back to prev sync point
+            // back to the last separator before the first difference, which both paths share
             LPCWSTR p = &hfrom_buf[i];
             while (p > r) {
-                if ((*p == L'\\') || (*p == L'/') || (*p == L':')) {
-                    ++p; break;
+                if ((p[-1] == L'\\') || (p[-1] == L'/') || (p[-1] == L':')) {
+                    break;
                 }
                 --p;
             }

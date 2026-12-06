@@ -238,6 +238,11 @@ int main()
     CHECK(path == L"%CSIDL:MYDOCUMENTS%\\item.txt");
     CHECK(Path_AbsoluteFromAppText(path, false) == ERROR_SUCCESS);
     CHECK(path == L"D:\\users\\documents\\item.txt");
+    path = L"D:\\users\\documents-old\\item.txt";
+    CHECK(Path_RelativeToAppText(path, true, false, true) == ERROR_SUCCESS);
+    CHECK(path == L"..\\users\\documents-old\\item.txt");
+    CHECK(Path_AbsoluteFromAppText(path, false) == ERROR_SUCCESS);
+    CHECK(path == L"D:\\users\\documents-old\\item.txt");
     path = L"%CSIDL:DESKTOP%\\one\\%CSIDL:DESKTOP%";
     CHECK(Path_ExpandEnvStringsText(path));
     CHECK(path == L"D:\\users\\desktop\\one\\D:\\users\\desktop");
@@ -301,7 +306,10 @@ int main()
     CHECK(Path_StrgComparePathText(path.c_str(), empty.c_str(), NULL, false) == 1);
     struct PrefixCase { LPCWSTR prefix; LPCWSTR target; bool result; } const prefixCases[] = {
         { L"C:\\folder", L"c:\\FOLDER\\child", true },
-        { L"C:\\folder", L"C:\\folder2", true },
+        { L"C:\\folder", L"C:\\folder2", false },
+        { L"C:\\folder", L"C:\\folder", true },
+        { L"C:\\folder\\", L"C:\\folder\\child", true },
+        { L"C:\\", L"C:\\folder", true },
         { L"C:\\folder\\..\\item", L"C:\\item\\child", true },
         { L"C:/folder", L"C:\\folder\\child", true },
         { L"C:\\longer", L"C:\\long", false },
@@ -411,6 +419,24 @@ int main()
     path = L" \"C:\\folder\\\u3000\U0001f600\" ";
     CHECK(Path_CanonicalizeText(path, NULL) == ERROR_SUCCESS);
     CHECK(path == L"C:\\folder\\\u3000\U0001f600");
+    struct CanonicalCase { LPCWSTR input; LPCWSTR result; } const canonicalCases[] = {
+        { L"C:\\a\\..", L"C:\\" },
+        { L"C:\\..\\x", L"C:\\x" },
+        { L"C:\\a\\..\\..\\x", L"C:\\x" },
+        { L"C:\\.", L"C:\\" },
+        { L"C:\\a\\b\\..\\c", L"C:\\a\\c" },
+        { L"\\\\server\\share\\..\\x", L"\\\\server\\share\\x" },
+        { L"\\\\server\\share\\a\\..\\..\\x", L"\\\\server\\share\\x" },
+        { L"\\\\?\\C:\\..\\x", L"\\\\?\\C:\\x" },
+        { L"\\\\?\\UNC\\server\\share\\..\\x", L"\\\\?\\UNC\\server\\share\\x" },
+        { L"\\..\\x", L"\\x" },
+        { L"..\\x", L"..\\x" }
+    };
+    for (const auto& c : canonicalCases) {
+        path = c.input;
+        CHECK(Path_CanonicalizeText(path, NULL) == ERROR_SUCCESS);
+        CHECK(path == c.result);
+    }
     path = L"\\\\server\\share\\folder";
     CHECK(Path_IsValidUNCPath(path.c_str()));
     CHECK(!Path_IsRelativePath(path.c_str()));
@@ -657,7 +683,9 @@ int main()
         { L"\\\\server\\share\\one\\", FILE_ATTRIBUTE_DIRECTORY, L"\\\\server\\share\\two\\", FILE_ATTRIBUTE_DIRECTORY, true, L"..\\two\\" },
         { L"C:\\base\\dir", FILE_ATTRIBUTE_DIRECTORY, L"D:\\other\\file.txt", FILE_ATTRIBUTE_NORMAL, false, L"D:\\other\\file.txt" },
         { L"\\\\server\\share\\one\\file", FILE_ATTRIBUTE_NORMAL, L"\\\\server\\share\\two\\file", FILE_ATTRIBUTE_NORMAL, true, L"..\\two\\file" },
-        { L"relative\\one", FILE_ATTRIBUTE_NORMAL, L"relative\\two", FILE_ATTRIBUTE_NORMAL, false, L"relative\\two" }
+        { L"relative\\one", FILE_ATTRIBUTE_NORMAL, L"relative\\two", FILE_ATTRIBUTE_NORMAL, false, L"relative\\two" },
+        { L"C:\\a\\b", FILE_ATTRIBUTE_DIRECTORY, L"C:\\a\\b2\\f.txt", FILE_ATTRIBUTE_NORMAL, true, L"..\\b2\\f.txt" },
+        { L"C:\\a\\b\\c", FILE_ATTRIBUTE_DIRECTORY, L"C:\\a\\b", FILE_ATTRIBUTE_NORMAL, true, L"..\\..\\b" }
     };
     std::wstring relative = L"previous";
     bool sameRoot = false;

@@ -26,7 +26,7 @@ Snapshot: `cpp_dev_master`, 2026-12-05, HEAD `cf7f2a43e`. The worktree holds an 
 
 TimSort, uthash and the C-style COM calls are done, and the runners have an ASan switch. Remaining candidates last proposed:
 
-- **Stage 8 assessment batches** ([assessment](cpp-migration-stage8-assessment.md)), in its order: relative-path storage and the canonicalizer root floor first, then safe long-path prefixing.
+- **Stage 8 assessment batches** ([assessment](cpp-migration-stage8-assessment.md)), in its order: safe long-path prefixing first, then one comparison rule.
 - **`noexcept` callbacks and the always-false `max_size()` checks:** preparation for the fatal out-of-memory plan.
 - **C idioms:** `NULL` to `nullptr` first, then named casts and plain `struct`, one mechanical batch per idiom.
 
