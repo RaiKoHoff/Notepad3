@@ -85,10 +85,8 @@ WCHAR* StrCutIW(WCHAR* s,const WCHAR* pattern)
     do {
         p = StrStrIW(s,pattern);
         if (p) {
-            WCHAR* q = p + StringCchLenW(pattern,0);
-            while (*p != L'\0') {
-                *p++ = *q++;
-            }
+            const WCHAR* q = p + StringCchLenW(pattern,0);
+            while ((*p++ = *q++) != L'\0') {}
         }
     } while (p);
     return s;

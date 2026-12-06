@@ -4,7 +4,8 @@ param(
     [string]$Suite,
     [string[]]$Architecture = @('x86', 'x64'),
     [int]$ThrottleLimit = [Math]::Max(2, [Environment]::ProcessorCount / 2),
-    [switch]$IncludeWindowTests
+    [switch]$IncludeWindowTests,
+    [switch]$Sanitize
 )
 
 $ErrorActionPreference = 'Stop'
@@ -13,6 +14,18 @@ if (!$Tests -and !$Suite) { throw 'Pass -Tests <runner names> or -Suite harness|
 $Tests = @($Tests | ForEach-Object { $_ -split ',' } | ForEach-Object Trim | Where-Object { $_ })
 $Architecture = @($Architecture | ForEach-Object { $_ -split ',' } | ForEach-Object Trim | Where-Object { $_ })
 foreach ($arch in $Architecture) { if ($arch -notin 'x86', 'x64') { throw "Unknown architecture: $arch" } }
+
+if ($Sanitize) {
+    # cl.exe and link.exe append _CL_ and _LINK_ to every command line the runners issue.
+    $env:_CL_ = '/fsanitize=address /Z7'
+    $env:_LINK_ = '/DEBUG /INCREMENTAL:NO'
+    # The runners start their executables outside the vcvars shell; the two runtime DLL names differ by architecture.
+    $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+    if (!$vs) { throw 'Visual C++ build tools not found' }
+    $toolsVersion = (Get-Content -LiteralPath (Join-Path $vs 'VC\Auxiliary\Build\Microsoft.VCToolsVersion.default.txt') -TotalCount 1).Trim()
+    $toolsBin = Join-Path $vs "VC\Tools\MSVC\$toolsVersion\bin"
+    $env:PATH = "$toolsBin\Hostx64\x64;$toolsBin\Hostx86\x86;$env:PATH"
+}
 
 $folders = @{ harness = Join-Path $PSScriptRoot 'test_harness'; regression = Join-Path $PSScriptRoot 'test_regression' }
 # Runners that create Win32 windows; they need approval on a shared desktop and run serially.

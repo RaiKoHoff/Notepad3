@@ -13,7 +13,7 @@ $temp = Join-Path $tempRoot ('np3-webtemplates-' + [guid]::NewGuid())
 [void](New-Item -ItemType Directory $temp)
 try {
     $source = Get-Content $Notepad3Source -Raw
-    $helpers = foreach ($signature in @('static bool _IsFileWebTemplate(', 'static bool _CanRunWebTemplate(', 'static void _UpdateWebTemplateMenu(', 'static HRESULT _GetDefaultBrowserClass(', 'static DWORD _ExpandWebTemplateEnvironment(', 'static DWORD _AppendEncodedWebTemplateSelection(', 'static bool _FormatSelectionWebTemplate(', 'static bool _PrepareMultiSelectionWebTemplate(', 'static bool _PrepareSelectionWebTemplate(', 'static bool _PrepareWebTemplateImpl(', 'static bool _PrepareWebTemplate(', 'static bool _PrepareBrowserArguments(', 'static void _RunWebTemplateActionImpl(', 'static void _RunWebTemplateAction(')) {
+    $helpers = foreach ($signature in @('static bool _IsFileWebTemplate(', 'static bool _CanRunWebTemplate(', 'static void _UpdateWebTemplateMenu(', 'static HRESULT _GetDefaultBrowserClass(', 'static DWORD _ExpandWebTemplateEnvironment(', 'static DWORD _AppendEncodedWebTemplateSelection(', 'static bool _FormatSelectionWebTemplate(','static bool _PrepareSelectionWebTemplate(', 'static bool _PrepareWebTemplateImpl(', 'static bool _PrepareWebTemplate(', 'static bool _PrepareBrowserArguments(', 'static void _RunWebTemplateActionImpl(', 'static void _RunWebTemplateAction(')) {
         $start = $source.IndexOf($signature, [StringComparison]::Ordinal)
         if ($start -lt 0) { continue }
         $body = $source.IndexOf('{', $start)

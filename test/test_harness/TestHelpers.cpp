@@ -256,6 +256,9 @@ int main(void)
     CHECK(UnSlashCtrlW(escaped) == 5 && wcscmp(escaped, L"a\nb\tc") == 0);
     WCHAR text[32] = L"oneXXtwoXX";
     CHECK(StrCutIW(text, L"xx") == text && wcscmp(text, L"onetwo") == 0);
+    WCHAR cutTail[] = { L'a', L'X', L'X', L'b', L'\0', L'S', L'T' };
+    CHECK(wcscmp(StrCutIW(cutTail, L"xx"), L"ab") == 0);
+    CHECK(cutTail[3] != L'S'); // nothing is read past the original terminator
 
     WCHAR exePath[MAX_PATH];
     CHECK(GetModuleFileNameW(NULL, exePath, ARRAYSIZE(exePath)) > 0);

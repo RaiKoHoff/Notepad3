@@ -33,6 +33,7 @@ pwsh -NoProfile -File test\RunTests.ps1 -Tests TestPathLib,TestNotepad3 -Archite
 | `-Architecture x86,x64` | Architectures to build; default both. Runners without an `-Architecture` parameter run once. |
 | `-ThrottleLimit n` | Concurrent runs; default half the logical processors. |
 | `-IncludeWindowTests` | Also run the tests that create Win32 windows (see below). |
+| `-Sanitize` | Build every runner with AddressSanitizer (`/fsanitize=address`, set through `_CL_` and `_LINK_`) and put its runtime on `PATH`. |
 
 Pass either `-Suite` or `-Tests`.
 

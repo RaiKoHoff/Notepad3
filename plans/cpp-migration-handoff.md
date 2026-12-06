@@ -24,12 +24,11 @@ Snapshot: `cpp_dev_master`, 2026-12-05, HEAD `cf7f2a43e`. The worktree holds an 
 
 ## Stage 8 candidates
 
-Plan item 8 has four parts plus one separately approved behavior change. Last proposed split:
+TimSort, uthash and the C-style COM calls are done, and the runners have an ASan switch. Remaining candidates last proposed:
 
-- **TimSort removal and `StrReplaceAll` deletion** (recommended first): `std::stable_sort` for `EditSortLines` and the encoding list, `std::sort` for `ReadVectorFromString`; descending order by swapped comparator arguments; characterize `StrCmpLogicalW` transitivity; delete `src\timsort` with its project/filter entries and the `extern "C"` include wrapper in `src\Helpers.h`; delete `StrReplaceAll` and its `TestHelpers.cpp` cases (user-approved). Switching the shuffle to `std::shuffle` + `std::mt19937` needs its own approval.
-- **uthash family:** the `utarray`, `utlist` and `utstack` consumers listed in the plan; the INI opener-stack allocation failure is a known hazard.
-- **C-style COM:** remove `CINTERFACE` in Notepad3 and MiniPath, convert `lpVtbl` calls, add `STRICT_TYPED_ITEMIDS`. MiniPath needs `mpcompile.ps1 -Project minipath\minipath.vcxproj`.
-- **RAII and the PathLib/`std::filesystem` review:** assessment first, no blanket replacement.
+- **RAII and the PathLib/`std::filesystem` review** (stage 8's last part): assessment first, no blanket replacement.
+- **`noexcept` callbacks and the always-false `max_size()` checks:** preparation for the fatal out-of-memory plan.
+- **C idioms:** `NULL` to `nullptr` first, then named casts and plain `struct`, one mechanical batch per idiom.
 
 `/EHs` stays; the plan's triage records that decision.
 
@@ -37,7 +36,7 @@ Plan item 8 has four parts plus one separately approved behavior change. Last pr
 
 Scripts are in the ignored `workspace\cpp-migration\` (recreate them from these descriptions if missing):
 
-- `np3symcheck.ps1 [-Project <vcxproj>] [-Name <dir>]`: Debug Win32/x64 `ClCompile` into `workspace\cpp-migration\build\<dir>` (default `np3sym`; pass `-Name mpsym` for MiniPath, whose `Dialogs.obj`, `Dlapi.obj` and `Helpers.obj` would otherwise overwrite Notepad3's and fake unresolved symbols), then `symcheck.ps1` compares `dumpbin /symbols` of all objects and prints `DUPLICATE` non-COMDAT definitions and unresolved C++ names not from the runtime. Empty output after the two `exit=0` lines is a pass.
+- `np3symcheck.ps1 [-Project <vcxproj>] [-Name <dir>]`: Debug Win32/x64 `ClCompile` into `workspace\cpp-migration\build\<dir>` (default `np3sym`; pass `-Name mpsym` for MiniPath, whose `Dialogs.obj`, `Dlapi.obj` and `Helpers.obj` would otherwise overwrite Notepad3's and fake unresolved symbols; incremental `ClCompile` keeps such objects, so delete `build\np3sym` after a MiniPath run without `-Name`), then `symcheck.ps1` compares `dumpbin /symbols` of all objects and prints `DUPLICATE` non-COMDAT definitions and unresolved C++ names not from the runtime. Empty output after the two `exit=0` lines is a pass.
 - `mpcompile.ps1 [-Project <vcxproj>] [-Platforms Win32,x64]`: isolated Release `ClCompile`. The script always exits 0: grep its output for `exit=|error C|warning C`.
 
 Steps:
@@ -75,10 +74,7 @@ Harness patterns and traps:
 Not yet in the plan; offer them as open points or small fixes:
 
 - `_LoadToolSetting` maps `"%NP3_TOOL_TEST%\browser.exe" /option` to `D:\Tools\browser.exe" /option`, keeping a stray quote; `TestPathPersistence.cpp` pins it.
-- Dead runner leftover: `_PrepareMultiSelectionWebTemplate(` in the `TestWebTemplates.ps1` extraction list; the function no longer exists in `src`.
-- `minipath\plans\minipath-longpath-migration.md` still describes PathLib as built on DynStrg and `HPATHL`.
 - The `TestResolveSelectionToPath` shim hands production a fresh string, so no test shows whether `ResolveSelectionToPath` clears its output on entry.
-- `agent-trail\playbooks\trail-harvest.md` is the only trail page with LF line endings.
 
 ## Worktree and safety
 
