@@ -8,6 +8,7 @@
 #include <new>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 #include "..\..\src\Helpers.h"
 #include "..\..\src\PathLib.h"
@@ -21,10 +22,10 @@ PATHS_T Paths{};
 
 static bool failNew;
 static int failNewAt;
-static int diagnostics, errors, resets, imports, exports, findClosed, findPosition;
+static int diagnostics, errors, resets, imports, exports;
 static bool directoryExists = true;
 static bool fileExists = true;
-static bool failSecondTheme;
+static bool failThemeListing;
 static bool failExportPreparation;
 static bool failLengthNew;
 static int cacheReads;
@@ -59,22 +60,17 @@ static DWORD TestQueryAttributes(LPCWSTR path, WIN32_FILE_ATTRIBUTE_DATA* data) 
     data->dwFileAttributes = TestFileAttributes(path);
     return ERROR_SUCCESS;
 }
-static std::wstring searchPattern;
-static HANDLE TestFindFirst(LPCWSTR pattern, LPWIN32_FIND_DATAW data) {
-    searchPattern = pattern;
-    findPosition = 0;
-    if (!themeCount) { return INVALID_HANDLE_VALUE; }
-    wcscpy_s(data->cFileName, L"First.ini");
-    return reinterpret_cast<HANDLE>(1);
+static std::wstring listedDirectory;
+// a listing failure keeps the names listed before it, as Path_ListFilesText does
+static DWORD TestListFiles(LPCWSTR directory, std::vector<std::wstring>& names) {
+    listedDirectory = directory;
+    if (themeCount >= 1) { names.emplace_back(L"First.ini"); }
+    names.emplace_back(L"notes.txt");
+    if (failThemeListing) { return ERROR_ACCESS_DENIED; }
+    if (themeCount >= 2) { names.emplace_back(L"Second.ini"); }
+    if (themeCount >= 3) { names.emplace_back(L"Third.INI"); } // the extension matches case-insensitively
+    return ERROR_SUCCESS;
 }
-static BOOL TestFindNext(HANDLE, LPWIN32_FIND_DATAW data) {
-    ++findPosition;
-    if (findPosition >= themeCount) { return FALSE; }
-    if (failSecondTheme) { failNew = true; }
-    wcscpy_s(data->cFileName, L"Second.ini");
-    return TRUE;
-}
-static BOOL TestFindClose(HANDLE) { ++findClosed; return TRUE; }
 static void TestGetLngString(int, LPWSTR text, int capacity) { StringCchCopyW(text, capacity, L"Standard Config"); }
 static bool TestCreateIniFile(LPCWSTR, DWORD*) { return true; }
 static bool TestImport(LPCWSTR path) {
@@ -117,9 +113,7 @@ static void _ReadFromIniCache() { ++cacheReads; }
 
 #define Path_GetFileAttributesPath TestFileAttributes
 #define Path_QueryAttributesPath TestQueryAttributes
-#define Path_FindFirstFilePath TestFindFirst
-#define FindNextFileW TestFindNext
-#define FindClose TestFindClose
+#define Path_ListFilesText TestListFiles
 #define GetLngString TestGetLngString
 #define CreateIniFile TestCreateIniFile
 #define Style_ImportFromFile TestImport
@@ -157,8 +151,13 @@ int main() {
     CHECK(Theme_Files[0].styleFilePath == L"C:\\App\\Notepad3.ini");
     CHECK(Theme_Files[1].styleFilePath == L"C:\\App\\themes\\First.ini");
     CHECK(Theme_Files[2].styleFilePath == L"C:\\App\\themes\\Second.ini");
-    CHECK(Globals.uCurrentThemeIndex == 2 && ThemesItems_MaxIndex() == 2 && findClosed == 1);
-    CHECK(searchPattern == L"C:\\App\\themes\\*.ini");
+    CHECK(Globals.uCurrentThemeIndex == 2 && ThemesItems_MaxIndex() == 2);
+    CHECK(listedDirectory == L"C:\\App\\themes");
+
+    themeCount = 3;
+    _FillThemesMenuTable();
+    CHECK(ThemesItems_MaxIndex() == 3 && Theme_Files[3].styleFilePath == L"C:\\App\\themes\\Third.INI");
+    CHECK(wcscmp(Theme_Files[3].szName, L"Third") == 0);
 
     themeCount = 1;
     _FillThemesMenuTable();
@@ -180,13 +179,13 @@ int main() {
 
     Paths.IniFile = L"C:\\App\\Notepad3.ini";
     themeCount = 2;
-    failSecondTheme = true;
+    failThemeListing = true;
     int const oldLogs = diagnostics;
     _FillThemesMenuTable();
-    CHECK(!failNew && diagnostics == oldLogs + 1 && ThemesItems_MaxIndex() == 1);
+    CHECK(diagnostics == oldLogs + 1 && ThemesItems_MaxIndex() == 1);
     CHECK(Theme_Files[1].styleFilePath == L"C:\\App\\themes\\First.ini");
     CHECK(Theme_Files[2].rid == 0 && Globals.uCurrentThemeIndex == 0);
-    failSecondTheme = false;
+    failThemeListing = false;
     directoryExists = false;
     _FillThemesMenuTable();
     CHECK(ThemesItems_MaxIndex() == 0 && Theme_Files[1].styleFilePath.empty());

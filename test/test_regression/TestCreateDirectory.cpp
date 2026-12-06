@@ -7,21 +7,22 @@
 #include <new>
 #include <stdexcept>
 #include <string>
+#include <system_error>
 #include <tuple>
 
 #pragma comment(lib, "shlwapi.lib")
 
 // Exercise the production Path_CreateDirectoryExPath and its three result-checking callers
 // (extracted from the sources) against the real file system. Only PathLib helpers and UI
-// hooks are stubbed; CreateDirectoryW is forwarded to the real API unless a Win32 status is
-// injected for failures that cannot be reproduced reliably.
+// hooks are stubbed; fs::create_directories is forwarded to the real function unless a Win32
+// status is injected for failures that cannot be reproduced reliably.
 
 #define PTHAPI __stdcall
 #define COUNTOF(ar) ARRAYSIZE(ar)
 #define MAX_PATH_EXPLICIT MAX_PATH
 #define IS_VALID_HANDLE(HNDL) ((HNDL) && ((HNDL) != INVALID_HANDLE_VALUE))
 
-static int g_inject = -1; // >= 0: status of every CreateDirectoryW call, without touching the file system
+static int g_inject = -1; // >= 0: status of every fs::create_directories call, without touching the file system
 static int g_createFileCalls = 0;
 static int g_infoBoxCalls = 0;
 static DWORD g_openError = 0;
@@ -49,15 +50,19 @@ void* operator new(size_t size)
 void operator delete(void* memory) noexcept { std::free(memory); }
 void operator delete(void* memory, size_t) noexcept { std::free(memory); }
 
-static BOOL WINAPI TestCreateDirectoryW(LPCWSTR path, LPSECURITY_ATTRIBUTES sa)
+// Qualified lookup finds these overloads before the using-directive's.
+namespace fs {
+using namespace std::filesystem;
+static bool create_directories(const path& p, std::error_code& ec)
 {
     if (g_inject >= 0) {
-        SetLastError(static_cast<DWORD>(g_inject));
+        ec.assign(g_inject, std::system_category());
         return g_inject == ERROR_SUCCESS;
     }
-    return ::CreateDirectoryW(path, sa);
+    return std::filesystem::create_directories(p, ec);
 }
-#define CreateDirectoryW TestCreateDirectoryW
+static bool create_directories(const path& p) { return std::filesystem::create_directories(p); }
+}
 
 static bool Path_AppendText(std::wstring& path, LPCWSTR more) {
     if (!path.empty() && path.back() != L'\\') {
@@ -84,7 +89,7 @@ static bool IsExistingDirectory(DWORD attr) {
 }
 // Forces the prefixed temporary copy regardless of the system's long-path opt-in.
 static bool g_forceLongPathPrefix = false;
-static bool _LongPathPrefix(LPCWSTR path, std::wstring& prefixed, size_t) {
+static bool _LongPathPrefix(LPCWSTR path, std::wstring& prefixed, size_t = MAX_PATH_EXPLICIT) {
     if (!g_forceLongPathPrefix) {
         return false;
     }
@@ -102,6 +107,7 @@ static void InfoBoxLastError(LPCWSTR message, DWORD error) {
 static bool CanAccessPath(LPCWSTR, DWORD) { return true; }
 static bool _GetDropSnapshotDir(std::wstring& directory) { directory = g_snapshotDir; return true; }
 #include "PathLibCallWithLongPath.inc"
+#include "PathLibFilesystemPath.inc"
 
 static HANDLE WINAPI TestWrapperCreateFileW(LPCWSTR, DWORD, DWORD, LPSECURITY_ATTRIBUTES, DWORD, DWORD, HANDLE) {
     SetLastError(g_wrapperError);
@@ -158,8 +164,6 @@ static bool RecreateDirectory(const std::wstring& directory)
     return bDirCreated;
 }
 
-namespace fs = std::filesystem;
-
 int wmain()
 {
     WCHAR tmp[MAX_PATH] = {};
@@ -204,7 +208,7 @@ int wmain()
     check("long path: directory exists", IsExistingDirectory(longAttributes));
     check("existing directory: ERROR_ALREADY_EXISTS", create(existingDir.wstring()) == hrExists);
     check("conflicting file: ERROR_FILE_EXISTS, failure", create(conflictFile.wstring()) == hrFileExists && FAILED(hrFileExists));
-    check("path below a file: failure", FAILED(create((conflictFile / L"sub").wstring())));
+    check("path below a file: ERROR_FILE_EXISTS", create((conflictFile / L"sub").wstring()) == hrFileExists);
     check("relative path: failure", create(L"relative\\path") == HRESULT_FROM_WIN32(ERROR_BAD_PATHNAME));
     check("illegal characters: failure", FAILED(create((root / L"a?b").wstring())));
     check("injected access denied", create(existingDir.wstring(), ERROR_ACCESS_DENIED) == HRESULT_FROM_WIN32(ERROR_ACCESS_DENIED));

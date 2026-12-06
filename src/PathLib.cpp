@@ -147,15 +147,19 @@
 #include <shobjidl.h>
 #include <shellapi.h>
 #include <shlwapi.h>
+#include <filesystem>
 #include <memory>
 #include <new>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <vector>
 
 
 #include "Dialogs.h"
 #include "PathLib.h"
+
+namespace fs = std::filesystem;
 
 /**************************************************/
 /*                                                */
@@ -378,12 +382,12 @@ static void _PrependLongPathPrefixText(std::wstring& path)
 // Calls call with path, long-path prefixed where needed. False, with ERROR_NOT_ENOUGH_MEMORY, when the
 // prefixed copy cannot be made; call is then not made.
 template <typename Call>
-static bool _CallWithLongPath(LPCWSTR path, Call call, size_t limit = MAX_PATH_EXPLICIT)
+static bool _CallWithLongPath(LPCWSTR path, Call call)
 {
     std::wstring prefixed;
     bool needed = false;
     try {
-        needed = path && _LongPathPrefix(path, prefixed, limit);
+        needed = path && _LongPathPrefix(path, prefixed);
     }
     catch (const std::bad_alloc&) {
         SetLastError(ERROR_NOT_ENOUGH_MEMORY);
@@ -1467,26 +1471,60 @@ bool Path_CopyFilePath(LPCWSTR source, LPCWSTR destination, bool failIfExists)
 // ----------------------------------------------------------------------------
 
 
-HANDLE Path_FindFirstFilePath(LPCWSTR path, LPWIN32_FIND_DATAW lpFindData)
+// <filesystem> passes paths to Win32 unprefixed; from 248 characters (MAX_PATH - 12, the limit for a directory)
+// they need \\?\ while the long-path opt-in is off. Can throw std::bad_alloc or std::length_error.
+static fs::path _FilesystemPath(LPCWSTR path)
 {
-    HANDLE hFind = INVALID_HANDLE_VALUE;
-    _CallWithLongPath(path, [&](LPCWSTR longPath) { hFind = FindFirstFileW(longPath, lpFindData); });
-    return hFind;
+    std::wstring prefixed;
+    if (_LongPathPrefix(path, prefixed, MAX_PATH_EXPLICIT - 12)) {
+        return fs::path(std::move(prefixed));
+    }
+    return fs::path(path);
+}
+
+DWORD Path_ListFilesText(LPCWSTR directory, std::vector<std::wstring>& names)
+{
+    assert(directory);
+    try {
+        std::error_code ec;
+        fs::directory_iterator entries(_FilesystemPath(directory), ec);
+        while (!ec && entries != fs::directory_iterator()) {
+            bool const isDirectory = entries->is_directory(ec);
+            if (ec) { break; }
+            if (!isDirectory) {
+                names.push_back(entries->path().filename().native());
+            }
+            entries.increment(ec);
+        }
+        return ec ? static_cast<DWORD>(ec.value()) : ERROR_SUCCESS;
+    }
+    catch (const std::bad_alloc&) {
+        _LogPathFailure(L"List files: allocation failed\n");
+        return ERROR_OUTOFMEMORY;
+    }
+    catch (const std::length_error&) {
+        _LogPathFailure(L"List files: length limit exceeded\n");
+        return ERROR_INSUFFICIENT_BUFFER;
+    }
 }
 
 // ----------------------------------------------------------------------------
 
 
-// Creates path and its missing parents. SHCreateDirectoryExW is limited to 248 characters even with the
-// long-path opt-in; walking back only while the parent is missing avoids parsing the root.
+// Creates path and its missing parents.
 HRESULT Path_CreateDirectoryExPath(LPCWSTR path)
 {
     if (StrIsEmptyW(path) || _Path_IsRelativeText(path, wcslen(path))) {
         return HRESULT_FROM_WIN32(ERROR_BAD_PATHNAME);
     }
-    std::wstring directory;
+    std::error_code ec;
+    bool created = false;
     try {
-        directory.assign(path);
+        fs::path target = _FilesystemPath(path);
+        if (!target.has_filename()) { // a trailing separator: the directory would be created but reported as existing
+            target = target.parent_path();
+        }
+        created = fs::create_directories(target, ec);
     }
     catch (const std::bad_alloc&) {
         _LogPathFailure(L"Create directory: allocation failed\n");
@@ -1496,44 +1534,15 @@ HRESULT Path_CreateDirectoryExPath(LPCWSTR path)
         _LogPathFailure(L"Create directory: length limit exceeded\n");
         return HRESULT_FROM_WIN32(ERROR_NOT_ENOUGH_MEMORY);
     }
-    size_t const full = directory.size();
-    auto const isSeparator = [&directory](size_t pos) { return directory[pos] == L'\\' || directory[pos] == L'/'; };
-    // creates directory[0, length): ERROR_SUCCESS or the Win32 error
-    auto const create = [&directory](size_t length) {
-        WCHAR const saved = directory[length];
-        directory[length] = L'\0';
-        BOOL created = FALSE;
-        SetLastError(ERROR_NOT_ENOUGH_MEMORY);
-        // unprefixed, CreateDirectoryW leaves room for an 8.3 file name: MAX_PATH - 12
-        _CallWithLongPath(directory.c_str(), [&](LPCWSTR longPath) { created = CreateDirectoryW(longPath, NULL); },
-                          MAX_PATH_EXPLICIT - 12);
-        DWORD const error = created ? ERROR_SUCCESS : GetLastError();
-        directory[length] = saved;
-        return error;
-    };
-
-    size_t length = full;
-    DWORD error = create(length);
-    while (error == ERROR_PATH_NOT_FOUND) {
-        size_t parent = length;
-        while (parent > 0 && isSeparator(parent - 1)) { --parent; }
-        while (parent > 0 && !isSeparator(parent - 1)) { --parent; }
-        if (parent == 0) { break; }
-        length = parent;
-        error = create(length);
-    }
-    while ((error == ERROR_SUCCESS || error == ERROR_ALREADY_EXISTS) && length < full) {
-        while (length < full && isSeparator(length)) { ++length; }
-        if (length == full) { break; }
-        while (length < full && !isSeparator(length)) { ++length; }
-        error = create(length);
-    }
-
-    if (error == ERROR_SUCCESS) {
+    if (created) {
         return S_OK;
     }
-    if (length == full && (error == ERROR_ALREADY_EXISTS || error == ERROR_FILE_EXISTS)) {
-        // the same status is reported for an existing file: only a directory is "already exists"
+    if (!ec) { // the directory existed
+        return HRESULT_FROM_WIN32(ERROR_ALREADY_EXISTS);
+    }
+    DWORD const error = static_cast<DWORD>(ec.value());
+    if (error == ERROR_ALREADY_EXISTS || error == ERROR_FILE_EXISTS) {
+        // also reported for a file at or above the path: only a directory is "already exists"
         return HRESULT_FROM_WIN32(IsExistingDirectory(Path_GetFileAttributesPath(path)) ? ERROR_ALREADY_EXISTS : ERROR_FILE_EXISTS);
     }
     return HRESULT_FROM_WIN32(error);

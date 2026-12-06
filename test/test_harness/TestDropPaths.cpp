@@ -110,23 +110,12 @@ static DWORD TestComparePaths(LPCWSTR a, LPCWSTR b, LPCWSTR, bool, int* order)
     return ERROR_SUCCESS;
 }
 static std::vector<std::wstring> pruneFiles;
-static size_t pruneIndex;
-static HANDLE TestFindFirstPath(LPCWSTR, LPWIN32_FIND_DATAW data)
+static DWORD pruneListError;
+static DWORD TestListFiles(LPCWSTR, std::vector<std::wstring>& names)
 {
-    pruneIndex = 0;
-    if (pruneFiles.empty()) { return INVALID_HANDLE_VALUE; }
-    *data = {};
-    wcscpy_s(data->cFileName, pruneFiles[0].c_str());
-    return reinterpret_cast<HANDLE>(1);
+    names.insert(names.end(), pruneFiles.begin(), pruneFiles.end());
+    return pruneListError;
 }
-static BOOL TestFindNext(HANDLE, LPWIN32_FIND_DATAW data)
-{
-    if (++pruneIndex >= pruneFiles.size()) { return FALSE; }
-    *data = {};
-    wcscpy_s(data->cFileName, pruneFiles[pruneIndex].c_str());
-    return TRUE;
-}
-static BOOL TestFindClose(HANDLE) { return TRUE; }
 static bool _IsProcessAlive(DWORD) { return false; }
 static void TestReport(LPCWSTR, DWORD error)
 {
@@ -162,9 +151,7 @@ static void UpdateToolbar_Now(HWND) {}
 #define Path_StrgComparePathText TestCompare
 #define Path_ComparePathText TestComparePaths
 #define Path_QueryAttributesPath TestQueryAttributes
-#define Path_FindFirstFilePath TestFindFirstPath
-#define FindNextFileW TestFindNext
-#define FindClose TestFindClose
+#define Path_ListFilesText TestListFiles
 #define InfoBoxLastError TestReport
 #define InfoBoxLng TestInfoBox
 #define IsKeyDown TestIsKeyDown
@@ -255,6 +242,11 @@ int main()
     failNormalizedCompare = false;
     TestRealPrune(0);
     CHECK(deleted.size() == 1 && deleted[0].ends_with(stale));
+    deleted.clear();
+    pruneListError = ERROR_ACCESS_DENIED; // the files listed before a failure are still pruned
+    TestRealPrune(0);
+    CHECK(deleted.size() == 1 && deleted[0].ends_with(stale));
+    pruneListError = ERROR_SUCCESS;
     pruneFiles.clear();
     dropsDirectoryExists = false;
     Paths.CurrentFile.clear();

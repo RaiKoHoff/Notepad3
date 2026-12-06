@@ -18,6 +18,7 @@
 
 #include <string>
 #include <string_view>
+#include <vector>
 // Return Win32 errors and leave input unchanged on failure; string allocation can throw.
 DWORD Path_ExpandCommandLine(std::wstring& command);
 DWORD Path_ExpandToolSetting(std::wstring& command);
@@ -61,7 +62,9 @@ DWORD Path_BrowseDirectoryText(HWND owner, LPCWSTR title, std::wstring& director
 bool Path_AppendText(std::wstring& path, LPCWSTR more);
 // Replaces the extension with ext, adding the dot when missing; an empty ext removes it. Assignment can throw.
 void Path_RenameExtensionText(std::wstring& path, LPCWSTR ext);
-HANDLE Path_FindFirstFilePath(LPCWSTR path, LPWIN32_FIND_DATAW findData);
+// Appends the names of the files (not directories) in directory; ERROR_SUCCESS after the last entry,
+// otherwise the error that ended the listing, keeping the names listed before it.
+DWORD Path_ListFilesText(LPCWSTR directory, std::vector<std::wstring>& names);
 // S_OK: created; HRESULT_FROM_WIN32(ERROR_ALREADY_EXISTS): directory already exists (FAILED() is true - compare explicitly);
 // any other value: failure (a conflicting file yields HRESULT_FROM_WIN32(ERROR_FILE_EXISTS))
 HRESULT Path_CreateDirectoryExPath(LPCWSTR path);

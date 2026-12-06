@@ -4449,13 +4449,9 @@ static bool _IsProcessAlive(DWORD pid)
 static void _PruneOldDropSnapshots(DWORD maxAgeSecs)
 {
     std::wstring directory;
-    std::wstring pattern;
+    std::vector<std::wstring> files;
     try {
         if (!_GetDropSnapshotDir(directory) || !IsExistingDirectory(Path_GetFileAttributesPath(directory.c_str()))) {
-            return;
-        }
-        pattern = directory;
-        if (!Path_AppendText(pattern, L"np3drop-*")) {
             return;
         }
     }
@@ -4465,11 +4461,8 @@ static void _PruneOldDropSnapshots(DWORD maxAgeSecs)
     catch (const std::length_error&) {
         return;
     }
-
-    WIN32_FIND_DATAW fd = { 0 };
-    HANDLE const hFind = Path_FindFirstFilePath(pattern.c_str(), &fd);
-    if (hFind == INVALID_HANDLE_VALUE) {
-        return;
+    if (Path_ListFilesText(directory.c_str(), files) != ERROR_SUCCESS) {
+        DiagLog(L"Drop snapshots: unable to list the snapshot directory\n"); // the files listed before the failure are pruned
     }
 
     // Filename layout: "np3drop-<pid>-<tick>-<idx>-<basename>".
@@ -4479,11 +4472,8 @@ static void _PruneOldDropSnapshots(DWORD maxAgeSecs)
     ULONGLONG const nowTick  = GetTickCount64();
     ULONGLONG const maxAgeMs = (ULONGLONG)maxAgeSecs * 1000ULL;
 
-    do {
-        if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
-            continue;
-        }
-        WCHAR const* p = fd.cFileName;
+    for (const std::wstring& name : files) {
+        WCHAR const* p = name.c_str();
         if (wcsncmp(p, L"np3drop-", 8) != 0) {
             continue;
         }
@@ -4511,7 +4501,7 @@ static void _PruneOldDropSnapshots(DWORD maxAgeSecs)
         std::wstring file;
         try {
             file = directory;
-            if (!Path_AppendText(file, fd.cFileName)) {
+            if (!Path_AppendText(file, name.c_str())) {
                 continue;
             }
         }
@@ -4528,9 +4518,7 @@ static void _PruneOldDropSnapshots(DWORD maxAgeSecs)
             order != 0) {
             Path_DeleteFilePath(file.c_str());
         }
-    } while (FindNextFileW(hFind, &fd));
-
-    FindClose(hFind);
+    }
 }
 
 

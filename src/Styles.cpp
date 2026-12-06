@@ -500,43 +500,30 @@ static void _FillThemesMenuTable()
         return;
     }
 
-    WIN32_FIND_DATA FindFileData;
-    ZeroMemory(&FindFileData, sizeof(WIN32_FIND_DATA));
-    HANDLE hFindFile = INVALID_HANDLE_VALUE;
-    try {
-        std::wstring pattern(themesDir);
-        if (!Path_AppendText(pattern, L"*.ini")) {
-            DiagLog(L"Themes: unable to prepare theme search\n");
-            return;
-        }
-        hFindFile = Path_FindFirstFilePath(pattern.c_str(), &FindFileData);
-    }
-    catch (const std::bad_alloc&) {
-        DiagLog(L"Themes: unable to prepare theme search\n");
-        return;
-    }
-    catch (const std::length_error&) {
-        DiagLog(L"Themes: unable to prepare theme search\n");
-        return;
+    std::vector<std::wstring> files;
+    if (Path_ListFilesText(themesDir.c_str(), files) != ERROR_SUCCESS) {
+        DiagLog(L"Themes: unable to list themes directory\n"); // the themes listed before the failure stay
     }
 
     // ---  fill table by directory entries  ---
 
-    if (!IS_VALID_HANDLE(hFindFile)) {
-        return;
-    }
-
     WCHAR wchFileName[SMALL_BUFFER] = { L'\0' };
 
-    for (iTheme = 1; iTheme < ThemeItems_CountOf(); ++iTheme) {
+    for (const std::wstring& file : files) {
+        if (iTheme >= ThemeItems_CountOf()) {
+            break;
+        }
+        if (CompareStringOrdinal(Path_FindExtensionPath(file.c_str()), -1, L".ini", -1, TRUE) != CSTR_EQUAL) {
+            continue;
+        }
 
-        StringCchCopy(wchFileName, COUNTOF(wchFileName), PathFindFileNameW(FindFileData.cFileName));
+        StringCchCopy(wchFileName, COUNTOF(wchFileName), file.c_str());
         PathCchRemoveExtension(wchFileName, COUNTOF(wchFileName));
         StringCchCopy(Theme_Files[iTheme].szName, COUNTOF(Theme_Files[iTheme].szName), wchFileName);
 
         try {
             std::wstring path(themesDir);
-            if (!Path_AppendText(path, FindFileData.cFileName)) {
+            if (!Path_AppendText(path, file.c_str())) {
                 DiagLog(L"Themes: unable to prepare theme path\n");
                 break;
             }
@@ -554,12 +541,8 @@ static void _FillThemesMenuTable()
         if (StringCchCompareXI(Theme_Files[iTheme].szName, Settings.CurrentThemeName) == 0) {
             Globals.uCurrentThemeIndex = iTheme;
         }
-
-        if (!FindNextFileW(hFindFile, &FindFileData)) {
-            break;
-        }
+        ++iTheme;
     }
-    FindClose(hFindFile);
 }
 
 //=============================================================================
