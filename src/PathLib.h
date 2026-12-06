@@ -31,8 +31,9 @@ int Path_StrgComparePathText(LPCWSTR first, LPCWSTR second, LPCWSTR base, bool n
 // Normalizes both paths and compares them; reports allocation failures, which must not read as unequal.
 [[nodiscard]] DWORD Path_ComparePathText(LPCWSTR first, LPCWSTR second, LPCWSTR base, bool resolveUNC, int* order);
 // Path transforms return a Win32 error and leave their output unchanged on failure; base must remain valid
-// during the call. Path_NormalizeText is best-effort: a failed step logs and continues, so it reports only
-// allocation failures. With realPath, resolveUNC also resolves drive-letter paths to their final (UNC) form.
+// during the call. Path_NormalizeText is best-effort: a failed step logs and continues; it reports only
+// allocation and length failures, also a step's (not a shortcut's). With realPath, resolveUNC also resolves
+// drive-letter paths to their final (UNC) form.
 [[nodiscard]] DWORD Path_CanonicalizeText(std::wstring& path, LPCWSTR base);
 [[nodiscard]] DWORD Path_NormalizeText(std::wstring& path, LPCWSTR base, bool realPath, bool searchPathIfRelative, bool resolveUNC);
 [[nodiscard]] DWORD Path_AbsoluteFromAppText(std::wstring& path, bool expand);

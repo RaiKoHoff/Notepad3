@@ -649,6 +649,22 @@ int main()
     path = L"one\\..\\two.txt";
     CHECK(Path_NormalizeText(path, base, false, false, false) == ERROR_SUCCESS);
     CHECK(path == expected);
+    // every allocation failure, also inside a step, is reported and leaves the path unchanged
+    bool normalizeReachedEnd = false;
+    for (int failure = 1; failure <= 64; ++failure) {
+        path = L"one\\..\\two.txt";
+        TestFailNew(failure);
+        DWORD const error = Path_NormalizeText(path, base, false, false, false);
+        bool const consumed = TestNewFailed();
+        TestFailNew(0);
+        if (!consumed) {
+            CHECK(error == ERROR_SUCCESS && path == expected);
+            normalizeReachedEnd = true;
+            break;
+        }
+        CHECK(error == ERROR_OUTOFMEMORY && path == L"one\\..\\two.txt");
+    }
+    CHECK(normalizeReachedEnd);
     path = L"one\\..\\two.txt";
     CHECK(Path_StrgComparePathText(path.c_str(), expected, base, true, false) == 0);
     CHECK(Path_StrgComparePathText(L"C:\\Work\\File.txt", L"c:\\work\\file.TXT", NULL, false, false) == 0);
@@ -800,7 +816,9 @@ int main()
         int const before = TestDiagnosticCount();
         if (failure == 1) TestFailLargeNew();
         if (failure == 2) TestFailLargeLength();
-        CHECK(Path_NormalizeText(path, other.c_str(), false, true, false) == ERROR_SUCCESS && !path.empty());
+        // a failed search allocation is reported; a search that finds nothing is not
+        DWORD const searchError = failure == 0 ? ERROR_SUCCESS : failure == 2 ? ERROR_INSUFFICIENT_BUFFER : ERROR_OUTOFMEMORY;
+        CHECK(Path_NormalizeText(path, other.c_str(), false, true, false) == searchError);
         CHECK(TestDiagnosticCount() == before + 1);
         CHECK(TestSearchCalls() == (failure == 1 || failure == 2 ? 0 : 1));
         CHECK((failure != 1 || TestNewFailed()) && (failure != 2 || TestLengthFailed()));
@@ -923,11 +941,13 @@ int main()
             int const before = TestDiagnosticCount();
             if (failure == 2) TestFailLargeNew();
             if (failure == 3) TestFailLargeLength();
-            CHECK(Path_NormalizeText(path, other.c_str(), true, false, true) == ERROR_SUCCESS && !path.empty());
+            // an unavailable final path keeps the normalized path; a failed buffer allocation is reported
+            DWORD const finalError = failure < 2 ? ERROR_SUCCESS : failure == 2 ? ERROR_OUTOFMEMORY : ERROR_INSUFFICIENT_BUFFER;
+            CHECK(Path_NormalizeText(path, other.c_str(), true, false, true) == finalError);
             CHECK(TestDiagnosticCount() == before + 1);
             CHECK(TestFinalCalls() == (failure == 2 || failure == 3 ? 0 : 1));
             CHECK((failure != 2 || TestNewFailed()) && (failure != 3 || TestLengthFailed()));
-            CHECK(path == normalized);
+            CHECK(path == (failure < 2 ? normalized : std::wstring(tempFile)));
         }
         path = tempFile;
         TestSetFinalMode(0);

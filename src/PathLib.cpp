@@ -2080,12 +2080,18 @@ static DWORD _PathCanonicalizeExText(std::wstring& path, LPCWSTR base)
 // ----------------------------------------------------------------------------
 
 
+// The allocation and length failures that a normalization step reports instead of continuing.
+static bool _IsAllocationError(DWORD error)
+{
+    return error == ERROR_OUTOFMEMORY || error == ERROR_NOT_ENOUGH_MEMORY || error == ERROR_INSUFFICIENT_BUFFER;
+}
+
 //=============================================================================
 //
 //  Path_NormalizeText()
 //
-// Best-effort: a failed step logs and keeps the result so far; an error only when an allocation
-// outside those steps fails, which leaves path unchanged.
+// Best-effort: a failed step logs and keeps the result so far; an allocation or length failure, also
+// a step's (not a shortcut's), is reported and leaves path unchanged.
 DWORD Path_NormalizeText(std::wstring& path, LPCWSTR base, bool realPath, bool searchPathIfRelative, bool resolveUNC)
 {
     try {
@@ -2093,11 +2099,13 @@ DWORD Path_NormalizeText(std::wstring& path, LPCWSTR base, bool realPath, bool s
         // A failed expansion continues with the quote-stripped input.
         _PathTrimText(candidate, L'"');
         _PathTrimText(candidate, L'\'');
-        (void)_ExpandEnvironmentText(candidate);
+        DWORD error = _ExpandEnvironmentText(candidate);
+        if (_IsAllocationError(error)) { return error; }
 
         if (_Path_IsRelativeText(candidate.c_str(), candidate.length())) {
             std::wstring search(candidate);
-            (void)_PathCanonicalizeExText(search, base);
+            error = _PathCanonicalizeExText(search, base);
+            if (_IsAllocationError(error)) { return error; }
 
             if (IsExistingFile(Path_GetFileAttributesPath(search.c_str()))) {
                 candidate.swap(search);
@@ -2118,9 +2126,11 @@ DWORD Path_NormalizeText(std::wstring& path, LPCWSTR base, bool realPath, bool s
                 }
                 catch (const std::bad_alloc&) {
                     _LogPathFailure(L"Path normalization: search buffer allocation failed\n");
+                    return ERROR_OUTOFMEMORY;
                 }
                 catch (const std::length_error&) {
                     _LogPathFailure(L"Path normalization: search buffer length exceeded\n");
+                    return ERROR_INSUFFICIENT_BUFFER;
                 }
                 if (!found) { // not found, use file name only (!)
                     candidate.swap(search);
@@ -2132,8 +2142,10 @@ DWORD Path_NormalizeText(std::wstring& path, LPCWSTR base, bool realPath, bool s
             }
         }
 
-        (void)_PathCanonicalizeText(candidate);
-        (void)Path_GetLongPathNameText(candidate);
+        error = _PathCanonicalizeText(candidate);
+        if (_IsAllocationError(error)) { return error; }
+        error = Path_GetLongPathNameText(candidate);
+        if (_IsAllocationError(error)) { return error; }
 
         if (_IsLnkFileText(candidate.c_str())) {
             Path_GetLnkPathText(candidate.c_str(), &candidate);
@@ -2160,6 +2172,7 @@ DWORD Path_NormalizeText(std::wstring& path, LPCWSTR base, bool realPath, bool s
                     NULL);
 
                 if (IS_VALID_HANDLE(hFile)) {
+                    DWORD finalError = ERROR_SUCCESS;
                     try {
                         std::wstring buffer(PATHLONG_MAX_CCH, L'\0');
                         DWORD const length = GetFinalPathNameByHandleW(hFile, buffer.data(), PATHLONG_MAX_CCH, FILE_NAME_OPENED);
@@ -2184,11 +2197,14 @@ DWORD Path_NormalizeText(std::wstring& path, LPCWSTR base, bool realPath, bool s
                     }
                     catch (const std::bad_alloc&) {
                         _LogPathFailure(L"Path normalization: final path buffer allocation failed\n");
+                        finalError = ERROR_OUTOFMEMORY;
                     }
                     catch (const std::length_error&) {
                         _LogPathFailure(L"Path normalization: final path buffer length exceeded\n");
+                        finalError = ERROR_INSUFFICIENT_BUFFER;
                     }
                     CloseHandle(hFile);
+                    if (finalError != ERROR_SUCCESS) { return finalError; }
                 }
             }
         }

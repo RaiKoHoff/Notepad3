@@ -13416,7 +13416,10 @@ static bool _FileLoad(LPCWSTR path, const FileLoadFlags fLoadFlags, const DocPos
         }
 
         // consistent settings file handling (if loaded in editor)
-        Flags.bSettingsFileSoftLocked = (Path_StrgComparePathText(openPath.c_str(), Paths.IniFile.c_str(), Paths.WorkingDirectory.c_str(), true, Settings.ResolveToUNCPaths) == 0);
+        // a failed comparison locks, so settings are not saved over an INI file being edited
+        int order = 0;
+        Flags.bSettingsFileSoftLocked = Path_ComparePathText(openPath.c_str(), Paths.IniFile.c_str(), Paths.WorkingDirectory.c_str(),
+                                                             Settings.ResolveToUNCPaths, &order) != ERROR_SUCCESS || order == 0;
 
         // the .LOG feature ... (initial open only)
         if (!bReloadFile && IsFileVarLogFile()) {
