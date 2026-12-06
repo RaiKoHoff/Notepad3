@@ -1013,7 +1013,10 @@ int main()
     CHECK(path == L"%ALLUSERSPROFILE%");
     path = L"C:\\fixtureX\\C:\\fixture";
     UnExpandText(path, 0, false);
-    CHECK(path == L"%ALLUSERSPROFILE%X\\C:\\fixture");
+    CHECK(path == L"C:\\fixtureX\\C:\\fixture"); // the value must end a component
+    path = L"C:\\fixture/file";
+    UnExpandText(path, 0, false);
+    CHECK(path == L"%ALLUSERSPROFILE%/file");
     path = L"prefix\\C:\\fixture";
     UnExpandText(path, 0, false);
     CHECK(path == L"prefix\\C:\\fixture");

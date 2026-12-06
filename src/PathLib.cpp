@@ -454,8 +454,8 @@ static DWORD _PathAppendText(std::wstring& path, LPCWSTR more)
 
 static bool _PathTextEqualOrdinal(LPCWSTR first, LPCWSTR second, size_t count);
 
-// Replaces a leading variable value, also the whole path; each variable's replacement is kept when a later
-// one fails. Values match case-insensitively.
+// Replaces a leading variable value that ends a component, also the whole path; each variable's
+// replacement is kept when a later one fails. Values match case-insensitively.
 bool Path_UnExpandEnvStringsText(std::wstring& path)
 {
     LPCWSTR env_var_list[] = {
@@ -483,7 +483,11 @@ bool Path_UnExpandEnvStringsText(std::wstring& path)
                 if (!copied || copied >= len) {
                     continue;
                 }
-                if (path.size() >= copied && _PathTextEqualOrdinal(path.c_str(), buf.c_str(), copied)) {
+                // the value must end a path component: C:\ProgramDataX is not under C:\ProgramData
+                bool const matches = path.size() >= copied &&
+                    (path.size() == copied || _PathIsSeparator(path[copied]) || _PathIsSeparator(buf[copied - 1])) &&
+                    _PathTextEqualOrdinal(path.c_str(), buf.c_str(), copied);
+                if (matches) {
                     StringCchPrintfW(var_strg, COUNTOF(var_strg), L"%%%s%%", env_var_list[i]);
                     std::wstring result(var_strg);
                     result.append(path, copied, std::wstring::npos);
