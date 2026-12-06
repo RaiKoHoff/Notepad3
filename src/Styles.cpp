@@ -584,27 +584,23 @@ void Style_InitFileExtensions()
 //
 //  Style_InsertThemesMenu()
 //
-static HMENU s_hmenuThemes = NULL;
-
+// The menu bar owns the inserted submenu and destroys it with itself (DestroyMenu on a language switch).
 bool Style_InsertThemesMenu(HMENU hMenuBar)
 {
-    if (s_hmenuThemes) {
-        DestroyMenu(s_hmenuThemes);
-    }
-    s_hmenuThemes = CreatePopupMenu();
+    HMENU const hmenuThemes = CreatePopupMenu();
     //int const pos = GetMenuItemCount(hMenuBar) - 2;
 
     WCHAR tchThemeName[SMALL_BUFFER] = { L'\0' };
     GetLngString(IDM_THEMES_FACTORY_RESET, tchThemeName, COUNTOF(tchThemeName));
     GetLngString(IDM_THEMES_STD_CFG, Theme_Files[0].szName, COUNTOF(Theme_Files[0].szName));
-    AppendMenu(s_hmenuThemes, MF_ENABLED | MF_STRING, IDM_THEMES_FACTORY_RESET, tchThemeName);
-    AppendMenu(s_hmenuThemes, MF_SEPARATOR, 0, 0);
+    AppendMenu(hmenuThemes, MF_ENABLED | MF_STRING, IDM_THEMES_FACTORY_RESET, tchThemeName);
+    AppendMenu(hmenuThemes, MF_SEPARATOR, 0, 0);
 
     UINT iMaxRID = 0;
     for (unsigned i = 0; i < ThemeItems_CountOf(); ++i) {
         if (Theme_Files[i].rid > 0) {
             iMaxRID = Theme_Files[i].rid;
-            AppendMenu(s_hmenuThemes, MF_ENABLED | MF_STRING, iMaxRID, Theme_Files[i].szName);
+            AppendMenu(hmenuThemes, MF_ENABLED | MF_STRING, iMaxRID, Theme_Files[i].szName);
         } else {
             break; // done
         }
@@ -614,7 +610,10 @@ bool Style_InsertThemesMenu(HMENU hMenuBar)
     WCHAR wchMenuItemStrg[128] = { L'\0' };
     GetLngString(IDS_MUI_MENU_THEMES, wchMenuItemStrg, COUNTOF(wchMenuItemStrg));
 
-    bool const res = InsertMenu(hMenuBar, IDM_VIEW_SCHEMECONFIG, MF_BYCOMMAND | MF_POPUP | MF_STRING, (UINT_PTR)s_hmenuThemes, wchMenuItemStrg);
+    bool const res = InsertMenu(hMenuBar, IDM_VIEW_SCHEMECONFIG, MF_BYCOMMAND | MF_POPUP | MF_STRING, (UINT_PTR)hmenuThemes, wchMenuItemStrg);
+    if (!res) {
+        DestroyMenu(hmenuThemes);
+    }
 
     unsigned const iTheme = Globals.uCurrentThemeIndex;
 
@@ -5577,9 +5576,9 @@ CASE_WM_CTLCOLOR_SET:
                 TreeView_Select(hwndTV, lpnmtv->itemNew.hItem, TVGN_CARET);
 
                 if (bIsStyleSelected) {
-                    DestroyCursor(SetCursor(LoadCursor(Globals.hInstance, MAKEINTRESOURCE(IDC_COPY))));
+                    SetCursor(LoadCursor(Globals.hInstance, MAKEINTRESOURCE(IDC_COPY)));
                 } else {
-                    DestroyCursor(SetCursor(LoadCursor(NULL, IDC_NO)));
+                    SetCursor(LoadCursor(NULL, IDC_NO));
                 }
 
                 SetCapture(hwnd);
@@ -5635,7 +5634,7 @@ CASE_WM_CTLCOLOR_SET:
                 _ApplyDialogItemText(hwnd, pCurrentLexer, pCurrentStyle, iCurStyleIdx, bIsStyleSelected);
             }
             ReleaseCapture();
-            DestroyCursor(SetCursor(LoadCursor(NULL, IDC_ARROW)));
+            SetCursor(LoadCursor(NULL, IDC_ARROW));
             fDragging = false;
         }
     }
@@ -5646,7 +5645,7 @@ CASE_WM_CTLCOLOR_SET:
             //ImageList_EndDrag();
             TreeView_SelectDropTarget(hwndTV, NULL);
             ReleaseCapture();
-            DestroyCursor(SetCursor(LoadCursor(NULL, IDC_ARROW)));
+            SetCursor(LoadCursor(NULL, IDC_ARROW));
             fDragging = false;
         }
     }

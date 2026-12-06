@@ -2499,9 +2499,6 @@ INT_PTR CALLBACK FindWinDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
                     }
                 }
 
-                DestroyIcon(hIconCross1);
-                DestroyIcon(hIconCross2);
-                DestroyCursor(hCursorCross);
                 EndDialog(hwnd,IDOK);
             }
             break;

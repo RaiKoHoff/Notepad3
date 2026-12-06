@@ -301,6 +301,13 @@ Stage 6 batches in recorded order. Limitations still open are tracked in the [pl
   - The MRU lookup (`_MRU_FindPathChecked`) compares through `Path_StrgComparePathText` instead of `StrCmpIW`. A probe showed that `StrCmpIW` reports `second.txt` and `sec<soft hyphen>ond.txt` as equal, two distinct file names on NTFS.
   - Tests: an `Ä`/`ä` row each in the prefix and relative-path tables (both fail against the old source), and in `TestPathPersistence.cpp` an upper-case lookup that matches and a soft-hyphen lookup that must not.
   - Release Win32/x64 `ClCompile` passed without warnings, the Debug Win32/x64 symbol check is clean, and `test\RunTests.ps1 -Suite all -Architecture x86,x64` passed all 44 runs both plain and with `-Sanitize`. The linked Notepad3 build remains unverified.
+- Stage 8, ownership transfers and MiniPath leaks (assessment batch 7: R4, R5, the rest of R7, R8), approved:
+  - Themes submenu (R4): `Style_InsertThemesMenu` creates the submenu locally and leaves it to the menu bar, which destroys it with itself; a language switch used to destroy it with the old menu bar and then again through a static handle. A failed insert destroys the submenu.
+  - Encoding and Recode dialogs (R5): the list view, created without `LVS_SHAREIMAGELISTS` in all 26 translations, owns and destroys its image list, so the dialog no longer destroys it first. The default-encoding dialog destroys its ComboBoxEx image list on `WM_DESTROY`, since a ComboBoxEx does not.
+  - Shared handles (R8): the style drag in `Styles.cpp`, MiniPath's wait cursor and its target-window dialog no longer call `DestroyCursor`/`DestroyIcon` on `LoadCursor`/`LoadIcon` handles.
+  - MiniPath: `DirList_Fill` takes the fixed Notepad3 loop (the item takes the pidl only after a successful insert; otherwise the pidl is freed), and `DriveBox_Fill` follows the same pattern. Copy Name checks `GlobalAlloc` and `GlobalLock` and frees the data unless `SetClipboardData` took it.
+  - No harness covers these paths (menus, dialog procedures, MiniPath). The GUI check: switch the language twice; open the Encoding, Recode and default-encoding dialogs repeatedly while watching the GDI and USER object counts; drag a style in the style dialog; browse folders and drives in MiniPath; use its Copy Name.
+  - Release Win32/x64 `ClCompile` of Notepad3 and MiniPath passed without warnings, the Debug Win32/x64 symbol checks of both are clean, and `test\RunTests.ps1 -Suite all -Architecture x86,x64` passed all 44 runs both plain and with `-Sanitize`. The linked builds and the GUI check remain unverified.
 
 ## Completed conversion and integration stages
 

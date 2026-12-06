@@ -2617,14 +2617,26 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
 
         hData = GlobalAlloc(GMEM_MOVEABLE|GMEM_DDESHARE,
                             sizeof(WCHAR)*(lstrlen(dli.szFileName) + 1));
+        if (!hData) {
+            break;
+        }
         pData = (LPWSTR)GlobalLock(hData);
+        if (!pData) {
+            GlobalFree(hData);
+            break;
+        }
         lstrcpy(pData,dli.szFileName);
         GlobalUnlock(hData);
 
+        // The clipboard owns the data only after SetClipboardData succeeds.
+        bool owned = false;
         if (OpenClipboard(hwnd)) {
             EmptyClipboard();
-            SetClipboardData(CF_UNICODETEXT,hData);
+            owned = (SetClipboardData(CF_UNICODETEXT,hData) != NULL);
             CloseClipboard();
+        }
+        if (!owned) {
+            GlobalFree(hData);
         }
     }
     break;

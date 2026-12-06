@@ -322,6 +322,7 @@ int DirList_Fill(HWND hwnd,LPCWSTR lpszDir,DWORD grfFlags,LPCWSTR lpszFileSpec,
                                 NULL))
 
                     {
+                        bool transferred = false;
 
                         // Add found item to the List
                         // Check if it's part of the Filesystem
@@ -350,13 +351,21 @@ int DirList_Fill(HWND hwnd,LPCWSTR lpszDir,DWORD grfFlags,LPCWSTR lpszFileSpec,
                                     lvi.iImage = (dwAttributes & SFGAO_FOLDER) ?
                                         lpdl->iDefIconFolder : lpdl->iDefIconFile;
 
-                                    ListView_InsertItem(hwnd, &lvi);
-
-                                    lvi.iItem++;
+                                    if (ListView_InsertItem(hwnd, &lvi) >= 0) {
+                                        transferred = true;
+                                        lvi.iItem++;
+                                    } else {
+                                        lpsf->Release();
+                                        CoTaskMemFree(lplvid);
+                                    }
                                 }
 
                             }
 
+                        }
+
+                        if (!transferred) {
+                            CoTaskMemFree(pidlEntry);
                         }
 
                     } // IEnumIDList::Next()
@@ -1195,6 +1204,7 @@ int DriveBox_Fill(HWND hwnd)
                                 NULL))
 
                     {
+                        bool transferred = false;
 
                         // Add item to the List if it is part of the
                         // Filesystem
@@ -1246,13 +1256,22 @@ int DriveBox_Fill(HWND hwnd)
 
                                         cbei.iItem = cbei2.iItem;
                                         cbei.lParam = (LPARAM)lpdcid;
-                                        SendMessage(hwnd, CBEM_INSERTITEM, 0, (LPARAM)&cbei);
+                                        if (SendMessage(hwnd, CBEM_INSERTITEM, 0, (LPARAM)&cbei) >= 0) {
+                                            transferred = true;
+                                        } else {
+                                            lpsf->Release();
+                                            CoTaskMemFree(lpdcid);
+                                        }
 
                                     }
                                 }
 
                             }
 
+                        }
+
+                        if (!transferred) {
+                            CoTaskMemFree(pidlEntry);
                         }
 
                     } // IEnumIDList::Next()

@@ -4147,6 +4147,16 @@ static INT_PTR CALLBACK SelectDefEncodingDlgProc(HWND hwnd, UINT umsg, WPARAM wP
         return TRUE;
 
 
+    case WM_DESTROY: {
+        // A ComboBoxEx does not destroy its image list.
+        HIMAGELIST const himl = (HIMAGELIST)SendDlgItemMessage(hwnd, IDC_ENCODINGLIST, CBEM_GETIMAGELIST, 0, 0);
+        if (himl) {
+            ImageList_Destroy(himl);
+        }
+    }
+    return FALSE;
+
+
 #ifdef D_NP3_WIN10_DARK_MODE
 
 CASE_WM_CTLCOLOR_SET:
@@ -4301,7 +4311,6 @@ bool SelectDefEncodingDlg(HWND hwnd, cpi_enc_t* pidREncoding)
 static INT_PTR CALLBACK SelectEncodingDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
 {
     static HWND hwndLV = NULL;
-    static HIMAGELIST himl   = NULL;
 
     switch(umsg) {
     case WM_INITDIALOG: {
@@ -4330,7 +4339,8 @@ static INT_PTR CALLBACK SelectEncodingDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,
         HBITMAP hbmp = (HBITMAP)LoadImage(Globals.hInstance,MAKEINTRESOURCE(IDB_ENCODING),IMAGE_BITMAP,0,0,LR_CREATEDIBSECTION);
         hbmp = ResampleImageBitmap(hwnd, hbmp, -1, -1);
 
-        himl = ImageList_Create(16,16,ILC_COLOR32|ILC_MASK,0,0);
+        // The list view (no LVS_SHAREIMAGELISTS) destroys its image list.
+        HIMAGELIST const himl = ImageList_Create(16,16,ILC_COLOR32|ILC_MASK,0,0);
         ImageList_AddMasked(himl,hbmp,CLR_DEFAULT);
         DeleteObject(hbmp);
         ListView_SetImageList(hwndLV, himl, LVSIL_SMALL);
@@ -4358,8 +4368,6 @@ static INT_PTR CALLBACK SelectEncodingDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,
 
 
     case WM_DESTROY: {
-        ImageList_Destroy(himl);
-        himl = NULL;
         PENCODEDLG pdd = (PENCODEDLG)GetWindowLongPtr(hwnd, DWLP_USER);
         ResizeDlg_Destroy(hwnd, &pdd->cxDlg, &pdd->cyDlg);
     }

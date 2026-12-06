@@ -57,7 +57,7 @@ extern WCHAR     g_UsedLngLocaleName[LOCALE_NAME_MAX_LENGTH];
 //
 void BeginWaitCursor()
 {
-    DestroyCursor(SetCursor(LoadCursor(NULL,IDC_WAIT)));
+    SetCursor(LoadCursor(NULL,IDC_WAIT));
 }
 
 
@@ -67,7 +67,7 @@ void BeginWaitCursor()
 //
 void EndWaitCursor()
 {
-    DestroyCursor(SetCursor(LoadCursor(NULL,IDC_ARROW)));
+    SetCursor(LoadCursor(NULL,IDC_ARROW));
 }
 
 

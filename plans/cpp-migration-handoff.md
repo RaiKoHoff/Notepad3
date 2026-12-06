@@ -26,7 +26,7 @@ Snapshot: `cpp_dev_master`, 2026-12-05, HEAD `cf7f2a43e`. The worktree holds an 
 
 TimSort, uthash and the C-style COM calls are done, and the runners have an ASan switch. Remaining candidates last proposed:
 
-- **Stage 8 assessment batches** ([assessment](cpp-migration-stage8-assessment.md)), in its order: the ownership transfers and MiniPath leaks (batch 7) first, then the real-path open and long directories.
+- **Stage 8 assessment batches** ([assessment](cpp-migration-stage8-assessment.md)), in its order: the real-path open and long directories (batch 8, P5–P7) first, then the PathLib cleanup.
 - **`noexcept` callbacks and the always-false `max_size()` checks:** preparation for the fatal out-of-memory plan.
 - **C idioms:** `NULL` to `nullptr` first, then named casts and plain `struct`, one mechanical batch per idiom.
 
