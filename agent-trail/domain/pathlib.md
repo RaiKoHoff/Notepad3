@@ -8,6 +8,10 @@ anchors:
   - path: src/PathLib.cpp
     symbol: _CallWithLongPath
   - path: src/PathLib.cpp
+    symbol: _FilesystemPath
+  - path: src/PathLib.cpp
+    symbol: Path_ListFilesText
+  - path: src/PathLib.cpp
     symbol: Path_StrgComparePathText
   - path: src/PathLib.cpp
     symbol: Path_ComparePathText
@@ -29,9 +33,9 @@ anchors:
 
 # PathLib and Long Paths
 
-When to read: Any Win32 file/path call on path text
+When to read: Any Win32 or `<filesystem>` file/path call on path text
 
-Evidence scope: code inspection of long-path prefix conditions, comparison normalization/empty inputs, and two-path wrapper limitations; the `Path_CreateDirectoryExPath` result contract is additionally exercised by `test\test_regression\TestCreateDirectory.ps1` (agent-run at the commit above; the sub-248-character real-file-system cases only). The wrapper table is navigation, not a separately tested API guarantee. Human review is pending.
+Evidence scope: code inspection of long-path prefix conditions, comparison normalization/empty inputs, and two-path wrapper limitations; the `Path_CreateDirectoryExPath` result contract is additionally exercised by `test\test_regression\TestCreateDirectory.ps1` (agent-run at the commit above, on the real file system; paths beyond 248 characters with a forced `\\?\` prefix). The wrapper table is navigation, not a separately tested API guarantee. Human review is pending.
 
 Do not call Win32 file APIs directly with path text. Use the PathLib wrappers, which conditionally apply the `\\?\` prefix when long paths are not enabled and the path is at least 260 characters. They first resolve the path with `GetFullPathNameW` (`/`, `.`, `..`, relative paths), which the prefix would otherwise turn off; a failed resolution leaves the path unprefixed (`_LongPathPrefix`).
 
@@ -62,4 +66,4 @@ Shell's [`StrRetToBufW`](https://learn.microsoft.com/en-us/windows/win32/api/shl
 - `Path_ResolveShortcutText` checks the `.lnk` extension and validates the link with `Path_GetLnkPathText(link, nullptr)`; a failed validation leaves the path unchanged and cannot distinguish an invalid link from a Shell or allocation failure. A successful validation does not guarantee that the following target extraction succeeds ([`Path_GetLnkPathText`](../../src/PathLib.cpp), with mocked Shell and allocation cases in `test\test_harness\TestPathBrowse.cpp`).
 - `Path_CreateDirectoryExPath(path)` in `src\PathLib.cpp` creates missing parents with `std::filesystem::create_directories` and returns a real `HRESULT`: `S_OK` when created; `HRESULT_FROM_WIN32(ERROR_ALREADY_EXISTS)` only when the path is an existing directory; `HRESULT_FROM_WIN32(ERROR_FILE_EXISTS)` when a file occupies the path or one of its parents; otherwise `HRESULT_FROM_WIN32(error)`. `create_directories` reports `ERROR_ALREADY_EXISTS` (183) for a file at or above the path too, so the wrapper checks the path's attributes before reporting an existing directory. "Already exists" is still a failure code: accept it with an explicit `hr == HRESULT_FROM_WIN32(ERROR_ALREADY_EXISTS)` comparison next to `FAILED(hr)`, as `src\Config\Config.cpp:CreateIniFile`, `_BuildSnapshotPath` and the directory recreation in `src\Notepad3.cpp` do. `src\Styles.cpp:_EnsureThemesDirectory` deliberately ignores the result.
 - `test\test_regression\TestCreateDirectory.ps1` compiles the production wrapper and those three callers against the real file system (created, existing directory, conflicting file, path failures) and injects raw statuses such as access denied; see [Windows build and test](../build-and-test/windows-build-and-test.md).
-- MSVC's `<filesystem>` passes paths to Win32 without `\\?\`, so with the system long-path setting off it fails on long paths; directory creation fails from 248 characters (`MAX_PATH` − 12, room for an 8.3 file name). Pass every path through `_FilesystemPath` in `src\PathLib.cpp`, which prefixes from 248 characters. `create_directories` creates a path with a trailing separator but returns `false` without an error, so `Path_CreateDirectoryExPath` drops the trailing separator first ("trailing separator" cases in `test\test_regression\TestCreateDirectory.cpp`).
+- MSVC's `<filesystem>` passes paths unprefixed and, with the long-path setting off, directory creation fails from 248 characters (`MAX_PATH` − 12): pass paths through `_FilesystemPath`, which prefixes from 248. `create_directories` returns `false` without an error for a path with a trailing separator, so `Path_CreateDirectoryExPath` drops it first (`TestCreateDirectory.cpp`).
