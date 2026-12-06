@@ -220,6 +220,12 @@ int main()
     TestSetCacheMode(6);
     CHECK(Path_GetAppDirectoryText(cached) && cached == L"\\\\server\\share" && TestModuleCalls() == 1);
     Path_ReleaseCaches();
+    // a long module path is canonicalized but stays unprefixed
+    TestSetCacheMode(7);
+    std::wstring const longAppDirectory = L"D:\\" + std::wstring(250, L'b');
+    CHECK(Path_GetModuleFilePathText(cached) && cached == longAppDirectory + L"\\Notepad3.exe");
+    CHECK(Path_GetAppDirectoryText(cached) && cached == longAppDirectory);
+    Path_ReleaseCaches();
     TestSetCacheMode(0);
     CHECK(TestModulePathText());
     CHECK(TestAppDirectoryText());

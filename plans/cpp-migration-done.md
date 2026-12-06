@@ -381,6 +381,12 @@ Stage 6 batches in recorded order. Limitations still open are tracked in the [pl
   - Tests: `TestPathLib.cpp` fails the allocation and the length for both forms, the aliased call and a truncated surrogate pair.
   - The plan's display-name failure open point is removed; combining characters stay an open point.
   - Release Win32/x64 `ClCompile` passed without warnings, the Debug Win32/x64 symbol check is clean, and `test\RunTests.ps1 -Suite all -Architecture x86,x64` passed all 44 runs both plain and with `-Sanitize`. The linked Notepad3 build remains unverified.
+- Stage 8, directory-cache review (the plan's open point), approved:
+  - The module-path cache is canonicalized without the long-path prefix. `_PathCanonicalizeText` prefixed an executable path of 260 characters or more, so the application directory, `Paths.ModuleDirectory`, the default INI path and every path built from them carried `\\?\` even when they were short, and `Path_RelativeToAppText` could not match unprefixed paths below the application directory. The wrappers add the prefix where a call needs it.
+  - Characterized as needing no change: a failed cache initialization stays empty and retries on the next call; startup aborts when the application directory is unavailable (`_InitializeStartupDirectories`), so the INI lookup's unchecked `Path_GetModuleFilePathText` and `Path_GetAppDirectoryText` calls in `src\Config\Config.cpp` read a filled cache. The current-directory cache keeps the launch directory after `wWinMain` changes to the application directory, as `Paths.WorkingDirectory` does; its folder-token and known-folder fallbacks therefore use the launch directory.
+  - Tests: `TestPathLib.cpp` returns a module path of more than 500 characters with a `..` component and expects the canonicalized, unprefixed module path and application directory; both fail against the committed source.
+  - The plan's open point is removed.
+  - Release Win32/x64 `ClCompile` passed without warnings, the Debug Win32/x64 symbol check is clean, and `test\RunTests.ps1 -Suite all -Architecture x86,x64` passed all 44 runs both plain and with `-Sanitize`. The linked Notepad3 build and a deep installation path remain unverified.
 
 ## Completed conversion and integration stages
 

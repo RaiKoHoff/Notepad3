@@ -1151,8 +1151,12 @@ static bool _EnsureModulePath()
             std::wstring buffer(PATHLONG_MAX_CCH, L'\0');
             DWORD const length = GetModuleFileNameW(NULL, buffer.data(), PATHLONG_MAX_CCH);
             if (length && length < buffer.size() && buffer[length] == L'\0' && wcslen(buffer.c_str()) == length) {
+                // canonicalized without the long-path prefix, which the wrappers add where a call needs it;
+                // a prefixed module path would prefix the application directory and every path built from it
                 std::wstring value(buffer.c_str(), length);
-                if (_PathCanonicalizeText(value) == ERROR_SUCCESS && !value.empty()) {
+                _PathCanonicalizeBuffer(value.data());
+                value.resize(wcslen(value.c_str()));
+                if (!value.empty()) {
                     mod_path.swap(value);
                 }
             }

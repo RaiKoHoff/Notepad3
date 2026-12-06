@@ -436,6 +436,11 @@ DWORD WINAPI TestPathGetModuleFileNameW(HMODULE module, LPWSTR output, DWORD siz
     ++moduleCalls;
     if (cacheMode == 3) { SetLastError(ERROR_ACCESS_DENIED); return 0; }
     if (cacheMode == 4) { SetLastError(ERROR_INSUFFICIENT_BUFFER); return size; }
+    if (cacheMode == 7) {
+        std::wstring const value = L"D:\\" + std::wstring(250, L'a') + L"\\..\\" + std::wstring(250, L'b') + L"\\Notepad3.exe";
+        if (FAILED(StringCchCopyW(output, size, value.c_str()))) { return size; }
+        return static_cast<DWORD>(value.size());
+    }
     if (cacheMode == 1 || cacheMode == 2 || cacheMode == 5 || cacheMode == 6) {
         LPCWSTR const value = cacheMode == 1 ? L"D:\\first\\Notepad3.exe" :
             cacheMode == 2 ? L"E:\\second\\Notepad3.exe" :
