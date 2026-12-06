@@ -364,6 +364,12 @@ Stage 6 batches in recorded order. Limitations still open are tracked in the [pl
   - Tests: `TestPathLib.cpp` fails each allocation of a relative normalization in turn and expects `ERROR_OUTOFMEMORY` with the path unchanged (nine of them returned success against the committed source); the search and final-path buffer failure rows expect the reported error. The soft-lock decision has no focused test: `FileLoad` has no harness.
   - The plan's normalized-comparison and path-expansion open points are removed: the launch callers check expansion results, and the one INI caller that ignores one (`_CheckAndSetIniFile`) belongs to the INI redirect-lookup open point.
   - Release Win32/x64 `ClCompile` passed without warnings, the Debug Win32/x64 symbol check is clean, and `test\RunTests.ps1 -Suite all -Architecture x86,x64` passed all 44 runs both plain and with `-Sanitize`. The linked Notepad3 build remains unverified.
+- Stage 8, environment unexpansion (the plan's open point), approved:
+  - `Path_UnExpandEnvStringsText` replaces only a leading variable value: `C:\ProgramData\dir\C:\ProgramData` becomes `%ALLUSERSPROFILE%\dir\C:\ProgramData`; it used to replace every later occurrence too once the first was at the start.
+  - A path equal to a variable's value is replaced as well (`C:\ProgramData` becomes `%ALLUSERSPROFILE%`); the length check compared against the value's buffer size including its terminator, which skipped the exact match and stored the absolute path.
+  - Tests: `TestPathLib.cpp` unexpansion rows expect the leading-only replacement and the exact match, and the allocation case that fails after the first replacement moved to the third allocation; the persistence round trips pass unchanged.
+  - The plan's open point is replaced by the remaining question: a match that ends inside a path component (`C:\ProgramDataX`) is still replaced.
+  - Release Win32/x64 `ClCompile` passed without warnings, the Debug Win32/x64 symbol check is clean, and `test\RunTests.ps1 -Suite all -Architecture x86,x64` passed all 44 runs both plain and with `-Sanitize`. The linked Notepad3 build and INI files written by it remain unverified.
 
 ## Completed conversion and integration stages
 

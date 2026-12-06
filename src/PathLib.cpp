@@ -454,7 +454,8 @@ static DWORD _PathAppendText(std::wstring& path, LPCWSTR more)
 
 static bool _PathTextEqualOrdinal(LPCWSTR first, LPCWSTR second, size_t count);
 
-// Each variable's replacement is kept when a later one fails. Values match case-insensitively.
+// Replaces a leading variable value, also the whole path; each variable's replacement is kept when a later
+// one fails. Values match case-insensitively.
 bool Path_UnExpandEnvStringsText(std::wstring& path)
 {
     LPCWSTR env_var_list[] = {
@@ -482,21 +483,10 @@ bool Path_UnExpandEnvStringsText(std::wstring& path)
                 if (!copied || copied >= len) {
                     continue;
                 }
-                auto const findValue = [&buf, copied](const std::wstring& text, size_t from) {
-                    for (size_t pos = from; pos + copied <= text.size(); ++pos) {
-                        if (_PathTextEqualOrdinal(text.c_str() + pos, buf.c_str(), copied)) { return pos; }
-                    }
-                    return std::wstring::npos;
-                };
-                if (path.size() >= len && findValue(path, 0) == 0) {
+                if (path.size() >= copied && _PathTextEqualOrdinal(path.c_str(), buf.c_str(), copied)) {
                     StringCchPrintfW(var_strg, COUNTOF(var_strg), L"%%%s%%", env_var_list[i]);
-                    std::wstring result(path);
-                    size_t const replacementLength = wcslen(var_strg);
-                    size_t pos = 0;
-                    do {
-                        result.replace(pos, copied, var_strg);
-                        pos = findValue(result, pos + replacementLength);
-                    } while (pos != std::wstring::npos);
+                    std::wstring result(var_strg);
+                    result.append(path, copied, std::wstring::npos);
                     path.swap(result);
                 }
             }

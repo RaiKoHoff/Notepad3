@@ -995,9 +995,10 @@ int main()
     CHECK(profile && other == profile);
     CoTaskMemFree(profile);
 
+    // only a leading value is replaced
     path = L"C:\\fixture\\dir\\C:\\fixture";
     UnExpandText(path, 0, false);
-    CHECK(path == L"%ALLUSERSPROFILE%\\dir\\%ALLUSERSPROFILE%");
+    CHECK(path == L"%ALLUSERSPROFILE%\\dir\\C:\\fixture");
     path = L"D:\\fixture\\file";
     UnExpandText(path, 0, false);
     CHECK(path == L"%APPDATA%\\file");
@@ -1006,13 +1007,13 @@ int main()
     CHECK(path == L"%ALLUSERSPROFILE%\\file");
     path = L"c:\\FIXTURE\\dir\\C:\\Fixture";
     UnExpandText(path, 0, false);
-    CHECK(path == L"%ALLUSERSPROFILE%\\dir\\%ALLUSERSPROFILE%");
+    CHECK(path == L"%ALLUSERSPROFILE%\\dir\\C:\\Fixture");
     path = L"C:\\fixture";
     UnExpandText(path, 0, false);
-    CHECK(path == L"C:\\fixture");
+    CHECK(path == L"%ALLUSERSPROFILE%");
     path = L"C:\\fixtureX\\C:\\fixture";
     UnExpandText(path, 0, false);
-    CHECK(path == L"%ALLUSERSPROFILE%X\\%ALLUSERSPROFILE%");
+    CHECK(path == L"%ALLUSERSPROFILE%X\\C:\\fixture");
     path = L"prefix\\C:\\fixture";
     UnExpandText(path, 0, false);
     CHECK(path == L"prefix\\C:\\fixture");
@@ -1037,7 +1038,7 @@ int main()
     UnExpandText(path, 2, false);
     CHECK(TestNewFailed() && TestDiagnosticCount() == previousDiagnostics + 2);
     CHECK(path == L"C:\\fixture\\file");
-    UnExpandText(path, 4, false);
+    UnExpandText(path, 3, false); // the next variable's value, after the first replacement
     CHECK(TestNewFailed() && TestDiagnosticCount() == previousDiagnostics + 3);
     CHECK(path == L"%ALLUSERSPROFILE%\\file");
 
@@ -1046,7 +1047,7 @@ int main()
     CHECK(TestLengthFailed() && TestDiagnosticCount() == previousDiagnostics + 4);
     CHECK(replacement == L"C:\\fixture\\C:\\fixture\\C:\\fixture\\C:\\fixture");
     UnExpandText(replacement, 0, false);
-    CHECK(replacement == L"%ALLUSERSPROFILE%\\%ALLUSERSPROFILE%\\%ALLUSERSPROFILE%\\%ALLUSERSPROFILE%");
+    CHECK(replacement == L"%ALLUSERSPROFILE%\\C:\\fixture\\C:\\fixture\\C:\\fixture");
 
     if (failures) return 1;
     std::puts("PathLib tests passed.");

@@ -42,8 +42,8 @@ int Path_StrgComparePathText(LPCWSTR first, LPCWSTR second, LPCWSTR base, bool n
 [[nodiscard]] DWORD Path_IsPrefixText(LPCWSTR prefix, LPCWSTR path, bool* result);
 // recv gets the relative path (*relative true) or, for different roots, the target (*relative false).
 [[nodiscard]] DWORD Path_RelativePathToText(std::wstring& recv, LPCWSTR from, DWORD attr_from, LPCWSTR to, DWORD attr_to, bool* relative);
-// For each known variable whose value starts path, replaces every occurrence with %VAR%; earlier
-// replacements stay when a later one fails.
+// For each known variable whose value starts path (or equals it), replaces that leading value with %VAR%;
+// earlier replacements stay when a later one fails.
 bool Path_UnExpandEnvStringsText(std::wstring& path);
 // An out-of-memory lookup reports ERROR_OUTOFMEMORY.
 [[nodiscard]] DWORD Path_GetKnownFolderText(REFKNOWNFOLDERID folder, std::wstring& output);
