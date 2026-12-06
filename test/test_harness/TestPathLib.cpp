@@ -88,7 +88,9 @@ int main()
         { L"name", L"name", L"" },
         { L"archive.tar.gz", L"archive.tar.gz", L".gz" },
         { L"C:", L"", L"" },
-        { L"C:relative.txt", L"", L"" },
+        { L"C:relative.txt", L"relative.txt", L".txt" },
+        { L"C:sub\\name.ext", L"name.ext", L".ext" },
+        { L"\\\\?\\C:relative.txt", L"relative.txt", L".txt" },
         { L"C:\\", L"", L"" },
         { L"C:\\a.b\\file.txt", L"file.txt", L".txt" },
         { L"C:\\dir.name\\file", L"file", L"" },
@@ -740,7 +742,7 @@ int main()
     CHECK(shortPath == L"\\\\server\\share\\very-long-name.txt");
     TestSetLongPathMode(9);
     CHECK(LongPathName(shortPath, 0, false) == 2);
-    CHECK(shortPath == L"a:");
+    CHECK(shortPath == L"A:");
     shortPath = L"C:\\fixture\\name";
     TestSetLongPathMode(2);
     int const beforeQuery = TestDiagnosticCount();
@@ -817,6 +819,50 @@ int main()
             CHECK(RemoveDirectoryW((L"\\\\?\\" + dir).c_str()));
         }
         CHECK(RemoveDirectoryW(longRoot.c_str()));
+    }
+
+    {
+        CHECK(SetEnvironmentVariableW(L"NP3_TEST_TOOLS", L"C:\\tools"));
+        std::wstring text = L"%NP3_TEST_TOOLS%\\app.exe %NP3_TEST_UNDEFINED%";
+        CHECK(Path_ExpandEnvironment(text) == ERROR_SUCCESS && text == L"C:\\tools\\app.exe %NP3_TEST_UNDEFINED%");
+        text = L"\"'%NP3_TEST_TOOLS%\\app.exe'\"";
+        CHECK(Path_ExpandToolSetting(text) == ERROR_SUCCESS && text == L"C:\\tools\\app.exe");
+        std::wstring desktop;
+        CHECK(Path_GetKnownFolderText(FOLDERID_Desktop, desktop) == ERROR_SUCCESS);
+        text = L"\"%CSIDL:DESKTOP%\\%NP3_TEST_TOOLS:~3%\"";
+        CHECK(Path_ExpandToolSetting(text) == ERROR_SUCCESS && text == desktop + L"\\%NP3_TEST_TOOLS:~3%");
+        text = L"'\"%NP3_TEST_TOOLS%\\app.exe\" %CSIDL:DESKTOP%'";
+        CHECK(Path_ExpandCommandLine(text) == ERROR_SUCCESS && text == L"\"C:\\tools\\app.exe\" " + desktop);
+        CHECK(SetEnvironmentVariableW(L"NP3_TEST_TOOLS", NULL));
+    }
+
+    {
+        std::wstring const replaced = std::wstring(temp) + L"np3-replaced-" + std::to_wstring(GetCurrentProcessId()) + L".txt";
+        std::wstring const replacement = replaced + L".new";
+        auto const writeText = [](const std::wstring& file, const char* content) {
+            HANDLE const handle = CreateFileW(file.c_str(), GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+            if (handle == INVALID_HANDLE_VALUE) return false;
+            DWORD written = 0;
+            BOOL const ok = WriteFile(handle, content, static_cast<DWORD>(strlen(content)), &written, NULL);
+            CloseHandle(handle);
+            return ok && written == strlen(content);
+        };
+        auto const readText = [](const std::wstring& file) {
+            char buffer[16] = {};
+            DWORD read = 0;
+            HANDLE const handle = CreateFileW(file.c_str(), GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+            if (handle == INVALID_HANDLE_VALUE) return std::string();
+            BOOL const ok = ReadFile(handle, buffer, sizeof(buffer) - 1, &read, NULL);
+            CloseHandle(handle);
+            return ok ? std::string(buffer, read) : std::string();
+        };
+        CHECK(writeText(replaced, "old") && writeText(replacement, "new"));
+        CHECK(Path_ReplaceFilePath(replaced.c_str(), replacement.c_str()));
+        CHECK(readText(replaced) == "new" && GetFileAttributesW(replacement.c_str()) == INVALID_FILE_ATTRIBUTES);
+        SetLastError(ERROR_SUCCESS);
+        CHECK(!Path_ReplaceFilePath(replaced.c_str(), replacement.c_str()) && GetLastError() != ERROR_SUCCESS);
+        CHECK(readText(replaced) == "new");
+        CHECK(DeleteFileW(replaced.c_str()));
     }
 
     WCHAR tempFile[MAX_PATH];
@@ -924,7 +970,10 @@ int main()
     CHECK(path == L"%APPDATA%\\file");
     path = L"c:\\fixture\\file";
     UnExpandText(path, 0, false);
-    CHECK(path == L"c:\\fixture\\file");
+    CHECK(path == L"%ALLUSERSPROFILE%\\file");
+    path = L"c:\\FIXTURE\\dir\\C:\\Fixture";
+    UnExpandText(path, 0, false);
+    CHECK(path == L"%ALLUSERSPROFILE%\\dir\\%ALLUSERSPROFILE%");
     path = L"C:\\fixture";
     UnExpandText(path, 0, false);
     CHECK(path == L"C:\\fixture");

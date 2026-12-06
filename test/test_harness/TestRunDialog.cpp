@@ -1065,11 +1065,14 @@ int main() {
 
     launches = closed = diagnostics = 0;
     runCommand = L"%CSIDL:MYDOCUMENTS%\\app.exe";
+    // the folder fallbacks read the PathLib directory caches; empty them so the faults are reached
+    Path_ReleaseCaches();
     failCurrentDirectory = 1;
     ExecuteRunCommand();
     failCurrentDirectory = 0;
     CHECK(launches == 0 && closed == 0 && diagnostics == 1);
     launches = closed = diagnostics = 0;
+    Path_ReleaseCaches();
     failCurrentDirectory = 2;
     failModuleFileName = true;
     ExecuteRunCommand();

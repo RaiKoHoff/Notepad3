@@ -4,7 +4,7 @@
 *                                                                             *
 * Notepad3                                                                    *
 *                                                                             *
-* PathLib.c                                                                   *
+* PathLib.cpp                                                                 *
 *   Implementation for dynamic wide char Long Path handling                   *
 *                                                                             *
 *                                                  (c) Rizonesoft 2008-2026   *
@@ -63,7 +63,6 @@
 // ============================================================================
 
 // ============================================================================
-// TODO: if (OptInRemovedMaxPathLimit()) {}
 // https://docs.microsoft.com/de-de/windows/win32/api/fileapi/nf-fileapi-getfileattributesa
 // 
 // These are the directory management functions that no longer have MAX_PATH restrictions
@@ -172,9 +171,6 @@
 LPCWSTR const PATHUNC_PREFIX1 = L"\\\\?\\UNC\\";
 LPCWSTR const PATHUNC_PREFIX2 = L"\\\\.\\UNC\\";
 
-// TODO: ???
-//LPCWSTR const VOLUME_PREFIX = L"\\\\?\\Volume{";
-
 LPCWSTR const PATHLONG_PREFIX = L"\\\\?\\";
 
 LPCWSTR const NETSHARE_PREFIX = L"\\\\";
@@ -187,9 +183,6 @@ LPCWSTR const PATH_CSIDL_MYDOCUMENTS = L"%CSIDL:MYDOCUMENTS%";
 LPCWSTR const PATH_CSIDL_DESKTOP     = L"%CSIDL:DESKTOP%";
 LPCWSTR const PATH_CSIDL_FAVORITES   = L"%CSIDL:FAVORITES%";
 
-
-// TODO: ...
-#define limit_len(len) (((len) < PATHLONG_MAX_CCH) ? (len) : (PATHLONG_MAX_CCH - 1))
 
 
 #define IS_VALID_HANDLE(HNDL) ((HNDL) && ((HNDL) != INVALID_HANDLE_VALUE))
@@ -416,15 +409,28 @@ static bool _CallWithLongPath(LPCWSTR path, Call call, size_t limit = MAX_PATH_E
 
 static DWORD _PathCanonicalizeText(std::wstring& path);
 
+static bool _PathIsSeparator(wchar_t ch) { return ch == L'\\' || ch == L'/'; }
+
+// A drive root (C:\...), UNC or \\?\ path; drive-relative (C:x) and root-relative (\x) paths are not.
+static bool _PathIsFullyQualifiedText(LPCWSTR text)
+{
+    if (_PathIsSeparator(text[0]) && _PathIsSeparator(text[1])) { return true; }
+    bool const drive = (text[0] >= L'A' && text[0] <= L'Z') || (text[0] >= L'a' && text[0] <= L'z');
+    return drive && text[1] == L':' && _PathIsSeparator(text[2]);
+}
+
+// A fully qualified more replaces path, as in PathCchCombine.
 static DWORD _PathAppendText(std::wstring& path, LPCWSTR more)
 {
     if (!more) { return ERROR_INVALID_PARAMETER; }
     if (!*more) { return ERROR_SUCCESS; }
     try {
-        std::wstring joined(path);
-        if (!joined.empty() && joined.back() != L'/' && joined.back() != L'\\' &&
-            more[0] != L'/' && more[0] != L'\\') {
-            joined.push_back(L'\\');
+        std::wstring joined;
+        if (!_PathIsFullyQualifiedText(more)) {
+            joined.assign(path);
+            if (!joined.empty() && !_PathIsSeparator(joined.back()) && !_PathIsSeparator(more[0])) {
+                joined.push_back(L'\\');
+            }
         }
         joined.append(more);
         DWORD const error = _PathCanonicalizeText(joined);
@@ -442,7 +448,9 @@ static DWORD _PathAppendText(std::wstring& path, LPCWSTR more)
     }
 }
 
-// Each variable's replacement is kept when a later one fails.
+static bool _PathTextEqualOrdinal(LPCWSTR first, LPCWSTR second, size_t count);
+
+// Each variable's replacement is kept when a later one fails. Values match case-insensitively.
 bool Path_UnExpandEnvStringsText(std::wstring& path)
 {
     LPCWSTR env_var_list[] = {
@@ -470,14 +478,20 @@ bool Path_UnExpandEnvStringsText(std::wstring& path)
                 if (!copied || copied >= len) {
                     continue;
                 }
-                if (path.size() >= len && path.starts_with(buf.c_str())) {
+                auto const findValue = [&buf, copied](const std::wstring& text, size_t from) {
+                    for (size_t pos = from; pos + copied <= text.size(); ++pos) {
+                        if (_PathTextEqualOrdinal(text.c_str() + pos, buf.c_str(), copied)) { return pos; }
+                    }
+                    return std::wstring::npos;
+                };
+                if (path.size() >= len && findValue(path, 0) == 0) {
                     StringCchPrintfW(var_strg, COUNTOF(var_strg), L"%%%s%%", env_var_list[i]);
                     std::wstring result(path);
                     size_t const replacementLength = wcslen(var_strg);
                     size_t pos = 0;
                     do {
                         result.replace(pos, copied, var_strg);
-                        pos = result.find(buf.c_str(), pos + replacementLength);
+                        pos = findValue(result, pos + replacementLength);
                     } while (pos != std::wstring::npos);
                     path.swap(result);
                 }
@@ -787,7 +801,7 @@ static LPCWSTR _Path_SkipRootText(LPCWSTR path, size_t length)
 //=============================================================================
 //
 //  _Path_IsRelative()
-//  TODO: §§§ make LongPath version instead of slicing MAX_PATH
+//  PathIsRelativeW inspects only the start, so a MAX_PATH slice decides a longer path.
 //
 static bool _Path_IsRelativeText(LPCWSTR path, size_t length)
 {
@@ -1028,103 +1042,33 @@ bool Path_ExpandEnvStringsText(std::wstring& path)
 
 // ----------------------------------------------------------------------------
 
+// Double quotes stay: they delimit the program and its arguments.
 DWORD Path_ExpandCommandLine(std::wstring& command)
 {
-    std::wstring expanded = command;
-    struct KnownFolderToken {
-        LPCWSTR token;
-        const KNOWNFOLDERID* folder;
-        bool currentDirectoryFallback;
-    };
-    const KnownFolderToken tokens[] = {
-        { PATH_CSIDL_MYDOCUMENTS, &FOLDERID_Documents, true },
-        { PATH_CSIDL_DESKTOP, &FOLDERID_Desktop, false },
-        { PATH_CSIDL_FAVORITES, &FOLDERID_Favorites, false }
-    };
-
-    for (const auto& entry : tokens) {
-        size_t pos = expanded.find(entry.token);
-        if (pos == std::wstring::npos) {
-            continue;
-        }
-
-        PWSTR folder = NULL;
-        HRESULT const hr = SHGetKnownFolderPath(*entry.folder, KF_FLAG_NO_ALIAS, NULL, &folder);
-        std::unique_ptr<WCHAR, decltype(&CoTaskMemFree)> const knownFolder(folder, CoTaskMemFree);
-        std::wstring replacement;
-        if (SUCCEEDED(hr) && knownFolder) {
-            replacement.assign(knownFolder.get());
+    try {
+        std::wstring expanded(command);
+        DWORD error = _Path_ResolveCsidlTokensText(expanded, false);
+        if (error != ERROR_SUCCESS) { return error; }
+        size_t const first = expanded.find_first_not_of(L'\'');
+        if (first == std::wstring::npos) {
+            expanded.clear();
         }
         else {
-            if (hr == E_OUTOFMEMORY || hr == HRESULT_FROM_WIN32(ERROR_NOT_ENOUGH_MEMORY)) {
-                return ERROR_OUTOFMEMORY;
-            }
-            if (entry.currentDirectoryFallback) {
-                DWORD required = GetCurrentDirectoryW(0, NULL);
-                if (!required) {
-                    DWORD const error = GetLastError();
-                    if (error == ERROR_OUTOFMEMORY || error == ERROR_NOT_ENOUGH_MEMORY) {
-                        return error;
-                    }
-                }
-                for (int attempt = 0; required && attempt < 3; ++attempt) {
-                    replacement.resize(required);
-                    DWORD const length = GetCurrentDirectoryW(required, replacement.data());
-                    if (!length) {
-                        DWORD const error = GetLastError();
-                        if (error == ERROR_OUTOFMEMORY || error == ERROR_NOT_ENOUGH_MEMORY) {
-                            return error;
-                        }
-                        replacement.clear();
-                        break;
-                    }
-                    if (length < required) {
-                        replacement.resize(length);
-                        break;
-                    }
-                    if (attempt == 2) {
-                        return ERROR_INSUFFICIENT_BUFFER;
-                    }
-                    required = length;
-                }
-            }
-            if (replacement.empty()) {
-                replacement.resize(PATHLONG_MAX_CCH);
-                DWORD const length = GetModuleFileNameW(NULL, replacement.data(), PATHLONG_MAX_CCH);
-                if (!length || length >= PATHLONG_MAX_CCH) {
-                    DWORD const error = GetLastError();
-                    return length ? ERROR_INSUFFICIENT_BUFFER : (error ? error : ERROR_INVALID_DATA);
-                }
-                replacement.resize(length);
-                size_t const separator = replacement.find_last_of(L"\\/");
-                if (separator == std::wstring::npos) {
-                    return ERROR_PATH_NOT_FOUND;
-                }
-                replacement.resize(separator);
-            }
+            expanded.erase(expanded.find_last_not_of(L'\'') + 1);
+            expanded.erase(0, first);
         }
-
-        size_t const tokenLength = wcslen(entry.token);
-        do {
-            expanded.replace(pos, tokenLength, replacement);
-            pos = expanded.find(entry.token, pos + replacement.size());
-        } while (pos != std::wstring::npos);
+        error = Path_ExpandEnvironment(expanded);
+        if (error == ERROR_SUCCESS) { command.swap(expanded); }
+        return error;
     }
-
-    size_t const first = expanded.find_first_not_of(L'\'');
-    if (first == std::wstring::npos) {
-        expanded.clear();
-    } else {
-        size_t const last = expanded.find_last_not_of(L'\'');
-        expanded.erase(last + 1);
-        expanded.erase(0, first);
+    catch (const std::bad_alloc&) {
+        _LogPathFailure(L"Command line expansion: allocation failed\n");
+        return ERROR_OUTOFMEMORY;
     }
-
-    DWORD const error = Path_ExpandEnvironment(expanded);
-    if (error == ERROR_SUCCESS) {
-        command.swap(expanded);
+    catch (const std::length_error&) {
+        _LogPathFailure(L"Command line expansion: length limit exceeded\n");
+        return ERROR_INSUFFICIENT_BUFFER;
     }
-    return error;
 }
 
 DWORD Path_ExpandToolSetting(std::wstring& command)
@@ -1370,6 +1314,11 @@ static LPCWSTR _Path_FindFileNameFromRoot(LPCWSTR pstart)
 
 LPCWSTR Path_FindFileNamePath(LPCWSTR path)
 {
+    // a drive-relative path (C:name) has no root separator; its components start after the colon
+    LPCWSTR const skip = path ? _Path_SkipLPPrefixText(path) : path;
+    if (skip && skip[0] && skip[1] == L':' && skip[2] != L'\\' && skip[2] != L'/') {
+        return _Path_FindFileNameFromRoot(skip + 2);
+    }
     return _Path_FindFileNameFromRoot(_Path_SkipRootText(path, path ? wcslen(path) : 0));
 }
 // ----------------------------------------------------------------------------
@@ -1406,44 +1355,10 @@ std::wstring_view Path_UnQuoteSpacesView(std::wstring_view path)
 // ----------------------------------------------------------------------------
 
 
-static int _Path_GetDriveNumberText(LPCWSTR path)
-{
-    int res = -1;
-    if (!path || !*path) { return res; }
-
-    LPCWSTR const skip = _Path_SkipLPPrefixText(path);
-    LPCWSTR const colon = wcschr(skip, L':');
-    if (colon && (colon == skip + 1)) {
-        WCHAR buf[2] = { 0 };
-        StringCchCopy(buf, COUNTOF(buf), (colon - 1));
-        if (_wcsupr_s(buf, COUNTOF(buf)) == 0) {
-            res = (int)buf[0] - (int)L'A';
-            res = (res > 25) ? -1 : res;
-        }
-    }
-    return res;
-}
-
-// ----------------------------------------------------------------------------
-
-
-static bool _Path_IsUNCText(LPCWSTR p)
-{
-    if (!p || p[0] != L'\\' || p[1] != L'\\')
-        return false;
-
-    // extended-length UNC prefix (\\?\UNC\ or \\.\UNC\)
-    if (wcsstr(p, PATHUNC_PREFIX1) == p || wcsstr(p, PATHUNC_PREFIX2) == p)
-        return true;
-
-    // regular UNC (\\server\share), but not \\?\ or \\.\ long path prefix
-    return (p[2] != L'?' && p[2] != L'.');
-}
-
+// One leading separator: two start a UNC, device or \\?\ path.
 bool Path_IsRootRelativePath(LPCWSTR path)
 {
-    return !_Path_IsRelativeText(path, path ? wcslen(path) : 0) &&
-        !_Path_IsUNCText(path) && _Path_GetDriveNumberText(path) == -1;
+    return path && _PathIsSeparator(path[0]) && !_PathIsSeparator(path[1]);
 }
 // ----------------------------------------------------------------------------
 
@@ -1710,11 +1625,9 @@ DWORD Path_GetLongPathNameText(std::wstring& path)
             return error ? error : ERROR_INVALID_DATA;
         }
         buffer.resize(len);
-        if (len > 2) {
-            size_t const pos = buffer.find(L':');
-            if (pos != std::wstring::npos && pos > 0) {
-                CharUpperBuffW(&buffer[pos - 1], 1);
-            }
+        LPWSTR const drive = buffer.data() + (_Path_SkipLPPrefixText(buffer.c_str()) - buffer.c_str());
+        if (drive[0] && drive[1] == L':') {
+            CharUpperBuffW(drive, 1);
         }
         path.swap(buffer);
         return ERROR_SUCCESS;

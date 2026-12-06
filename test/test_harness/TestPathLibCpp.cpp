@@ -342,7 +342,8 @@ bool TestRelativePathText() {
             { L"C:file.exe", false, false }, { L"C:\\file.exe", false, false }, { L"\\rooted", false, true },
             { L"\\\\server\\share", false, false }, { L"\\\\server\\share\\file", false, false },
             { L"\\\\?\\C:\\file", false, false }, { L"\\\\?\\UNC\\server\\share\\file", false, false },
-            { L"\\\\.\\UNC\\server\\share\\file", false, false }, { L"\\\\.\\device\\file", false, true },
+            { L"\\\\.\\UNC\\server\\share\\file", false, false }, { L"\\\\.\\device\\file", false, false },
+            { L"/rooted", true, true },
             { L":\\file", true, false }, { L"0:\\file", true, false }, { L"@:\\file", true, false },
             { L"\"C:\\one.txt\" \"C:\\two.txt\"", true, false } }) {
         if (Path_IsRelativePath(c.input) != c.relative) { return false; }
@@ -366,7 +367,11 @@ bool TestAppendText() {
         { L"", L"child", L"child" },
         { L"C:\\base\\..", L"", L"C:\\base\\.." },
         { L"C:\\base", nullptr, L"C:\\base" },
-        { L"\\\\server\\share\\folder", L"..\\file", L"\\\\server\\share\\file" }
+        { L"\\\\server\\share\\folder", L"..\\file", L"\\\\server\\share\\file" },
+        { L"C:\\base", L"D:\\other\\file", L"D:\\other\\file" },
+        { L"C:\\base", L"\\\\server\\share\\file", L"\\\\server\\share\\file" },
+        { L"C:\\base", L"\\\\?\\D:\\file", L"\\\\?\\D:\\file" },
+        { L"C:\\base", L"D:file", L"C:\\base\\D:file" }
     };
     for (const auto& c : cases) {
         std::wstring text(c.base);

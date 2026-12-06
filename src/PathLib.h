@@ -14,10 +14,6 @@
 *******************************************************************************/
 #pragma once
 
-// comment out PATHCCH_NO_DEPRECATE to show deprecated API
-#define PATHCCH_NO_DEPRECATE 1
-///#include <pathcch.h>
-
 #include "TypeDefs.h"
 
 #include <string>
@@ -60,7 +56,8 @@ bool Path_GetCurrentDirectoryText(std::wstring& output);
 void Path_ReleaseCaches();
 bool Path_CreateFavLnkPath(LPCWSTR linkName, LPCWSTR target, LPCWSTR directory);
 DWORD Path_BrowseDirectoryText(HWND owner, LPCWSTR title, std::wstring& directory);
-// Joins with a backslash where needed and canonicalizes; leaves path unchanged on failure.
+// Joins with a backslash where needed and canonicalizes; a fully qualified more (drive root, UNC, \\?\)
+// replaces path. Leaves path unchanged on failure.
 bool Path_AppendText(std::wstring& path, LPCWSTR more);
 // Replaces the extension with ext, adding the dot when missing; an empty ext removes it. Assignment can throw.
 void Path_RenameExtensionText(std::wstring& path, LPCWSTR ext);
