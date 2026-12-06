@@ -16,6 +16,7 @@ GLOBALS_T Globals{};
 PATHS_T Paths{};
 
 static bool failNew;
+static int failNewAt;
 static bool failLength;
 static int diagnostics;
 static int updates;
@@ -30,6 +31,7 @@ void* operator new(size_t size) {
         failNew = false;
         throw std::bad_alloc();
     }
+    if (failNewAt && --failNewAt == 0) { throw std::bad_alloc(); }
     if (void* memory = std::malloc(size ? size : 1)) { return memory; }
     throw std::bad_alloc();
 }
@@ -137,6 +139,20 @@ int main()
     const int beforeRetry = updates;
     SetWindowTitle(nullptr, other, props, excerpt, false);
     CHECK(updates == beforeRetry + 1);
+
+    // a failed display name shows the plain name, not the previous file's, and is rebuilt on the next call
+    CleanupDlgResources();
+    props.iFormat = 0;
+    SetWindowTitle(nullptr, shortPath, props, excerpt, false);
+    failNewAt = 2; // the path cache, then the display name
+    SetWindowTitle(nullptr, path, props, excerpt, false);
+    CHECK(!failNewAt && wcsstr(title, L"some file.txt") != nullptr);
+    const int beforeDisplayRetry = updates;
+    SetWindowTitle(nullptr, path, props, excerpt, false);
+    CHECK(updates == beforeDisplayRetry + 1 && wcsstr(title, L"some file.txt") != nullptr);
+    SetWindowTitle(nullptr, path, props, excerpt, false);
+    CHECK(updates == beforeDisplayRetry + 1);
+    props.iFormat = 1;
 
     struct DirectoryCase { LPCWSTR path; LPCWSTR directory; } const cases[] = {
         { L"C:\\file.txt", L"C:\\" },

@@ -6303,8 +6303,11 @@ void SetWindowTitle(HWND hwnd, LPCWSTR filePath, const TITLEPROPS_T properties, 
     else if (filePathLength > 0) {
 
         if (properties.iFormat < 2) {
-            if (bRebuildDisplayName) {
-                Path_GetDisplayNamePath(s_wchCachedDisplayName, COUNTOF(s_wchCachedDisplayName), filePath, s_szUntitled, true);
+            if (bRebuildDisplayName &&
+                !Path_GetDisplayNamePathChecked(s_wchCachedDisplayName, COUNTOF(s_wchCachedDisplayName), filePath, s_szUntitled, true)) {
+                // show the plain file name and rebuild on the next call instead of keeping the previous file's name
+                StringCchCopy(s_wchCachedDisplayName, COUNTOF(s_wchCachedDisplayName), Path_FindFileNamePath(filePath));
+                s_wchCachedFilePath.clear();
             }
             StringCchCat(szTitle, COUNTOF(szTitle), s_wchCachedDisplayName);
             if (properties.iFormat == 1) {

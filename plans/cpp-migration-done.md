@@ -352,6 +352,12 @@ Stage 6 batches in recorded order. Limitations still open are tracked in the [pl
   - Tests: `TestPathLib.cpp` name and root rows for forward-slash drive and UNC paths, `\\server` and a share that ends the path; `TestPathLibCpp.cpp` relative rows for a volume GUID path; the long-path relative loop expects no `PathIsRelativeW` call for `\\?\` paths. All fail against the committed source.
   - The plan's root-parsing open point is removed.
   - Release Win32/x64 `ClCompile` passed without warnings, the Debug Win32/x64 symbol check is clean, and `test\RunTests.ps1 -Suite all -Architecture x86,x64` passed all 44 runs both plain and with `-Sanitize`. The linked Notepad3 build remains unverified.
+- Stage 8, display-name surrogates and title retry (two plan open points, in part), approved:
+  - `Path_GetDisplayNamePathChecked` keeps surrogate pairs whole: plain truncation drops a trailing high surrogate, and the ` ... ` abbreviation moves its start before a pair and its end past one. It used to leave an unpaired surrogate in either case. Combining characters can still be separated from their base.
+  - `SetWindowTitle` uses the checked form. When the display name fails, it shows the plain file name instead of the previous file's cached name and clears the path cache, so the next call rebuilds the name; before, the advanced path cache prevented that retry.
+  - Tests: `TestPathLib.cpp` checks truncation before a pair and abbreviation around a pair on both sides of the infix (all three fail against the committed source); `TestWindowTitle.cpp` fails the display-name allocation and checks the fallback name and the retry. The title case was not run against the committed source.
+  - The plan's two display-name open points are narrowed to the remaining callers and to combining characters.
+  - Release Win32/x64 `ClCompile` passed without warnings, the Debug Win32/x64 symbol check is clean, and `test\RunTests.ps1 -Suite all -Architecture x86,x64` passed all 44 runs both plain and with `-Sanitize`. The linked Notepad3 build and the title in the running application remain unverified.
 
 ## Completed conversion and integration stages
 

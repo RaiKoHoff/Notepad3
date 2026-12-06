@@ -1679,10 +1679,18 @@ bool Path_GetDisplayNamePathChecked(LPWSTR lpszDisplayName, DWORD cchDisplayName
         std::wstring display(bStripPath ? Path_FindFileNamePath(path) : path);
         if (display.length() >= cchDisplayName) {
             size_t const infix_len = wcslen(PATHDSPL_INFIX);
+            // cuts keep surrogate pairs whole
             if (cchDisplayName > infix_len * 2 + 2) {
-                size_t const split_idx = (cchDisplayName >> 1) - infix_len;
-                display.erase(split_idx, display.length() - cchDisplayName + (infix_len << 1));
+                size_t split_idx = (cchDisplayName >> 1) - infix_len;
+                size_t count = display.length() - cchDisplayName + (infix_len << 1);
+                if (IS_HIGH_SURROGATE(display[split_idx - 1])) { --split_idx; }
+                if (IS_LOW_SURROGATE(display[split_idx + count])) { ++count; }
+                display.erase(split_idx, count);
                 display.insert(split_idx, PATHDSPL_INFIX);
+            }
+            else {
+                display.resize(cchDisplayName - 1);
+                if (!display.empty() && IS_HIGH_SURROGATE(display.back())) { display.pop_back(); }
             }
         }
         StringCchCopyW(lpszDisplayName, cchDisplayName, display.c_str());

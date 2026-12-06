@@ -587,7 +587,15 @@ int main()
     WCHAR const surrogateName[] = { L'0', L'1', L'2', L'3', L'4', L'5', L'6', L'7', L'8', L'9', 0xD83D, 0xDE00, L'x', L'\0' };
     WCHAR truncated[12] = {};
     Path_GetDisplayNamePath(truncated, ARRAYSIZE(truncated), surrogateName, NULL, false);
-    CHECK(truncated[10] == 0xD83D && truncated[11] == L'\0');
+    CHECK(wcscmp(truncated, L"0123456789") == 0);
+    // the abbreviation keeps a pair whole before and after the infix
+    WCHAR const pairBeforeInfix[] = L"ab\U0001F600cdefghijklmnopqrstuvwxyz";
+    WCHAR const pairAfterInfix[] = L"abcdefghijklmnopqrstuvwx\U0001F600yz";
+    WCHAR abbreviated[16] = {};
+    Path_GetDisplayNamePath(abbreviated, ARRAYSIZE(abbreviated), pairBeforeInfix, NULL, false);
+    CHECK(wcscmp(abbreviated, L"ab ... wxyz") == 0);
+    Path_GetDisplayNamePath(abbreviated, ARRAYSIZE(abbreviated), pairAfterInfix, NULL, false);
+    CHECK(wcscmp(abbreviated, L"abc ... yz") == 0);
     WCHAR displayAlias[64] = L"C:\\folder\\abcdefghijklmnopqrst.txt";
     Path_GetDisplayNamePath(displayAlias, 16, displayAlias, NULL, true);
     CHECK(wcscmp(displayAlias, L"abc ... txt") == 0);
