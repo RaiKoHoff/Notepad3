@@ -27,6 +27,7 @@ DeclareSciCallR1(SupportsFeature, SUPPORTSFEATURE, bool, int, feature);  // bool
 - Group undoable edits with `UndoTransActionBegin()` / `EndUndoTransAction()` (`Notepad3.h`); they suppress document-change notifications only at the outermost undo level. For bulk edits that must also suppress redraw, nest `LimitNotifyEvents()` / `RestoreNotifyEvents()`.
 - Each begin macro opens a block holding an RAII guard (`NotifyEventsGuard`, `UndoTransactionGuard`) that its end macro closes, so a guarded function may own C++ objects and leave the block with `return`. See the [guard macros](../../src/Notepad3.h#L184-L221).
 - `InfoBoxLng()` returns `MAKELONG(button, mode)`. When a suppression key is non-NULL, a saved-answer replay sets the high word; do not compare the raw result with `IDNO`. Use `IsYesOkay()`, `IsRetryContinue()`, `IsNoCancelClose()`, or extract `INFOBOX_ANSW(r)` / `INFOBOX_MODE(r)`.
+- `ResampleImageBitmap()`, and `SetBitmapControlResample()` through it, deletes the input bitmap when it resamples; callers must not delete it afterwards ([resample](../../src/Dialogs.cpp#L7494-L7520)).
 - For new Scintilla/Lexilla APIs, consult the vendored versions in `scintilla\version.txt` and `lexilla\version.txt` and the offline docs under `scintilla\doc\` and `lexilla\doc\`.
 
 ### Local patch guidance
