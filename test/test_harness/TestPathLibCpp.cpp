@@ -343,6 +343,7 @@ bool TestRelativePathText() {
             { L"\\\\server\\share", false, false }, { L"\\\\server\\share\\file", false, false },
             { L"\\\\?\\C:\\file", false, false }, { L"\\\\?\\UNC\\server\\share\\file", false, false },
             { L"\\\\.\\UNC\\server\\share\\file", false, false }, { L"\\\\.\\device\\file", false, false },
+            { L"\\\\?\\Volume{00000000-0000-0000-0000-000000000000}\\file", false, false },
             { L"/rooted", true, true },
             { L":\\file", true, false }, { L"0:\\file", true, false }, { L"@:\\file", true, false },
             { L"\"C:\\one.txt\" \"C:\\two.txt\"", true, false } }) {
@@ -352,7 +353,8 @@ bool TestRelativePathText() {
     struct LongCase { LPCWSTR prefix; bool relative; };
     for (LongCase const& c : std::initializer_list<LongCase>{
             { L"relative\\", true }, { L"C:\\", false }, { L"\\\\server\\share\\", false },
-            { L"\\\\?\\C:\\", false }, { L"\\\\?\\UNC\\server\\share\\", false } }) {
+            { L"\\\\?\\C:\\", false }, { L"\\\\?\\UNC\\server\\share\\", false },
+            { L"\\\\?\\Volume{00000000-0000-0000-0000-000000000000}\\", false } }) {
         std::wstring const input = std::wstring(c.prefix) + std::wstring(MAX_PATH_EXPLICIT + 5, L'x');
         if (Path_IsRelativePath(input.c_str()) != c.relative) { return false; }
         if (Path_IsRootRelativePath(input.c_str())) { return false; }

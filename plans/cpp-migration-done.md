@@ -344,6 +344,14 @@ Stage 6 batches in recorded order. Limitations still open are tracked in the [pl
   - Tests: `TestThemePaths.cpp` checks a listing failure after the first theme, a skipped `.txt` entry and an uppercase `.INI` theme; `TestDropPaths.cpp` prunes the entries listed before a failure; `TestCreateDirectory.cpp` injects statuses through `fs::create_directories`, extracts the production `_FilesystemPath` and expects `ERROR_FILE_EXISTS` below a file. Its `-PathLibSource` comparison against the committed source no longer builds, as that source lacks `_FilesystemPath`.
   - The plan's `std::filesystem` open point is removed, the theme-discovery point no longer lists enumeration failures, and S3-S5 are an open triage item scheduled with the PathLib domain of the overall code review.
   - Release Win32/x64 `ClCompile` passed without warnings, the Debug Win32/x64 symbol check is clean, and `test\RunTests.ps1 -Suite all -Architecture x86,x64` passed all 44 runs both plain and with `-Sanitize`. The linked Notepad3 build, the Themes menu and drop-snapshot pruning in the running application remain unverified.
+- Stage 8, root and filename parsing (the plan's open point), approved:
+  - `_Path_SkipRootText` accepts a forward slash after the drive letter, so `Path_FindFileNamePath(L"C:/folder/file.txt")` returns `file.txt` (it returned an empty name) and `Path_RootViewText` returns `C:/` (it returned the whole path, which `_PrepareStartupArgument` used as the root of a root-relative argument).
+  - `_Path_IsValidUNCText` accepts a share that ends the path (`\\server\share` is a valid UNC path; `\\server` stays invalid) and a forward slash after the server and share names, as Win32 normalizes it. The MRU icon lookup treats such a path as UNC and so asks no network for its icon.
+  - `_Path_IsRelativeText` reads every `\\?\` path as absolute, so `\\?\Volume{guid}\file` is no longer relative; `PathIsRelativeW` is asked only for unprefixed paths.
+  - Callers that canonicalize first (`_PathCanonicalizeBuffer`, `Path_RelativePathToText`) convert forward slashes before parsing the root, so their results are unchanged.
+  - Tests: `TestPathLib.cpp` name and root rows for forward-slash drive and UNC paths, `\\server` and a share that ends the path; `TestPathLibCpp.cpp` relative rows for a volume GUID path; the long-path relative loop expects no `PathIsRelativeW` call for `\\?\` paths. All fail against the committed source.
+  - The plan's root-parsing open point is removed.
+  - Release Win32/x64 `ClCompile` passed without warnings, the Debug Win32/x64 symbol check is clean, and `test\RunTests.ps1 -Suite all -Architecture x86,x64` passed all 44 runs both plain and with `-Sanitize`. The linked Notepad3 build remains unverified.
 
 ## Completed conversion and integration stages
 

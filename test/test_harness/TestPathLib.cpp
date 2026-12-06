@@ -95,7 +95,8 @@ int main()
         { L"C:\\a.b\\file.txt", L"file.txt", L".txt" },
         { L"C:\\dir.name\\file", L"file", L"" },
         { L"C:\\dir\\", L"", L"" },
-        { L"C:/folder/name.ext", L"", L"" },
+        { L"C:/folder/name.ext", L"name.ext", L".ext" },
+        { L"C:/", L"", L"" },
         { L"folder/child\\file.ext", L"file.ext", L".ext" },
         { L"/relative/file.txt", L"file.txt", L".txt" },
         { L"folder\\", L"", L"" },
@@ -104,7 +105,8 @@ int main()
         { L"\\\\server\\share\\", L"", L"" },
         { L"\\\\server\\share.ext", L"", L"" },
         { L"\\\\server\\\\file.txt", L"", L"" },
-        { L"\\\\server/share\\file.txt", L"", L"" },
+        { L"\\\\server/share\\file.txt", L"file.txt", L".txt" },
+        { L"\\\\server/share/file.txt", L"file.txt", L".txt" },
         { L"\\\\server\\share\\file.txt", L"file.txt", L".txt" },
         { L"\\\\?\\UNC\\server\\share\\dir\\item.txt", L"item.txt", L".txt" },
         { L"\\\\.\\UNC\\server\\share\\dir\\item.txt", L"item.txt", L".txt" },
@@ -448,7 +450,10 @@ int main()
         { L"relative\\file", false, false, L"relative\\file" },
         { L"C:relative.txt", false, true, L"C:relative.txt" },
         { L"C:\\folder\\file", false, true, L"C:\\" },
-        { L"\\\\server\\share", false, true, L"\\\\server\\share" },
+        { L"C:/folder/file", false, true, L"C:/" },
+        { L"\\\\server", false, true, L"\\\\server" },
+        { L"\\\\server\\share", true, true, L"\\\\server\\share" },
+        { L"\\\\server/share/folder", true, true, L"\\\\server/share/" },
         { L"\\\\server\\share\\folder", true, true, L"\\\\server\\share\\" },
         { L"\\\\?\\UNC\\server\\share\\folder", true, true, L"\\\\?\\UNC\\server\\share\\" },
         { L"\\\\.\\UNC\\server\\share\\folder", true, true, L"\\\\.\\UNC\\server\\share\\" }
@@ -476,7 +481,7 @@ int main()
             path = longRootPath;
             TestObservePath(path.c_str(), longRootPath);
             CHECK(Path_IsRelativePath(path.c_str()) == (PathIsRelativeW(truncatedPath + c.skip) != FALSE));
-            CHECK(TestObservedPathCalls() == 1 && TestObservedPathChanges() == 0);
+            CHECK(TestObservedPathCalls() == (c.skip ? 0 : 1) && TestObservedPathChanges() == 0); // a \\?\ path is absolute without asking
             TestObservePath(NULL, NULL);
             CHECK(path == longRootPath);
         }

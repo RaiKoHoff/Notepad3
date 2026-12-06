@@ -739,19 +739,20 @@ static LPCWSTR _Path_IsValidUNCText(LPCWSTR path, size_t length, bool* isUNC_out
     }
 
     // check for valid net-server prefix
-    //     \\<server-name>\<share>\...
+    //     \\<server-name>\<share>[\...]
     if (isUncOrNetShare) {
 
         // skip <server-name>
-        size_t nextbs = rest.find(L'\\');
+        size_t nextbs = rest.find_first_of(L"\\/");
         isUncOrNetShare = (nextbs != std::wstring_view::npos && nextbs > 0);
         if (isUncOrNetShare) { rest.remove_prefix(nextbs + 1); }
 
-        // skip <share-name>
+        // skip <share-name>, which may end the path
         if (isUncOrNetShare) {
-            nextbs = rest.find(L'\\');
-            isUncOrNetShare = (nextbs != std::wstring_view::npos && nextbs > 0);
-            if (isUncOrNetShare) { rest.remove_prefix(nextbs + 1); }
+            nextbs = rest.find_first_of(L"\\/");
+            if (nextbs == std::wstring_view::npos) { nextbs = rest.size(); }
+            isUncOrNetShare = (nextbs > 0);
+            if (isUncOrNetShare) { rest.remove_prefix(nextbs < rest.size() ? nextbs + 1 : nextbs); }
         }
         if (!isUncOrNetShare) {
             if (isUNC_out) { *isUNC_out = false; }
@@ -774,9 +775,6 @@ bool Path_IsValidUNCPath(LPCWSTR path)
     return isUNC;
 }
 
-//
-// needs converted forward slashes
-//
 static LPCWSTR _Path_SkipRootText(LPCWSTR path, size_t length)
 {
     if (!path || length == 0) {
@@ -789,7 +787,7 @@ static LPCWSTR _Path_SkipRootText(LPCWSTR path, size_t length)
 
     if (*start && (*(start + 1) == L':')) { // has drive letter
         start += 2;
-        if ((*start == L'\\') && !isUncOrNetShare) {
+        if (_PathIsSeparator(*start) && !isUncOrNetShare) {
             return (start + 1);
         }
         return endz; // invalid root
@@ -812,15 +810,17 @@ static bool _Path_IsRelativeText(LPCWSTR path, size_t length)
     if (!path)
         return true; // empty is relative
 
-    LPCWSTR const skip = _Path_SkipLPPrefixText(path);
+    if (_Path_SkipLPPrefixText(path) != path) {
+        return false; // a \\?\ path is fully qualified, also with a volume GUID instead of a drive
+    }
 
     if (length >= MAX_PATH_EXPLICIT) {
         WCHAR prefix[MAX_PATH_EXPLICIT + 1];
         wmemcpy(prefix, path, MAX_PATH_EXPLICIT);
         prefix[MAX_PATH_EXPLICIT] = L'\0';
-        return PathIsRelativeW(prefix + (skip - path)) != FALSE;
+        return PathIsRelativeW(prefix) != FALSE;
     }
-    return PathIsRelativeW(skip) != FALSE;
+    return PathIsRelativeW(path) != FALSE;
 }
 
 // ----------------------------------------------------------------------------
