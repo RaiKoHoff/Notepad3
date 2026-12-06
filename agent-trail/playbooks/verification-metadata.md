@@ -2,7 +2,7 @@
 
 When to read: Adding or reviewing agent-trail verification metadata
 
-Only [PathLib](../domain/pathlib.md) and [configuration](../domain/configuration-and-ini.md) currently pilot metadata. Existing pages without it remain accepted. Headers use `status`, a full `verified-at` source commit, `owner`, and `anchors` entries with repository-relative `path` plus a literal `symbol`. A path-only anchor must instead include a `reason`. Keep the YAML subset simple: scalar fields and the anchor list, no multiline values or aliases.
+Only the PathLib pages ([long paths](../domain/long-paths.md), [path text](../domain/pathlib.md)) and [configuration](../domain/configuration-and-ini.md) currently pilot metadata. Existing pages without it remain accepted. Headers use `status`, a full `verified-at` source commit, `owner`, and `anchors` entries with repository-relative `path` plus a literal `symbol`. A path-only anchor must instead include a `reason`. Keep the YAML subset simple: scalar fields and the anchor list, no multiline values or aliases.
 
 Use `agent-observed` for code-backed agent findings; only @RaiKoHoff may approve `human-verified` status. Ownership routes review; it does not certify correctness. Each pilot states its evidence scope so the commit does not imply every sentence was verified. Uncertain observations stay in [Open questions](../open-questions.md). Do not bulk-stamp old pages with the latest commit. Move `verified-at` forward only after repeating the evidence the page's scope names, including any test run; otherwise the new commit certifies checks nobody repeated.
 
