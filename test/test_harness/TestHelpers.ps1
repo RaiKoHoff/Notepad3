@@ -32,7 +32,7 @@ try {
     $end = [regex]::Match($notepadSource.Substring($body), '(?m)^}')
     if (!$end.Success) { throw 'Missing _ResolveSelectionForOpen end' }
     Set-Content -LiteralPath (Join-Path $temp 'ResolveSelectionForOpen.inc') -Encoding utf8 -Value $notepadSource.Substring($start, $body + $end.Index + 1 - $start)
-    $start = $notepadSource.IndexOf('                std::wstring hyperlinkPath;',$notepadSource.IndexOf('bool HandleHotSpotURLClicked(', [StringComparison]::Ordinal), [StringComparison]::Ordinal)
+    $start = $notepadSource.IndexOf('                std::wstring hyperlinkPath(',$notepadSource.IndexOf('bool HandleHotSpotURLClicked(', [StringComparison]::Ordinal), [StringComparison]::Ordinal)
     $end = $notepadSource.IndexOf('                bool success = false;', $start, [StringComparison]::Ordinal)
     if ($start -lt 0 -or $end -lt 0) { throw 'Missing hyperlink path preparation' }
     Set-Content -LiteralPath (Join-Path $temp 'HyperlinkPathPreparation.inc') -Encoding utf8 -Value $notepadSource.Substring($start, $end - $start)

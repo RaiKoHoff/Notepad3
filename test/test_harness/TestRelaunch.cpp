@@ -4,7 +4,6 @@
 #include <cstdio>
 #include <cstdlib>
 #include <new>
-#include <stdexcept>
 #include "..\..\src\Helpers.h"
 #include "..\..\src\PathLib.h"
 GLOBALS_T Globals{};
@@ -22,14 +21,10 @@ static std::wstring launchedArguments;
 static std::wstring launchedFile;
 static bool shellSuccess;
 static int launches;
-static bool failNew;
-static bool failLength;
 static bool clobberLastErrorOnFree;
 static bool releaseModuleDuringShell;
 
 void* operator new(size_t size) {
-    if (failLength) { failLength = false; throw std::length_error("injected"); }
-    if (failNew) { failNew = false; throw std::bad_alloc(); }
     if (void* memory = std::malloc(size ? size : 1)) { return memory; }
     throw std::bad_alloc();
 }
@@ -157,18 +152,6 @@ int main() {
     int const beforeFailures = launches;
     CHECK(!RelaunchElevated(longArguments.c_str()));
     CHECK(GetLastError() == ERROR_INSUFFICIENT_BUFFER && launches == beforeFailures);
-    failNew = true;
-    CHECK(!RelaunchElevated(L"/a sufficiently long argument that must allocate"));
-    CHECK(!failNew && GetLastError() == ERROR_OUTOFMEMORY && launches == beforeFailures);
-    failLength = true;
-    CHECK(!RelaunchElevated(L"/a sufficiently long argument that must allocate"));
-    CHECK(!failLength && GetLastError() == ERROR_INSUFFICIENT_BUFFER && launches == beforeFailures);
-    failNew = true;
-    CHECK(!RelaunchElevated(L"/f x"));
-    CHECK(!failNew && GetLastError() == ERROR_OUTOFMEMORY && launches == beforeFailures);
-    failLength = true;
-    CHECK(!RelaunchElevated(L"/f x"));
-    CHECK(!failLength && GetLastError() == ERROR_INSUFFICIENT_BUFFER && launches == beforeFailures);
     Paths.IniFile.clear();
     int const beforeEmpty = launches;
     CHECK(!RelaunchElevated(L"/u") && launches == beforeEmpty);
@@ -213,11 +196,6 @@ int main() {
     snapshotLaunchSuccess = true;
     CHECK(!DoElevatedRelaunch(nullptr, true));
     CHECK(snapshotSaves == 3 && snapshotLaunches == 2 && Globals.dwLastError == ERROR_INVALID_PARAMETER);
-    int const beforeDeleted = deletedFiles;
-    failNew = true;
-    CHECK(!DoElevatedRelaunch(&status, true));
-    CHECK(!failNew && Globals.dwLastError == ERROR_OUTOFMEMORY && deletedFiles == beforeDeleted + 1);
-    CHECK(snapshotSaves == 3 && snapshotLaunches == 2);
     Paths.CurrentFile = L"C:\\Work\\document.tmp";
     int const previousReservations = snapshotReservations;
     snapshotSaveSuccess = false;

@@ -267,9 +267,8 @@ int main() {
     Paths.CurrentFile[3] = L'l';
 
     // Run allocation, event, file preparation and thread failures clean up fully.
-    failNewKind = 1;
-    failNewAt = 1;
-    assert(!StartFileWatch() && !s_fileWatch.run && failNewAt == 0);
+    failNothrowNew = true;
+    assert(!StartFileWatch() && !s_fileWatch.run && !failNothrowNew);
     for (int failure = 1; failure <= 2; ++failure) {
         eventCalls = 0;
         createdEvents[0] = createdEvents[1] = NULL;
@@ -278,16 +277,6 @@ int main() {
         AssertEventsClosed();
     }
     failEventAt = 0;
-    for (int failure = 0; failure < 2; ++failure) {
-        eventCalls = 0;
-        createdEvents[0] = createdEvents[1] = NULL;
-        failNewKind = failure + 1;
-        failNewAt = 2;
-        int const before = diagnostics;
-        assert(!StartFileWatch() && !s_fileWatch.run);
-        assert(!failNewAt && diagnostics == before + 1);
-        AssertEventsClosed();
-    }
     Paths.CurrentFile = L"";
     eventCalls = 0;
     assert(!StartFileWatch() && !s_fileWatch.run);
@@ -298,27 +287,6 @@ int main() {
     assert(!StartFileWatch() && !s_fileWatch.run);
     AssertEventsClosed();
     failThreadStart = false;
-
-    // An unallocatable directory falls back to worker polling.
-    for (int failure = 0; failure < 2; ++failure) {
-        eventCalls = waits = attempts = 0;
-        postedMessage = 0;
-        failNewKind = failure + 1;
-        failNewAt = 3;
-        int const before = diagnostics;
-        assert(StartFileWatch());
-        run = s_fileWatch.run;
-        assert(run && run->directory.empty() && !failNewAt);
-        assert(diagnostics == before + 1);
-        fileSize = 10;
-        SetFileObservationData(true, &baseline);
-        changeOnPoll = true;
-        observedCancel = run->cancel;
-        assert(FileChangeObserver(run) == 0);
-        assert(attempts == 1 && postedMessage == WM_FILECHANGEDNOTIFY);
-        StopFileWatch(Globals.hwndMain);
-        AssertEventsClosed();
-    }
 
     // The timers read a failed query as unknown: no deletion handling, and log rotation keeps retrying.
     fileExists = true;

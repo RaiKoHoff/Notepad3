@@ -8,17 +8,7 @@
 #include <string>
 #include <string_view>
 
-static bool failNew;
-void* operator new(size_t size)
-{
-    if (failNew) { failNew = false; throw std::bad_alloc(); }
-    if (void* p = malloc(size)) { return p; }
-    throw std::bad_alloc();
-}
-void operator delete(void* p) noexcept { free(p); }
-void operator delete(void* p, size_t) noexcept { free(p); }
-
-static bool failCanonical, throwCanonical, failAppend, failRelative, failAbsolute, exists = true, queryFails, loadBitmap = true;
+static bool failCanonical, failAppend, failRelative, failAbsolute, exists = true, queryFails, loadBitmap = true;
 static int writes, deletes, logs, dialogCalls;
 static bool selectFile = true;
 static bool renderDirty;
@@ -40,7 +30,6 @@ constexpr int IDR_MAINWNDTB2 = 102;
 static void DiagLog(LPCWSTR, ...) { ++logs; }
 static DWORD Path_CanonicalizeText(std::wstring&, LPCWSTR)
 {
-    if (throwCanonical) { throwCanonical = false; throw std::bad_alloc(); }
     if (failCanonical) { failCanonical = false; return ERROR_OUTOFMEMORY; }
     return ERROR_SUCCESS;
 }
@@ -129,13 +118,12 @@ int main()
     previous = g_tchToolbarBitmap;
     std::wstring const previousHot = g_tchToolbarBitmapHot;
     std::wstring const previousDisabled = g_tchToolbarBitmapDisabled;
-    for (int failure = 0; failure < 3; ++failure) {
+    for (int failure = 0; failure < 2; ++failure) {
         writes = deletes = logs = 0;
         int const previousCalls = dialogCalls;
         Settings.ToolBarTheme = 0;
         if (failure == 0) { failRelative = true; }
-        else if (failure == 1) { failCanonical = true; }
-        else { throwCanonical = true; }
+        else { failCanonical = true; }
         CHECK(!SelectExternalToolBar(nullptr));
         CHECK(dialogCalls == previousCalls + 1 && writes == 0 && deletes == 0 && logs == 1 && Settings.ToolBarTheme == 0);
         CHECK(g_tchToolbarBitmap == previous && g_tchToolbarBitmapHot == previousHot && g_tchToolbarBitmapDisabled == previousDisabled);
@@ -155,8 +143,6 @@ int main()
     logs = 0;
     failRelative = true;
     CHECK(!_SetToolbarBitmapPath(g_tchToolbarBitmap, path.c_str()) && g_tchToolbarBitmap == previous && logs == 1);
-    failNew = true;
-    CHECK(!_SetToolbarBitmapPath(g_tchToolbarBitmap, path.c_str()) && g_tchToolbarBitmap == previous && logs == 2);
     CHECK(_SetToolbarBitmapPath(g_tchToolbarBitmap, path.c_str()) && g_tchToolbarBitmap == path);
     writes = deletes = 0;
     failAppend = true;
@@ -178,9 +164,6 @@ int main()
     bool preparationFailed = false;
     g_tchToolbarBitmapDisabled = L"C:\\a_long_directory\\toolbarDisabled.bmp";
     previous = g_tchToolbarBitmapDisabled;
-    failNew = true;
-    CHECK(!_LoadConfiguredToolbarBitmap(g_tchToolbarBitmapDisabled, L"BitmapDisabled", true, &dirty, &preparationFailed));
-    CHECK(g_tchToolbarBitmapDisabled == previous && preparationFailed && !dirty && deletes == 0);
     failAbsolute = true;
     CHECK(!_LoadConfiguredToolbarBitmap(g_tchToolbarBitmapDisabled, L"BitmapDisabled", true, &dirty, &preparationFailed));
     CHECK(g_tchToolbarBitmapDisabled == previous && preparationFailed && !dirty && deletes == 0);

@@ -53,4 +53,4 @@ A patch made only in a generated Scintilla header, not in `Scintilla.iface`, is 
 
 ### String buffer lifetime
 
-A `Paths.CurrentFile.c_str()` pointer is invalidated when the string is replaced: Save As in `FileSave` and every successful `FileLoad` replace it through `_SetCurrentFile`, so read it after saving or copy it first.
+A `Paths.CurrentFile.c_str()` pointer is invalidated when the string is replaced: Save As in `FileSave` and every successful `FileLoad` assign `Paths.CurrentFile`, so read it after saving or copy it first.

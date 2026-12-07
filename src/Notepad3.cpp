@@ -456,13 +456,8 @@ static void _MQ_AppendCmd(CmdMessageQueue_t* const pMsgQCmd, LONG64 cycles)
                                    [pMsgQCmd](const CmdMessageQueue_t& mqc) { return _MQ_IsSameCmd(mqc, *pMsgQCmd); });
 
     if (pmqc == MessageQueue.end()) { // NOT found, create one
-        try {
-            MessageQueue.push_back(*pMsgQCmd);
-            MessageQueue.back().delay = cycles;
-        }
-        catch (const std::bad_alloc&) {
-            DiagLog(L"Message queue append failed: out of memory\n");
-        }
+        MessageQueue.push_back(*pMsgQCmd);
+        MessageQueue.back().delay = cycles;
     } else {
         if ((pmqc->delay > 0) && (cycles > 0)) {
             pmqc->delay = (pmqc->delay + cycles) >> 1; // median delay
@@ -893,83 +888,40 @@ static bool                  s_flagLexerSpecified = false;
 static bool                  s_flagDisplayHelp = false;
 static int                   s_iCaretPolicyV = CARET_EVEN;
 
-// Reserves room for the longest path, so that storing one after file I/O does not allocate.
-static bool _ReservePathText(std::wstring& text)
-{
-    try {
-        text.reserve(PATHLONG_MAX_CCH);
-        return true;
-    }
-    catch (const std::bad_alloc&) {
-        return false;
-    }
-    catch (const std::length_error&) {
-        return false;
-    }
-}
-
-// Stores the current file after file I/O, in text reserved by _ReservePathText.
-static void _SetCurrentFile(std::wstring& reserved, LPCWSTR path)
-{
-    assert(path && wcslen(path) <= reserved.capacity());
-    try {
-        reserved.assign(path ? path : L"");
-        Paths.CurrentFile.swap(reserved);
-    }
-    catch (const std::bad_alloc&) {
-        Paths.CurrentFile.clear();
-        InfoBoxLastError(L"CurrentFile", ERROR_OUTOFMEMORY);
-    }
-    catch (const std::length_error&) {
-        Paths.CurrentFile.clear();
-        InfoBoxLastError(L"CurrentFile", ERROR_OUTOFMEMORY);
-    }
-}
-
 static DWORD _PrepareStartupArgument(LPCWSTR text)
 {
     assert(text);
-    try {
-        std::wstring value;
-        if (Path_IsRootRelativePath(text)) {
-            std::wstring_view const root = Path_RootViewText(Paths.WorkingDirectory.c_str());
-            if (root.empty()) { return ERROR_PATH_NOT_FOUND; }
-            value.assign(root);
-            if (!Path_AppendText(value, text)) { return ERROR_OUTOFMEMORY; }
-        }
-        else {
-            value.assign(text);
-        }
-        s_argFilePath.swap(value);
-        return ERROR_SUCCESS;
+    std::wstring value;
+    if (Path_IsRootRelativePath(text)) {
+        std::wstring_view const root = Path_RootViewText(Paths.WorkingDirectory.c_str());
+        if (root.empty()) { return ERROR_PATH_NOT_FOUND; }
+        value.assign(root);
+        if (!Path_AppendText(value, text)) { return ERROR_OUTOFMEMORY; }
     }
-    catch (const std::bad_alloc&) { return ERROR_OUTOFMEMORY; }
-    catch (const std::length_error&) { return ERROR_INSUFFICIENT_BUFFER; }
+    else {
+        value.assign(text);
+    }
+    s_argFilePath.swap(value);
+    return ERROR_SUCCESS;
 }
 
-// Stores text normalized against base; destination stays unchanged on failure.
-static DWORD _NormalizeStartupPath(std::wstring& destination, LPCWSTR text, LPCWSTR base, bool searchPathIfRelative)
+// Stores text normalized against base; text may alias destination.
+static void _NormalizeStartupPath(std::wstring& destination, LPCWSTR text, LPCWSTR base, bool searchPathIfRelative)
 {
     assert(text && base);
-    try {
-        std::wstring path(text);
-        Path_NormalizeText(path, base, true, searchPathIfRelative, Settings.ResolveToUNCPaths);
-        if (*text && path.empty()) { return ERROR_OUTOFMEMORY; }
-        destination.swap(path);
-        return ERROR_SUCCESS;
-    }
-    catch (const std::bad_alloc&) { return ERROR_OUTOFMEMORY; }
-    catch (const std::length_error&) { return ERROR_INSUFFICIENT_BUFFER; }
+    std::wstring path(text);
+    Path_NormalizeText(path, base, true, searchPathIfRelative, Settings.ResolveToUNCPaths);
+    destination.swap(path);
 }
 
-static DWORD _PrepareElevatedStartupPath(LPCWSTR text)
+static void _PrepareElevatedStartupPath(LPCWSTR text)
 {
-    return _NormalizeStartupPath(s_relaunchElevatedFile, text, Paths.ModuleDirectory.c_str(), Flags.bSearchPathIfRelative);
+    _NormalizeStartupPath(s_relaunchElevatedFile, text, Paths.ModuleDirectory.c_str(), Flags.bSearchPathIfRelative);
 }
 
-static DWORD _PrepareIniFileArgument(LPCWSTR text)
+static void _PrepareIniFileArgument(LPCWSTR text)
 {
-    return _NormalizeStartupPath(Paths.IniFile, text, Paths.ModuleDirectory.c_str(), false);
+    _NormalizeStartupPath(Paths.IniFile, text, Paths.ModuleDirectory.c_str(), false);
 }
 
 static LPnp3params _AllocateStartupParams(size_t size, bool report)
@@ -1327,30 +1279,19 @@ static void _ReportEarlyStartupError(DWORD error)
     MessageBoxW(NULL, message, _W(SAPPNAME), MB_OK | MB_ICONERROR);
 }
 
-static DWORD _InitializeStartupDirectories()
+static bool _InitializeStartupDirectories()
 {
-    DWORD error = ERROR_SUCCESS;
-    try {
-        std::wstring app;
-        if (!Path_GetAppDirectoryText(app)) {
-            error = ERROR_GEN_FAILURE;
-        }
-        else {
-            std::wstring cwd;
-            if (!Path_GetCurrentDirectoryText(cwd) || cwd.empty()) {
-                cwd = app;
-            }
-            Paths.ModuleDirectory.swap(app);
-            Paths.WorkingDirectory.swap(cwd);
-        }
+    std::wstring app;
+    if (!Path_GetAppDirectoryText(app)) {
+        return false;
     }
-    catch (const std::bad_alloc&) {
-        error = ERROR_OUTOFMEMORY;
+    std::wstring cwd;
+    if (!Path_GetCurrentDirectoryText(cwd) || cwd.empty()) {
+        cwd = app;
     }
-    catch (const std::length_error&) {
-        error = ERROR_INSUFFICIENT_BUFFER;
-    }
-    return error;
+    Paths.ModuleDirectory.swap(app);
+    Paths.WorkingDirectory.swap(cwd);
+    return true;
 }
 
 int WINAPI wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance, _In_ LPWSTR lpCmdLine, _In_ int nShowCmd)
@@ -1385,9 +1326,8 @@ int WINAPI wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance, 
     s_SelectionBuffer = (char*)AllocMem(128, HEAP_ZERO_MEMORY);
 
 
-    DWORD const directoryError = _InitializeStartupDirectories();
-    if (directoryError != ERROR_SUCCESS) {
-        _ReportEarlyStartupError(directoryError);
+    if (!_InitializeStartupDirectories()) {
+        _ReportEarlyStartupError(ERROR_GEN_FAILURE);
         return 1;
     }
     // Don't keep working directory locked
@@ -1981,21 +1921,11 @@ static BOOL CALLBACK _EnumWndProc2(HWND hwnd, LPARAM lParam) noexcept
             if (!*wchFileName) {
                 return TRUE;
             }
-            try {
-                std::wstring candidate(wchFileName);
-                Path_NormalizeText(candidate, Paths.WorkingDirectory.c_str(), true, false, Settings.ResolveToUNCPaths);
-                if (Path_StrgComparePathText(candidate.c_str(), lookup->path.c_str()) == 0) {
-                    lookup->hwnd = hwnd;
-                    bContinue = FALSE;
-                }
-            }
-            catch (const std::bad_alloc&) {
-                lookup->error = ERROR_OUTOFMEMORY;
-                return FALSE;
-            }
-            catch (const std::length_error&) {
-                lookup->error = ERROR_OUTOFMEMORY;
-                return FALSE;
+            std::wstring candidate(wchFileName);
+            Path_NormalizeText(candidate, Paths.WorkingDirectory.c_str(), true, false, Settings.ResolveToUNCPaths);
+            if (Path_StrgComparePathText(candidate.c_str(), lookup->path.c_str()) == 0) {
+                lookup->hwnd = hwnd;
+                bContinue = FALSE;
             }
         }
     }
@@ -2011,19 +1941,9 @@ static InstanceLookupResult FindOtherInstance(HWND* phwnd, LPCWSTR path)
         return InstanceLookupResult::NotFound;
     }
     InstanceLookup lookup{};
-    try {
-        lookup.path.assign(path);
-        Path_NormalizeText(lookup.path, Paths.WorkingDirectory.c_str(), true, false, Settings.ResolveToUNCPaths);
-        lookup.windowPath.resize(PATHLONG_MAX_CCH + 1, L'\0');
-    }
-    catch (const std::bad_alloc&) {
-        InfoBoxLastError(L"FindOtherInstance", ERROR_OUTOFMEMORY);
-        return InstanceLookupResult::Failed;
-    }
-    catch (const std::length_error&) {
-        InfoBoxLastError(L"FindOtherInstance", ERROR_OUTOFMEMORY);
-        return InstanceLookupResult::Failed;
-    }
+    lookup.path.assign(path);
+    Path_NormalizeText(lookup.path, Paths.WorkingDirectory.c_str(), true, false, Settings.ResolveToUNCPaths);
+    lookup.windowPath.resize(PATHLONG_MAX_CCH + 1, L'\0');
     EnumWindows(_EnumWndProc2, reinterpret_cast<LPARAM>(&lookup));
     if (lookup.error) {
         InfoBoxLastError(L"FindOtherInstance", lookup.error);
@@ -2145,11 +2065,7 @@ static VOID CALLBACK _DeferMinimizeTimerProc(HWND hwnd, UINT uMsg, UINT_PTR idEv
 // Best-effort: on failure the path stays as given.
 static void _CanonicalizeWorkingPath(std::wstring& path)
 {
-    try {
-        (void)Path_CanonicalizeText(path, Paths.WorkingDirectory.c_str());
-    }
-    catch (const std::bad_alloc&) {}
-    catch (const std::length_error&) {}
+    (void)Path_CanonicalizeText(path, Paths.WorkingDirectory.c_str());
 }
 
 
@@ -2330,26 +2246,14 @@ HWND InitInstance(const HINSTANCE hInstance, int nCmdShow)
         if (!s_IsThisAnElevatedRelaunch && IsExistingDirectory(Path_GetFileAttributesPath(s_argFilePath.c_str()))) {
             bOpened = _OpenFileInDirectory(s_argFilePath.c_str(), fLoadFlags);
         } else {
-            // An elevated relaunch loads its snapshot but keeps the original path as the current file;
-            // that path is copied before loading, so nothing fails afterwards.
+            // An elevated relaunch loads its snapshot but keeps the original path as the current file.
             std::wstring originalPath;
-            bool bCopied = true;
             if (s_IsThisAnElevatedRelaunch && !s_argFilePath.empty()) {
-                try {
-                    originalPath.assign(s_argFilePath);
-                    Path_NormalizeText(originalPath, Paths.WorkingDirectory.c_str(), true, false, Settings.ResolveToUNCPaths);
-                }
-                catch (const std::bad_alloc&) {
-                    InfoBoxLastError(L"Relaunch", ERROR_OUTOFMEMORY);
-                    bCopied = false;
-                }
-                catch (const std::length_error&) {
-                    InfoBoxLastError(L"Relaunch", ERROR_INSUFFICIENT_BUFFER);
-                    bCopied = false;
-                }
+                originalPath.assign(s_argFilePath);
+                Path_NormalizeText(originalPath, Paths.WorkingDirectory.c_str(), true, false, Settings.ResolveToUNCPaths);
             }
             LPCWSTR const loadPath = s_IsThisAnElevatedRelaunch ? s_relaunchElevatedFile.c_str() : s_argFilePath.c_str();
-            bOpened = bCopied && FileLoad(loadPath, fLoadFlags, 0, 0);
+            bOpened = FileLoad(loadPath, fLoadFlags, 0, 0);
             if (bOpened) {
                 if (s_IsThisAnElevatedRelaunch) {
                     InstallFileWatching(false);
@@ -2370,16 +2274,12 @@ HWND InitInstance(const HINSTANCE hInstance, int nCmdShow)
                     };
                     if (mayExist(snapshot)) {
                         Path_DeleteFilePath(snapshot);
-                        try {
-                            LPCWSTR const extension = Path_FindExtensionPath(snapshot);
-                            std::wstring guard(snapshot, extension ? static_cast<size_t>(extension - snapshot) : wcslen(snapshot));
-                            guard.append(L".tmp");
-                            if (mayExist(guard.c_str())) {
-                                Path_DeleteFilePath(guard.c_str());
-                            }
+                        LPCWSTR const extension = Path_FindExtensionPath(snapshot);
+                        std::wstring guard(snapshot, extension ? static_cast<size_t>(extension - snapshot) : wcslen(snapshot));
+                        guard.append(L".tmp");
+                        if (mayExist(guard.c_str())) {
+                            Path_DeleteFilePath(guard.c_str());
                         }
-                        catch (const std::bad_alloc&) {}
-                        catch (const std::length_error&) {}
                         SetSaveNeeded(true);
                     }
 
@@ -3475,39 +3375,19 @@ LRESULT MsgCreate(HWND hwnd, WPARAM wParam,LPARAM lParam)
 
 static bool _SetToolbarBitmapPath(std::wstring& target, LPCWSTR path)
 {
-    try {
-        std::wstring relative(path);
-        if (Path_RelativeToAppText(relative, true, true, true) != ERROR_SUCCESS) {
-            DiagLog(L"Toolbar bitmap path preparation failed\n");
-            return false;
-        }
-        target.swap(relative);
-        return true;
+    std::wstring relative(path);
+    if (Path_RelativeToAppText(relative, true, true, true) != ERROR_SUCCESS) {
+        DiagLog(L"Toolbar bitmap path preparation failed\n");
+        return false;
     }
-    catch (const std::bad_alloc&) {
-        DiagLog(L"Toolbar bitmap path assignment failed\n");
-    }
-    catch (const std::length_error&) {
-        DiagLog(L"Toolbar bitmap path assignment failed\n");
-    }
-    return false;
+    target.swap(relative);
+    return true;
 }
 
 static void _UpdateToolbarBitmapVariant(LPCWSTR directory, LPCWSTR filename, std::wstring& target, LPCWSTR key)
 {
-    std::wstring candidate;
-    try {
-        candidate.assign(directory);
-        if (!Path_AppendText(candidate, filename)) {
-            DiagLog(L"Toolbar bitmap path preparation failed\n");
-            return;
-        }
-    }
-    catch (const std::bad_alloc&) {
-        DiagLog(L"Toolbar bitmap path preparation failed\n");
-        return;
-    }
-    catch (const std::length_error&) {
+    std::wstring candidate(directory);
+    if (!Path_AppendText(candidate, filename)) {
         DiagLog(L"Toolbar bitmap path preparation failed\n");
         return;
     }
@@ -3546,17 +3426,7 @@ bool SelectExternalToolBar(HWND hwnd)
         return false;
     }
 
-    try {
-        if (Path_CanonicalizeText(filePath, Paths.ModuleDirectory.c_str()) != ERROR_SUCCESS) {
-            DiagLog(L"Toolbar bitmap path preparation failed\n");
-            return false;
-        }
-    }
-    catch (const std::bad_alloc&) {
-        DiagLog(L"Toolbar bitmap path preparation failed\n");
-        return false;
-    }
-    catch (const std::length_error&) {
+    if (Path_CanonicalizeText(filePath, Paths.ModuleDirectory.c_str()) != ERROR_SUCCESS) {
         DiagLog(L"Toolbar bitmap path preparation failed\n");
         return false;
     }
@@ -3574,19 +3444,11 @@ bool SelectExternalToolBar(HWND hwnd)
     }
 
     if (Globals.bCanSaveIniFile) {
-        try {
-            LPCWSTR const name = Path_FindFileNamePath(filePath.c_str());
-            std::wstring const baseName(name, Path_FindExtensionPath(filePath.c_str()));
-            std::wstring const directory(Path_DirectoryViewText(filePath.c_str()));
-            _UpdateToolbarBitmapVariant(directory.c_str(), (baseName + L"Hot.bmp").c_str(), g_tchToolbarBitmapHot, L"BitmapHot");
-            _UpdateToolbarBitmapVariant(directory.c_str(), (baseName + L"Disabled.bmp").c_str(), g_tchToolbarBitmapDisabled, L"BitmapDisabled");
-        }
-        catch (const std::bad_alloc&) {
-            DiagLog(L"Toolbar bitmap variant preparation failed\n");
-        }
-        catch (const std::length_error&) {
-            DiagLog(L"Toolbar bitmap variant preparation failed\n");
-        }
+        LPCWSTR const name = Path_FindFileNamePath(filePath.c_str());
+        std::wstring const baseName(name, Path_FindExtensionPath(filePath.c_str()));
+        std::wstring const directory(Path_DirectoryViewText(filePath.c_str()));
+        _UpdateToolbarBitmapVariant(directory.c_str(), (baseName + L"Hot.bmp").c_str(), g_tchToolbarBitmapHot, L"BitmapHot");
+        _UpdateToolbarBitmapVariant(directory.c_str(), (baseName + L"Disabled.bmp").c_str(), g_tchToolbarBitmapDisabled, L"BitmapDisabled");
     }
 
     Settings.ToolBarTheme = 2;
@@ -3633,15 +3495,8 @@ static HBITMAP _LoadToolbarBitmapFile(LPCWSTR path)
 static HBITMAP _LoadConfiguredToolbarBitmap(std::wstring& path, LPCWSTR key, bool checkExists, bool* dirty, bool* preparationFailed)
 {
     if (preparationFailed) { *preparationFailed = false; }
-    std::wstring file;
-    bool prepared = false;
-    try {
-        file.assign(path);
-        prepared = Path_AbsoluteFromAppText(file, true) == ERROR_SUCCESS;
-    }
-    catch (const std::bad_alloc&) {}
-    catch (const std::length_error&) {}
-    if (!prepared) {
+    std::wstring file(path);
+    if (Path_AbsoluteFromAppText(file, true) != ERROR_SUCCESS) {
         DiagLog(L"Toolbar bitmap path preparation failed\n");
         if (preparationFailed) { *preparationFailed = true; }
         return NULL;
@@ -4288,15 +4143,11 @@ static bool _GetDropSnapshotDir(std::wstring& directory)
         else if (!GetLastError()) { SetLastError(ERROR_GEN_FAILURE); }
         return false;
     }
-    try {
-        std::wstring text(wchTemp);
-        if (Path_AppendText(text, DROP_SNAPSHOT_SUBDIR)) {
-            directory.swap(text);
-            return true;
-        }
+    std::wstring text(wchTemp);
+    if (Path_AppendText(text, DROP_SNAPSHOT_SUBDIR)) {
+        directory.swap(text);
+        return true;
     }
-    catch (const std::bad_alloc&) {}
-    catch (const std::length_error&) {}
     SetLastError(ERROR_OUTOFMEMORY);
     return false;
 }
@@ -4334,17 +4185,12 @@ static bool _PathHasPrefixW(LPCWSTR p, LPCWSTR pfx)
 // Prefix-checks path against localAppData\more; false when preparing the candidate fails.
 static bool _HasLocalAppDataPrefix(LPCWSTR path, LPCWSTR localAppData, LPCWSTR more, bool* ephemeral)
 {
-    try {
-        std::wstring candidate(localAppData);
-        if (!Path_AppendText(candidate, more)) {
-            return false;
-        }
-        *ephemeral = _PathHasPrefixW(path, candidate.c_str());
-        return true;
+    std::wstring candidate(localAppData);
+    if (!Path_AppendText(candidate, more)) {
+        return false;
     }
-    catch (const std::bad_alloc&) {}
-    catch (const std::length_error&) {}
-    return false;
+    *ephemeral = _PathHasPrefixW(path, candidate.c_str());
+    return true;
 }
 
 static DWORD _IsEphemeralPath(LPCWSTR path, bool* ephemeral)
@@ -4365,17 +4211,9 @@ static DWORD _IsEphemeralPath(LPCWSTR path, bool* ephemeral)
     }
 
     std::wstring localAppData;
-    try {
-        DWORD const error = Path_GetKnownFolderText(FOLDERID_LocalAppData, localAppData);
-        if (error != ERROR_SUCCESS) {
-            return error == ERROR_OUTOFMEMORY || error == ERROR_INSUFFICIENT_BUFFER ? ERROR_OUTOFMEMORY : ERROR_SUCCESS;
-        }
-    }
-    catch (const std::bad_alloc&) {
-        return ERROR_OUTOFMEMORY;
-    }
-    catch (const std::length_error&) {
-        return ERROR_OUTOFMEMORY;
+    DWORD const error = Path_GetKnownFolderText(FOLDERID_LocalAppData, localAppData);
+    if (error != ERROR_SUCCESS) {
+        return error == ERROR_OUTOFMEMORY || error == ERROR_INSUFFICIENT_BUFFER ? ERROR_OUTOFMEMORY : ERROR_SUCCESS;
     }
     if (!_HasLocalAppDataPrefix(path, localAppData.c_str(), L"Temp", ephemeral) ||
         (!*ephemeral && !_HasLocalAppDataPrefix(path, localAppData.c_str(), L"Microsoft\\Windows\\INetCache", ephemeral))) {
@@ -4435,15 +4273,7 @@ static void _PruneOldDropSnapshots(DWORD maxAgeSecs)
 {
     std::wstring directory;
     std::vector<std::wstring> files;
-    try {
-        if (!_GetDropSnapshotDir(directory) || !IsExistingDirectory(Path_GetFileAttributesPath(directory.c_str()))) {
-            return;
-        }
-    }
-    catch (const std::bad_alloc&) {
-        return;
-    }
-    catch (const std::length_error&) {
+    if (!_GetDropSnapshotDir(directory) || !IsExistingDirectory(Path_GetFileAttributesPath(directory.c_str()))) {
         return;
     }
     if (Path_ListFilesText(directory.c_str(), files) != ERROR_SUCCESS) {
@@ -4483,17 +4313,8 @@ static void _PruneOldDropSnapshots(DWORD maxAgeSecs)
         if (!stale) {
             continue;
         }
-        std::wstring file;
-        try {
-            file = directory;
-            if (!Path_AppendText(file, name.c_str())) {
-                continue;
-            }
-        }
-        catch (const std::bad_alloc&) {
-            continue;
-        }
-        catch (const std::length_error&) {
+        std::wstring file(directory);
+        if (!Path_AppendText(file, name.c_str())) {
             continue;
         }
         // Never delete our own currently-loaded snapshot.
@@ -4543,18 +4364,8 @@ static bool _RegisterDropSnapshot(LPCWSTR path)
             return true;
         }
     }
-    try {
-        s_dropSnapshots.emplace_back(path);
-        return true;
-    }
-    catch (const std::bad_alloc&) {
-        SetLastError(ERROR_OUTOFMEMORY);
-        return false;
-    }
-    catch (const std::length_error&) {
-        SetLastError(ERROR_INSUFFICIENT_BUFFER);
-        return false;
-    }
+    s_dropSnapshots.emplace_back(path);
+    return true;
 }
 
 // Delete registered snapshots and remove their entries.
@@ -4624,46 +4435,38 @@ struct DropEntry {
 
 static DWORD _PrepareDropEntry(HDROP drop, UINT index, DropEntry& entry)
 {
-    try {
-        UINT const length = DragQueryFileW(drop, index, NULL, 0);
-        if (!length) { return ERROR_INVALID_DATA; }
-        if (length >= PATHLONG_MAX_CCH) { return ERROR_INSUFFICIENT_BUFFER; }
-        entry.orig.resize(static_cast<size_t>(length) + 1);
-        UINT const copied = DragQueryFileW(drop, index, entry.orig.data(), length + 1);
-        if (copied != length || entry.orig[length] != L'\0') { return ERROR_INVALID_DATA; }
-        entry.orig.resize(length);
+    UINT const length = DragQueryFileW(drop, index, NULL, 0);
+    if (!length) { return ERROR_INVALID_DATA; }
+    if (length >= PATHLONG_MAX_CCH) { return ERROR_INSUFFICIENT_BUFFER; }
+    entry.orig.resize(static_cast<size_t>(length) + 1);
+    UINT const copied = DragQueryFileW(drop, index, entry.orig.data(), length + 1);
+    if (copied != length || entry.orig[length] != L'\0') { return ERROR_INVALID_DATA; }
+    entry.orig.resize(length);
 
-        WIN32_FILE_ATTRIBUTE_DATA attributes;
-        DWORD const queried = Path_QueryAttributesPath(entry.orig.c_str(), &attributes);
-        if (queried != ERROR_SUCCESS) { return queried; }
-        DWORD const attrs = attributes.dwFileAttributes;
-        if (attrs == INVALID_FILE_ATTRIBUTES) { return ERROR_SUCCESS; }
-        entry.isDir = (attrs & FILE_ATTRIBUTE_DIRECTORY) != 0;
-        if (!entry.isDir) {
-            bool ephemeral = false;
-            DWORD const error = _IsEphemeralPath(entry.orig.c_str(), &ephemeral);
-            if (error) { return error; }
-            if (ephemeral) {
-                if (!_BuildSnapshotPath(entry.orig.c_str(), index, entry.eff)) {
-                    return GetLastError() ? GetLastError() : ERROR_GEN_FAILURE;
-                }
-                if (!Path_CopyFilePath(entry.orig.c_str(), entry.eff.c_str(), true)) {
-                    DWORD const copyFailure = GetLastError();
-                    return copyFailure ? copyFailure : ERROR_GEN_FAILURE;
-                }
-                entry.snapshot = true;
+    WIN32_FILE_ATTRIBUTE_DATA attributes;
+    DWORD const queried = Path_QueryAttributesPath(entry.orig.c_str(), &attributes);
+    if (queried != ERROR_SUCCESS) { return queried; }
+    DWORD const attrs = attributes.dwFileAttributes;
+    if (attrs == INVALID_FILE_ATTRIBUTES) { return ERROR_SUCCESS; }
+    entry.isDir = (attrs & FILE_ATTRIBUTE_DIRECTORY) != 0;
+    if (!entry.isDir) {
+        bool ephemeral = false;
+        DWORD const error = _IsEphemeralPath(entry.orig.c_str(), &ephemeral);
+        if (error) { return error; }
+        if (ephemeral) {
+            if (!_BuildSnapshotPath(entry.orig.c_str(), index, entry.eff)) {
+                return GetLastError() ? GetLastError() : ERROR_GEN_FAILURE;
             }
+            if (!Path_CopyFilePath(entry.orig.c_str(), entry.eff.c_str(), true)) {
+                DWORD const copyFailure = GetLastError();
+                return copyFailure ? copyFailure : ERROR_GEN_FAILURE;
+            }
+            entry.snapshot = true;
         }
-        if (!entry.snapshot) { entry.eff = entry.orig; }
-        entry.isOk = true;
-        return ERROR_SUCCESS;
     }
-    catch (const std::bad_alloc&) {
-        return ERROR_OUTOFMEMORY;
-    }
-    catch (const std::length_error&) {
-        return ERROR_INSUFFICIENT_BUFFER;
-    }
+    if (!entry.snapshot) { entry.eff = entry.orig; }
+    entry.isOk = true;
+    return ERROR_SUCCESS;
 }
 
 static bool _RegisterDropForDispatch(LPCWSTR path, bool created)
@@ -4708,20 +4511,7 @@ LRESULT MsgDropFiles(HWND hwnd, WPARAM wParam, LPARAM lParam)
     _PruneOldDropSnapshots(60UL * 60UL);
 
     // Phase 1: synchronously snapshot ephemeral sources before DragFinish.
-    std::vector<DropEntry> entries;
-    try {
-        entries.resize(cnt);
-    }
-    catch (const std::bad_alloc&) {
-        DragFinish(hDrop);
-        InfoBoxLastError(L"Drop files", ERROR_OUTOFMEMORY);
-        return 0;
-    }
-    catch (const std::length_error&) {
-        DragFinish(hDrop);
-        InfoBoxLastError(L"Drop files", ERROR_INSUFFICIENT_BUFFER);
-        return 0;
-    }
+    std::vector<DropEntry> entries(cnt);
     for (UINT i = 0; i < cnt; ++i) {
         entries[i].error = _PrepareDropEntry(hDrop, i, entries[i]);
     }
@@ -5307,13 +5097,7 @@ static HRESULT _GetDefaultBrowserClass(std::wstring& browserClass)
     if (!length) {
         return HRESULT_FROM_WIN32(ERROR_NO_ASSOCIATION);
     }
-    std::wstring result;
-    try {
-        result.resize(length);
-    }
-    catch (const std::bad_alloc&) {
-        return E_OUTOFMEMORY;
-    }
+    std::wstring result(length, L'\0');
     hr = AssocQueryStringW((ASSOCF)(ASSOCF_IS_PROTOCOL | ASSOCF_NOTRUNCATE), ASSOCSTR_PROGID, L"https", NULL, result.data(), &length);
     if (FAILED(hr)) {
         return (hr == E_POINTER) ? HRESULT_FROM_WIN32(ERROR_INSUFFICIENT_BUFFER) : hr;
@@ -5519,8 +5303,8 @@ static bool _PrepareSelectionWebTemplate(LPCWSTR webTemplate, std::wstring& targ
     return _FormatSelectionWebTemplate(webTemplate, selected, target);
 }
 
-static bool _PrepareWebTemplateImpl(LPCWSTR webTemplate, std::wstring& target,
-                                    const std::wstring& browserApp, const std::wstring& browserArguments)
+static bool _PrepareWebTemplate(LPCWSTR webTemplate, std::wstring& target,
+                                const std::wstring& browserApp, const std::wstring& browserArguments)
 {
     std::wstring result;
     if (!_IsFileWebTemplate(webTemplate)) {
@@ -5613,47 +5397,19 @@ static bool _PrepareWebTemplateImpl(LPCWSTR webTemplate, std::wstring& target,
     return true;
 }
 
-static bool _PrepareWebTemplate(LPCWSTR webTemplate, std::wstring& target,
-                                const std::wstring& browserApp, const std::wstring& browserArguments)
+static void _PrepareBrowserArguments(LPCWSTR url, const std::wstring& source, std::wstring& arguments)
 {
-    try {
-        return _PrepareWebTemplateImpl(webTemplate, target, browserApp, browserArguments);
+    std::wstring result = source;
+    size_t const urlLength = wcslen(url);
+    size_t pos = 0;
+    while ((pos = result.find(URLPLACEHLDR, pos)) != std::wstring::npos) {
+        result.replace(pos, COUNTOF(URLPLACEHLDR) - 1, url);
+        pos += urlLength;
     }
-    catch (const std::bad_alloc&) {
-        InfoBoxLastError(L"WebTemplate", ERROR_OUTOFMEMORY);
-        return false;
-    }
-    catch (const std::length_error&) {
-        InfoBoxLastError(L"WebTemplate", ERROR_OUTOFMEMORY);
-        return false;
-    }
+    arguments.swap(result);
 }
 
-static bool _PrepareBrowserArguments(LPCWSTR url, const std::wstring& source,
-                                     std::wstring& arguments, LPCWSTR errorContext)
-{
-    try {
-        std::wstring result = source;
-        size_t const urlLength = wcslen(url);
-        size_t pos = 0;
-        while ((pos = result.find(URLPLACEHLDR, pos)) != std::wstring::npos) {
-            result.replace(pos, COUNTOF(URLPLACEHLDR) - 1, url);
-            pos += urlLength;
-        }
-        arguments.swap(result);
-        return true;
-    }
-    catch (const std::bad_alloc&) {
-        InfoBoxLastError(errorContext, ERROR_OUTOFMEMORY);
-        return false;
-    }
-    catch (const std::length_error&) {
-        InfoBoxLastError(errorContext, ERROR_OUTOFMEMORY);
-        return false;
-    }
-}
-
-static void _RunWebTemplateActionImpl(int iLoWParam)
+static void _RunWebTemplateAction(int iLoWParam)
 {
     std::wstring const webTemplate = (iLoWParam == CMD_WEBACTION1) ? Settings2.WebTemplate1
         : ((iLoWParam == CMD_WEBACTION2) ? Settings2.WebTemplate2 : Settings2.WebTemplate3);
@@ -5680,8 +5436,8 @@ static void _RunWebTemplateActionImpl(int iLoWParam)
         return;
     }
     std::wstring arguments;
-    if (bExplicitBrowser && !_PrepareBrowserArguments(hyperlink.c_str(), browserArguments, arguments, L"WebTemplate")) {
-        return;
+    if (bExplicitBrowser) {
+        _PrepareBrowserArguments(hyperlink.c_str(), browserArguments, arguments);
     }
 
     bool const hasDirectory = !Paths.CurrentFile.empty();
@@ -5708,19 +5464,6 @@ static void _RunWebTemplateActionImpl(int iLoWParam)
     if (!ShellExecuteExW(&sei) && bFileTemplate) {
         DWORD const error = GetLastError();
         InfoBoxLastError(sei.lpFile, error);
-    }
-}
-
-static void _RunWebTemplateAction(int iLoWParam)
-{
-    try {
-        _RunWebTemplateActionImpl(iLoWParam);
-    }
-    catch (const std::bad_alloc&) {
-        InfoBoxLastError(L"WebTemplate", ERROR_OUTOFMEMORY);
-    }
-    catch (const std::length_error&) {
-        InfoBoxLastError(L"WebTemplate", ERROR_OUTOFMEMORY);
     }
 }
 
@@ -6464,7 +6207,7 @@ static bool _HandleFileCommands(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lPar
 
     case IDM_FILE_NEWWINDOW2: {
         SaveAllSettings(false);
-        // Save before reading the path: Save As swaps the current-file buffer.
+        // Save before reading the path: Save As replaces the current file.
         if (FileSave(FSF_Ask)) {
             DialogNewWindow(hwnd, false, Paths.CurrentFile.c_str(), NULL);
         }
@@ -6480,31 +6223,23 @@ static bool _HandleFileCommands(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lPar
             break;
         }
 
-        try {
-            LPCWSTR const currentFile = Paths.CurrentFile.c_str();
-            std::wstring file;
-            std::wstring directory;
-            if (currentFile) {
-                file.assign(currentFile);
-                directory.assign(Path_DirectoryViewText(Paths.CurrentFile.c_str()));
-            }
+        LPCWSTR const currentFile = Paths.CurrentFile.c_str();
+        std::wstring file;
+        std::wstring directory;
+        if (currentFile) {
+            file.assign(currentFile);
+            directory.assign(Path_DirectoryViewText(Paths.CurrentFile.c_str()));
+        }
 
-            SHELLEXECUTEINFO sei = { sizeof(SHELLEXECUTEINFO) };
-            sei.fMask = SEE_MASK_DEFAULT;
-            sei.hwnd = hwnd;
-            sei.lpVerb = NULL;
-            sei.lpFile = currentFile ? file.c_str() : NULL;
-            sei.lpParameters = NULL;
-            sei.lpDirectory = currentFile ? directory.c_str() : NULL;
-            sei.nShow = SW_SHOWNORMAL;
-            ShellExecuteExW(&sei);
-        }
-        catch (const std::bad_alloc&) {
-            InfoBoxLastError(L"FileLaunch", ERROR_OUTOFMEMORY);
-        }
-        catch (const std::length_error&) {
-            InfoBoxLastError(L"FileLaunch", ERROR_OUTOFMEMORY);
-        }
+        SHELLEXECUTEINFO sei = { sizeof(SHELLEXECUTEINFO) };
+        sei.fMask = SEE_MASK_DEFAULT;
+        sei.hwnd = hwnd;
+        sei.lpVerb = NULL;
+        sei.lpFile = currentFile ? file.c_str() : NULL;
+        sei.lpParameters = NULL;
+        sei.lpDirectory = currentFile ? directory.c_str() : NULL;
+        sei.nShow = SW_SHOWNORMAL;
+        ShellExecuteExW(&sei);
     }
     break;
 
@@ -6542,18 +6277,10 @@ static bool _HandleFileCommands(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lPar
         if (Settings.SaveBeforeRunningTools && !FileSave(FSF_Ask)) {
             break;
         }
-        try {
-            LPCWSTR const current = Paths.CurrentFile.c_str();
-            std::wstring command;
-            if (current) { Path_AppendQuotedSpaces(command, current, false); }
-            RunDlg(hwnd, current ? command.c_str() : NULL);
-        }
-        catch (const std::bad_alloc&) {
-            InfoBoxLastError(L"FileRun", ERROR_OUTOFMEMORY);
-        }
-        catch (const std::length_error&) {
-            InfoBoxLastError(L"FileRun", ERROR_OUTOFMEMORY);
-        }
+        LPCWSTR const current = Paths.CurrentFile.c_str();
+        std::wstring command;
+        if (current) { Path_AppendQuotedSpaces(command, current, false); }
+        RunDlg(hwnd, current ? command.c_str() : NULL);
     }
     break;
 
@@ -6620,15 +6347,7 @@ static bool _HandleFileCommands(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lPar
         if (FileSave(FSF_Ask)) {
             std::wstring favorite;
             if (FavoritesDlg(hwnd, favorite)) {
-                bool resolved = false;
-                try {
-                    resolved = Path_ResolveShortcutText(favorite);
-                }
-                catch (const std::bad_alloc&) {
-                    InfoBoxLastError(L"FavoritesDlg", ERROR_OUTOFMEMORY);
-                    break;
-                }
-                if (!resolved) {
+                if (!Path_ResolveShortcutText(favorite)) {
                     InfoBoxLastError(L"FavoritesDlg", ERROR_GEN_FAILURE);
                     break;
                 }
@@ -7221,16 +6940,8 @@ void EditOpenFileFromSelection(HWND hwnd)
 
 static void _CopyCurrentDirectory(HWND hwnd)
 {
-    try {
-        std::wstring const directory(Path_DirectoryViewText(Paths.CurrentFile.c_str()));
-        SetClipboardText(hwnd, directory.c_str(), directory.size());
-    }
-    catch (const std::bad_alloc&) {
-        InfoBoxLastError(L"CopyDirectory", ERROR_OUTOFMEMORY);
-    }
-    catch (const std::length_error&) {
-        InfoBoxLastError(L"CopyDirectory", ERROR_OUTOFMEMORY);
-    }
+    std::wstring const directory(Path_DirectoryViewText(Paths.CurrentFile.c_str()));
+    SetClipboardText(hwnd, directory.c_str(), directory.size());
 }
 
 //=============================================================================
@@ -7869,17 +7580,9 @@ static bool _HandleEditFind(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam)
 static DWORD _SetDefaultDirectoryFromFile(std::wstring& target, LPCWSTR source)
 {
     if (!source || !*source) { return ERROR_INVALID_DATA; }
-    try {
-        std::wstring value(Path_DirectoryViewText(source));
-        target.swap(value);
-        return ERROR_SUCCESS;
-    }
-    catch (const std::bad_alloc&) {
-        return ERROR_OUTOFMEMORY;
-    }
-    catch (const std::length_error&) {
-        return ERROR_INSUFFICIENT_BUFFER;
-    }
+    std::wstring value(Path_DirectoryViewText(source));
+    target.swap(value);
+    return ERROR_SUCCESS;
 }
 
 //=============================================================================
@@ -9273,14 +8976,7 @@ static bool _HandleCmdCommands(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lPara
 
     case CMD_OPENINIFILE:
         if (!Paths.IniFile.empty()) {
-            std::wstring iniPath;
-            try {
-                iniPath.assign(Paths.IniFile);
-            }
-            catch (const std::bad_alloc&) {
-                InfoBoxLastError(L"Open settings file", ERROR_OUTOFMEMORY);
-                break;
-            }
+            std::wstring const iniPath(Paths.IniFile);
             SaveAllSettings(false);
             FileLoad(iniPath.c_str(), FLF_SkipANSICPDetection, 0, 0);
         }
@@ -9723,37 +9419,29 @@ static DWORD _PrepareFileUrlTooltip(const char* url, DocPos length, std::wstring
 {
     if (!url || length <= 0 || length > INT_MAX) { return ERROR_INVALID_DATA; }
 
-    try {
-        int const required = MultiByteToWideChar(Encoding_SciCP, 0, url, (int)length, NULL, 0);
-        if (required <= 0) { return ERROR_INVALID_DATA; }
-        std::wstring text((size_t)required, L'\0');
-        if (MultiByteToWideChar(Encoding_SciCP, 0, url, (int)length, text.data(), required) != required) {
-            return ERROR_INVALID_DATA;
-        }
-        StrTrim(text.data(), L" \r\n\t");
-        SplitFilePathLineNum(text.data(), NULL);
-        text.resize(wcslen(text.c_str()));
+    int const required = MultiByteToWideChar(Encoding_SciCP, 0, url, (int)length, NULL, 0);
+    if (required <= 0) { return ERROR_INVALID_DATA; }
+    std::wstring text((size_t)required, L'\0');
+    if (MultiByteToWideChar(Encoding_SciCP, 0, url, (int)length, text.data(), required) != required) {
+        return ERROR_INVALID_DATA;
+    }
+    StrTrim(text.data(), L" \r\n\t");
+    SplitFilePathLineNum(text.data(), NULL);
+    text.resize(wcslen(text.c_str()));
 
-        size_t const capacity = max_sz(INTERNET_MAX_URL_LENGTH, text.size() + 1);
-        if (capacity > MAXDWORD) { return ERROR_INSUFFICIENT_BUFFER; }
-        std::wstring converted(capacity, L'\0');
-        DWORD convertedLength = (DWORD)capacity;
-        LPCWSTR candidate = text.c_str();
-        if (SUCCEEDED(PathCreateFromUrlW(text.c_str(), converted.data(), &convertedLength, 0))) {
-            if (!wmemchr(converted.data(), L'\0', converted.size())) { return ERROR_INVALID_DATA; }
-            candidate = converted.c_str();
-        }
-        std::wstring path(candidate);
-        Path_NormalizeText(path, Paths.WorkingDirectory.c_str(), true, false, Settings.ResolveToUNCPaths);
-        output.swap(path);
-        return ERROR_SUCCESS;
+    size_t const capacity = max_sz(INTERNET_MAX_URL_LENGTH, text.size() + 1);
+    if (capacity > MAXDWORD) { return ERROR_INSUFFICIENT_BUFFER; }
+    std::wstring converted(capacity, L'\0');
+    DWORD convertedLength = (DWORD)capacity;
+    LPCWSTR candidate = text.c_str();
+    if (SUCCEEDED(PathCreateFromUrlW(text.c_str(), converted.data(), &convertedLength, 0))) {
+        if (!wmemchr(converted.data(), L'\0', converted.size())) { return ERROR_INVALID_DATA; }
+        candidate = converted.c_str();
     }
-    catch (const std::bad_alloc&) {
-        return ERROR_OUTOFMEMORY;
-    }
-    catch (const std::length_error&) {
-        return ERROR_INSUFFICIENT_BUFFER;
-    }
+    std::wstring path(candidate);
+    Path_NormalizeText(path, Paths.WorkingDirectory.c_str(), true, false, Settings.ResolveToUNCPaths);
+    output.swap(path);
+    return ERROR_SUCCESS;
 }
 
 void HandleDWellStartEnd(const DocPos position, const UINT uid)
@@ -10120,14 +9808,7 @@ bool HandleHotSpotURLClicked(const DocPos position, const HYPERLINK_OPS operatio
                     StringCchCopy(szUnEscW, COUNTOF(szUnEscW), szTextW);
                 }
 
-                std::wstring hyperlinkPath;
-                try {
-                    hyperlinkPath.assign(szUnEscW);
-                }
-                catch (const std::bad_alloc&) {
-                    InfoBoxLastError(L"Hyperlink", ERROR_OUTOFMEMORY);
-                    return true;
-                }
+                std::wstring hyperlinkPath(szUnEscW);
                 // Anchor relative file:// URLs to the directory of the current
                 // document, falling back to the working directory. Never to
                 // Paths.ModuleDirectory — that resolves against Notepad3's
@@ -10186,71 +9867,62 @@ bool HandleHotSpotURLClicked(const DocPos position, const HYPERLINK_OPS operatio
                     LockSetForegroundWindow(LSFW_LOCK);
                 }
 
-                try {
-                    [&]() {
-                        bool const fileUrl = UrlIsFileUrl(szTextW);
-                        if (fileUrl) {
-                            // ShellExecuteExW() will handle file-system path correctly for "file://" protocol
-                            StringCchCopy(szUnEscW, COUNTOF(szUnEscW), chkPreFix);
-                            dCch -= (DWORD)lenPfx;
-                        }
-                        HRESULT const urlResult = fileUrl
-                            ? PathCreateFromUrl(szTextW, &szUnEscW[lenPfx], &dCch, 0)
-                            : UrlUnescapeW(szTextW, szUnEscW, &dCch, URL_UNESCAPE_AS_UTF8);
-                        if (FAILED(urlResult)) {
-                            DWORD const error = HRESULT_FACILITY(urlResult) == FACILITY_WIN32
-                                ? HRESULT_CODE(urlResult) : ERROR_INVALID_DATA;
-                            InfoBoxLastError(L"Hyperlink", error);
-                            return;
-                        }
+                [&]() {
+                    bool const fileUrl = UrlIsFileUrl(szTextW);
+                    if (fileUrl) {
+                        // ShellExecuteExW() will handle file-system path correctly for "file://" protocol
+                        StringCchCopy(szUnEscW, COUNTOF(szUnEscW), chkPreFix);
+                        dCch -= (DWORD)lenPfx;
+                    }
+                    HRESULT const urlResult = fileUrl
+                        ? PathCreateFromUrl(szTextW, &szUnEscW[lenPfx], &dCch, 0)
+                        : UrlUnescapeW(szTextW, szUnEscW, &dCch, URL_UNESCAPE_AS_UTF8);
+                    if (FAILED(urlResult)) {
+                        DWORD const error = HRESULT_FACILITY(urlResult) == FACILITY_WIN32
+                            ? HRESULT_CODE(urlResult) : ERROR_INVALID_DATA;
+                        InfoBoxLastError(L"Hyperlink", error);
+                        return;
+                    }
 
-                        std::wstring directory;
-                        bool directoryPresent = false;
-                        if (fileUrl) {
-                            directory.assign(Path_DirectoryViewText(szUnEscW));
-                            directoryPresent = true;
-                        }
-                        if (directory.empty() && !Paths.CurrentFile.empty()) {
-                            directory.assign(Path_DirectoryViewText(Paths.CurrentFile.c_str()));
-                            directoryPresent = true;
-                        }
+                    std::wstring directory;
+                    bool directoryPresent = false;
+                    if (fileUrl) {
+                        directory.assign(Path_DirectoryViewText(szUnEscW));
+                        directoryPresent = true;
+                    }
+                    if (directory.empty() && !Paths.CurrentFile.empty()) {
+                        directory.assign(Path_DirectoryViewText(Paths.CurrentFile.c_str()));
+                        directoryPresent = true;
+                    }
 
-                        if (!Settings2.HyperlinkShellExURLWithApp.empty()) {
-                            std::wstring const browserApp = Settings2.HyperlinkShellExURLWithApp;
-                            std::wstring const browserArguments = Settings2.HyperlinkShellExURLCmdLnArgs;
-                            std::wstring arguments;
-                            if (_PrepareBrowserArguments(szUnEscW, browserArguments, arguments, L"Hyperlink")) {
-                                SHELLEXECUTEINFO sei = { sizeof(SHELLEXECUTEINFO) };
-                                sei.fMask = SEE_MASK_DEFAULT;
-                                sei.hwnd = NULL;
-                                sei.lpVerb = NULL;
-                                sei.lpFile = browserApp.c_str();
-                                sei.lpParameters = arguments.empty() ? szUnEscW : arguments.c_str();
-                                sei.lpDirectory = directoryPresent ? directory.c_str() : NULL;
-                                sei.nShow = nShowFlag;
-                                bHandled = ShellExecuteExW(&sei);
-                            }
-                        } else {
-                            const WCHAR *const lpVerb = StrIsEmpty(Settings2.HyperlinkFileProtocolVerb) ? NULL : Settings2.HyperlinkFileProtocolVerb;
+                    if (!Settings2.HyperlinkShellExURLWithApp.empty()) {
+                        std::wstring const browserApp = Settings2.HyperlinkShellExURLWithApp;
+                        std::wstring const browserArguments = Settings2.HyperlinkShellExURLCmdLnArgs;
+                        std::wstring arguments;
+                        _PrepareBrowserArguments(szUnEscW, browserArguments, arguments);
+                        SHELLEXECUTEINFO sei = { sizeof(SHELLEXECUTEINFO) };
+                        sei.fMask = SEE_MASK_DEFAULT;
+                        sei.hwnd = NULL;
+                        sei.lpVerb = NULL;
+                        sei.lpFile = browserApp.c_str();
+                        sei.lpParameters = arguments.empty() ? szUnEscW : arguments.c_str();
+                        sei.lpDirectory = directoryPresent ? directory.c_str() : NULL;
+                        sei.nShow = nShowFlag;
+                        bHandled = ShellExecuteExW(&sei);
+                    } else {
+                        const WCHAR *const lpVerb = StrIsEmpty(Settings2.HyperlinkFileProtocolVerb) ? NULL : Settings2.HyperlinkFileProtocolVerb;
 
-                            SHELLEXECUTEINFO sei = { sizeof(SHELLEXECUTEINFO) };
-                            sei.fMask = SEE_MASK_NOZONECHECKS;
-                            sei.hwnd = NULL;
-                            sei.lpVerb = lpVerb;
-                            sei.lpFile = szUnEscW;
-                            sei.lpParameters = NULL;
-                            sei.lpDirectory = directoryPresent ? directory.c_str() : NULL;
-                            sei.nShow = nShowFlag;
-                            bHandled = ShellExecuteExW(&sei);
-                        }
-                    }();
-                }
-                catch (const std::bad_alloc&) {
-                    InfoBoxLastError(L"Hyperlink", ERROR_OUTOFMEMORY);
-                }
-                catch (const std::length_error&) {
-                    InfoBoxLastError(L"Hyperlink", ERROR_OUTOFMEMORY);
-                }
+                        SHELLEXECUTEINFO sei = { sizeof(SHELLEXECUTEINFO) };
+                        sei.fMask = SEE_MASK_NOZONECHECKS;
+                        sei.hwnd = NULL;
+                        sei.lpVerb = lpVerb;
+                        sei.lpFile = szUnEscW;
+                        sei.lpParameters = NULL;
+                        sei.lpDirectory = directoryPresent ? directory.c_str() : NULL;
+                        sei.nShow = nShowFlag;
+                        bHandled = ShellExecuteExW(&sei);
+                    }
+                }();
 
                 if (bBackground) {
                     // 600 ms covers the typical browser async-activation window with margin.
@@ -11368,7 +11040,7 @@ LRESULT MsgNotify(HWND hwnd, WPARAM wParam, LPARAM lParam)
 //  ParseCommandLine()
 //
 
-static DWORD ParseCmdLnOption(LPWSTR lp1, LPWSTR lp2, const size_t len); // forward decl
+static void ParseCmdLnOption(LPWSTR lp1, LPWSTR lp2, const size_t len); // forward decl
 
 // -----------------------------------------------------------------------------
 
@@ -11390,13 +11062,9 @@ DWORD ParseCommandLine()
     std::wstring argumentBuffer1;
     std::wstring argumentBuffer2;
     std::wstring argumentBuffer3;
-    try {
-        argumentBuffer1.resize(len, L'\0');
-        argumentBuffer2.resize(len, L'\0');
-        argumentBuffer3.resize(len, L'\0');
-    }
-    catch (const std::bad_alloc&) { return ERROR_OUTOFMEMORY; }
-    catch (const std::length_error&) { return ERROR_INSUFFICIENT_BUFFER; }
+    argumentBuffer1.resize(len, L'\0');
+    argumentBuffer2.resize(len, L'\0');
+    argumentBuffer3.resize(len, L'\0');
     LPWSTR const lp1 = argumentBuffer1.data();
     LPWSTR const lp2 = argumentBuffer2.data();
     LPWSTR const lp3 = argumentBuffer3.data();
@@ -11430,8 +11098,7 @@ DWORD ParseCommandLine()
         }
         else if (!bIsFileArg && ((*lp1 == L'/') || (*lp1 == L'-'))) {
             StrLTrimI(lp1, L"-/"); // LeftTrim
-            error = ParseCmdLnOption(lp1, lp2, len);
-            if (error != ERROR_SUCCESS) { break; }
+            ParseCmdLnOption(lp1, lp2, len);
             bIsFileArg = false;
         }
         else {
@@ -11441,11 +11108,7 @@ DWORD ParseCommandLine()
 
         if (bIsFileArg) {
             std::wstring fileBuffer;
-            try {
-                fileBuffer.resize(len, L'\0');
-            }
-            catch (const std::bad_alloc&) { return ERROR_OUTOFMEMORY; }
-            catch (const std::length_error&) { return ERROR_INSUFFICIENT_BUFFER; }
+            fileBuffer.resize(len, L'\0');
             LPWSTR const lpFileBuf = fileBuffer.data();
 
             size_t const fileArgLen = StringCchLen(lp3, len);
@@ -11455,16 +11118,11 @@ DWORD ParseCommandLine()
 
             std::wstring normalized;
             while (error == ERROR_SUCCESS && (s_cFileList < FILE_LIST_SIZE) && ExtractFirstArgument(lp3, lpFileBuf, lp3, (int)len)) {
-                error = _NormalizeStartupPath(normalized, lpFileBuf, Paths.WorkingDirectory.c_str(), true);
-                if (error != ERROR_SUCCESS) { break; }
-                try {
-                    std::wstring quoted;
-                    Path_AppendQuotedSpaces(quoted, normalized, false);
-                    s_fileList[s_cFileList].swap(quoted);
-                    ++s_cFileList;
-                }
-                catch (const std::bad_alloc&) { error = ERROR_OUTOFMEMORY; }
-                catch (const std::length_error&) { error = ERROR_INSUFFICIENT_BUFFER; }
+                _NormalizeStartupPath(normalized, lpFileBuf, Paths.WorkingDirectory.c_str(), true);
+                std::wstring quoted;
+                Path_AppendQuotedSpaces(quoted, normalized, false);
+                s_fileList[s_cFileList].swap(quoted);
+                ++s_cFileList;
             }
             bContinue = false;
         }
@@ -11476,7 +11134,7 @@ DWORD ParseCommandLine()
     return error;
 }
 
-static DWORD ParseCmdLnOption(LPWSTR lp1, LPWSTR lp2, const size_t len)
+static void ParseCmdLnOption(LPWSTR lp1, LPWSTR lp2, const size_t len)
 {
     static bool bIsNotepadReplacement = false;
 
@@ -11536,10 +11194,8 @@ static DWORD ParseCmdLnOption(LPWSTR lp1, LPWSTR lp2, const size_t len)
     }
     // Relaunch elevated
     else if (StrCmpNI(lp1, RELAUNCH_ELEVATED_BUF_ARG, CONSTSTRGLEN(RELAUNCH_ELEVATED_BUF_ARG)) == 0) {
-        DWORD const error = _PrepareElevatedStartupPath(lp1 + CONSTSTRGLEN(RELAUNCH_ELEVATED_BUF_ARG));
-        if (error != ERROR_SUCCESS) { return error; }
+        _PrepareElevatedStartupPath(lp1 + CONSTSTRGLEN(RELAUNCH_ELEVATED_BUF_ARG));
         s_IsThisAnElevatedRelaunch = true;
-        return ERROR_SUCCESS;
     }
 
     else {
@@ -11577,8 +11233,7 @@ static DWORD ParseCmdLnOption(LPWSTR lp1, LPWSTR lp2, const size_t len)
                 Paths.IniFile.clear();
             }
             else if (ExtractFirstArgument(lp2, lp1, lp2, (int)len)) {
-                DWORD const error = _PrepareIniFileArgument(lp1);
-                if (error != ERROR_SUCCESS) { return error; }
+                _PrepareIniFileArgument(lp1);
                 Globals.CmdLnFlag_NoIniFile = false;
             }
             break;
@@ -11856,7 +11511,6 @@ static DWORD ParseCmdLnOption(LPWSTR lp1, LPWSTR lp2, const size_t len)
             break;
         }
     }
-    return ERROR_SUCCESS;
 }
 
 
@@ -11869,26 +11523,22 @@ bool CheckAutoLoadMostRecent()
     // Add most recent from file history
     if (Settings.AutoLoadMRUFile && !Globals.CmdLnFlag_SingleFileInstance && s_argFilePath.empty()) {
         if (MRU_Count(Globals.pFileMRU) > 0) {
-            try {
-                std::wstring buffer(PATHLONG_MAX_CCH + 1, L'\0');
-                int length = -1;
-                for (;;) {
-                    length = MRU_Enum(Globals.pFileMRU, 0, buffer.data(), (int)buffer.size());
-                    if (length < 0 || (size_t)length < buffer.size() - 1) { break; }
-                    if (buffer.size() > (size_t)INT_MAX / 2) { length = -1; break; }
-                    buffer.resize(buffer.size() * 2, L'\0');
-                }
-                if (length >= 0) {
-                    buffer.resize((size_t)length);
-                    std::wstring path(Path_UnQuoteSpacesView(buffer));
-                    if (Path_AbsoluteFromAppText(path, true) == ERROR_SUCCESS) {
-                        s_argFilePath.swap(path);
-                        return true;
-                    }
+            std::wstring buffer(PATHLONG_MAX_CCH + 1, L'\0');
+            int length = -1;
+            for (;;) {
+                length = MRU_Enum(Globals.pFileMRU, 0, buffer.data(), (int)buffer.size());
+                if (length < 0 || (size_t)length < buffer.size() - 1) { break; }
+                if (buffer.size() > (size_t)INT_MAX / 2) { length = -1; break; }
+                buffer.resize(buffer.size() * 2, L'\0');
+            }
+            if (length >= 0) {
+                buffer.resize((size_t)length);
+                std::wstring path(Path_UnQuoteSpacesView(buffer));
+                if (Path_AbsoluteFromAppText(path, true) == ERROR_SUCCESS) {
+                    s_argFilePath.swap(path);
+                    return true;
                 }
             }
-            catch (const std::bad_alloc&) {}
-            catch (const std::length_error&) {}
             DiagLog(L"Startup: unable to prepare recent file path\n");
         }
     }
@@ -13115,13 +12765,6 @@ static bool _OpenFileInDirectory(LPCWSTR directory, FileLoadFlags fLoadFlags)
 // A reload ignores path and reads Paths.CurrentFile after the save prompt.
 static bool _FileLoad(LPCWSTR path, const FileLoadFlags fLoadFlags, const DocPos curPos, const DocLn visLn)
 {
-    // Reserved before the save prompt, so that storing the loaded path cannot fail after file I/O.
-    std::wstring loadedPath;
-    if (!_ReservePathText(loadedPath)) {
-        InfoBoxLastError(L"FileLoad", ERROR_OUTOFMEMORY);
-        return false;
-    }
-
     bool fSuccess = false;
     bool const bReloadFile = (fLoadFlags & FLF_Reload);
 
@@ -13192,35 +12835,17 @@ static bool _FileLoad(LPCWSTR path, const FileLoadFlags fLoadFlags, const DocPos
         return true;
     }
 
-    // Read only after the save prompt: Save As swaps the current-file buffer.
+    // Read only after the save prompt: Save As replaces the current file.
     LPCWSTR const source = bReloadFile ? Paths.CurrentFile.c_str() : path;
     std::wstring openPath;
-    try {
-        if (*source) {
-            openPath.assign(source);
-        }
-        else if (!OpenFileDlg(Globals.hwndMain, openPath, L"")) {
-            return false;
-        }
+    if (*source) {
+        openPath.assign(source);
     }
-    catch (const std::bad_alloc&) {
-        InfoBoxLastError(L"FileLoad", ERROR_OUTOFMEMORY);
-        return false;
-    }
-    catch (const std::length_error&) {
-        InfoBoxLastError(L"FileLoad", ERROR_INSUFFICIENT_BUFFER);
+    else if (!OpenFileDlg(Globals.hwndMain, openPath, L"")) {
         return false;
     }
     // best-effort
-    try {
-        Path_NormalizeText(openPath, Paths.WorkingDirectory.c_str(), true, Flags.bSearchPathIfRelative, Settings.ResolveToUNCPaths);
-    }
-    catch (const std::bad_alloc&) {
-        DiagLog(L"FileLoad path normalization failed: out of memory\n");
-    }
-    catch (const std::length_error&) {
-        DiagLog(L"FileLoad path normalization failed: length limit exceeded\n");
-    }
+    Path_NormalizeText(openPath, Paths.WorkingDirectory.c_str(), true, Flags.bSearchPathIfRelative, Settings.ResolveToUNCPaths);
 
     if (!bReloadFile && Path_StrgComparePathText(openPath.c_str(), Paths.CurrentFile.c_str(), Paths.WorkingDirectory.c_str(), true, Settings.ResolveToUNCPaths) == 0) {
         return false;
@@ -13337,7 +12962,7 @@ static bool _FileLoad(LPCWSTR path, const FileLoadFlags fLoadFlags, const DocPos
         }
 
         InstallFileWatching(false); // terminate previous before changing the current path
-        _SetCurrentFile(loadedPath, openPath.c_str());
+        Paths.CurrentFile = openPath;
 
         _SetEnumWindowsItems(Globals.hwndMain);
 
@@ -13584,77 +13209,68 @@ bool DoElevatedRelaunch(EditFileIOStatus* pFioStatus, bool bAutoSaveOnRelaunch)
     bool snapshotCreated = false;
     bool sameAsGuard = false;
     bool launched = false;
-    DWORD error = ERROR_SUCCESS;
-    try {
-        error = [&]() -> DWORD {
-            if (!pFioStatus) {
-                return ERROR_INVALID_PARAMETER;
-            }
-            DWORD const tempLength = GetTempPathW(MAX_PATH_EXPLICIT, wchTempPathBuffer);
-            if (!tempLength || tempLength >= MAX_PATH_EXPLICIT) {
-                return tempLength ? ERROR_INSUFFICIENT_BUFFER : GetLastError();
-            }
-            if (!GetTempFileNameW(wchTempPathBuffer, L"NP3", 0, wchTempFileName)) {
+    DWORD const error = [&]() -> DWORD {
+        if (!pFioStatus) {
+            return ERROR_INVALID_PARAMETER;
+        }
+        DWORD const tempLength = GetTempPathW(MAX_PATH_EXPLICIT, wchTempPathBuffer);
+        if (!tempLength || tempLength >= MAX_PATH_EXPLICIT) {
+            return tempLength ? ERROR_INSUFFICIENT_BUFFER : GetLastError();
+        }
+        if (!GetTempFileNameW(wchTempPathBuffer, L"NP3", 0, wchTempFileName)) {
+            return GetLastError();
+        }
+        guardCreated = true;
+        snapshot.assign(wchTempFileName);
+        size_t const dot = snapshot.find_last_of(L'.');
+        if (dot == std::wstring::npos) {
+            return ERROR_INVALID_NAME;
+        }
+        snapshot.resize(dot);
+        snapshot += !Paths.CurrentFile.empty() ? Path_FindExtensionPath(Paths.CurrentFile.c_str()) : L".txt";
+        sameAsGuard = CompareStringOrdinal(snapshot.c_str(), -1, wchTempFileName, -1, TRUE) == CSTR_EQUAL;
+        if (!sameAsGuard) {
+            HANDLE const file = Path_CreateFilePath(snapshot.c_str(), GENERIC_WRITE, 0, NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
+            if (file == INVALID_HANDLE_VALUE) {
                 return GetLastError();
             }
-            guardCreated = true;
-            snapshot.assign(wchTempFileName);
-            size_t const dot = snapshot.find_last_of(L'.');
-            if (dot == std::wstring::npos) {
-                return ERROR_INVALID_NAME;
+            snapshotCreated = true;
+            if (!CloseHandle(file)) {
+                return GetLastError();
             }
-            snapshot.resize(dot);
-            snapshot += !Paths.CurrentFile.empty() ? Path_FindExtensionPath(Paths.CurrentFile.c_str()) : L".txt";
-            sameAsGuard = CompareStringOrdinal(snapshot.c_str(), -1, wchTempFileName, -1, TRUE) == CSTR_EQUAL;
-            if (!sameAsGuard) {
-                HANDLE const file = Path_CreateFilePath(snapshot.c_str(), GENERIC_WRITE, 0, NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
-                if (file == INVALID_HANDLE_VALUE) {
-                    return GetLastError();
-                }
-                snapshotCreated = true;
-                if (!CloseHandle(file)) {
-                    return GetLastError();
-                }
-            }
-            Globals.dwLastError = ERROR_SUCCESS;
-            if (!FileIO(false, snapshot.c_str(), pFioStatus, FLF_None, FSF_SaveCopy, true)) {
-                return Globals.dwLastError ? Globals.dwLastError : ERROR_WRITE_FAULT;
-            }
-            WCHAR encoding[80] = { L'\0' };
-            Encoding_GetNameW(Encoding_GetCurrent(), encoding, COUNTOF(encoding));
-            WCHAR position[160] = { L'\0' };
-            if (FAILED(StringCchPrintfW(position, COUNTOF(position), L"/pos " WINDOWPOS_STRGFORMAT L" /g %i,%i ",
-                    wi.x, wi.y, wi.cx, wi.cy, wi.dpi, (int)wi.max, iCurLn, iCurCol))) {
-                return ERROR_INSUFFICIENT_BUFFER;
-            }
-            std::wstring args(wchFlags);
-            args += L"/";
-            args += encoding;
-            args += L" ";
-            args += position;
-            args += L"/" RELAUNCH_ELEVATED_BUF_ARG L"\"";
-            args += snapshot;
-            args += L"\" ";
-            if (!Paths.CurrentFile.empty() && !StrStrI(args.c_str(), Path_FindFileNamePath(Paths.CurrentFile.c_str()))) {
-                args += L" \"";
-                args += Paths.CurrentFile.c_str();
-                args += L"\"";
-            }
-            if (!RelaunchElevated(args.c_str())) {
-                DWORD const launchError = GetLastError();
-                return launchError ? launchError : ERROR_GEN_FAILURE;
-            }
-            launched = true;
-            SetSaveDone();
-            return ERROR_SUCCESS;
-        }();
-    }
-    catch (const std::bad_alloc&) {
-        error = ERROR_OUTOFMEMORY;
-    }
-    catch (const std::length_error&) {
-        error = ERROR_INSUFFICIENT_BUFFER;
-    }
+        }
+        Globals.dwLastError = ERROR_SUCCESS;
+        if (!FileIO(false, snapshot.c_str(), pFioStatus, FLF_None, FSF_SaveCopy, true)) {
+            return Globals.dwLastError ? Globals.dwLastError : ERROR_WRITE_FAULT;
+        }
+        WCHAR encoding[80] = { L'\0' };
+        Encoding_GetNameW(Encoding_GetCurrent(), encoding, COUNTOF(encoding));
+        WCHAR position[160] = { L'\0' };
+        if (FAILED(StringCchPrintfW(position, COUNTOF(position), L"/pos " WINDOWPOS_STRGFORMAT L" /g %i,%i ",
+                wi.x, wi.y, wi.cx, wi.cy, wi.dpi, (int)wi.max, iCurLn, iCurCol))) {
+            return ERROR_INSUFFICIENT_BUFFER;
+        }
+        std::wstring args(wchFlags);
+        args += L"/";
+        args += encoding;
+        args += L" ";
+        args += position;
+        args += L"/" RELAUNCH_ELEVATED_BUF_ARG L"\"";
+        args += snapshot;
+        args += L"\" ";
+        if (!Paths.CurrentFile.empty() && !StrStrI(args.c_str(), Path_FindFileNamePath(Paths.CurrentFile.c_str()))) {
+            args += L" \"";
+            args += Paths.CurrentFile.c_str();
+            args += L"\"";
+        }
+        if (!RelaunchElevated(args.c_str())) {
+            DWORD const launchError = GetLastError();
+            return launchError ? launchError : ERROR_GEN_FAILURE;
+        }
+        launched = true;
+        SetSaveDone();
+        return ERROR_SUCCESS;
+    }();
     if (!launched) {
         if (snapshotCreated) {
             Path_DeleteFilePath(snapshot.c_str());
@@ -13718,19 +13334,11 @@ static void _PrepareSaveDialogDirectory(std::wstring& directory, const std::wstr
 static void _RememberSaveCopyDirectory(std::wstring& lastCopyDirectory, LPCWSTR file)
 {
     assert(file);
-    try {
-        std::wstring_view const directory = Path_DirectoryViewText(file);
-        if (directory.empty()) {
-            lastCopyDirectory.clear();
-        } else {
-            lastCopyDirectory.assign(directory);
-        }
-    }
-    catch (const std::bad_alloc&) {
-        DiagLog(L"Save Copy directory preparation failed: out of memory\n");
-    }
-    catch (const std::length_error&) {
-        DiagLog(L"Save Copy directory preparation failed: length limit exceeded\n");
+    std::wstring_view const directory = Path_DirectoryViewText(file);
+    if (directory.empty()) {
+        lastCopyDirectory.clear();
+    } else {
+        lastCopyDirectory.assign(directory);
     }
 }
 
@@ -13776,22 +13384,12 @@ bool FileSave(FileSaveFlags fSaveFlags)
         GetLngString(IDS_MUI_UNTITLED, wchFileName, COUNTOF(wchFileName));
         if (!Paths.CurrentFile.empty()) {
             // Format as "<filename>\n=>\n<dir>" for readability
-            try {
-                std::wstring const directory(Path_DirectoryViewText(Paths.CurrentFile.c_str()));
-                WCHAR wchFileOnly[MAX_PATH_EXPLICIT] = { L'\0' };
-                WCHAR wchDirDisplay[MAX_PATH_EXPLICIT] = { L'\0' };
-                Path_GetDisplayNamePath(wchFileOnly, COUNTOF(wchFileOnly), Paths.CurrentFile.c_str(), NULL, true);
-                Path_GetDisplayNamePath(wchDirDisplay, COUNTOF(wchDirDisplay), directory.c_str(), NULL, false);
-                StringCchPrintfW(wchFileName, COUNTOF(wchFileName), L"\n%s\n\n➤ [%s]", wchFileOnly, wchDirDisplay);
-            }
-            catch (const std::bad_alloc&) {
-                InfoBoxLastError(L"FileSave", ERROR_OUTOFMEMORY);
-                return false;
-            }
-            catch (const std::length_error&) {
-                InfoBoxLastError(L"FileSave", ERROR_OUTOFMEMORY);
-                return false;
-            }
+            std::wstring const directory(Path_DirectoryViewText(Paths.CurrentFile.c_str()));
+            WCHAR wchFileOnly[MAX_PATH_EXPLICIT] = { L'\0' };
+            WCHAR wchDirDisplay[MAX_PATH_EXPLICIT] = { L'\0' };
+            Path_GetDisplayNamePath(wchFileOnly, COUNTOF(wchFileOnly), Paths.CurrentFile.c_str(), NULL, true);
+            Path_GetDisplayNamePath(wchDirDisplay, COUNTOF(wchDirDisplay), directory.c_str(), NULL, false);
+            StringCchPrintfW(wchFileName, COUNTOF(wchFileName), L"\n%s\n\n➤ [%s]", wchFileOnly, wchDirDisplay);
         }
 
         bool const  bDiscardOptOut = Settings2.DiscardOnClosingUntitledPasteBoard && Paths.CurrentFile.empty() && IsPasteBoardActive();
@@ -13832,27 +13430,12 @@ bool FileSave(FileSaveFlags fSaveFlags)
 
         std::wstring filePath;
         std::wstring directory;
-        try {
-            _PrepareSaveDialogDirectory(directory, lastSaveCopyDir, (fSaveFlags & FSF_SaveCopy) != 0);
-            LPCWSTR const fileName = Path_FindFileNamePath(Paths.CurrentFile.c_str());
-            filePath.assign(fileName ? fileName : L"");
-        }
-        catch (const std::bad_alloc&) {
-            InfoBoxLastError(L"FileSave", ERROR_OUTOFMEMORY);
-            return false;
-        }
-        catch (const std::length_error&) {
-            InfoBoxLastError(L"FileSave", ERROR_OUTOFMEMORY);
-            return false;
-        }
+        _PrepareSaveDialogDirectory(directory, lastSaveCopyDir, (fSaveFlags & FSF_SaveCopy) != 0);
+        LPCWSTR const fileName = Path_FindFileNamePath(Paths.CurrentFile.c_str());
+        filePath.assign(fileName ? fileName : L"");
 
         bool const ok = SaveFileDlg(Globals.hwndMain, filePath, directory);
-        std::wstring savedPath;
         if (ok) {
-            if (!(fSaveFlags & FSF_SaveCopy) && !_ReservePathText(savedPath)) {
-                InfoBoxLastError(L"FileSave", ERROR_OUTOFMEMORY);
-                return false;
-            }
             if (!(fSaveFlags & FSF_SaveCopy)) {
                 if (fSaveFlags & FSF_SaveAs) {
                     SaveAllSettings(false); // session on old file ends, save side-by-side settings
@@ -13865,16 +13448,8 @@ bool FileSave(FileSaveFlags fSaveFlags)
             if (fSuccess) {
                 if (!(fSaveFlags & FSF_SaveCopy)) {
                     // normalize for consistency with FileLoad (resolve long names, real path); best-effort
-                    try {
-                        Path_NormalizeText(filePath, Paths.WorkingDirectory.c_str(), true, false, Settings.ResolveToUNCPaths);
-                    }
-                    catch (const std::bad_alloc&) {
-                        DiagLog(L"Save As path normalization failed: out of memory\n");
-                    }
-                    catch (const std::length_error&) {
-                        DiagLog(L"Save As path normalization failed: length limit exceeded\n");
-                    }
-                    _SetCurrentFile(savedPath, filePath.c_str());
+                    Path_NormalizeText(filePath, Paths.WorkingDirectory.c_str(), true, false, Settings.ResolveToUNCPaths);
+                    Paths.CurrentFile = filePath;
                     (void)_QueryFileReadOnly(Paths.CurrentFile.c_str(), &Flags.bDocViewOnlyFromFileAttr);
                     UpdateDocumentReadOnlyState();
                     UpdateTitlebar(Globals.hwndMain);
@@ -13922,7 +13497,7 @@ bool FileSave(FileSaveFlags fSaveFlags)
             LONG const answer = InfoBoxLng(typ, Constants.SuppressKey.ReloadExSavedCfg, IDS_MUI_RELOADSETTINGS, tch);
             if (IsYesOkay(answer)) {
                 ///~SaveAllSettings(true); ~ already saved (CurrentFile)
-                // Save before reading the path: Save As swaps the current-file buffer.
+                // Save before reading the path: Save As replaces the current file.
                 if (FileSave(FSF_Ask) && DialogNewWindow(Globals.hwndMain, false, Paths.CurrentFile.c_str(), NULL)) {
                     CloseApplication();
                 }
@@ -13946,14 +13521,11 @@ bool FileSave(FileSaveFlags fSaveFlags)
             if (IsYesOkay(answer)) {
                 // Recreate the directory tree (pattern from Config.cpp CreateIniFile)
                 bool bDirCreated = false;
-                try {
-                    std::wstring const directory(Path_DirectoryViewText(Paths.CurrentFile.c_str()));
-                    if (!directory.empty()) {
-                        HRESULT const hr = Path_CreateDirectoryExPath(directory.c_str());
-                        bDirCreated = SUCCEEDED(hr) || (hr == HRESULT_FROM_WIN32(ERROR_ALREADY_EXISTS));
-                    }
+                std::wstring const directory(Path_DirectoryViewText(Paths.CurrentFile.c_str()));
+                if (!directory.empty()) {
+                    HRESULT const hr = Path_CreateDirectoryExPath(directory.c_str());
+                    bDirCreated = SUCCEEDED(hr) || (hr == HRESULT_FROM_WIN32(ERROR_ALREADY_EXISTS));
                 }
-                catch (const std::bad_alloc&) {}
 
                 if (bDirCreated) {
                     InstallFileWatching(false);
@@ -14036,17 +13608,7 @@ bool ActivatePrevInst(const bool bSetForground)
 
     if (Flags.bSingleFileInstance && !s_argFilePath.empty()) {
 
-        DWORD const error = _NormalizeStartupPath(s_argFilePath, s_argFilePath.c_str(),
-                                                  Paths.WorkingDirectory.c_str(), Flags.bSearchPathIfRelative);
-        if (error != ERROR_SUCCESS) {
-            if (!bSetForground) {
-                DiagLog(L"Startup: unable to prepare recent file lookup\n");
-                s_argFilePath.clear();
-                return false;
-            }
-            InfoBoxLastError(L"Startup path", error);
-            return true;
-        }
+        _NormalizeStartupPath(s_argFilePath, s_argFilePath.c_str(), Paths.WorkingDirectory.c_str(), Flags.bSearchPathIfRelative);
 
         InstanceLookupResult const lookup = FindOtherInstance(&hwnd, s_argFilePath.c_str());
         if (lookup == InstanceLookupResult::Failed) {
@@ -14228,26 +13790,16 @@ static bool _PrepareNewInstanceArguments(LPCWSTR parameters, LPCWSTR position, L
         return false;
     }
 
-    try {
-        std::wstring arguments = parameters ? parameters : L"";
-        if (position) {
-            arguments += L" ";
-            arguments += position;
-            arguments += L" \"";
-            arguments += filePath;
-            arguments += L"\"";
-        }
-        result.swap(arguments);
-        return true;
+    std::wstring arguments = parameters ? parameters : L"";
+    if (position) {
+        arguments += L" ";
+        arguments += position;
+        arguments += L" \"";
+        arguments += filePath;
+        arguments += L"\"";
     }
-    catch (const std::bad_alloc&) {
-        InfoBoxLastError(L"LaunchNewInstance", ERROR_OUTOFMEMORY);
-        return false;
-    }
-    catch (const std::length_error&) {
-        InfoBoxLastError(L"LaunchNewInstance", ERROR_OUTOFMEMORY);
-        return false;
-    }
+    result.swap(arguments);
+    return true;
 }
 
 bool LaunchNewInstance(HWND hwnd, LPCWSTR lpszParameter, LPCWSTR lpszFilePath)
@@ -14256,44 +13808,36 @@ bool LaunchNewInstance(HWND hwnd, LPCWSTR lpszParameter, LPCWSTR lpszFilePath)
         return false;
     }
     bool res = false;
-    try {
-        std::wstring executable;
-        if (!Path_GetModuleFilePathText(executable)) {
-            InfoBoxLastError(L"LaunchNewInstance", ERROR_FILE_NOT_FOUND);
-            return false;
-        }
-        std::wstring const filePathSnapshot = lpszFilePath ? lpszFilePath : L"";
-        bool const hasFilePath = !filePathSnapshot.empty();
-        std::wstring const directory = hasFilePath
-            ? std::wstring(Path_DirectoryViewText(filePathSnapshot.c_str()))
-            : Paths.WorkingDirectory;
-        WCHAR wchPos[80] = { L'\0' };
-        if (hasFilePath) {
-            int const offset = Settings2.LaunchInstanceWndPosOffset;
-            int const bFullVisible = Settings2.LaunchInstanceFullVisible;
-            int const instCnt = CountRunningInstances();
-            WININFO wi = GetMyWindowPlacement(hwnd, NULL, offset * instCnt, bFullVisible);
-            StringCchPrintf(wchPos, COUNTOF(wchPos), L"-pos " WINDOWPOS_STRGFORMAT, wi.x, wi.y, wi.cx, wi.cy, wi.dpi, (int)wi.max);
-        }
+    std::wstring executable;
+    if (!Path_GetModuleFilePathText(executable)) {
+        InfoBoxLastError(L"LaunchNewInstance", ERROR_FILE_NOT_FOUND);
+        return false;
+    }
+    std::wstring const filePathSnapshot = lpszFilePath ? lpszFilePath : L"";
+    bool const hasFilePath = !filePathSnapshot.empty();
+    std::wstring const directory = hasFilePath
+        ? std::wstring(Path_DirectoryViewText(filePathSnapshot.c_str()))
+        : Paths.WorkingDirectory;
+    WCHAR wchPos[80] = { L'\0' };
+    if (hasFilePath) {
+        int const offset = Settings2.LaunchInstanceWndPosOffset;
+        int const bFullVisible = Settings2.LaunchInstanceFullVisible;
+        int const instCnt = CountRunningInstances();
+        WININFO wi = GetMyWindowPlacement(hwnd, NULL, offset * instCnt, bFullVisible);
+        StringCchPrintf(wchPos, COUNTOF(wchPos), L"-pos " WINDOWPOS_STRGFORMAT, wi.x, wi.y, wi.cx, wi.cy, wi.dpi, (int)wi.max);
+    }
 
-        std::wstring parameters;
-        if (_PrepareNewInstanceArguments(lpszParameter, hasFilePath ? wchPos : NULL, filePathSnapshot.c_str(), parameters)) {
-            SHELLEXECUTEINFO sei = { sizeof(SHELLEXECUTEINFO) };
-            sei.fMask = SEE_MASK_DEFAULT;
-            sei.hwnd = hwnd;
-            sei.lpVerb = NULL;
-            sei.lpFile = executable.c_str();
-            sei.lpParameters = parameters.c_str();
-            sei.lpDirectory = directory.c_str();
-            sei.nShow = SW_NORMAL;
-            res = ShellExecuteExW(&sei);
-        }
-    }
-    catch (const std::bad_alloc&) {
-        InfoBoxLastError(L"LaunchNewInstance", ERROR_OUTOFMEMORY);
-    }
-    catch (const std::length_error&) {
-        InfoBoxLastError(L"LaunchNewInstance", ERROR_OUTOFMEMORY);
+    std::wstring parameters;
+    if (_PrepareNewInstanceArguments(lpszParameter, hasFilePath ? wchPos : NULL, filePathSnapshot.c_str(), parameters)) {
+        SHELLEXECUTEINFO sei = { sizeof(SHELLEXECUTEINFO) };
+        sei.fMask = SEE_MASK_DEFAULT;
+        sei.hwnd = hwnd;
+        sei.lpVerb = NULL;
+        sei.lpFile = executable.c_str();
+        sei.lpParameters = parameters.c_str();
+        sei.lpDirectory = directory.c_str();
+        sei.nShow = SW_NORMAL;
+        res = ShellExecuteExW(&sei);
     }
 
     return res;
@@ -14308,79 +13852,71 @@ bool LaunchNewInstance(HWND hwnd, LPCWSTR lpszParameter, LPCWSTR lpszFilePath)
 bool RelaunchMultiInst()
 {
     if (Flags.MultiFileArg && (s_cFileList > 1)) {
-        try {
-            std::wstring sourceCommand(GetCommandLine());
-            size_t maxFileLength = 0;
-            for (int i = 0; i < s_cFileList; i++) {
-                maxFileLength = max_s(maxFileLength, s_fileList[i].size());
-            }
-            constexpr size_t positionCapacity = 80;
-            constexpr size_t extraCapacity = positionCapacity + COUNTOF(L" /n - ") + 1;
-            size_t const len = sourceCommand.size() + maxFileLength + extraCapacity;
-            std::wstring command(len, L'\0');
-            if (s_cchiFileList < 0 || static_cast<size_t>(s_cchiFileList) > sourceCommand.size()) {
-                InfoBoxLastError(L"RelaunchMultiInst", ERROR_INVALID_DATA);
-                return true;
-            }
-            StrTab2Space(sourceCommand.data());
-            sourceCommand.resize(static_cast<size_t>(s_cchiFileList));
-
-            int fileListOffset = s_cchiFileList;
-            WCHAR* const start = sourceCommand.data();
-            WCHAR* separator = start + s_cchiFileList;
-            while (separator > start && separator[-1] == L' ') { --separator; }
-            bool const hasSeparator = separator > start && (separator[-1] == L'-' || separator[-1] == L'+') &&
-                (separator == start + 1 || separator[-2] == L' ');
-            WCHAR* pwch = CharPrev(start, StrEnd(start, 0));
-            int k = 0;
-            while (pwch >= start && (*pwch == L' ' || *pwch == L'-' || *pwch == L'+')) {
-                *pwch = L' ';
-                if (k++ > 1) {
-                    --fileListOffset;
-                }
-                if (pwch == start) { break; }
-                pwch = CharPrev(start, pwch);
-            }
-            s_cchiFileList = fileListOffset;
-
-            int const offset = Settings2.LaunchInstanceWndPosOffset;
-
-            for (int i = 0; i < s_cFileList; i++) {
-
-                WININFO wi = g_IniWinInfo;
-                wi.x += (i * offset);
-                wi.y += (i * offset);
-                WCHAR wchPos[positionCapacity] = { L'\0' };
-                if (!Globals.CmdLnFlag_PosParam) {
-                    StringCchPrintf(wchPos, COUNTOF(wchPos), L" -pos " WINDOWPOS_STRGFORMAT, wi.x, wi.y, wi.cx, wi.cy, wi.dpi, (int)wi.max);
-                }
-                size_t const pl = StringCchLen(wchPos, COUNTOF(wchPos)) + 1;
-
-                StringCchCopy(command.data(), len, sourceCommand.c_str());
-                StringCchCat(command.data(), len, wchPos);
-                size_t const insertAt = hasSeparator ? static_cast<size_t>(fileListOffset) + pl : StringCchLen(command.c_str(), len);
-                StringCchCopy(command.data() + insertAt, len - insertAt, L" /n - ");
-                StringCchCat(command.data(), len, s_fileList[i].c_str());
-
-                s_fileList[i].clear();
-
-                STARTUPINFO si = { sizeof(STARTUPINFO) };
-                PROCESS_INFORMATION pi = { 0 };
-                CreateProcessW(NULL, command.data(), NULL, NULL, false, CREATE_NEW_PROCESS_GROUP, NULL, Paths.WorkingDirectory.c_str(), &si, &pi);
-                //~WaitForSingleObject(pi.hProcess, INFINITE);
-                WaitForSingleObject(pi.hProcess, 125); // pause 125ms to start next
-                CloseHandle(pi.hThread);
-                CloseHandle(pi.hProcess);
-            }
-
-            s_argFilePath.clear();
+        std::wstring sourceCommand(GetCommandLine());
+        size_t maxFileLength = 0;
+        for (int i = 0; i < s_cFileList; i++) {
+            maxFileLength = max_s(maxFileLength, s_fileList[i].size());
         }
-        catch (const std::bad_alloc&) {
-            InfoBoxLastError(L"RelaunchMultiInst", ERROR_OUTOFMEMORY);
+        constexpr size_t positionCapacity = 80;
+        constexpr size_t extraCapacity = positionCapacity + COUNTOF(L" /n - ") + 1;
+        size_t const len = sourceCommand.size() + maxFileLength + extraCapacity;
+        std::wstring command(len, L'\0');
+        if (s_cchiFileList < 0 || static_cast<size_t>(s_cchiFileList) > sourceCommand.size()) {
+            InfoBoxLastError(L"RelaunchMultiInst", ERROR_INVALID_DATA);
+            return true;
         }
-        catch (const std::length_error&) {
-            InfoBoxLastError(L"RelaunchMultiInst", ERROR_OUTOFMEMORY);
+        StrTab2Space(sourceCommand.data());
+        sourceCommand.resize(static_cast<size_t>(s_cchiFileList));
+
+        int fileListOffset = s_cchiFileList;
+        WCHAR* const start = sourceCommand.data();
+        WCHAR* separator = start + s_cchiFileList;
+        while (separator > start && separator[-1] == L' ') { --separator; }
+        bool const hasSeparator = separator > start && (separator[-1] == L'-' || separator[-1] == L'+') &&
+            (separator == start + 1 || separator[-2] == L' ');
+        WCHAR* pwch = CharPrev(start, StrEnd(start, 0));
+        int k = 0;
+        while (pwch >= start && (*pwch == L' ' || *pwch == L'-' || *pwch == L'+')) {
+            *pwch = L' ';
+            if (k++ > 1) {
+                --fileListOffset;
+            }
+            if (pwch == start) { break; }
+            pwch = CharPrev(start, pwch);
         }
+        s_cchiFileList = fileListOffset;
+
+        int const offset = Settings2.LaunchInstanceWndPosOffset;
+
+        for (int i = 0; i < s_cFileList; i++) {
+
+            WININFO wi = g_IniWinInfo;
+            wi.x += (i * offset);
+            wi.y += (i * offset);
+            WCHAR wchPos[positionCapacity] = { L'\0' };
+            if (!Globals.CmdLnFlag_PosParam) {
+                StringCchPrintf(wchPos, COUNTOF(wchPos), L" -pos " WINDOWPOS_STRGFORMAT, wi.x, wi.y, wi.cx, wi.cy, wi.dpi, (int)wi.max);
+            }
+            size_t const pl = StringCchLen(wchPos, COUNTOF(wchPos)) + 1;
+
+            StringCchCopy(command.data(), len, sourceCommand.c_str());
+            StringCchCat(command.data(), len, wchPos);
+            size_t const insertAt = hasSeparator ? static_cast<size_t>(fileListOffset) + pl : StringCchLen(command.c_str(), len);
+            StringCchCopy(command.data() + insertAt, len - insertAt, L" /n - ");
+            StringCchCat(command.data(), len, s_fileList[i].c_str());
+
+            s_fileList[i].clear();
+
+            STARTUPINFO si = { sizeof(STARTUPINFO) };
+            PROCESS_INFORMATION pi = { 0 };
+            CreateProcessW(NULL, command.data(), NULL, NULL, false, CREATE_NEW_PROCESS_GROUP, NULL, Paths.WorkingDirectory.c_str(), &si, &pi);
+            //~WaitForSingleObject(pi.hProcess, INFINITE);
+            WaitForSingleObject(pi.hProcess, 125); // pause 125ms to start next
+            CloseHandle(pi.hThread);
+            CloseHandle(pi.hProcess);
+        }
+
+        s_argFilePath.clear();
         return true;
     }
 
@@ -14406,66 +13942,57 @@ bool RelaunchElevated(LPCWSTR lpNewCmdLnArgs)
     }
 
     bool res = false;
-    DWORD error = ERROR_SUCCESS;
-    try {
-        error = [&]() -> DWORD {
-            std::wstring args;
-            if (StrIsNotEmpty(lpNewCmdLnArgs)) {
-                if (wcslen(lpNewCmdLnArgs) > CMDLN_LENGTH_LIMIT) {
-                    return ERROR_INSUFFICIENT_BUFFER;
-                }
-                args = lpNewCmdLnArgs;
-            }
-            else {
-                LPCWSTR const command = GetCommandLine();
-                size_t const length = wcslen(command);
-                if (length >= INT_MAX) {
-                    return ERROR_INSUFFICIENT_BUFFER;
-                }
-                std::wstring executable(length + 1, L'\0');
-                args.resize(length + 1, L'\0');
-                ExtractFirstArgument(command, executable.data(), args.data(), (int)args.size());
-                args.resize(wcslen(args.c_str()));
-            }
-            args += L' ';
-            StrCutIW(args.data(), L"/u ");
-            StrCutIW(args.data(), L"-u ");
-            args.resize(wcslen(args.c_str()));
-            if (!(StrStrIW(args.c_str(), L"/f ") || StrStrIW(args.c_str(), L"-f ") || Paths.IniFile.empty())) {
-                args.insert(0, L"/f \"" + Paths.IniFile + L"\" ");
-            }
-            if (args.size() > CMDLN_LENGTH_LIMIT) {
+    DWORD const error = [&]() -> DWORD {
+        std::wstring args;
+        if (StrIsNotEmpty(lpNewCmdLnArgs)) {
+            if (wcslen(lpNewCmdLnArgs) > CMDLN_LENGTH_LIMIT) {
                 return ERROR_INSUFFICIENT_BUFFER;
             }
-            if (args.empty()) {
-                return ERROR_SUCCESS;
+            args = lpNewCmdLnArgs;
+        }
+        else {
+            LPCWSTR const command = GetCommandLine();
+            size_t const length = wcslen(command);
+            if (length >= INT_MAX) {
+                return ERROR_INSUFFICIENT_BUFFER;
             }
-            std::wstring executable;
-            if (!Path_GetModuleFilePathText(executable)) {
-                return ERROR_GEN_FAILURE;
-            }
-            STARTUPINFO si = { sizeof(STARTUPINFO) };
-            GetStartupInfo(&si);
+            std::wstring executable(length + 1, L'\0');
+            args.resize(length + 1, L'\0');
+            ExtractFirstArgument(command, executable.data(), args.data(), (int)args.size());
+            args.resize(wcslen(args.c_str()));
+        }
+        args += L' ';
+        StrCutIW(args.data(), L"/u ");
+        StrCutIW(args.data(), L"-u ");
+        args.resize(wcslen(args.c_str()));
+        if (!(StrStrIW(args.c_str(), L"/f ") || StrStrIW(args.c_str(), L"-f ") || Paths.IniFile.empty())) {
+            args.insert(0, L"/f \"" + Paths.IniFile + L"\" ");
+        }
+        if (args.size() > CMDLN_LENGTH_LIMIT) {
+            return ERROR_INSUFFICIENT_BUFFER;
+        }
+        if (args.empty()) {
+            return ERROR_SUCCESS;
+        }
+        std::wstring executable;
+        if (!Path_GetModuleFilePathText(executable)) {
+            return ERROR_GEN_FAILURE;
+        }
+        STARTUPINFO si = { sizeof(STARTUPINFO) };
+        GetStartupInfo(&si);
 
-            SHELLEXECUTEINFO sei = { sizeof(SHELLEXECUTEINFO) };
-            sei.fMask = SEE_MASK_FLAG_NO_UI | SEE_MASK_NOASYNC | SEE_MASK_UNICODE | SEE_MASK_HMONITOR | SEE_MASK_NOZONECHECKS | SEE_MASK_WAITFORINPUTIDLE;
-            sei.hwnd = GetForegroundWindow();
-            sei.hMonitor = MonitorFromWindow(sei.hwnd, MONITOR_DEFAULTTONEAREST);
-            sei.lpVerb = L"runas";
-            sei.lpFile = executable.c_str();
-            sei.lpParameters = args.c_str();
-            sei.lpDirectory = Paths.WorkingDirectory.c_str();
-            sei.nShow = si.wShowWindow ? si.wShowWindow : SW_SHOWNORMAL;
-            res = ShellExecuteExW(&sei);
-            return res ? ERROR_SUCCESS : GetLastError();
-        }();
-    }
-    catch (const std::bad_alloc&) {
-        error = ERROR_OUTOFMEMORY;
-    }
-    catch (const std::length_error&) {
-        error = ERROR_INSUFFICIENT_BUFFER;
-    }
+        SHELLEXECUTEINFO sei = { sizeof(SHELLEXECUTEINFO) };
+        sei.fMask = SEE_MASK_FLAG_NO_UI | SEE_MASK_NOASYNC | SEE_MASK_UNICODE | SEE_MASK_HMONITOR | SEE_MASK_NOZONECHECKS | SEE_MASK_WAITFORINPUTIDLE;
+        sei.hwnd = GetForegroundWindow();
+        sei.hMonitor = MonitorFromWindow(sei.hwnd, MONITOR_DEFAULTTONEAREST);
+        sei.lpVerb = L"runas";
+        sei.lpFile = executable.c_str();
+        sei.lpParameters = args.c_str();
+        sei.lpDirectory = Paths.WorkingDirectory.c_str();
+        sei.nShow = si.wShowWindow ? si.wShowWindow : SW_SHOWNORMAL;
+        res = ShellExecuteExW(&sei);
+        return res ? ERROR_SUCCESS : GetLastError();
+    }();
     if (!res) {
         SetLastError(error);
     }
@@ -15204,16 +14731,7 @@ static unsigned int WINAPI FileChangeObserver(LPVOID parameter) noexcept
 
 static bool StartFileWatch()
 {
-    FileWatchRun* run = NULL;
-    try {
-        run = new (std::nothrow) FileWatchRun{};
-    }
-    catch (const std::bad_alloc&) {
-        return false;
-    }
-    catch (const std::length_error&) {
-        return false;
-    }
+    FileWatchRun* const run = new (std::nothrow) FileWatchRun{};
     if (!run) { return false; }
 
     run->refs = 1;
@@ -15221,35 +14739,14 @@ static bool StartFileWatch()
     run->generation = s_fileWatch.generation;
     run->cancel = CreateEvent(NULL, TRUE, FALSE, NULL);
     run->baselineChanged = CreateEvent(NULL, FALSE, FALSE, NULL);
-    try {
-        if (!Paths.CurrentFile.empty()) {
-            run->file.assign(Paths.CurrentFile.c_str());
-        }
+    if (!Paths.CurrentFile.empty()) {
+        run->file.assign(Paths.CurrentFile.c_str());
     }
-    catch (const std::bad_alloc&) {
-        DiagLog(L"File watcher file preparation failed: out of memory\n");
-        ReleaseFileWatchRun(run);
-        return false;
-    }
-    catch (const std::length_error&) {
-        DiagLog(L"File watcher file preparation failed: length limit exceeded\n");
-        ReleaseFileWatchRun(run);
-        return false;
-    }
-    try {
-        run->directory.assign(Path_DirectoryViewText(run->file.c_str()));
-    }
-    catch (const std::bad_alloc&) {
-        DiagLog(L"File watcher directory preparation failed: out of memory\n");
-    }
-    catch (const std::length_error&) {
-        DiagLog(L"File watcher directory preparation failed: length limit exceeded\n");
-    }
+    run->directory.assign(Path_DirectoryViewText(run->file.c_str()));
     run->periodic = Settings2.FileWatchingMethod == FWMTH_BOTH;
     run->immediate = !run->periodic || FileWatching.FileCheckInterval <= MIN_FC_POLL_INTERVAL;
     run->interval = (DWORD)FileWatching.FileCheckInterval;
-    if (!run->cancel || !run->baselineChanged || run->file.empty() ||
-        CompareStringOrdinal(run->file.c_str(), -1, Paths.CurrentFile.c_str(), -1, FALSE) != CSTR_EQUAL) {
+    if (!run->cancel || !run->baselineChanged || run->file.empty()) {
         ReleaseFileWatchRun(run);
         return false;
     }

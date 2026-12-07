@@ -18,13 +18,11 @@ SETTINGS_T Settings{};
 SETTINGS2_T Settings2{};
 
 static bool failNew;
-static int failNewAfter;
 static bool failLength;
 static int logs;
 void* operator new(size_t size)
 {
     if (failNew) { failNew = false; throw std::bad_alloc(); }
-    if (failNewAfter && --failNewAfter == 0) { throw std::bad_alloc(); }
     if (failLength) { failLength = false; throw std::length_error("injected"); }
     if (void* memory = std::malloc(size ? size : 1)) { return memory; }
     throw std::bad_alloc();
@@ -241,19 +239,6 @@ int main()
     CHECK(launches == 1 && wcscmp(launchedFile, L"C:\\work\\document.txt") == 0);
     CHECK(wcscmp(launchedDirectory, L"C:\\work") == 0);
     changeDuringLaunch = false;
-    LPCWSTR const longLaunchFile = L"C:\\a-long-directory-for-the-launch-test\\a-long-filename.txt";
-    Paths.CurrentFile = longLaunchFile;
-    for (int failAt = 1; failAt <= 2; ++failAt) {
-        launches = errors = 0;
-        failNewAfter = failAt;
-        TestFileLaunch(nullptr);
-        CHECK(!failNewAfter && launches == 0 && errors == 1 && reportedError == ERROR_OUTOFMEMORY);
-        CHECK(wcscmp(Paths.CurrentFile.c_str(), longLaunchFile) == 0);
-    }
-    launches = errors = 0;
-    failLength = true;
-    TestFileLaunch(nullptr);
-    CHECK(!failLength && launches == 0 && errors == 1 && reportedError == ERROR_OUTOFMEMORY);
     Paths.CurrentFile = L"C:\\work\\document.txt";
 
     struct RunCase { LPCWSTR input; LPCWSTR expected; } const runCases[] = {
@@ -320,17 +305,7 @@ int main()
     LPCWSTR const longSavePath = L"C:\\long directory name for save\\long filename for save.txt";
     Paths.CurrentFile = longSavePath;
     atomicPath = longSavePath;
-    for (int failAt = 1; failAt <= 3; ++failAt) {
-        errors = 0;
-        failNewAfter = failAt;
-        CHECK(!TestSavePromptText());
-        CHECK(!failNewAfter && errors == 1 && reportedError == ERROR_OUTOFMEMORY);
-    }
     for (int kind = 0; kind < 2; ++kind) {
-        errors = 0;
-        if (kind == 0) { failNew = true; } else { failLength = true; }
-        CHECK(!TestSavePromptText());
-        CHECK(!failNew && !failLength && errors == 1 && reportedError == ERROR_OUTOFMEMORY);
         int const callsBeforeFailure = tempCalls;
         int const logsBeforeFailure = logs;
         if (kind == 0) { failNew = true; } else { failLength = true; }
@@ -344,13 +319,6 @@ int main()
     mutateDuringTemp = false;
 
     Paths.CurrentFile = L"C:\\long directory name\\long filename.txt";
-    for (int kind = 0; kind < 2; ++kind) {
-        int const previousDialogs = runDialogs;
-        errors = 0;
-        if (kind == 0) { failNew = true; } else { failLength = true; }
-        TestFileRun(nullptr);
-        CHECK(!failNew && !failLength && runDialogs == previousDialogs && errors == 1 && reportedError == ERROR_OUTOFMEMORY);
-    }
     TestFileRun(nullptr);
     CHECK(wcscmp(runDefault, L"\"C:\\long directory name\\long filename.txt\"") == 0);
 
@@ -394,19 +362,6 @@ int main()
     CHECK(wcscmp(clipboardText, L"C:\\work") == 0);
     CHECK(wcscmp(Paths.CurrentFile.c_str(), L"D:\\changed\\other.txt") == 0);
     mutateAfterCopy = false;
-    Paths.CurrentFile = L"C:\\a-directory-long-enough-to-allocate\\file.txt";
-    int const previousClipboardCalls = clipboardCalls;
-    WCHAR previousClipboard[ARRAYSIZE(clipboardText)];
-    StringCchCopyW(previousClipboard, ARRAYSIZE(previousClipboard), clipboardText);
-    errors = 0;
-    failNew = true;
-    TestPathClipboard(nullptr, IDM_EDIT_INSERT_DIRNAME);
-    CHECK(!failNew && clipboardCalls == previousClipboardCalls && errors == 1 && reportedError == ERROR_OUTOFMEMORY);
-    CHECK(wcscmp(clipboardText, previousClipboard) == 0);
-    failLength = true;
-    TestPathClipboard(nullptr, IDM_EDIT_INSERT_DIRNAME);
-    CHECK(!failLength && clipboardCalls == previousClipboardCalls && errors == 2 && reportedError == ERROR_OUTOFMEMORY);
-    CHECK(wcscmp(clipboardText, previousClipboard) == 0);
     Paths.CurrentFile = L"C:\\work\\document.txt";
 
     std::wstring lastCopyDirectory;
@@ -451,17 +406,9 @@ int main()
 
     std::wstring longFile = L"C:\\" + std::wstring(200, L'x') + L"\\file.txt";
     file = longFile;
-    std::wstring const previous = lastCopyDirectory;
-    logs = 0;
-    failNew = true;
-    _RememberSaveCopyDirectory(lastCopyDirectory, file.c_str());
-    CHECK(!failNew && lastCopyDirectory == previous && logs == 1);
-    CHECK(file == longFile);
-    failLength = true;
-    _RememberSaveCopyDirectory(lastCopyDirectory, file.c_str());
-    CHECK(!failLength && lastCopyDirectory == previous && logs == 2);
     _RememberSaveCopyDirectory(lastCopyDirectory, file.c_str());
     CHECK(lastCopyDirectory == longFile.substr(0, longFile.size() - 9));
+    CHECK(file == longFile);
 
     std::wstring overrideDirectory = L"previous";
     CHECK(_SetDefaultDirectoryFromFile(overrideDirectory, Paths.CurrentFile.c_str()) == ERROR_SUCCESS);
@@ -476,13 +423,6 @@ int main()
     CHECK(_SetDefaultDirectoryFromFile(overrideDirectory, Paths.CurrentFile.c_str()) == ERROR_SUCCESS);
     CHECK(overrideDirectory.empty());
     overrideDirectory = L"previous";
-    Paths.CurrentFile = longFile.c_str();
-    failNew = true;
-    CHECK(_SetDefaultDirectoryFromFile(overrideDirectory, Paths.CurrentFile.c_str()) == ERROR_OUTOFMEMORY);
-    CHECK(!failNew && overrideDirectory == L"previous");
-    failLength = true;
-    CHECK(_SetDefaultDirectoryFromFile(overrideDirectory, Paths.CurrentFile.c_str()) == ERROR_INSUFFICIENT_BUFFER);
-    CHECK(!failLength && overrideDirectory == L"previous");
     CHECK(_SetDefaultDirectoryFromFile(overrideDirectory, nullptr) == ERROR_INVALID_DATA);
     CHECK(overrideDirectory == L"previous");
     Paths.CurrentFile.clear();
@@ -538,19 +478,10 @@ int main()
     openDialogChoice = L"C:\\work\\chosen.txt";
     CHECK(FileLoad(L"", FLF_DontSave, 0, 0));
     CHECK(openDialogs == 2 && testLoadedPath == L"C:\\work\\chosen.txt");
-    errors = 0;
-    failNewAfter = 2; // after the loaded-path reservation: the selection's copy
-    CHECK(!FileLoad(L"", FLF_DontSave, 0, 0));
-    CHECK(openDialogs == 3 && errors == 1 && reportedError == ERROR_OUTOFMEMORY && !failNewAfter);
     openDialogChoice = nullptr;
     saveResult = false;
     CHECK(!FileLoad(L"C:\\work\\next.txt", FLF_None, 0, 0) && saves == 2);
     saveResult = true;
-    errors = 0;
-    failNewAfter = 2;
-    CHECK(!FileLoad(L"C:\\work\\next.txt", FLF_DontSave, 0, 0));
-    CHECK(!failNewAfter && errors == 1 && reportedError == ERROR_OUTOFMEMORY);
-    CHECK(testReservedCapacity >= PATHLONG_MAX_CCH);
     {
         // A failed query reports its error instead of offering to create the file; a reload skips it.
         WCHAR module[MAX_PATH];
@@ -563,32 +494,6 @@ int main()
         CHECK(!TestCreateQuery(false, module, &missing) && errors == 1 && reportedError == ERROR_ACCESS_DENIED);
         CHECK(TestCreateQuery(true, module, &missing) && !missing && errors == 1);
         queryError = 0;
-    }
-    {
-        // A failed reservation aborts before the save prompt.
-        int const savesBefore = saves;
-        errors = 0;
-        failNew = true;
-        CHECK(!FileLoad(L"C:\\work\\next.txt", FLF_None, 0, 0));
-        CHECK(!failNew && saves == savesBefore && errors == 1 && reportedError == ERROR_OUTOFMEMORY);
-        failNew = true;
-        CHECK(!FileReload(FLF_None, 0, 0));
-        CHECK(!failNew && saves == savesBefore && errors == 2);
-    }
-    {
-        // Storing into reserved text does not allocate, so it cannot fail after file I/O.
-        std::wstring reserved;
-        CHECK(_ReservePathText(reserved));
-        errors = 0;
-        failNew = true;
-        _SetCurrentFile(reserved, L"C:\\work\\stored after loading.txt");
-        CHECK(failNew && errors == 0 && Paths.CurrentFile == L"C:\\work\\stored after loading.txt");
-        CHECK(!_ReservePathText(reserved) && !failNew);
-        // Without a reservation, a failed store leaves the document untitled and reports it.
-        std::wstring unreserved;
-        failNew = true;
-        _SetCurrentFile(unreserved, L"C:\\work\\stored without reservation.txt");
-        CHECK(!failNew && errors == 1 && reportedError == ERROR_OUTOFMEMORY && Paths.CurrentFile.empty());
     }
 
     std::printf("Save Copy directory checks: %d failures\n", failures);

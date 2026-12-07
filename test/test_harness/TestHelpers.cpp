@@ -241,12 +241,6 @@ static bool RunResolveSelection(void)
     return ok;
 }
 
-static bool RunHyperlinkPreparation(void)
-{
-    bool prepared = false;
-    return TestHyperlinkPathPreparation(L"file.txt", &prepared) && prepared;
-}
-
 static bool RunDocAnchor(void)
 {
     WCHAR path[MAX_PATH] = L"relative.txt";
@@ -449,11 +443,6 @@ int main(void)
     bool prepared = false;
     reportedErrors = 0;
     CHECK(TestHyperlinkPathPreparation(L"file.txt", &prepared) && prepared && reportedErrors == 0);
-    TestFailNextNew();
-    CHECK(TestHyperlinkPathPreparation(L"file.txt", &prepared) && !prepared);
-    CHECK(reportedErrors == 1 && reportedError == ERROR_OUTOFMEMORY);
-    reportedErrors = 0;
-    CHECK(NewFaultsReportOnce(RunHyperlinkPreparation));
     SET_PATH(alias, L"C:\\d\\file.txt");
     CHECK(TestSetCurrentFile(alias));
     CHECK(NewFaultsReportOnce(RunDocAnchor));

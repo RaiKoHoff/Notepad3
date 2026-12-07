@@ -17,16 +17,6 @@ SETTINGS_T Settings{};
 SETTINGS2_T Settings2{};
 CONSTANTS_T const Constants{};
 
-static int failNewAt;
-static int failLengthAt;
-void* operator new(size_t size) {
-    if (failLengthAt && --failLengthAt == 0) { throw std::length_error("injected"); }
-    if (failNewAt && --failNewAt == 0) { throw std::bad_alloc(); }
-    if (void* memory = std::malloc(size ? size : 1)) { return memory; }
-    throw std::bad_alloc();
-}
-void operator delete(void* memory) noexcept { std::free(memory); }
-void operator delete(void* memory, size_t) noexcept { std::free(memory); }
 static int diagnostics;
 void DiagLog(const wchar_t*, ...) { ++diagnostics; }
 
@@ -91,17 +81,6 @@ int main()
     failUrlConversion = false;
     char const* const url = "file:///C:/a-long-tooltip-path.txt";
     std::wstring path;
-    lastTip[0] = '\0';
-    int const oldDiagnostics = diagnostics;
-    failNewAt = 1;
-    TestFileUrl(url);
-    CHECK(!failNewAt && lastTip[0] == '\0' && diagnostics == oldDiagnostics + 1);
-    for (int failure = 1; failure <= 2; ++failure) {
-        failNewAt = failure;
-        CHECK(_PrepareFileUrlTooltip(url, strlen(url), path) == ERROR_OUTOFMEMORY && !failNewAt && path.empty());
-        failLengthAt = failure;
-        CHECK(_PrepareFileUrlTooltip(url, strlen(url), path) == ERROR_INSUFFICIENT_BUFFER && !failLengthAt && path.empty());
-    }
     unterminatedUrlResult = true;
     CHECK(_PrepareFileUrlTooltip(url, strlen(url), path) == ERROR_INVALID_DATA && path.empty());
     unterminatedUrlResult = false;
@@ -117,9 +96,6 @@ int main()
     std::string boundaryUrl = "file:///C:/" + std::string(INTERNET_MAX_URL_LENGTH - 11, 'a');
     CHECK(boundaryUrl.size() == INTERNET_MAX_URL_LENGTH);
     CHECK(_PrepareFileUrlTooltip(boundaryUrl.data(), (DocPos)boundaryUrl.size(), path) == ERROR_SUCCESS && !path.empty());
-    std::wstring const prepared = path;
-    failNewAt = 1;
-    CHECK(_PrepareFileUrlTooltip(url, strlen(url), path) == ERROR_OUTOFMEMORY && path == prepared);
     path.clear();
     std::string longUrl = "file:///C:/" + std::string(INTERNET_MAX_URL_LENGTH, 'a');
     failUrlConversion = true;

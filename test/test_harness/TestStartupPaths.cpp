@@ -4,8 +4,6 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <new>
-#include <stdexcept>
 #include <vector>
 #include "..\..\src\Helpers.h"
 #include "..\..\src\PathLib.h"
@@ -18,20 +16,6 @@ SETTINGS_T Settings{};
 SETTINGS2_T Settings2{};
 CONSTANTS_T const Constants{};
 
-static bool failNew;
-static int failNewAt;
-static bool failLength;
-static int failLengthAt;
-void* operator new(size_t size) {
-    if (failLength) { failLength = false; throw std::length_error("injected"); }
-    if (failLengthAt && --failLengthAt == 0) throw std::length_error("injected");
-    if (failNew) { failNew = false; throw std::bad_alloc(); }
-    if (failNewAt && --failNewAt == 0) throw std::bad_alloc();
-    if (void* memory = std::malloc(size ? size : 1)) return memory;
-    throw std::bad_alloc();
-}
-void operator delete(void* memory) noexcept { std::free(memory); }
-void operator delete(void* memory, size_t) noexcept { std::free(memory); }
 static int diagnostics;
 void DiagLog(const wchar_t*, ...) { ++diagnostics; }
 
@@ -64,7 +48,7 @@ static int errors;
 static DWORD lastError;
 static DWORD InfoBoxLastError(LPCWSTR, DWORD error) { ++errors; lastError = error; return error; }
 #include "StartupParams.inc"
-static DWORD ParseCmdLnOption(LPWSTR, LPWSTR, size_t);
+static void ParseCmdLnOption(LPWSTR, LPWSTR, size_t);
 static int s_cFileList;
 static int s_cchiFileList;
 static cpi_enc_t s_flagSetEncoding;
@@ -100,12 +84,10 @@ static int WINAPI TestMessageBox(HWND, LPCWSTR message, LPCWSTR, UINT) {
 #define SAPPNAME "Notepad3"
 #define RELAUNCH_ELEVATED_BUF_ARG L"tmpfbuf="
 #include "StartupCallers.inc"
-static DWORD ParseCmdLnOption(LPWSTR option, LPWSTR, size_t) { return TestElevatedOption(option); }
+static void ParseCmdLnOption(LPWSTR option, LPWSTR, size_t) { TestElevatedOption(option); }
 
 static bool failModuleLookup;
 static bool failWorkingLookup;
-static bool failWorkingAssignment;
-static bool failWorkingLength;
 static bool emptyWorking;
 static int workingLookups;
 static int setDirectoryCalls;
@@ -120,8 +102,6 @@ static bool TestGetAppDirectoryText(std::wstring& output)
 static bool TestGetWorkingDirectoryText(std::wstring& output)
 {
     ++workingLookups;
-    if (failWorkingLength) { failLength = true; }
-    if (failWorkingAssignment) { failNew = true; }
     if (failWorkingLookup) { return false; }
     if (!emptyWorking) { output = L"D:\\long-working-directory"; }
     return true;
@@ -187,30 +167,10 @@ int main()
     CHECK(Paths.ModuleDirectory == L"C:\\long-module-directory" && Paths.WorkingDirectory == Paths.ModuleDirectory);
     failWorkingLookup = false;
     emptyWorking = true;
-    CHECK(_InitializeStartupDirectories() == ERROR_SUCCESS && Paths.WorkingDirectory == Paths.ModuleDirectory);
+    CHECK(_InitializeStartupDirectories() && Paths.WorkingDirectory == Paths.ModuleDirectory);
     emptyWorking = false;
-    CHECK(_InitializeStartupDirectories() == ERROR_SUCCESS);
+    CHECK(_InitializeStartupDirectories());
     CHECK(Paths.WorkingDirectory == L"D:\\long-working-directory");
-    failNew = true;
-    CHECK(_InitializeStartupDirectories() == ERROR_OUTOFMEMORY && !failNew);
-    CHECK(Paths.ModuleDirectory == L"C:\\long-module-directory" && Paths.WorkingDirectory == L"D:\\long-working-directory");
-    failLength = true;
-    CHECK(_InitializeStartupDirectories() == ERROR_INSUFFICIENT_BUFFER && !failLength);
-    CHECK(Paths.ModuleDirectory == L"C:\\long-module-directory" && Paths.WorkingDirectory == L"D:\\long-working-directory");
-    failWorkingAssignment = true;
-    CHECK(_InitializeStartupDirectories() == ERROR_OUTOFMEMORY && !failNew);
-    CHECK(Paths.ModuleDirectory == L"C:\\long-module-directory" && Paths.WorkingDirectory == L"D:\\long-working-directory");
-    failWorkingAssignment = false;
-    failWorkingLength = true;
-    CHECK(_InitializeStartupDirectories() == ERROR_INSUFFICIENT_BUFFER && !failLength);
-    CHECK(Paths.ModuleDirectory == L"C:\\long-module-directory" && Paths.WorkingDirectory == L"D:\\long-working-directory");
-    failWorkingLength = false;
-    failWorkingAssignment = true;
-    failWorkingLookup = true;
-    CHECK(_InitializeStartupDirectories() == ERROR_OUTOFMEMORY && !failNew);
-    CHECK(Paths.ModuleDirectory == L"C:\\long-module-directory" && Paths.WorkingDirectory == L"D:\\long-working-directory");
-    failWorkingLookup = false;
-    failWorkingAssignment = false;
     earlyMessages = 0;
     Paths.WorkingDirectory = L"C:\\startup";
     Paths.ModuleDirectory = L"C:\\startup";
@@ -244,53 +204,19 @@ int main()
     CHECK(!CheckAutoLoadMostRecent());
 
     s_argFilePath.clear();
-    int const oldDiagnostics = diagnostics;
-    failNew = true;
-    CHECK(!CheckAutoLoadMostRecent() && !failNew && s_argFilePath.empty());
-    CHECK(diagnostics == oldDiagnostics + 1);
-    for (int failure = 2;; ++failure) {
-        int const before = diagnostics;
-        failNewAt = failure;
-        bool const loaded = CheckAutoLoadMostRecent();
-        bool const reachedEnd = failNewAt != 0;
-        failNewAt = 0;
-        if (reachedEnd) {
-            CHECK(loaded);
-            s_argFilePath.clear();
-            break;
-        }
-        CHECK(!loaded && s_argFilePath.empty() && diagnostics == before + 1);
-    }
     recentFile.assign(PATHLONG_MAX_CCH, L'x');
     int const previousReads = mruReads;
-    int const longDiagnostics = diagnostics;
-    failNewAt = 3; // after the buffer and its growth
-    CHECK(!CheckAutoLoadMostRecent() && s_argFilePath.empty());
-    CHECK(!failNewAt && diagnostics == longDiagnostics + 1 && mruReads == previousReads + 2);
+    (void)CheckAutoLoadMostRecent();
+    CHECK(mruReads == previousReads + 2); // the buffer grows once
+    s_argFilePath.clear();
     recentFile = L"\"C:\\startup\\recent.txt\"";
     Globals.CmdLnFlag_SingleFileInstance = 1;
     CHECK(!CheckAutoLoadMostRecent() && s_argFilePath.empty());
     Globals.CmdLnFlag_SingleFileInstance = 0;
 
-    s_argFilePath = L"previous";
-    failNew = true;
-    CHECK(_PrepareStartupArgument(L"C:\\long path\\file.txt") == ERROR_OUTOFMEMORY && !failNew);
-    CHECK(s_argFilePath == L"previous");
-    failLength = true;
-    CHECK(_PrepareStartupArgument(L"C:\\long path\\file.txt") == ERROR_INSUFFICIENT_BUFFER && !failLength);
-    CHECK(s_argFilePath == L"previous");
     CHECK(_PrepareStartupArgument(L"C:\\long path\\file.txt") == ERROR_SUCCESS);
     CHECK(s_argFilePath == L"C:\\long path\\file.txt");
     CHECK(_PrepareStartupArgument(L"\\folder\\file.txt") == ERROR_SUCCESS);
-    CHECK(s_argFilePath == L"C:\\folder\\file.txt");
-    failNew = true;
-    CHECK(_PrepareStartupArgument(L"\\a-directory-long-enough-to-allocate\\file.txt") == ERROR_OUTOFMEMORY && !failNew);
-    CHECK(s_argFilePath == L"C:\\folder\\file.txt");
-    failLength = true;
-    CHECK(_PrepareStartupArgument(L"\\a-directory-long-enough-to-allocate\\file.txt") == ERROR_INSUFFICIENT_BUFFER && !failLength);
-    CHECK(s_argFilePath == L"C:\\folder\\file.txt");
-    failNewAt = 2;
-    CHECK(_PrepareStartupArgument(L"\\a-directory-long-enough-to-allocate\\file.txt") == ERROR_OUTOFMEMORY && !failNewAt);
     CHECK(s_argFilePath == L"C:\\folder\\file.txt");
     for (LPCWSTR input : { L"relative\\file.txt", L"C:relative.txt", L"\\\\server\\share",
                            L"\\\\server\\share\\file.txt", L"\\\\?\\C:\\long\\file.txt",
@@ -305,32 +231,18 @@ int main()
     CHECK(_PrepareStartupArgument(L"C:\\long path\\file.txt") == ERROR_SUCCESS);
 
     s_relaunchElevatedFile = L"old";
-    CHECK(_PrepareElevatedStartupPath(L"C:\\startup\\recovery.tmp") == ERROR_SUCCESS);
+    _PrepareElevatedStartupPath(L"C:\\startup\\recovery.tmp");
     CHECK(s_relaunchElevatedFile == L"C:\\startup\\recovery.tmp");
 
-    commandLine = L"notepad3.exe C:\\startup\\file.txt";
-    for (int failure = 1; failure <= 4; ++failure) {
-        failNewAt = failure;
-        CHECK(ParseCommandLine() == ERROR_OUTOFMEMORY && !failNewAt);
-        CHECK(s_argFilePath.empty() && s_cFileList == 0);
-    }
-    for (int failure = 1; failure <= 4; ++failure) {
-        failLengthAt = failure;
-        CHECK(ParseCommandLine() == ERROR_INSUFFICIENT_BUFFER && !failLengthAt);
-        CHECK(s_argFilePath.empty() && s_cFileList == 0);
-    }
-    commandLine = L"notepad3.exe - \"C:\\one.txt\" \"C:\\two.txt\"";
-    failNewAt = 4;
-    CHECK(ParseCommandLine() == ERROR_OUTOFMEMORY && !failNewAt);
-    CHECK(Globals.CmdLnFlag_MultiFileArg == 1 && s_argFilePath.empty() && s_cFileList == 0);
-    ResetArguments();
-    commandLine = L"notepad3.exe C:\\startup\\file.txt";
-    failNew = true;
+    // A root-relative argument without a working-directory root fails the parse.
+    Paths.WorkingDirectory.clear();
+    commandLine = L"notepad3.exe \\startup\\file.txt";
+    CHECK(ParseCommandLine() == ERROR_PATH_NOT_FOUND && s_cFileList == 0);
     CHECK(TestEarlyParse() == 1 && earlyMessages == 1 && wcscmp(earlyMessage, L"localized system error") == 0);
     formatFails = true;
-    failNew = true;
-    CHECK(TestEarlyParse() == 1 && earlyMessages == 2 && wcscmp(earlyMessage, L"0x0000000E") == 0);
+    CHECK(TestEarlyParse() == 1 && earlyMessages == 2 && wcscmp(earlyMessage, L"0x00000003") == 0);
     formatFails = false;
+    Paths.WorkingDirectory = L"C:\\startup";
 
     commandLine = L"notepad3.exe /tmpfbuf=C:\\startup\\recovery.tmp";
     CHECK(ParseCommandLine() == ERROR_SUCCESS && s_IsThisAnElevatedRelaunch);
@@ -345,24 +257,17 @@ int main()
         auto const runIniOption = [&](LPCWSTR name, LPCWSTR arguments) {
             StringCchCopyW(option.data(), len, name);
             StringCchCopyW(rest.data(), len, arguments);
-            return TestIniFileOption(option.data(), rest.data(), len);
+            TestIniFileOption(option.data(), rest.data(), len);
         };
         Paths.IniFile = L"previous.ini";
-        CHECK(runIniOption(L"f0", L"") == ERROR_SUCCESS && Globals.CmdLnFlag_NoIniFile && Paths.IniFile.empty());
-        CHECK(runIniOption(L"f", quotedLongIni.c_str()) == ERROR_SUCCESS && Paths.IniFile == L"\\\\?\\" + longIni);
+        runIniOption(L"f0", L"");
+        CHECK(Globals.CmdLnFlag_NoIniFile && Paths.IniFile.empty());
+        runIniOption(L"f", quotedLongIni.c_str());
+        CHECK(Paths.IniFile == L"\\\\?\\" + longIni);
         CHECK(!Globals.CmdLnFlag_NoIniFile);
         CHECK(wcscmp(rest.data(), L"file.txt") == 0);
-        int storeFailures = 0;
-        for (int failure = 1; failure <= 32; ++failure) {
-            Paths.IniFile = std::wstring(L"previous.ini"); // drop capacity so storing must allocate
-            failNewAt = failure;
-            DWORD const error = runIniOption(L"f", L"C:\\config\\Notepad3.ini");
-            failNewAt = 0;
-            CHECK(error == ERROR_SUCCESS || (error == ERROR_OUTOFMEMORY && Paths.IniFile == L"previous.ini"));
-            if (error == ERROR_OUTOFMEMORY) { ++storeFailures; }
-        }
-        CHECK(storeFailures > 0);
-        CHECK(runIniOption(L"f", L"C:\\config\\Notepad3.ini") == ERROR_SUCCESS && Paths.IniFile == L"C:\\config\\Notepad3.ini");
+        runIniOption(L"f", L"C:\\config\\Notepad3.ini");
+        CHECK(Paths.IniFile == L"C:\\config\\Notepad3.ini");
 
         Paths.IniFile.clear();
     }
@@ -370,7 +275,7 @@ int main()
     s_argFilePath = L"C:\\startup\\file.txt";
     Flags.bSingleFileInstance = true;
     int const oldErrors = errors;
-    CHECK(!TestStartupNormalize(true) && lookups == 1);
+    CHECK(!TestStartupNormalize() && lookups == 1);
 
     s_argFilePath.clear();
 
@@ -396,15 +301,6 @@ int main()
     CHECK(ParseCommandLine() == ERROR_SUCCESS && s_cFileList == 2);
     Flags.MultiFileArg = true;
     int const originalFileListOffset = s_cchiFileList;
-    for (int failure = 1; failure <= 2; ++failure) {
-        failNewAt = failure;
-        CHECK(RelaunchMultiInst() && !failNewAt && launched.empty() && errors == handoffErrors + 2 + failure);
-        CHECK(s_cchiFileList == originalFileListOffset);
-        CHECK(s_fileList[0] == L"\"C:\\some folder\\one.txt\"" && s_fileList[1] == L"C:\\two.txt");
-    }
-    failLength = true;
-    CHECK(RelaunchMultiInst() && !failLength && launched.empty() && errors == handoffErrors + 5);
-    CHECK(s_cchiFileList == originalFileListOffset);
     s_cchiFileList = -1;
     CHECK(RelaunchMultiInst() && launched.empty() && lastError == ERROR_INVALID_DATA);
     CHECK(s_fileList[0] == L"\"C:\\some folder\\one.txt\"" && s_fileList[1] == L"C:\\two.txt");

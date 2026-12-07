@@ -91,7 +91,6 @@ static bool openWithMode;
 static bool resolveFailure;
 static bool favoriteIsShortcut;
 static bool favoriteResolveResult;
-static bool favoriteResolveThrows;
 static int resolveCalls;
 static std::wstring* mutateDuringDialog;
 static std::wstring* mutateCurrentDuringDialog;
@@ -105,7 +104,6 @@ static void Path_GetDisplayNamePath(LPWSTR display, DWORD capacity, LPCWSTR path
 }
 static bool Path_ResolveShortcutText(std::wstring& path) {
     ++resolveCalls;
-    if (favoriteResolveThrows) { throw std::bad_alloc(); }
     if (favoriteIsShortcut) {
         if (favoriteResolveResult) { path = L"C:\\target.txt"; }
         return favoriteResolveResult;
@@ -402,11 +400,6 @@ int main()
     RunFavoriteCommand(nullptr);
     CHECK(favoriteBrowseCalls == 2 && favoriteLoads == 2);
     favoriteIsDirectory = false;
-    favoriteResolveThrows = true;
-    RunFavoriteCommand(nullptr);
-    favoriteResolveThrows = false;
-    CHECK(favoriteLoads == 2 && reportedErrors == 1 && reportedError == ERROR_OUTOFMEMORY);
-    reportedErrors = 0;
     favoriteIsShortcut = true;
     favoriteResolveResult = false;
     RunFavoriteCommand(nullptr);

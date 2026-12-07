@@ -83,7 +83,7 @@ try {
         if (!$end.Success) { throw "Missing end of $signature" }
         $source.Substring($start, $body + $end.Index + 1 - $start)
     }
-    $startupPathHelpers = foreach ($signature in @('static DWORD _PrepareStartupArgument(', 'static DWORD _NormalizeStartupPath(', 'static DWORD _PrepareElevatedStartupPath(', 'static DWORD _PrepareIniFileArgument(', 'static LPnp3params _AllocateStartupParams(')) {
+    $startupPathHelpers = foreach ($signature in @('static DWORD _PrepareStartupArgument(', 'static void _NormalizeStartupPath(', 'static void _PrepareElevatedStartupPath(', 'static void _PrepareIniFileArgument(', 'static LPnp3params _AllocateStartupParams(')) {
         $start = $source.IndexOf($signature, [StringComparison]::Ordinal)
         if ($start -lt 0) { throw "Missing $signature" }
         $body = $source.IndexOf('{', $start)
@@ -101,12 +101,12 @@ try {
     }
     Set-Content -LiteralPath (Join-Path $temp 'StartupPaths.inc') -Encoding utf8 -Value @($startupPathHelpers, $startupFunctions)
     Set-Content -LiteralPath (Join-Path $temp 'StartupHelpers.inc') -Encoding utf8 -Value ($startupHelpers -join "`n")
-    $directoryStart = $source.IndexOf('static DWORD _InitializeStartupDirectories(', [StringComparison]::Ordinal)
+    $directoryStart = $source.IndexOf('static bool _InitializeStartupDirectories(', [StringComparison]::Ordinal)
     if ($directoryStart -lt 0) { throw 'Missing startup-directory helper' }
     $directoryBody = $source.IndexOf('{', $directoryStart)
     $directoryEnd = [regex]::Match($source.Substring($directoryBody), '(?m)^}')
     if (!$directoryEnd.Success) { throw 'Missing startup-directory helper end' }
-    $directoryCall = $source.IndexOf('    DWORD const directoryError = _InitializeStartupDirectories();', [StringComparison]::Ordinal)
+    $directoryCall = $source.IndexOf('    if (!_InitializeStartupDirectories()) {', [StringComparison]::Ordinal)
     $directoryCallEnd = $source.IndexOf('    SetErrorMode(', $directoryCall, [StringComparison]::Ordinal)
     if ($directoryCall -lt 0 -or $directoryCallEnd -lt 0) { throw 'Missing startup-directory error handling' }
     Set-Content -LiteralPath (Join-Path $temp 'StartupDirectories.inc') -Encoding utf8 -Value @(
@@ -147,13 +147,13 @@ try {
         'static int TestEarlyParse() {',
         $source.Substring($earlyStart, $earlyEnd - $earlyStart),
         'return 0; }',
-        'static DWORD TestElevatedOption(LPWSTR lp1) { if (false) {}',
+        'static void TestElevatedOption(LPWSTR lp1) { if (false) {}',
         $source.Substring($optionStart, $optionEnd - $optionStart),
-        'return ERROR_SUCCESS; }',
-        'static DWORD TestIniFileOption(LPWSTR lp1, LPWSTR lp2, size_t len) { switch (*CharUpper(lp1)) {',
+        '}',
+        'static void TestIniFileOption(LPWSTR lp1, LPWSTR lp2, size_t len) { switch (*CharUpper(lp1)) {',
         $source.Substring($iniOptionStart, $iniOptionEnd - $iniOptionStart),
-        'break; } return ERROR_SUCCESS; }',
-        'static bool TestStartupNormalize(bool bSetForground) { HWND hwnd = NULL;',
+        'break; } }',
+        'static bool TestStartupNormalize() { HWND hwnd = NULL;',
         $source.Substring($lookupStart, $lookupEnd - $lookupStart),
         '} return false; }',
         'static bool TestHandoffWithoutFile(bool bSetForground) { size_t cb = sizeof(np3params);',
@@ -319,8 +319,7 @@ try {
     )
     $fileLoadStart = $source.IndexOf('static bool _FileLoad(LPCWSTR path,', [StringComparison]::Ordinal)
     if ($fileLoadStart -lt 0) { throw 'Missing _FileLoad' }
-    $functions = foreach ($signature in @('static DWORD _QueryFileReadOnly(', 'static bool _ReservePathText(', 'static void _SetCurrentFile(',
-                                          'bool FileIO(bool fLoad, LPCWSTR path,', 'bool FileLoad(LPCWSTR path,', 'bool FileReload(')) {
+    $functions = foreach ($signature in @('static DWORD _QueryFileReadOnly(', 'bool FileIO(bool fLoad, LPCWSTR path,', 'bool FileLoad(LPCWSTR path,', 'bool FileReload(')) {
         $start = $source.IndexOf($signature, [StringComparison]::Ordinal)
         if ($start -lt 0) { throw "Missing $signature" }
         $body = $source.IndexOf('{', $start)
@@ -330,7 +329,6 @@ try {
     }
     # Fragments stay in production order: the path is read only after the save prompt.
     $ranges = @(
-        @('    // Reserved before the save prompt', '    bool fSuccess = false;'),
         @('    if (!(fLoadFlags & FLF_DontSave)) {', '    EditBookmarkResetNavigation();'),
         @('    // Read only after the save prompt', '    if (!bReloadFile && Path_StrgComparePathText('))
     $fragments = foreach ($range in $ranges) {
@@ -340,14 +338,13 @@ try {
         $source.Substring($start, $end - $start)
     }
     # The public FileLoad/FileReload wrappers call a _FileLoad that records the prepared path.
-    $fileLoadText = $functions[0..3] + @(
+    $fileLoadText = $functions[0..1] + @(
         'static std::wstring testLoadedPath;',
-        'static size_t testReservedCapacity;',
         'static bool TestLoadPath(LPCWSTR path, FileLoadFlags fLoadFlags) {',
         'bool const bReloadFile = (fLoadFlags & FLF_Reload);') + $fragments + @(
-        'testReservedCapacity = loadedPath.capacity(); testLoadedPath = openPath; return true;', '}',
+        'testLoadedPath = openPath; return true;', '}',
         'static bool _FileLoad(LPCWSTR path, const FileLoadFlags fLoadFlags, const DocPos, const DocLn) {',
-        'testLoadedPath.clear(); return TestLoadPath(path, fLoadFlags); }') + $functions[4..5]
+        'testLoadedPath.clear(); return TestLoadPath(path, fLoadFlags); }') + $functions[2..3]
     $queryStart = $source.IndexOf('    // A failed query must not offer to create', $fileLoadStart, [StringComparison]::Ordinal)
     $queryEnd = if ($queryStart -ge 0) { $source.IndexOf('    // Ask to create a new file...', $queryStart, [StringComparison]::Ordinal) } else { -1 }
     if ($queryStart -lt 0 -or $queryEnd -lt 0) { throw 'Missing FileLoad create query' }

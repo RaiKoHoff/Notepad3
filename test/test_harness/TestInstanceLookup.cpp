@@ -5,8 +5,6 @@
 #include <cassert>
 #include <cstdio>
 #include <cstdlib>
-#include <new>
-#include <stdexcept>
 #include <string>
 
 #include "..\..\src\Helpers.h"
@@ -16,16 +14,6 @@ PATHS_T Paths{};
 FLAGS_T Flags{};
 SETTINGS_T Settings{};
 CONSTANTS_T const Constants{};
-
-static int failNewAt;
-void* operator new(size_t size)
-{
-    if (failNewAt && --failNewAt == 0) { throw std::bad_alloc(); }
-    if (void* memory = std::malloc(size)) { return memory; }
-    throw std::bad_alloc();
-}
-void operator delete(void* memory) noexcept { std::free(memory); }
-void operator delete(void* memory, size_t) noexcept { std::free(memory); }
 
 static WCHAR const s_wchWndClass[] = L"Notepad3Test";
 static std::wstring nestedPath;
@@ -140,26 +128,6 @@ int main()
     CHECK(errors == beforeOversized + 2 && lastError == ERROR_INSUFFICIENT_BUFFER);
     firstWindowPath = L"C:\\lookup\\inner.txt";
     secondWindowPath = L"C:\\lookup\\outer.txt";
-
-    // Normalization is best-effort, so an injected failure either fails the lookup or still finds the window.
-    int failed = 0;
-    bool reachedEnd = false;
-    for (int failure = 1; failure <= 64 && !reachedEnd; ++failure) {
-        failNewAt = failure;
-        int const previousErrors = errors;
-        found = firstWindow;
-        InstanceLookupResult const result = FindOtherInstance(&found, outerPath.c_str());
-        reachedEnd = failNewAt;
-        failNewAt = 0;
-        if (result == InstanceLookupResult::Failed) {
-            CHECK(!found && errors == previousErrors + 1 && lastError == ERROR_OUTOFMEMORY);
-            ++failed;
-        }
-        else {
-            CHECK(result == InstanceLookupResult::Found && found == secondWindow && errors == previousErrors);
-        }
-    }
-    CHECK(reachedEnd && failed > 0);
 
     firstWindowPath = tooLong.c_str();
     CHECK(!TestLoadLookup(outerPath.c_str()));

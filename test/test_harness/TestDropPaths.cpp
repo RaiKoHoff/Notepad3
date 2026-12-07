@@ -19,17 +19,6 @@ SETTINGS_T Settings{};
 SETTINGS2_T Settings2{};
 CONSTANTS_T const Constants{};
 
-static bool failNew;
-static int failNewAt;
-void* operator new(size_t size)
-{
-    if (failNew) { failNew = false; throw std::bad_alloc(); }
-    if (failNewAt && --failNewAt == 0) { throw std::bad_alloc(); }
-    if (void* p = std::malloc(size ? size : 1)) { return p; }
-    throw std::bad_alloc();
-}
-void operator delete(void* p) noexcept { std::free(p); }
-void operator delete(void* p, size_t) noexcept { std::free(p); }
 void DiagLog(const wchar_t*, ...) {}
 
 static std::vector<std::wstring> sources;
@@ -39,7 +28,6 @@ static int finishCount, reports, missing, opened, launched, watcherOff, watcherO
 static int badRead = -1;
 static DWORD copyError;
 static bool copyFailIfExists;
-static int failAfterFinish;
 static DWORD lastReport;
 static bool reportBeforeFinish;
 static std::wstring copiedSource, copiedDestination;
@@ -59,8 +47,6 @@ static void TestDragFinish(HDROP)
 {
     finished = true;
     ++finishCount;
-    failNewAt = failAfterFinish;
-    failAfterFinish = 0;
 }
 static DWORD TestGetTempPath(DWORD capacity, LPWSTR output)
 {
@@ -171,9 +157,6 @@ int main()
     DropEntry truncated;
     CHECK(_PrepareDropEntry(drop, 0, truncated) == ERROR_INVALID_DATA && !truncated.isOk);
     badRead = -1;
-    failNew = true;
-    DropEntry allocation;
-    CHECK(_PrepareDropEntry(drop, 0, allocation) == ERROR_OUTOFMEMORY && !allocation.isOk);
     sources = { std::wstring(PATHLONG_MAX_CCH, L'a') };
     DropEntry oversized;
     CHECK(_PrepareDropEntry(drop, 0, oversized) == ERROR_INSUFFICIENT_BUFFER && !oversized.isOk);
@@ -228,12 +211,6 @@ int main()
     dropsDirectoryExists = false;
     Paths.CurrentFile.clear();
 
-    deleted.clear();
-    finished = true;
-    failNew = true;
-    CHECK(!_RegisterDropForDispatch(snapshot.eff.c_str(), true));
-    CHECK(!failNew && deleted.size() == 1 && reports == 1 && lastReport == ERROR_OUTOFMEMORY);
-
     reports = 0;
     deleted.clear();
     sources = { L"C:\\Temp\\archive.txt", L"C:\\work\\other.txt", L"C:\\folder-drop" };
@@ -244,27 +221,7 @@ int main()
     CHECK(launched == 1 && opened == 1 && watcherOff == 1 && watcherOn == 1);
     CHECK(deleted.empty());
 
-    sources = { L"C:\\work\\other.txt" };
-    finished = false;
-    failNew = true;
-    MsgDropFiles(nullptr, reinterpret_cast<WPARAM>(drop), 0);
-    CHECK(!failNew && finishCount == 2 && reports == 2 && lastReport == ERROR_OUTOFMEMORY && !reportBeforeFinish);
-    CHECK(launched == 1 && opened == 1 && watcherOff == 1 && watcherOn == 1);
-
-    sources = { L"C:\\Temp\\archive.txt" };
     copyError = 0;
-    // Allocations 1-5 after DragFinish belong to snapshot registration; the next one is the deletion fake's.
-    for (int failure = 1; failure <= 5; ++failure) {
-        int const finishesBefore = finishCount;
-        int const reportsBefore = reports;
-        finished = false;
-        failAfterFinish = failure;
-        deleted.clear();
-        MsgDropFiles(nullptr, reinterpret_cast<WPARAM>(drop), 0);
-        CHECK(!failNewAt && finishCount == finishesBefore + 1 && !reportBeforeFinish);
-        CHECK(reports == reportsBefore + 1 && lastReport == ERROR_OUTOFMEMORY);
-        CHECK(deleted.size() == 1 && opened == 1 && launched == 1 && s_dropSnapshots.empty());
-    }
 
     // A clean, changed document is discarded only when its query finds it missing.
     Paths.CurrentFile = L"C:\\work\\missing-current.txt";

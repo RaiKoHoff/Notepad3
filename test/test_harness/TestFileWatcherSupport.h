@@ -3,21 +3,22 @@
 #include <windows.h>
 #include <assert.h>
 #include <new>
-#include <stdexcept>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string>
 #include <wchar.h>
 
-static int failNewAt;
-static int failNewKind;
+static bool failNothrowNew;
 void* operator new(size_t size) {
-    if (failNewAt && --failNewAt == 0) {
-        if (failNewKind == 2) { throw std::length_error("injected"); }
-        throw std::bad_alloc();
-    }
     if (void* p = malloc(size ? size : 1)) { return p; }
     throw std::bad_alloc();
+}
+void* operator new(size_t size, const std::nothrow_t&) noexcept {
+    if (failNothrowNew) {
+        failNothrowNew = false;
+        return nullptr;
+    }
+    return malloc(size ? size : 1);
 }
 void operator delete(void* p) noexcept { free(p); }
 void operator delete(void* p, size_t) noexcept { free(p); }
