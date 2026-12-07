@@ -100,7 +100,7 @@ inline bool IsNoCancelClose(INT_PTR answ) {
     return ((LOWORD(answ) == IDNO) || (LOWORD(answ) == IDCANCEL) || (LOWORD(answ) == 0));
 }
 
-typedef struct TITLEPROPS_T {
+struct TITLEPROPS_T {
     int  iFormat;
     bool bPasteBoard;
     bool bIsElevated;
@@ -110,7 +110,7 @@ typedef struct TITLEPROPS_T {
     bool bFileDeleted;
     bool bFileReadOnly;
     bool bViewOnly;
-} TITLEPROPS_T;
+};
 
 void SetWindowTitle(HWND hwnd, LPCWSTR filePath, TITLEPROPS_T properties, LPCWSTR lpszExcerpt, bool forceRedraw);
 
@@ -143,7 +143,7 @@ inline void InitWindowCommon(HWND hwnd, bool bSetExplorerTheme)
 
 
 // resize dialog directions
-typedef enum { RSZ_NONE = -1, RSZ_BOTH = 0, RSZ_ONLY_X = 1, RSZ_ONLY_Y = 2 } RSZ_DLG_DIR;
+enum RSZ_DLG_DIR { RSZ_NONE = -1, RSZ_BOTH = 0, RSZ_ONLY_X = 1, RSZ_ONLY_Y = 2 };
 
 void ResizeDlg_InitEx(HWND hwnd, int cxFrame, int cyFrame, int nIdGrip, RSZ_DLG_DIR iDirection);
 
@@ -286,7 +286,7 @@ inline bool IsDialogControlEnabled(HWND hdlg, int id)
 
 #ifndef DLGTEMPLATEEX
 #pragma pack(push, 1)
-typedef struct {
+struct DLGTEMPLATEEX {
     WORD      dlgVer;
     WORD      signature;
     DWORD     helpID;
@@ -297,7 +297,7 @@ typedef struct {
     short     y;
     short     cx;
     short     cy;
-} DLGTEMPLATEEX;
+};
 #pragma pack(pop)
 #endif
 

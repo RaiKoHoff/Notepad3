@@ -58,14 +58,14 @@
 
 #define Encoding_IsNONE(enc) ((enc) == CPI_NONE)
 
-typedef struct _np2encoding {
+struct NP2ENCODING {
     UINT        uFlags;
     UINT        uCodePage;
     const char* pszParseNames;
     int         idsName;
     WCHAR       wchLabel[64];
 
-} NP2ENCODING;
+};
 
 DWORD Encoding_GetWCMBFlagsByCodePage(const UINT codePage);
 
@@ -176,7 +176,7 @@ cpi_enc_t  FileVars_GetEncoding(LPFILEVARS lpfv);
 
 // ----------------------------------------------------------------------------
 
-typedef struct _enc_det_t {
+struct ENC_DET_T {
     cpi_enc_t Encoding; // final detection result
     // statistic:
     cpi_enc_t forcedEncoding;
@@ -203,7 +203,7 @@ typedef struct _enc_det_t {
     const WCHAR* unicodeReason;
     const WCHAR* analysisSkipReason;
 
-} ENC_DET_T;
+};
 
 #define INIT_ENC_DET_T  { CPI_NONE, CPI_NONE, CPI_NONE, CPI_NONE, CPI_NONE, 0.0f, false, false, false, false, false, false, false, false, false, false, "", false, L"fallback", L"", L"not requested" }
 

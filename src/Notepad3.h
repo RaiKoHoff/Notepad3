@@ -27,7 +27,7 @@
 
 //==== Data Type for WM_COPYDATA ==============================================
 #define DATA_NOTEPAD3_PARAMS 0xFB10
-typedef struct np3params {
+struct np3params {
     int                 flagFileSpecified;
     FILE_WATCHING_MODE  flagChangeNotify;
     int                 flagLexerSpecified;
@@ -41,8 +41,8 @@ typedef struct np3params {
     int                 flagTitleExcerpt;
     int                 flagMatchText;
     WCHAR               wchData;
-}
-np3params, *LPnp3params;
+};
+using LPnp3params = np3params*;
 
 
 //==== Ids ====================================================================

@@ -10,7 +10,7 @@
 
 // -----------------------------------------------------------------------------
 
-typedef struct _editstyle
+struct EDITSTYLE
 {
 #pragma warning(disable : 4201)  // MS's Non-Std: Structure/Union w/o name
     union
@@ -23,18 +23,20 @@ typedef struct _editstyle
     LPCWSTR pszDefault;
     WCHAR   szValue[BUFSIZE_STYLE_VALUE];
 
-} EDITSTYLE, *PEDITSTYLE;
+};
+using PEDITSTYLE = EDITSTYLE*;
 
 
-typedef struct _keywordlist
+struct KEYWORDLIST
 {
     const char* const pszKeyWords[KEYWORDSET_MAX + 1];
 
-} KEYWORDLIST, *PKEYWORDLIST;
+};
+using PKEYWORDLIST = KEYWORDLIST*;
 
 
 #pragma warning(disable : 4200)  // MS's Non-Std: Null-Array in Structure/Union
-typedef struct _editlexer
+struct EDITLEXER
 {
     int          lexerID;      // Scintilla/Lexilla ID
     LPCSTR       lexerName;    // Lexilla Name (case sensitive)
@@ -45,12 +47,13 @@ typedef struct _editlexer
     PKEYWORDLIST pKeyWords;
     EDITSTYLE    Styles[];     // must be last
 
-} EDITLEXER, *PEDITLEXER;
+};
+using PEDITLEXER = EDITLEXER*;
 
 // -----------------------------------------------------------------------------
 
 // Default Style (styleLexStandard.cpp) Indices
-typedef enum LexDefaultStyles
+enum LexDefaultStyles
 {
     STY_DEFAULT = 0,
     STY_MARGIN = 1,
@@ -87,8 +90,7 @@ typedef enum LexDefaultStyles
     // index. Inserting a row requires shifting subsequent enum values.
     // STY_INVISIBLE and STY_READONLY are pseudo-styles not in those arrays,
     // so their numeric value can be anything past the last real row.
-}
-LexDefaultStyles;
+};
 
 #define _STYLE_GETSTYLEID(ID) ((STYLE_LASTPREDEFINED + 1) + ID)
 #define Style_GetInvisibleStyleID() ((int)_STYLE_GETSTYLEID(STY_INVISIBLE))

@@ -17,11 +17,11 @@
 #include "TypeDefs.h"
 
 
-typedef struct {
+struct FindReplaceDlgRestore {
     RECT windowRect;
     bool bFocusedView;
     bool bReplace;
-} FindReplaceDlgRestore;
+};
 
 void FindReplaceInit(void);
 void FindReplaceRelease(void);

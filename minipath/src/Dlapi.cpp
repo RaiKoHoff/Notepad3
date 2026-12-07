@@ -34,7 +34,7 @@
 
 //==== DLDATA Structure =======================================================
 
-typedef struct tagDLDATA { // dl
+struct DLDATA { // dl
     HWND hwnd;                 // HWND of ListView Control
     UINT cbidl;                // Size of pidl
     PIDLIST_ABSOLUTE pidl;     // Directory Id
@@ -46,7 +46,8 @@ typedef struct tagDLDATA { // dl
     HANDLE hExitThread;        // Flag is set when Icon Thread should terminate
     HANDLE hTerminatedThread;  // Flag is set when Icon Thread has terminated
 
-} DLDATA, *LPDLDATA;
+};
+using LPDLDATA = DLDATA*;
 
 
 //==== Property Name ==========================================================
@@ -1106,11 +1107,12 @@ BOOL DirList_MatchFilter(LPSHELLFOLDER lpsf,PCUITEMID_CHILD pidl,PDL_FILTER pdlf
 //
 //  Internal Itemdata Structure
 //
-typedef struct tagDC_ITEMDATA {
+struct DC_ITEMDATA {
     PITEMID_CHILD pidl;
     LPSHELLFOLDER lpsf;
 
-} DC_ITEMDATA, *LPDC_ITEMDATA;
+};
+using LPDC_ITEMDATA = DC_ITEMDATA*;
 
 
 //=============================================================================

@@ -23,11 +23,12 @@
 //==== DirList ================================================================
 
 //==== LV_ITEMDATA Structure ==================================================
-typedef struct tagLV_ITEMDATA { // lvid
+struct LV_ITEMDATA { // lvid
     PITEMID_CHILD pidl; // Item Id
     LPSHELLFOLDER lpsf; // Parent IShellFolder Interface
 
-} LV_ITEMDATA, *LPLV_ITEMDATA;
+};
+using LPLV_ITEMDATA = LV_ITEMDATA*;
 
 
 //==== DlInit() ===============================================================
@@ -96,14 +97,15 @@ BOOL DirList_Sort(HWND,int,BOOL);
 #define DLI_TYPE     4
 #define DLI_ALL (1|2|4)
 
-typedef struct tagDLITEM { // dli
+struct DLITEM { // dli
 
     UINT mask;
     WCHAR szFileName[MAX_PATH];
     WCHAR szDisplayName[MAX_PATH];
     int  ntype;
 
-} DLITEM, *LPDLITEM;
+};
+using LPDLITEM = DLITEM*;
 
 int DirList_GetItem(HWND,int,LPDLITEM);
 
@@ -134,12 +136,13 @@ BOOL DirList_SelectItem(HWND,LPCWSTR,LPCWSTR);
 
 #define DL_FILTER_BUFSIZE 256
 
-typedef struct tagDL_FILTER { //dlf
+struct DL_FILTER { //dlf
     int   nCount;
     WCHAR  tFilterBuf[DL_FILTER_BUFSIZE];
     WCHAR* pFilter[DL_FILTER_BUFSIZE];
     BOOL  bExcludeFilter;
-} DL_FILTER, * PDL_FILTER;
+};
+using PDL_FILTER = DL_FILTER*;
 
 
 void DirList_CreateFilter(PDL_FILTER,LPCWSTR,BOOL);

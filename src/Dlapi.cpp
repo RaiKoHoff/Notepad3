@@ -188,7 +188,7 @@ void ListIconTask_Start(ListIconTask* task)
 
 //==== DLDATA Structure =======================================================
 
-typedef struct tagDLDATA { // dl
+struct DLDATA { // dl
 
     UINT cbidl;                // Size of pidl
     PIDLIST_ABSOLUTE pidl;     // Directory Id
@@ -197,7 +197,8 @@ typedef struct tagDLDATA { // dl
     int iDefIconFile;          // Default File Icon
     bool bNoFadeHidden;        // Flag passed from GetDispInfo()
 
-} DLDATA, *LPDLDATA;
+};
+using LPDLDATA = DLDATA*;
 
 
 //==== Property Name ==========================================================

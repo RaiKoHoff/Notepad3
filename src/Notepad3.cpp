@@ -235,12 +235,12 @@ static std::intptr_t s_iExprError     = -1;
 static bool     s_bExprIsLogical = false;
 
 // TinyExpr++ output mode (process-local, cycled by double-click on STATUS_TINYEXPR)
-typedef enum TE_OUT_MODE_T {
+enum TE_OUT_MODE_T {
     TE_OUT_DEC = 0,
     TE_OUT_HEX = 1,
     TE_OUT_BIN = 2,
     TE_OUT_MODE_COUNT = 3,
-} TE_OUT_MODE_T;
+};
 
 static TE_OUT_MODE_T s_iTinyExprOutMode = TE_OUT_DEC;
 
@@ -450,10 +450,10 @@ static void _CleanupDropSnapshots(bool dropAll);
 static bool _OpenFileInDirectory(LPCWSTR directory, FileLoadFlags fLoadFlags);
 static LRESULT HandleFileWatchFailure(WPARAM wParam, LPARAM lParam);
 static void InstallFileWatchingImpl(bool install, bool resetFlags, const WIN32_FILE_ATTRIBUTE_DATA* baseline);
-typedef struct _topmost_wnd_t {
+struct TOPMOST_WND_T {
     LPCWSTR pszAppID;
     HWND    hwnd;
-} TOPMOST_WND_T;
+};
 static BOOL CALLBACK _EnumTopmostWndProc(HWND hwnd, LPARAM lParam) noexcept;
 static bool _ResolveSelectionForOpen(std::wstring& path, int* lineNum, bool* isDir);
 
@@ -4914,7 +4914,7 @@ LRESULT MsgContextMenu(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam)
         }
     }
 
-    typedef enum { MNU_NONE = -1, MNU_EDIT = 0, MNU_BAR, MNU_MARGIN, MNU_TRAY, MNU_NCAREA } mnu_t;
+    enum mnu_t { MNU_NONE = -1, MNU_EDIT = 0, MNU_BAR, MNU_MARGIN, MNU_TRAY, MNU_NCAREA };
     mnu_t imenu = MNU_NONE;
 
     HMENU const hMenuCtx = LoadMenu(Globals.hLngResContainer, MAKEINTRESOURCE(IDR_MUI_POPUPMENU));

@@ -76,7 +76,7 @@ void EditModifyLines(const PENCLOSESELDATA pEnclData);
 void EditIndentBlock(HWND hwnd,int cmd, bool bFormatIndentation, bool bForceAll);
 void EditAlignText(int nMode);
 void EditEncloseSelection(LPCWSTR pszOpen, LPCWSTR pszClose);
-typedef enum _lncmntmode { LNC_TOGGLE, LNC_ADD, LNC_REMOVE } LnCmtMode_t;
+enum LnCmtMode_t { LNC_TOGGLE, LNC_ADD, LNC_REMOVE };
 void EditToggleLineCommentsSimple(LPCWSTR pwszComment, bool bInsertAtStart, LnCmtMode_t mode);
 void EditToggleLineCommentsExtended(LPCWSTR pwszComment, bool bInsertAtStart);
 void EditPadWithSpaces(HWND hwnd, bool bSkipEmpty);
@@ -133,19 +133,19 @@ void EditDeleteMarkerInSelection();
 //
 //  Folding Functions
 //
-typedef enum {
+enum FOLD_ACTION {
     FOLD = SC_FOLDACTION_CONTRACT,
     EXPAND = SC_FOLDACTION_EXPAND,
     SNIFF = SC_FOLDACTION_TOGGLE
 
-} FOLD_ACTION;
+};
 
-typedef enum {
+enum FOLD_MOVE {
     UP = -1,
     NONE = 0,
     DOWN = 1
 
-} FOLD_MOVE;
+};
 
 void EditToggleFolds(FOLD_ACTION action,bool);
 void EditFoldClick(DocLn ln, int mode);

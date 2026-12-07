@@ -1559,11 +1559,12 @@ BOOL GetFilterDlg(HWND hwnd)
 
 
 // Data structure used in file operation dialogs
-typedef struct tagFILEOPDLGDATA {
+struct FILEOPDLGDATA {
     WCHAR szSource[MAX_PATH];
     WCHAR szDestination[MAX_PATH];
     UINT wFunc;
-} FILEOPDLGDATA, *LPFILEOPDLGDATA;
+};
+using LPFILEOPDLGDATA = FILEOPDLGDATA*;
 
 
 //=============================================================================

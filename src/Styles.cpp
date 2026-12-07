@@ -183,10 +183,10 @@ static int  s_cyStyleSelectDlg = STYLESELECTDLG_Y;
 //=============================================================================
 
 // Font Weights
-typedef struct _fntwght {
+struct FONTWEIGHT_T {
     LPCWSTR const wname;
     int const weight;
-} FONTWEIGHT_T;
+};
 
 static const FONTWEIGHT_T FontWeights[21] = {
     { L"thin",        FW_THIN },       //  0
@@ -212,7 +212,7 @@ static const FONTWEIGHT_T FontWeights[21] = {
     { L"ultradark",   1000 },          // 20
 };
 
-typedef enum {
+enum FW_IDX {
     FW_IDX_THIN = 0,
     FW_IDX_SEMITHIN,
     FW_IDX_EXTRALIGHT,
@@ -234,13 +234,13 @@ typedef enum {
     FW_IDX_HEAVY,
     FW_IDX_EXTRABLACK,
     FW_IDX_ULTRADARK
-} FW_IDX;
+};
 
 // Font Stretch
-typedef struct _fntstrtch {
+struct FONTSTRETCH_T {
     LPCWSTR const wname;
     int const stretch;
-} FONTSTRETCH_T;
+};
 
 static const FONTSTRETCH_T FontStretches[9] = {
     { L"ultracondensed",  SC_STRETCH_ULTRA_CONDENSED },  // 0
@@ -254,7 +254,7 @@ static const FONTSTRETCH_T FontStretches[9] = {
     { L"ultraexpanded",   SC_STRETCH_ULTRA_EXPANDED },   // 8
 };
 
-typedef enum {
+enum FONTSTRETCH_IDX {
     FS_IDX_ULTRACONDENSED = 0,
     FS_IDX_EXTRACONDENSED,
     FS_IDX_CONDENSED,
@@ -264,7 +264,7 @@ typedef enum {
     FS_IDX_EXPANDED,
     FS_IDX_EXTRAEXPANDED,
     FS_IDX_ULTRAEXPANDED,
-} FONTSTRETCH_IDX;
+};
 
 //// font quality
 //#define Style_StrHasAttrNone(lpszStyle)         Style_StrHasAttribute((lpszStyle), L"none")
@@ -273,17 +273,17 @@ typedef enum {
 
 // font effects
 static const WCHAR *const FontEffects[] = { L"italic", L"underline", L"strikeout", L"eolfilled" };
-typedef enum { FE_ITALIC = 0, FE_UNDERLINE, FE_STRIKEOUT, FE_EOLFILLED } FE_IDX;
+enum FE_IDX { FE_ITALIC = 0, FE_UNDERLINE, FE_STRIKEOUT, FE_EOLFILLED };
 
 // caret style
 static const WCHAR *const CaretStyle[] = { L"ovrblck", L"block", L"noblink", };
-typedef enum { CS_OVRBLCK = 0, CS_BLOCK, CS_NOBLINK, } CS_IDX;
+enum CS_IDX { CS_OVRBLCK = 0, CS_BLOCK, CS_NOBLINK, };
 
-typedef struct _fntqual {
+struct FONTQUALITY_T {
     LPCWSTR const qname;
     int const sci_value;
     int const win_value;
-} FONTQUALITY_T;
+};
 
 static const FONTQUALITY_T FontQuality[4] = {
     { L"standard", SC_EFF_QUALITY_DEFAULT, DEFAULT_QUALITY },
@@ -291,7 +291,7 @@ static const FONTQUALITY_T FontQuality[4] = {
     { L"antialiased", SC_EFF_QUALITY_ANTIALIASED, ANTIALIASED_QUALITY },
     { L"cleartype", SC_EFF_QUALITY_LCD_OPTIMIZED, CLEARTYPE_QUALITY }
 };
-typedef enum { FQ_STANDARD = 0, FQ_ALIASED, FQ_ANTIALIASED, FQ_CLEARTYPE } FQ_IDX;
+enum FQ_IDX { FQ_STANDARD = 0, FQ_ALIASED, FQ_ANTIALIASED, FQ_CLEARTYPE };
 
 static inline int MapSciToWinFontQuality(const int sciFQ)
 {

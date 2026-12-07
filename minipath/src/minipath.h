@@ -85,23 +85,23 @@
 
 
 //==== TypeDefs ======================================
-typedef struct _wi {
+struct WININFO {
     int x;
     int y;
     int cx;
     int cy;
-} WININFO;
+};
 
 
-typedef enum { UTA_UNDEFINED = 0,  UTA_LAUNCH_TARGET = 1, UTA_DEFINE_TARGET = 4 } UseTargetApp;
-typedef enum { TAM_ALWAYS_RUN = 0, TAM_SEND_DROP_MSG = 1, TAM_SEND_DDE_MSG = 2 } TargetAppMode;
+enum UseTargetApp { UTA_UNDEFINED = 0,  UTA_LAUNCH_TARGET = 1, UTA_DEFINE_TARGET = 4 };
+enum TargetAppMode { TAM_ALWAYS_RUN = 0, TAM_SEND_DROP_MSG = 1, TAM_SEND_DDE_MSG = 2 };
 
 
 // ----------------------------------------------------------------------------
 
 #define DL_FILTER_BUFSIZE 256  // should correspond to Dlapi.h def
 
-typedef struct _settings_t {
+struct SETTINGS_T {
     BOOL      bSaveSettings;
     BOOL      bNP3sFavoritesSettings;
     BOOL      bClearReadOnly;
@@ -151,17 +151,19 @@ typedef struct _settings_t {
     WCHAR     tchToolbarBitmapDisabled[MAX_PATH];
     WCHAR     tchFilter[DL_FILTER_BUFSIZE];
 
-} SETTINGS_T, * PSETTINGS_T;
+};
+using PSETTINGS_T = SETTINGS_T*;
 
 extern SETTINGS_T Settings;
 extern SETTINGS_T Defaults;
 
 
-typedef struct _settings2_t {
+struct SETTINGS2_T {
     int      OpacityLevel;
     int      FocusLostOpacity;
 
-} SETTINGS2_T, * PSETTINGS2_T;
+};
+using PSETTINGS2_T = SETTINGS2_T*;
 
 extern SETTINGS2_T Settings2;
 

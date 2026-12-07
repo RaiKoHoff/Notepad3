@@ -25,9 +25,9 @@ try {
         return $text.Substring($start, $body + $end.Index + 1 - $start)
     }
     $start = $header.IndexOf('#define NCP_DEFAULT')
-    $end = $header.IndexOf('typedef struct _np2encoding')
+    $end = $header.IndexOf('struct NP2ENCODING {')
     $types = $header.Substring($start, $end - $start)
-    $start = $header.IndexOf('typedef struct _enc_det_t')
+    $start = $header.IndexOf('struct ENC_DET_T {')
     $end = $header.IndexOf('ENC_DET_T Encoding_DetectEncoding', $start)
     $types += $header.Substring($start, $end - $start)
     Set-Content (Join-Path $temp 'EncodingDetectionTypes.inc') $types -Encoding ascii

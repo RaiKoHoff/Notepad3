@@ -41,7 +41,7 @@ try {
     & (Join-Path $temp 'TestDialogs.exe')
     if ($LASTEXITCODE -ne 0) { throw 'Dialogs tests failed' }
 
-    $infoBox = [regex]::Match($source, '(?ms)^typedef struct _infbox \{.*?^\} INFOBOXLNG, \*LPINFOBOXLNG;')
+    $infoBox = [regex]::Match($source, '(?ms)^struct INFOBOXLNG \{.*?^\};\r?\nusing LPINFOBOXLNG = INFOBOXLNG\*;')
     if (!$infoBox.Success) { throw 'Missing INFOBOXLNG' }
     $resourceFunctions = foreach ($signature in @('void SetBitmapControl(', 'void SetBitmapControlResample(', 'void MakeBitmapButton(', 'void DeleteBitmapButton(', 'DWORD InfoBoxLastError(')) {
         $start = $source.IndexOf($signature, [StringComparison]::Ordinal)

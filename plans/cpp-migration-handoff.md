@@ -2,7 +2,7 @@
 
 The remaining work and decision gates are in [cpp-migration.md](cpp-migration.md); finished batches are recorded in [cpp-migration-done.md](cpp-migration-done.md#string-migration-progress). Read `AGENTS.md` and the relevant agent-trail guidance before continuing. This handoff is a snapshot, not permission to bypass decision gates.
 
-Snapshot: `cpp_dev_master`, 2026-12-07, HEAD `a3465f484` plus the uncommitted `NULL`-to-`nullptr` batches (Notepad3, MiniPath). Stages 6 (retire `HPATHL`/`HSTRINGW`/DynStrg) and 7 (internal C++ linkage) are complete in code. Stage 8 is in progress: the fatal out-of-memory plan is complete in code (handler removal and recovery copy; the recovery copy awaits the user's manual GUI test); of the C idioms, `NULL` to `nullptr` is done and named casts are next. Stage 7's linked builds and stage 9 remain.
+Snapshot: `cpp_dev_master`, 2026-12-07, HEAD `1d04311bc` plus the uncommitted plain-`struct` batch. Stages 6 (retire `HPATHL`/`HSTRINGW`/DynStrg) and 7 (internal C++ linkage) are complete in code. Stage 8 is in progress: the fatal out-of-memory plan is complete in code (handler removal and recovery copy; the recovery copy awaits the user's manual GUI test); of the C idioms, `NULL` to `nullptr` and plain `struct`/`enum` are done and named casts are next. Stage 7's linked builds and stage 9 remain.
 
 ## Next session
 
@@ -29,7 +29,7 @@ TimSort, uthash and the C-style COM calls are done, and the runners have an ASan
 - **Stage 8 assessment batches** ([assessment](cpp-migration-stage8-assessment.md)), done; done since: the `std::filesystem` review's S6, S1 and S2, root parsing, display-name surrogates, title retry and failure fallback, checked normalization, leading, component-bounded unexpansion, the unprefixed module-path cache, and the PathLib wrap-up (error-handling audit with the relative INI and MUI fixes; the shortcut race and combining characters closed as accepted). S3-S5 are on the triage list; no PathLib open point remains. The `NormalizedPath` type is not worth building on `std::filesystem::path`.
 - **Fatal out-of-memory plan** (approved; the plan's open point "Fatal out-of-memory instead of local `std::wstring` exception handling" is the spec). Done in all domains, with the `ERROR_OUTOFMEMORY` follow-up (`Path_AppendText` returns nothing). Remaining catches are `FatalExceptionMessage`'s classification and the COM `ExceptionToHResult` blocks in `src\ChooseFont`.
 - **Recovery copy:** done in code (the plan's "Recovery copy" item); the user's manual GUI test of the terminate path is open, and no command in Notepad3 provokes a fatal error.
-- **C idioms:** `NULL` to `nullptr` is done for Notepad3 and MiniPath; named casts and plain `struct` follow, one mechanical batch per idiom. Comments and strings keep `NULL`; `SciCall.h`'s `DeclareSciCallV0(Null, NULL)` must stay, because the macro token-pastes it into `SCI_NULL`.
+- **C idioms:** `NULL` to `nullptr` and plain `struct`/`enum` declarations are done for Notepad3 and MiniPath; named casts follow (a rough grep estimate of 2,000 C-style casts; split by module). Comments and strings keep `NULL`; `SciCall.h`'s `DeclareSciCallV0(Null, NULL)` must stay, because the macro token-pastes it into `SCI_NULL`.
 
 `/EHs` stays; the plan's triage records that decision.
 

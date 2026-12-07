@@ -15,7 +15,7 @@ $temp = Join-Path $tempRoot ('np3-edit-' + [guid]::NewGuid())
 [void](New-Item -ItemType Directory $temp)
 try {
     $source = Get-Content -LiteralPath $EditSource -Raw
-    $sortLine = [regex]::Match($source, '(?ms)^typedef struct _SORTLINE \{.*?^\} SORTLINE;')
+    $sortLine = [regex]::Match($source, '(?ms)^struct SORTLINE \{.*?^\};')
     if (!$sortLine.Success) { throw 'Missing SORTLINE' }
     $sortOrder = [regex]::Match($source, '(?ms)^enum SortOrderMask \{.*?^\};')
     if (!$sortOrder.Success) { throw 'Missing SortOrderMask' }

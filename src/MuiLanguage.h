@@ -74,14 +74,15 @@ inline int LangIDToLocaleName(const LANGID lngID, LPWSTR lpName_out, size_t cchN
 // ============================================================================
 
 
-typedef struct _muilanguage {
+struct MUILANGUAGE {
     UINT    rid;
     const WCHAR* const LocaleName;
     const WCHAR* const MenuItem;
     bool    bHasDLL;
     bool    bIsActive;
 
-} MUILANGUAGE, *PMUILANGUAGE;
+};
+using PMUILANGUAGE = MUILANGUAGE*;
 
 extern MUILANGUAGE MUI_LanguageDLLs[];
 unsigned MuiLanguages_CountOf();
@@ -122,10 +123,10 @@ bool DynamicLanguageMenuCmd(int cmd);
 
 #endif // HAVE_DYN_LOAD_LIBS_MUI_LNGS
 
-typedef struct _gwlang_ini {
+struct grepWinLng_t {
     const WCHAR* const localename;
     const WCHAR* const filename;
-} grepWinLng_t;
+};
 
 extern grepWinLng_t grepWinLangFileName[];
 unsigned grepWinLang_CountOf();

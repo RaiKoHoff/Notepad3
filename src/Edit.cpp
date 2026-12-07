@@ -5612,10 +5612,10 @@ void EditJoinLinesEx(bool bPreserveParagraphs, bool bCRLF2Space)
 //
 //  EditSortLines()
 //
-typedef struct _SORTLINE {
+struct SORTLINE {
     wchar_t* pwszLine;
     wchar_t* pwszSortEntry;
-} SORTLINE;
+};
 
 typedef int (*FNSTRCMP)(const wchar_t*, const wchar_t*);
 typedef int (*FNSTRLOGCMP)(const wchar_t*, const wchar_t*);
@@ -7309,11 +7309,12 @@ bool EditEncloseSelectionDlg(HWND hwnd, PENCLOSESELDATA pEnclData)
 //            101 Input
 //            102 Times
 //
-typedef struct _tagsdata {
+struct TAGSDATA {
     LPWSTR pwsz1;
     LPWSTR pwsz2;
     UINT   repeat;
-} TAGSDATA, *PTAGSDATA;
+};
+using PTAGSDATA = TAGSDATA*;
 
 
 static INT_PTR CALLBACK EditInsertTagDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) noexcept

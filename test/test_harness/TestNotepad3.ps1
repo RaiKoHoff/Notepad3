@@ -15,7 +15,7 @@ $temp = Join-Path $tempRoot ('np3-main-' + [guid]::NewGuid())
 [void](New-Item -ItemType Directory $temp)
 try {
     $source = Get-Content -LiteralPath $Notepad3Source -Raw
-    $mode = [regex]::Match($source, '(?ms)^typedef enum TE_OUT_MODE_T \{.*?^\} TE_OUT_MODE_T;')
+    $mode = [regex]::Match($source, '(?ms)^enum TE_OUT_MODE_T \{.*?^\};')
     if (!$mode.Success) { throw 'Missing TinyExpr output mode' }
     $constants = foreach ($name in @('TE_ZERO', 'TE_FMTA', 'TE_FMTW', 'TE_INT64_DBL_MAX', 'TE_INT32_DBL_MAX')) {
         $definition = [regex]::Match($source, "(?m)^#define $name\s+[^\r\n]+")
@@ -116,7 +116,7 @@ try {
         'return 0; }'
     )
     $header = Get-Content -LiteralPath (Join-Path $root 'src\Notepad3.h') -Raw
-    $paramsType = [regex]::Match($header, '(?ms)^typedef struct np3params \{.*?^np3params, \*LPnp3params;')
+    $paramsType = [regex]::Match($header, '(?ms)^struct np3params \{.*?^using LPnp3params = np3params\*;')
     if (!$paramsType.Success) { throw 'Missing startup COPYDATA type' }
     Set-Content -LiteralPath (Join-Path $temp 'StartupParams.inc') -Encoding utf8 -Value $paramsType.Value
     $lookupStart = $source.IndexOf('    if (Flags.bSingleFileInstance && !s_argFilePath.empty()) {', [StringComparison]::Ordinal)

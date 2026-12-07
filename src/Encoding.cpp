@@ -348,11 +348,11 @@ bool Encoding_IsValid(cpi_enc_t iTestEncoding)
 // ============================================================================
 
 
-typedef struct _ee {
+struct ENCODINGENTRY {
     cpi_enc_t id;
     WCHAR     wch[256];
-}
-ENCODINGENTRY, *PENCODINGENTRY;
+};
+using PENCODINGENTRY = ENCODINGENTRY*;
 
 // for std::stable_sort: equal display names keep table order
 static bool CmpEncoding(const ENCODINGENTRY& e1, const ENCODINGENTRY& e2)

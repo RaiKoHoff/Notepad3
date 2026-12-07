@@ -159,11 +159,12 @@ inline BOOL StrIsEmptyW(LPCWSTR s)
 #define HISTORY_ITEMS 50
 
 
-typedef struct tagHISTORY {
+struct HISTORY {
     WCHAR *psz[HISTORY_ITEMS]; // Strings
     int  iCurItem;            // Current Item
 
-} HISTORY, *PHISTORY;
+};
+using PHISTORY = HISTORY*;
 
 BOOL History_Init(PHISTORY);
 BOOL History_Uninit(PHISTORY);
@@ -179,14 +180,16 @@ void History_UpdateToolbar(PHISTORY,HWND,int,int);
 #define MRU_NOCASE    1
 #define MRU_UTF8      2
 
-typedef struct _mrulist {
+struct MRULIST {
 
     WCHAR  szRegKey[256];
     int   iFlags;
     int   iSize;
     LPCWSTR pszItems[MRU_MAXITEMS];
 
-} MRULIST, *PMRULIST, *LPMRULIST;
+};
+using PMRULIST = MRULIST*;
+using LPMRULIST = MRULIST*;
 
 LPMRULIST MRU_Create(LPCWSTR,int,int);
 BOOL      MRU_Destroy(LPMRULIST);
@@ -203,7 +206,7 @@ void      MRU_AddOneItem(LPCWSTR,LPCWSTR);
 //==== Themed Dialogs =========================================================
 #ifndef DLGTEMPLATEEX
 #pragma pack(push, 1)
-typedef struct {
+struct DLGTEMPLATEEX {
     WORD      dlgVer;
     WORD      signature;
     DWORD     helpID;
@@ -214,7 +217,7 @@ typedef struct {
     short     y;
     short     cx;
     short     cy;
-} DLGTEMPLATEEX;
+};
 #pragma pack(pop)
 #endif
 

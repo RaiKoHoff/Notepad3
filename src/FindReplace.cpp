@@ -624,7 +624,7 @@ static char* _GetReplaceString(HWND hwnd, CLPCEDITFINDREPLACE lpefr, int* iRepla
 // ONIG_MISMATCH
 #define NOT_FOUND ((DocPos)(-1LL))
 
-typedef enum { FRMOD_IGNORE = 0, FRMOD_NORM, FRMOD_WRAPED } FR_UPD_MODES;
+enum FR_UPD_MODES { FRMOD_IGNORE = 0, FRMOD_NORM, FRMOD_WRAPED };
 
 static DocPos  _FindInTarget(LPCWSTR wchFind, int sFlags,
                              DocPos* begin, DocPos* end, bool bForceNext, FR_UPD_MODES fMode)
@@ -722,7 +722,7 @@ DocPos EditFindInTarget(LPCWSTR wchFind, int sFlags, DocPos* begin, DocPos* end,
 //
 //  _FindHasMatch()
 //
-typedef enum { MATCH = 0, NO_MATCH = 1, INVALID = 2 } RegExResult_t;
+enum RegExResult_t { MATCH = 0, NO_MATCH = 1, INVALID = 2 };
 
 static RegExResult_t _FindHasMatch(HWND hwnd, const LPEDITFINDREPLACE lpefr, DocPos iStartPos, bool bMarkAll)
 {
@@ -857,10 +857,10 @@ static void _AddPatternToComboMRU(HWND hwnd, int nIDDlgItem, LPCWSTR pszItem)
 //
 //  EditFindReplaceDlgProc()
 //
-typedef struct {
+struct FindReplaceDlgInit {
     LPEDITFINDREPLACE pEfrData;
     const FindReplaceDlgRestore* pRestore;
-} FindReplaceDlgInit;
+};
 
 static void _RestoreFindReplaceDlgPosition(HWND hwnd, const RECT* pPreviousRect)
 {

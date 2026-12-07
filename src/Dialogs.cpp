@@ -88,12 +88,13 @@ HWND GetParentOrDesktop(HWND hDlg)
 //
 //
 
-typedef struct _infbox {
+struct INFOBOXLNG {
     UINT   uType;
     LPWSTR lpstrMessage;
     LPWSTR lpstrSetting;
     bool   bDisableCheckBox;
-} INFOBOXLNG, *LPINFOBOXLNG;
+};
+using LPINFOBOXLNG = INFOBOXLNG*;
 
 // Map (MB_TYPEMASK | MB_DEFMASK) → control ID of the requested default button per InfoBox dialog template (IDD_MUI_INFOBOX..INFOBOX7). Returns 0 for unmapped styles (e.g. MB_FILECHANGEDNOTIFY) so the caller can fall back to the template's resource default.
 static int _InfoBoxLng_GetDefaultBtnId(UINT uType)
@@ -925,10 +926,11 @@ void RestoreWndFromTray(HWND hWnd)
 //
 //  DisplayCmdLineHelp() / DisplayHelpDlgLng()
 //
-typedef struct tagHELPDLG_PARAM {
+struct HELPDLG_PARAM {
     LPCWSTR pszCaption;
     LPCWSTR pszBody;
-} HELPDLG_PARAM, *LPHELPDLG_PARAM;
+};
+using LPHELPDLG_PARAM = HELPDLG_PARAM*;
 
 static INT_PTR CALLBACK _HelpDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam) noexcept
 {
@@ -3971,13 +3973,13 @@ bool TabSettingsDlg(HWND hwnd,UINT uidDlg,int *iNumber)
 //  SelectDefEncodingDlgProc()
 //
 //
-typedef struct encodedlg {
+struct ENCODEDLG {
     bool       bRecodeOnly;
     cpi_enc_t  idEncoding;
     int        cxDlg;
     int        cyDlg;
-}
-ENCODEDLG, *PENCODEDLG;
+};
+using PENCODEDLG = ENCODEDLG*;
 
 static INT_PTR CALLBACK SelectDefEncodingDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam) noexcept
 {
@@ -5493,11 +5495,10 @@ void DialogFileBrowse(HWND hwnd)
 //
 //
 
-typedef struct _grepwin_ini {
+struct grepWin_t {
     const WCHAR* const key;
     const WCHAR* const val;
-}
-grepWin_t;
+};
 
 static grepWin_t grepWinIniSettings[] = {
     { L"AllSize",           L"0" },
@@ -6316,7 +6317,7 @@ void SetDlgPos(HWND hDlg, int xDlg, int yDlg)
 #define RESIZEDLG_PROP_KEY	L"ResizeDlg"
 #define MAX_RESIZEDLG_ATTR_COUNT	2
 
-typedef struct _resizeDlg {
+struct RESIZEDLG {
     int direction;
     UINT dpi;
     int cxClient;
@@ -6328,7 +6329,8 @@ typedef struct _resizeDlg {
     HWND hwndGrip;
     int cGrip;
     int attrs[MAX_RESIZEDLG_ATTR_COUNT];
-} RESIZEDLG, * PRESIZEDLG;
+};
+using PRESIZEDLG = RESIZEDLG*;
 
 typedef const RESIZEDLG* LPCRESIZEDLG;
 
