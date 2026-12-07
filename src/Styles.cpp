@@ -566,7 +566,7 @@ bool Style_InsertThemesMenu(HMENU hMenuBar)
     WCHAR wchMenuItemStrg[128] = { L'\0' };
     GetLngString(IDS_MUI_MENU_THEMES, wchMenuItemStrg, COUNTOF(wchMenuItemStrg));
 
-    bool const res = InsertMenu(hMenuBar, IDM_VIEW_SCHEMECONFIG, MF_BYCOMMAND | MF_POPUP | MF_STRING, (UINT_PTR)hmenuThemes, wchMenuItemStrg);
+    bool const res = InsertMenu(hMenuBar, IDM_VIEW_SCHEMECONFIG, MF_BYCOMMAND | MF_POPUP | MF_STRING, reinterpret_cast<UINT_PTR>(hmenuThemes), wchMenuItemStrg);
     if (!res) {
         DestroyMenu(hmenuThemes);
     }
@@ -592,7 +592,7 @@ bool Style_DynamicThemesMenuCmd(int cmd)
 {
     int const iThemeIdx = clampi(cmd - IDM_THEMES_STD_CFG, -1, ThemeItems_CountOf() - 1);  // consecutive IDs, -1 for factory reset
 
-    if (iThemeIdx == (int)Globals.uCurrentThemeIndex) {
+    if (iThemeIdx == static_cast<int>(Globals.uCurrentThemeIndex)) {
         return true;
     }
 
@@ -639,7 +639,7 @@ bool Style_DynamicThemesMenuCmd(int cmd)
 
     if (result) {
 
-        Globals.uCurrentThemeIndex = clampi(iThemeIdx, 0, (int)ThemeItems_CountOf() - 1);
+        Globals.uCurrentThemeIndex = clampi(iThemeIdx, 0, static_cast<int>(ThemeItems_CountOf()) - 1);
         StringCchCopy(Settings.CurrentThemeName, COUNTOF(Settings.CurrentThemeName), Theme_Files[Globals.uCurrentThemeIndex].szName);
 
         CheckMenuRadioItem(Globals.hMainMenu, IDM_THEMES_STD_CFG, Theme_Files[ThemesItems_MaxIndex()].rid, 
@@ -739,10 +739,10 @@ float Style_GetCurrentLexerFontSize()
 int Style_RgbAlpha(int rgbFore, int rgbBack, int alpha)
 {
     alpha = clampi(alpha, SC_ALPHA_TRANSPARENT, SC_ALPHA_OPAQUE);
-    return (int)RGB(
+    return static_cast<int>(RGB(
                (0xFF - alpha) * (int)GetRValue(rgbBack) / 0xFF + alpha * (int)GetRValue(rgbFore) / 0xFF,
                (0xFF - alpha) * (int)GetGValue(rgbBack) / 0xFF + alpha * (int)GetGValue(rgbFore) / 0xFF,
-               (0xFF - alpha) * (int)GetBValue(rgbBack) / 0xFF + alpha * (int)GetBValue(rgbFore) / 0xFF);
+               (0xFF - alpha) * (int)GetBValue(rgbBack) / 0xFF + alpha * (int)GetBValue(rgbFore) / 0xFF));
 }
 
 
@@ -895,7 +895,7 @@ static bool _MigrateLegacyRegexEntries(LPWSTR lpszList)
 
         if (*p == L'\\') {
             // Legacy regex entry. Try to translate; otherwise drop.
-            if (_TryTranslateRegexEntry(p + 1, (size_t)(eTrim - p - 1),
+            if (_TryTranslateRegexEntry(p + 1, static_cast<size_t>(eTrim - p - 1),
                                         translated, COUNTOF(translated))) {
                 src      = translated;
                 entryLen = StringCchLen(translated, COUNTOF(translated));
@@ -903,7 +903,7 @@ static bool _MigrateLegacyRegexEntries(LPWSTR lpszList)
             changed = true; // either we translated (different shape) or dropped
         } else {
             src      = p;
-            entryLen = (size_t)(eTrim - p);
+            entryLen = static_cast<size_t>(eTrim - p);
         }
 
         if (src && entryLen > 0) {
@@ -953,7 +953,7 @@ static void _LoadLexerFileExtensions()
             size_t const cchRead = IniSectionGetString(Lexer_Section, L"FileNameExtensions",
                 g_pLexArray[iLexer]->pszDefExt, tmpExt, COUNTOF(tmpExt));
 
-            if (cchRead >= (size_t)STYLE_EXTENSIONS_BUFFER) {
+            if (cchRead >= static_cast<size_t>(STYLE_EXTENSIONS_BUFFER)) {
                 DiagLog(L"FileNameExtensions for [%s] is %zu chars, exceeds %d-char limit; truncating.\n",
                     Lexer_Section, cchRead, STYLE_EXTENSIONS_BUFFER - 1);
             }
@@ -1188,7 +1188,7 @@ bool Style_ImportTheme(const int iThemeIdx) {
     case -1:
         return Style_ImportFromFile(L"");
     default:
-        if ((iThemeIdx >= 0) && (iThemeIdx < (int)ThemeItems_CountOf()) && !Theme_Files[iThemeIdx].styleFilePath.empty()) {
+        if ((iThemeIdx >= 0) && (iThemeIdx < static_cast<int>(ThemeItems_CountOf())) && !Theme_Files[iThemeIdx].styleFilePath.empty()) {
             LPCWSTR const path = Theme_Files[iThemeIdx].styleFilePath.c_str();
             WIN32_FILE_ATTRIBUTE_DATA attributes;
             DWORD const error = Path_QueryAttributesPath(path, &attributes);
@@ -2498,7 +2498,7 @@ void Style_UpdateLineNumberMargin(const bool bForce)
 
     if (Settings.ShowLineNumbers) {
         static char chLines[32] = { '\0' };
-        StringCchPrintfA(chLines, COUNTOF(chLines), "_%td", (size_t)currLineCount);
+        StringCchPrintfA(chLines, COUNTOF(chLines), "_%td", static_cast<size_t>(currLineCount));
         int const iLineMarginWidthFit = SciCall_TextWidth(STYLE_LINENUMBER, chLines);
         int const iLineMarginWidthNow = SciCall_GetMarginWidthN(MARGIN_SCI_LINENUM);
         if (iLineMarginWidthNow != iLineMarginWidthFit) {
@@ -2521,7 +2521,7 @@ void Style_UpdateLineNumberMargin(const bool bForce)
 static int _GetMarkerMarginWidth(HWND hwnd, LPCWSTR styleStrg, const float fScale)
 {
     UNREFERENCED_PARAMETER(hwnd);
-    float fSize = (float)SciCall_TextWidth(STYLE_LINENUMBER, "__"); // 2x underscore
+    float fSize = static_cast<float>(SciCall_TextWidth(STYLE_LINENUMBER, "__")); // 2x underscore
     Style_StrGetSizeFloatEx(styleStrg, &fSize);
     return lroundf(fSize * fScale);
 }
@@ -2833,7 +2833,7 @@ PEDITLEXER  Style_SniffShebang(char* pchText)
     }
 
     // If basename is "env", skip optional flags (e.g. "-S") and re-read the interpreter token
-    int const bnLen = (int)(tokEnd - bn);
+    int const bnLen = static_cast<int>(tokEnd - bn);
     if (bnLen == 3 && StrCmpNIA(bn, "env", 3) == 0) {
         while (*p == ' ' || *p == '\t') {
             ++p;
@@ -2871,7 +2871,7 @@ PEDITLEXER  Style_SniffShebang(char* pchText)
             break;
         }
     }
-    int const nameLen = (int)(bnEnd - bn);
+    int const nameLen = static_cast<int>(bnEnd - bn);
     if (nameLen <= 0) {
         return nullptr;
     }
@@ -2916,7 +2916,7 @@ PEDITLEXER  Style_SniffShebang(char* pchText)
         { "nim",        &lexNim    },
     };
     for (auto const& interp : interps) {
-        int const ilen = (int)StringCchLenA(interp.name, 0);
+        int const ilen = static_cast<int>(StringCchLenA(interp.name, 0));
         if (nameLen == ilen && StrCmpNIA(bn, interp.name, ilen) == 0) {
             return interp.lexer;
         }
@@ -2951,7 +2951,7 @@ PEDITLEXER Style_MatchLexer(LPCWSTR lpszMatch, bool bCheckNames)
     }
 
     if (bCheckNames) {
-        int const cch = (int)StringCchLen(wchNorm, 0);
+        int const cch = static_cast<int>(StringCchLen(wchNorm, 0));
         if (cch >= 2) {
             for (auto const pLex : g_pLexArray) {
                 if (StrCmpNI(pLex->pszName, wchNorm, cch) == 0) {
@@ -3027,7 +3027,7 @@ PEDITLEXER Style_WildcardMatchLexer(LPCWSTR lpszFileName)
             }
             if (isPattern) {
                 WCHAR pat[STYLE_EXTENSIONS_BUFFER];
-                size_t copyLen = (size_t)(eTrim - p);
+                size_t copyLen = static_cast<size_t>(eTrim - p);
                 if (copyLen >= COUNTOF(pat)) {
                     copyLen = COUNTOF(pat) - 1;
                 }
@@ -3205,7 +3205,7 @@ bool Style_MaybeBinaryFile(HWND hwnd, LPCWSTR path)
     UNREFERENCED_PARAMETER(lpszFile);
 #else
     unsigned char buf[5] = { '\0' }; // magic
-    SciCall_GetText(COUNTOF(buf) - 1, (char*)buf);
+    SciCall_GetText(COUNTOF(buf) - 1, reinterpret_cast<char*>(buf));
     UINT const magic2 = (buf[0] << 8) | buf[1];
     if (magic2 == 0x4D5AU ||  // PE: MZ
             magic2 == 0x504BU ||    // ZIP: PK
@@ -3653,7 +3653,7 @@ bool Style_StrGetCharSet(LPCWSTR lpszStyle, int* i)
         p += CONSTSTRGLEN(L"charset:");
         int iValue = 0;
         if (Str2Int(p, &iValue)) {
-            *i = (int)max_l(SC_CHARSET_ANSI, iValue);
+            *i = static_cast<int>(max_l(SC_CHARSET_ANSI, iValue));
             return true;
         }
     }
@@ -3797,7 +3797,7 @@ bool Style_StrGetSizeStr(LPCWSTR lpszStyle, LPWSTR lpszSize, int cchSize)
         float fValue = 0.0f;
         if (StrToFloatEx(tch, &fValue)) {
             WCHAR wchFloatVal[64];
-            fValue = (float)fabs(fValue);
+            fValue = static_cast<float>(fabs(fValue));
             bool const isZero = (fValue == 0.0f);
             FloatToStr(fValue, wchFloatVal, COUNTOF(wchFloatVal));
 
@@ -4417,14 +4417,14 @@ bool Style_SelectFont(HWND hwnd, LPWSTR lpszStyle, int cchStyle, LPCWSTR sLexerN
     // --------------------------------------------------------------------------
 
     LOGFONT lf = { 0 };
-    lf.lfCharSet = (BYTE)iCharSet;
+    lf.lfCharSet = static_cast<BYTE>(iCharSet);
     lf.lfHeight = iFontHeight;
     lf.lfWidth = 0; // let system calculate character width
     lf.lfWeight = iFontWeight;
-    lf.lfItalic = (BYTE)(BOOL)bIsItalic;
-    lf.lfUnderline = (BYTE)(BOOL)bIsUnderline;
-    lf.lfStrikeOut = (BYTE)(BOOL)bIsStrikeout;
-    lf.lfQuality = (BYTE)MapSciToWinFontQuality(iFontQuality);
+    lf.lfItalic = static_cast<BYTE>(static_cast<BOOL>(bIsItalic));
+    lf.lfUnderline = static_cast<BYTE>(static_cast<BOOL>(bIsUnderline));
+    lf.lfStrikeOut = static_cast<BYTE>(static_cast<BOOL>(bIsStrikeout));
+    lf.lfQuality = static_cast<BYTE>(MapSciToWinFontQuality(iFontQuality));
     //~lf.lfClipPrecision = (BYTE)CLIP_DEFAULT_PRECIS;
     //~lf.lfPitchAndFamily = FIXED_PITCH | FF_MODERN;
 
@@ -4437,7 +4437,7 @@ bool Style_SelectFont(HWND hwnd, LPWSTR lpszStyle, int cchStyle, LPCWSTR sLexerN
     cf.hwndOwner = hwnd;
     cf.hInstance = Globals.hLngResContainer; // Globals.hInstance;
 
-    cf.iPointSize = (INT)f2int(fFontSize * 10.0f);
+    cf.iPointSize = static_cast<INT>(f2int(fFontSize * 10.0f));
     cf.rgbColors = fgColor;
 
     // --- FLAGS ---
@@ -4445,7 +4445,7 @@ bool Style_SelectFont(HWND hwnd, LPWSTR lpszStyle, int cchStyle, LPCWSTR sLexerN
 
     // use logfont struct
     cf.Flags |= CF_INITTOLOGFONTSTRUCT;
-    cf.lpLogFont = (LPLOGFONT)&lf;
+    cf.lpLogFont = static_cast<LPLOGFONT>(&lf);
 
     cf.Flags |= (SciCall_GetTechnology() != SC_TECHNOLOGY_DEFAULT) ? CF_SCALABLEONLY : 0;
     cf.Flags |= IsKeyDown(VK_SHIFT) ? CF_FIXEDPITCHONLY : 0;
@@ -4461,8 +4461,8 @@ bool Style_SelectFont(HWND hwnd, LPWSTR lpszStyle, int cchStyle, LPCWSTR sLexerN
 
     // custom hook for title bar
     cf.Flags |= CF_ENABLEHOOK;
-    cf.lpfnHook = (LPCFHOOKPROC)FontDialogHookProc; // Register the callback
-    cf.lCustData = (LPARAM)FontSelTitle;
+    cf.lpfnHook = reinterpret_cast<LPCFHOOKPROC>(FontDialogHookProc); // Register the callback
+    cf.lCustData = reinterpret_cast<LPARAM>(FontSelTitle);
 
     // Font.dlg resource template
     cf.Flags |= CF_ENABLETEMPLATE;
@@ -4535,7 +4535,7 @@ bool Style_SelectFont(HWND hwnd, LPWSTR lpszStyle, int cchStyle, LPCWSTR sLexerN
         AppendStyle(szNewStyle, COUNTOF(szNewStyle), FontEffects[FE_ITALIC]);
     }
 
-    float const fNewFontSize = ((float)(cf.iPointSize < 10 ? 10 : cf.iPointSize)) / 10.0f;
+    float const fNewFontSize = (static_cast<float>(cf.iPointSize < 10 ? 10 : cf.iPointSize)) / 10.0f;
 
     switch (styleType) {
     case DFS_GLOBAL:
@@ -4603,15 +4603,15 @@ bool Style_SelectColor(HWND hwnd,bool bForeGround,LPWSTR lpszStyle,int cchStyle,
 
     CHOOSECOLOR cc = { sizeof(CHOOSECOLOR) };
     cc.hwndOwner = hwnd;
-    cc.hInstance = (HWND)Globals.hLngResContainer; // Globals.hInstance;
+    cc.hInstance = reinterpret_cast<HWND>(Globals.hLngResContainer); // Globals.hInstance;
     cc.rgbResult = dRGBResult;
     cc.lpCustColors = &g_colorCustom[0];
     cc.Flags = CC_FULLOPEN | CC_RGBINIT | CC_SOLIDCOLOR;
 
     // custom hook
     cc.Flags |= CC_ENABLEHOOK;
-    cc.lpfnHook = (LPCCHOOKPROC)ColorDialogHookProc;
-    cc.lCustData = (LPARAM)nullptr;
+    cc.lpfnHook = reinterpret_cast<LPCCHOOKPROC>(ColorDialogHookProc);
+    cc.lCustData = reinterpret_cast<LPARAM>(nullptr);
 
     // Color.dlg resource template
     cc.Flags |= CC_ENABLETEMPLATE | CC_ENABLETEMPLATEHANDLE;
@@ -4689,7 +4689,7 @@ void Style_SetStyles(HWND hwnd, const int iStyle, LPCWSTR lpszStyle, const float
     }
     if (StrIsNotEmpty(wchFontName)) {
         char chSetFontName[LF_FACESIZE<<2] = { '\0' };
-        WideCharToMultiByte(CP_UTF8, 0, wchFontName, -1, chSetFontName, (int)COUNTOF(chSetFontName), nullptr, nullptr);
+        WideCharToMultiByte(CP_UTF8, 0, wchFontName, -1, chSetFontName, static_cast<int>(COUNTOF(chSetFontName)), nullptr, nullptr);
         SciCall_StyleSetFont(iStyle, chSetFontName);
     }
 
@@ -4844,8 +4844,8 @@ static int CALLBACK _CompareLexersByDisplayName(LPARAM lParam1, LPARAM lParam2, 
 {
     UNREFERENCED_PARAMETER(lParamSort);
 
-    PEDITLEXER const pLexer1 = (PEDITLEXER)lParam1;
-    PEDITLEXER const pLexer2 = (PEDITLEXER)lParam2;
+    PEDITLEXER const pLexer1 = reinterpret_cast<PEDITLEXER>(lParam1);
+    PEDITLEXER const pLexer2 = reinterpret_cast<PEDITLEXER>(lParam2);
     if (pLexer1 == pLexer2) {
         return 0;
     }
@@ -4875,7 +4875,7 @@ static HTREEITEM _FindLexerTreeItem(HWND hwndTV, PEDITLEXER pLexer)
         TVITEM tvi = { 0 };
         tvi.mask = TVIF_PARAM;
         tvi.hItem = hItem;
-        if (TreeView_GetItem(hwndTV, &tvi) && ((PEDITLEXER)tvi.lParam == pLexer)) {
+        if (TreeView_GetItem(hwndTV, &tvi) && (reinterpret_cast<PEDITLEXER>(tvi.lParam) == pLexer)) {
             return hItem;
         }
     }
@@ -4890,7 +4890,7 @@ static PEDITLEXER _GetListViewLexer(HWND hwndLV, int iItem)
     LVITEM lvi = { 0 };
     lvi.mask = LVIF_PARAM;
     lvi.iItem = iItem;
-    return ListView_GetItem(hwndLV, &lvi) ? (PEDITLEXER)lvi.lParam : nullptr;
+    return ListView_GetItem(hwndLV, &lvi) ? reinterpret_cast<PEDITLEXER>(lvi.lParam) : nullptr;
 }
 
 
@@ -4954,12 +4954,12 @@ HTREEITEM Style_AddLexerToTreeView(HWND hwnd,PEDITLEXER plex)
     if (GetLngString(plex->resID,tch,COUNTOF(tch))) {
         tvis.item.pszText = tch;
     } else {
-        tvis.item.pszText = (LPWSTR)plex->pszName;
+        tvis.item.pszText = const_cast<LPWSTR>(plex->pszName);
     }
 
     tvis.item.iImage = Style_GetLexerIconId(plex);
     tvis.item.iSelectedImage = tvis.item.iImage;
-    tvis.item.lParam = (LPARAM)plex;
+    tvis.item.lParam = reinterpret_cast<LPARAM>(plex);
 
     hTreeNode = TreeView_InsertItem(hwnd,&tvis);
 
@@ -4975,9 +4975,9 @@ HTREEITEM Style_AddLexerToTreeView(HWND hwnd,PEDITLEXER plex)
         if (GetLngString(plex->Styles[i].rid,tch,COUNTOF(tch))) {
             tvis.item.pszText = tch;
         } else {
-            tvis.item.pszText = (LPWSTR)plex->Styles[i].pszName;
+            tvis.item.pszText = const_cast<LPWSTR>(plex->Styles[i].pszName);
         }
-        tvis.item.lParam = (LPARAM)(&plex->Styles[i]);
+        tvis.item.lParam = reinterpret_cast<LPARAM>(&plex->Styles[i]);
         TreeView_InsertItem(hwnd,&tvis);
         i++;
     }
@@ -4999,10 +4999,10 @@ void Style_AddLexerToListView(HWND hwnd,PEDITLEXER plex)
     if (GetLngString(plex->resID,tch,COUNTOF(tch))) {
         lvi.pszText = tch;
     } else {
-        lvi.pszText = (LPWSTR)plex->pszName;
+        lvi.pszText = const_cast<LPWSTR>(plex->pszName);
     }
     lvi.iImage = Style_GetLexerIconId(plex);
-    lvi.lParam = (LPARAM)plex;
+    lvi.lParam = reinterpret_cast<LPARAM>(plex);
 
     ListView_InsertItem(hwnd,&lvi);
 }
@@ -5046,11 +5046,11 @@ static bool  _ApplyDialogItemText(HWND hwnd, PEDITLEXER pDlgLexer, PEDITSTYLE pD
     char chDMHlContrast[96];
     GetDlgItemTextA(hwnd, IDC_DARK_MODE_CONTRAST, chDMHlContrast, COUNTOF(chDMHlContrast));
     auto result = np3::tinyexpr::evaluate(chDMHlContrast, false);
-    int iDmHlCntrst = clampi((int)round(result.value), 0, 6000);
+    int iDmHlCntrst = clampi(static_cast<int>(round(result.value)), 0, 6000);
     if (result.error > 1) {
         chDMHlContrast[result.error - 1] = '\0';
         result = np3::tinyexpr::evaluate(chDMHlContrast, false);
-        iDmHlCntrst = clampi((int)round(result.value), 0, 6000);
+        iDmHlCntrst = clampi(static_cast<int>(round(result.value)), 0, 6000);
     }
     if ((result.error == 0) && (iDmHlCntrst != Settings.DarkModeHiglightContrast)) {
         Settings.DarkModeHiglightContrast = iDmHlCntrst;
@@ -5102,7 +5102,7 @@ INT_PTR CALLBACK Style_CustomizeSchemesDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
 
     switch (umsg) {
     case WM_INITDIALOG: {
-        SetWindowLongPtr(hwnd, DWLP_USER, (LONG_PTR)lParam);
+        SetWindowLongPtr(hwnd, DWLP_USER, static_cast<LONG_PTR>(lParam));
 
         SetDialogIconNP3(hwnd);
         InitWindowCommon(hwnd, true);
@@ -5210,7 +5210,7 @@ INT_PTR CALLBACK Style_CustomizeSchemesDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
         bWarnedNoIniFile = false;
 
         // Set title font
-        HFONT const hFont = (HFONT)SendDlgItemMessage(hwnd, IDC_STYLELABEL, WM_GETFONT, 0, 0);
+        HFONT const hFont = reinterpret_cast<HFONT>(SendDlgItemMessage(hwnd, IDC_STYLELABEL, WM_GETFONT, 0, 0));
         if (hFont) {
             LOGFONT lf = { 0 };
             GetObject(hFont, sizeof(LOGFONT), &lf);
@@ -5221,8 +5221,8 @@ INT_PTR CALLBACK Style_CustomizeSchemesDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
                 DeleteObject(hFontTitle);
             }
             hFontTitle = CreateFontIndirectW(&lf);
-            SendDlgItemMessageW(hwnd, IDC_TITLE, WM_SETFONT, (WPARAM)hFontTitle, true);
-            SendDlgItemMessageW(hwnd, IDC_TITLE, WM_SETTEXT, 0, (LPARAM)s_TitleTxt);
+            SendDlgItemMessageW(hwnd, IDC_TITLE, WM_SETFONT, reinterpret_cast<WPARAM>(hFontTitle), true);
+            SendDlgItemMessageW(hwnd, IDC_TITLE, WM_SETTEXT, 0, reinterpret_cast<LPARAM>(s_TitleTxt));
         }
 
         iDMHighliteContrast = Settings.DarkModeHiglightContrast;
@@ -5243,7 +5243,7 @@ INT_PTR CALLBACK Style_CustomizeSchemesDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
                               TVSIL_NORMAL);
 
         // Set title font
-        HFONT const hFont = (HFONT)SendDlgItemMessage(hwnd, IDC_STYLELABEL, WM_GETFONT, 0, 0);
+        HFONT const hFont = reinterpret_cast<HFONT>(SendDlgItemMessage(hwnd, IDC_STYLELABEL, WM_GETFONT, 0, 0));
         if (hFont) {
             LOGFONT lf = { 0 };
             GetObject(hFont, sizeof(LOGFONT), &lf);
@@ -5254,14 +5254,14 @@ INT_PTR CALLBACK Style_CustomizeSchemesDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
                 DeleteObject(hFontTitle);
             }
             hFontTitle = CreateFontIndirectW(&lf);
-            SendDlgItemMessageW(hwnd, IDC_TITLE, WM_SETFONT, (WPARAM)hFontTitle, true);
-            SendDlgItemMessageW(hwnd, IDC_TITLE, WM_SETTEXT, 0, (LPARAM)s_TitleTxt);
+            SendDlgItemMessageW(hwnd, IDC_TITLE, WM_SETFONT, reinterpret_cast<WPARAM>(hFontTitle), true);
+            SendDlgItemMessageW(hwnd, IDC_TITLE, WM_SETTEXT, 0, reinterpret_cast<LPARAM>(s_TitleTxt));
         }
 
         MakeBitmapButton(hwnd, IDC_PREVSTYLE, IDB_PREV, -1, -1);
         MakeBitmapButton(hwnd, IDC_NEXTSTYLE, IDB_NEXT, -1, -1);
 
-        UpdateWindowLayoutForDPI(hwnd, (RECT*)lParam, LOWORD(wParam));
+        UpdateWindowLayoutForDPI(hwnd, reinterpret_cast<RECT*>(lParam), LOWORD(wParam));
     }
     return TRUE;
 
@@ -5278,7 +5278,7 @@ INT_PTR CALLBACK Style_CustomizeSchemesDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
             HICON const hicon = (dpiSize > 128) ? Globals.hDlgIconPrefs256 : ((dpiSize > 64) ? Globals.hDlgIconPrefs128 : Globals.hDlgIconPrefs64);
             if (hicon) {
                 RECT rc = {0};
-                MapWindowPoints(GetDlgItem(hwnd, IDC_INFO_GROUPBOX), hwnd, (LPPOINT)&rc, 2);
+                MapWindowPoints(GetDlgItem(hwnd, IDC_INFO_GROUPBOX), hwnd, reinterpret_cast<LPPOINT>(&rc), 2);
                 DrawIconEx(hdc, rc.left + ScaleIntByDPI(10, dpi), rc.top + ScaleIntByDPI(20, dpi), hicon, dpiSize, dpiSize, 0, nullptr, DI_NORMAL);
             }
 
@@ -5291,7 +5291,7 @@ INT_PTR CALLBACK Style_CustomizeSchemesDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
 #ifdef D_NP3_WIN10_DARK_MODE
 
 CASE_WM_CTLCOLOR_SET:
-    return SetDarkModeCtlColors((HDC)wParam, UseDarkMode());
+    return SetDarkModeCtlColors(reinterpret_cast<HDC>(wParam), UseDarkMode());
     break;
 
     case WM_SETTINGCHANGE:
@@ -5315,7 +5315,7 @@ CASE_WM_CTLCOLOR_SET:
             }
             SendMessage(hwndTV, WM_THEMECHANGED, 0, 0);
             _UpdateTitleText(hwnd);
-            SendDlgItemMessageW(hwnd, IDC_TITLE, WM_SETTEXT, 0, (LPARAM)s_TitleTxt); // scheme may have changed
+            SendDlgItemMessageW(hwnd, IDC_TITLE, WM_SETTEXT, 0, reinterpret_cast<LPARAM>(s_TitleTxt)); // scheme may have changed
             SendWMCommandEx(hwnd, IDC_STYLEEDIT, EN_CHANGE); // button color inlay
             UpdateWindowEx(hwnd);
         }
@@ -5324,7 +5324,7 @@ CASE_WM_CTLCOLOR_SET:
 
     case WM_ENABLE:
         // modal child dialog should disable main window too
-        EnableWindow(Globals.hwndMain, (BOOL)wParam);
+        EnableWindow(Globals.hwndMain, static_cast<BOOL>(wParam));
         return TRUE;
 
     case WM_ACTIVATE:
@@ -5365,8 +5365,8 @@ CASE_WM_CTLCOLOR_SET:
 
     case WM_NOTIFY:
 
-        if (((LPNMHDR)(lParam))->idFrom == IDC_STYLELIST) {
-            LPNMTREEVIEW lpnmtv = (LPNMTREEVIEW)lParam;
+        if ((reinterpret_cast<LPNMHDR>(lParam))->idFrom == IDC_STYLELIST) {
+            LPNMTREEVIEW lpnmtv = reinterpret_cast<LPNMTREEVIEW>(lParam);
 
             switch (lpnmtv->hdr.code) {
             case TVN_SELCHANGED: {
@@ -5386,7 +5386,7 @@ CASE_WM_CTLCOLOR_SET:
 
                 // a lexer has been selected
                 if (!TreeView_GetParent(hwndTV, lpnmtv->itemNew.hItem)) {
-                    pCurrentLexer = (PEDITLEXER)lpnmtv->itemNew.lParam;
+                    pCurrentLexer = reinterpret_cast<PEDITLEXER>(lpnmtv->itemNew.lParam);
 
                     if (pCurrentLexer) {
                         bIsStyleSelected = false;
@@ -5446,7 +5446,7 @@ CASE_WM_CTLCOLOR_SET:
                         SetDlgItemText(hwnd, IDC_STYLEEDIT_ROOT, styleBuf);
                         DialogEnableControl(hwnd, IDC_STYLEEDIT_ROOT, false);
 
-                        pCurrentStyle = (PEDITSTYLE)lpnmtv->itemNew.lParam;
+                        pCurrentStyle = reinterpret_cast<PEDITSTYLE>(lpnmtv->itemNew.lParam);
                         iCurStyleIdx  = -1;
                         int i         = 0;
                         while (pCurrentLexer->Styles[i].iStyle != -1) {
@@ -5493,8 +5493,8 @@ CASE_WM_CTLCOLOR_SET:
         HTREEITEM htiTarget = { 0 };
         TVHITTESTINFO tvht = {};
         if (fDragging && bIsStyleSelected) {
-            LONG xCur = (LONG)(short)LOWORD(lParam);
-            LONG yCur = (LONG)(short)HIWORD(lParam);
+            LONG xCur = static_cast<LONG>(static_cast<short>(LOWORD(lParam)));
+            LONG yCur = static_cast<LONG>(static_cast<short>(HIWORD(lParam)));
 
             //ImageList_DragMove(xCur,yCur);
             //ImageList_DragShowNolock(false);
@@ -5582,7 +5582,7 @@ CASE_WM_CTLCOLOR_SET:
             pCurrentStyle = &(pCurrentLexer->Styles[STY_DEFAULT]);
             iCurStyleIdx  = STY_DEFAULT;
 
-            PostMessage(hwnd, WM_NEXTDLGCTL, (WPARAM)(GetDlgItem(hwnd, IDC_STYLEEDIT)), 1);
+            PostMessage(hwnd, WM_NEXTDLGCTL, reinterpret_cast<WPARAM>(GetDlgItem(hwnd, IDC_STYLEEDIT)), 1);
         }
         break;
 
@@ -5594,7 +5594,7 @@ CASE_WM_CTLCOLOR_SET:
                     SetDlgItemText(hwnd, IDC_STYLEEDIT, tch);
                 }
             }
-            PostMessage(hwnd, WM_NEXTDLGCTL, (WPARAM)(GetDlgItem(hwnd, IDC_STYLEEDIT)), 1);
+            PostMessage(hwnd, WM_NEXTDLGCTL, reinterpret_cast<WPARAM>(GetDlgItem(hwnd, IDC_STYLEEDIT)), 1);
             break;
 
         case IDC_STYLEBACK:
@@ -5605,7 +5605,7 @@ CASE_WM_CTLCOLOR_SET:
                     SetDlgItemText(hwnd, IDC_STYLEEDIT, tch);
                 }
             }
-            PostMessage(hwnd, WM_NEXTDLGCTL, (WPARAM)(GetDlgItem(hwnd, IDC_STYLEEDIT)), 1);
+            PostMessage(hwnd, WM_NEXTDLGCTL, reinterpret_cast<WPARAM>(GetDlgItem(hwnd, IDC_STYLEEDIT)), 1);
             break;
 
         case IDC_STYLEFONT:
@@ -5621,7 +5621,7 @@ CASE_WM_CTLCOLOR_SET:
                     SetDlgItemText(hwnd, IDC_STYLEEDIT, tchTmpBuffer);
                 }
             }
-            PostMessage(hwnd, WM_NEXTDLGCTL, (WPARAM)(GetDlgItem(hwnd, IDC_STYLEEDIT)), 1);
+            PostMessage(hwnd, WM_NEXTDLGCTL, reinterpret_cast<WPARAM>(GetDlgItem(hwnd, IDC_STYLEEDIT)), 1);
             break;
 
         case IDC_STYLEDEFAULT: {
@@ -5633,7 +5633,7 @@ CASE_WM_CTLCOLOR_SET:
                 SetDlgItemText(hwnd, IDC_STYLEEDIT_ROOT, pCurrentLexer->pszDefExt);
             }
             _ApplyDialogItemText(hwnd, pCurrentLexer, pCurrentStyle, iCurStyleIdx, bIsStyleSelected);
-            PostMessage(hwnd, WM_NEXTDLGCTL, (WPARAM)(GetDlgItem(hwnd, IDC_STYLEEDIT)), 1);
+            PostMessage(hwnd, WM_NEXTDLGCTL, reinterpret_cast<WPARAM>(GetDlgItem(hwnd, IDC_STYLEEDIT)), 1);
             ResetTmpCache();
         }
         break;
@@ -5689,7 +5689,7 @@ CASE_WM_CTLCOLOR_SET:
                     TreeView_Select(hwndTV, hPrev, TVGN_CARET);
                 }
             }
-            PostMessage(hwnd, WM_NEXTDLGCTL, (WPARAM)(GetDlgItem(hwnd, IDC_STYLEEDIT)), 1);
+            PostMessage(hwnd, WM_NEXTDLGCTL, reinterpret_cast<WPARAM>(GetDlgItem(hwnd, IDC_STYLEEDIT)), 1);
         }
         break;
 
@@ -5702,7 +5702,7 @@ CASE_WM_CTLCOLOR_SET:
                     TreeView_Select(hwndTV, hNext, TVGN_CARET);
                 }
             }
-            PostMessage(hwnd, WM_NEXTDLGCTL, (WPARAM)(GetDlgItem(hwnd, IDC_STYLEEDIT)), 1);
+            PostMessage(hwnd, WM_NEXTDLGCTL, reinterpret_cast<WPARAM>(GetDlgItem(hwnd, IDC_STYLEEDIT)), 1);
         }
         break;
 
@@ -5787,7 +5787,7 @@ HWND Style_CustomizeSchemesDlg(HWND hwnd)
                                         MAKEINTRESOURCE(IDD_MUI_STYLECONFIG),
                                         GetParent(hwnd),
                                         Style_CustomizeSchemesDlgProc,
-                                        (LPARAM)hwnd);
+                                        reinterpret_cast<LPARAM>(hwnd));
     if (IS_VALID_HANDLE(hDlg)) {
         ShowWindow(hDlg, SW_SHOWDEFAULT);
     }
@@ -5811,7 +5811,7 @@ INT_PTR CALLBACK Style_SelectLexerDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPAR
     switch(umsg) {
     case WM_INITDIALOG: {
 
-        pSelectedLexer = (PEDITLEXER*)lParam;
+        pSelectedLexer = reinterpret_cast<PEDITLEXER*>(lParam);
         pDefaultLexer = GetDefaultLexer();
 
         SetDialogIconNP3(hwnd);
@@ -5896,7 +5896,7 @@ INT_PTR CALLBACK Style_SelectLexerDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPAR
 
     case WM_DPICHANGED: {
         UINT const dpi = LOWORD(wParam);
-        UpdateWindowLayoutForDPI(hwnd, (RECT*)lParam, dpi);
+        UpdateWindowLayoutForDPI(hwnd, reinterpret_cast<RECT*>(lParam), dpi);
         SHFILEINFO shfi = { 0 };
         UINT const flagIconSize = (dpi >= LargeIconDPI()) ? SHGFI_LARGEICON : SHGFI_SMALLICON;
         ListView_SetImageList(hwndLV,
@@ -5914,7 +5914,7 @@ INT_PTR CALLBACK Style_SelectLexerDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPAR
 #ifdef D_NP3_WIN10_DARK_MODE
 
 CASE_WM_CTLCOLOR_SET:
-        return SetDarkModeCtlColors((HDC)wParam, UseDarkMode());
+        return SetDarkModeCtlColors(reinterpret_cast<HDC>(wParam), UseDarkMode());
         break;
 
     case WM_SETTINGCHANGE:
@@ -5943,9 +5943,9 @@ CASE_WM_CTLCOLOR_SET:
 
 
     case WM_NOTIFY: {
-        if (((LPNMHDR)(lParam))->idFrom == IDC_STYLELIST) {
+        if ((reinterpret_cast<LPNMHDR>(lParam))->idFrom == IDC_STYLELIST) {
 
-            switch (((LPNMHDR)(lParam))->code) {
+            switch ((reinterpret_cast<LPNMHDR>(lParam))->code) {
 
             case NM_DBLCLK:
                 SendWMCommand(hwnd, IDOK);
@@ -6016,7 +6016,7 @@ void Style_SelectLexerDlg(HWND hwnd)
 
     if (IsYesOkay(ThemedDialogBoxParam(Globals.hLngResContainer,
                   MAKEINTRESOURCE(IDD_MUI_STYLESELECT),
-                  GetParent(hwnd), Style_SelectLexerDlgProc, (LPARAM)&selectedLexer))) {
+                  GetParent(hwnd), Style_SelectLexerDlgProc, reinterpret_cast<LPARAM>(&selectedLexer)))) {
         Style_SetLexer(Globals.hwndEdit, selectedLexer);
     }
 }
