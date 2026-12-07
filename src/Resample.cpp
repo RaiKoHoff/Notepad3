@@ -36,7 +36,7 @@
 #define DEFAULT_CUBICCONVOLUTION_RADIUS 3.0
 
 /* Filter function type */
-typedef double (*PFN_FILTER)(double);
+using PFN_FILTER = double (*)(double);
 
 /* Core filters */
 static double _Lanczos8(double);

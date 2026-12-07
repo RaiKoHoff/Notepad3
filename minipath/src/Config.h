@@ -100,7 +100,7 @@ BOOL IniFileDelete(LPCWSTR lpFilePath, LPCWSTR lpSectionName, LPCWSTR lpKeyName,
 
 //  IniFileIterateSection():
 //
-typedef void (CALLBACK* IterSectionFunc_t)(LPCWSTR key, LPCWSTR value);
+using IterSectionFunc_t = void (CALLBACK*)(LPCWSTR key, LPCWSTR value);
 BOOL IniFileIterateSection(LPCWSTR lpFilePath, LPCWSTR lpSectionName, IterSectionFunc_t callBack);
 
 

@@ -550,7 +550,7 @@ bool Style_InsertThemesMenu(HMENU hMenuBar)
     GetLngString(IDM_THEMES_FACTORY_RESET, tchThemeName, COUNTOF(tchThemeName));
     GetLngString(IDM_THEMES_STD_CFG, Theme_Files[0].szName, COUNTOF(Theme_Files[0].szName));
     AppendMenu(hmenuThemes, MF_ENABLED | MF_STRING, IDM_THEMES_FACTORY_RESET, tchThemeName);
-    AppendMenu(hmenuThemes, MF_SEPARATOR, 0, 0);
+    AppendMenu(hmenuThemes, MF_SEPARATOR, 0, nullptr);
 
     UINT iMaxRID = 0;
     for (unsigned i = 0; i < ThemeItems_CountOf(); ++i) {
@@ -4502,7 +4502,7 @@ bool Style_SelectFont(HWND hwnd, LPWSTR lpszStyle, int cchStyle, LPCWSTR sLexerN
         }
         // HACK: to get the full font name instead of font family name
         // [see: Style_FontDialogHook() WM_INITDIALOG]
-        cf.lCustData = static_cast<LPARAM>(nullptr);
+        cf.lCustData = 0;
         ChooseFont(&cf);
     } else {
         if (!ChooseFont(&cf) || StrIsEmpty(lf.lfFaceName)) {
@@ -4611,7 +4611,7 @@ bool Style_SelectColor(HWND hwnd,bool bForeGround,LPWSTR lpszStyle,int cchStyle,
     // custom hook
     cc.Flags |= CC_ENABLEHOOK;
     cc.lpfnHook = reinterpret_cast<LPCCHOOKPROC>(ColorDialogHookProc);
-    cc.lCustData = reinterpret_cast<LPARAM>(nullptr);
+    cc.lCustData = 0;
 
     // Color.dlg resource template
     cc.Flags |= CC_ENABLETEMPLATE | CC_ENABLETEMPLATEHANDLE;
@@ -4929,7 +4929,7 @@ int Style_GetLexerIconId(PEDITLEXER plex)
     if (StringCchLen(pszFile, COUNTOF(pszFile)) < 3) {
         StringCchCat(pszFile, COUNTOF(pszFile), L"txt");
     }
-    SHFILEINFO shfi = { 0 };
+    SHFILEINFO shfi = {};
     SHGetFileInfo(pszFile,FILE_ATTRIBUTE_NORMAL,&shfi,sizeof(SHFILEINFO),
                   SHGFI_SMALLICON | SHGFI_SYSICONINDEX | SHGFI_USEFILEATTRIBUTES);
 
@@ -4947,7 +4947,7 @@ HTREEITEM Style_AddLexerToTreeView(HWND hwnd,PEDITLEXER plex)
 
     HTREEITEM hTreeNode;
 
-    TVINSERTSTRUCT tvis = { 0 };
+    TVINSERTSTRUCT tvis = {};
     tvis.hInsertAfter = TVI_LAST;
     tvis.item.mask = TVIF_TEXT | TVIF_IMAGE | TVIF_SELECTEDIMAGE | TVIF_PARAM;
 
@@ -5146,7 +5146,7 @@ INT_PTR CALLBACK Style_CustomizeSchemesDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
         hwndTV    = GetDlgItem(hwnd, IDC_STYLELIST);
         fDragging = false;
 
-        SHFILEINFO shfi = { 0 };
+        SHFILEINFO shfi = {};
 
         InitWindowCommon(hwndTV, true);
         InitTreeView(hwndTV);
@@ -5235,7 +5235,7 @@ INT_PTR CALLBACK Style_CustomizeSchemesDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
     case WM_DPICHANGED: {
         UINT const dpi = LOWORD(wParam);
 
-        SHFILEINFO shfi = { 0 };
+        SHFILEINFO shfi = {};
         UINT const flagIconSize = (dpi >= LargeIconDPI()) ? SHGFI_LARGEICON : SHGFI_SMALLICON;
         TreeView_SetImageList(hwndTV,
                               reinterpret_cast<HIMAGELIST>(SHGetFileInfoW(L"C:\\", FILE_ATTRIBUTE_DIRECTORY, &shfi, sizeof(SHFILEINFO),
@@ -5490,7 +5490,7 @@ CASE_WM_CTLCOLOR_SET:
         break;
 
     case WM_MOUSEMOVE: {
-        HTREEITEM htiTarget = { 0 };
+        HTREEITEM htiTarget = nullptr;
         TVHITTESTINFO tvht = {};
         if (fDragging && bIsStyleSelected) {
             LONG xCur = static_cast<LONG>(static_cast<short>(LOWORD(lParam)));
@@ -5835,7 +5835,7 @@ INT_PTR CALLBACK Style_SelectLexerDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPAR
         InitWindowCommon(hwndLV, true);
         InitListView(hwndLV);
 
-        SHFILEINFO shfi = { 0 };
+        SHFILEINFO shfi = {};
 
         UINT const flagIconSize = (dpi >= LargeIconDPI()) ? SHGFI_LARGEICON : SHGFI_SMALLICON;
         ListView_SetImageList(hwndLV,
@@ -5897,7 +5897,7 @@ INT_PTR CALLBACK Style_SelectLexerDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPAR
     case WM_DPICHANGED: {
         UINT const dpi = LOWORD(wParam);
         UpdateWindowLayoutForDPI(hwnd, reinterpret_cast<RECT*>(lParam), dpi);
-        SHFILEINFO shfi = { 0 };
+        SHFILEINFO shfi = {};
         UINT const flagIconSize = (dpi >= LargeIconDPI()) ? SHGFI_LARGEICON : SHGFI_SMALLICON;
         ListView_SetImageList(hwndLV,
             reinterpret_cast<HIMAGELIST>(SHGetFileInfo(L"C:\\", FILE_ATTRIBUTE_DIRECTORY,

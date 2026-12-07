@@ -58,8 +58,8 @@ int DirList_Fill(HWND hwnd,LPCWSTR lpszDir,DWORD grfFlags,LPCWSTR lpszFileSpec,b
 
 
 struct ListIconTask;
-typedef void (*ListIconLookup)(void* input, bool noFadeHidden, LVITEMW* result);
-typedef void (*ListIconFree)(void* input);
+using ListIconLookup = void (*)(void* input, bool noFadeHidden, LVITEMW* result);
+using ListIconFree = void (*)(void* input);
 
 ListIconTask* ListIconTask_Create(HWND list, bool noFadeHidden, ListIconLookup lookup, ListIconFree release);
 void ListIconTask_SetInput(ListIconTask* task, int index, void* input);

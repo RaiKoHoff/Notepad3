@@ -1534,7 +1534,7 @@ void CreateBars(HWND hwnd,HINSTANCE hInstance)
     hwndStatus = CreateWindowEx(
                      WS_EX_COMPOSITED,          // => double-buffering avoids flickering
                      STATUSCLASSNAME,           // name of status bar class
-                     reinterpret_cast<PCTSTR>(nullptr),              // no text when first created
+                     nullptr,              // no text when first created
                      dwStatusbarStyle,          // creates a visible child window
                      0, 0, 0, 0,                // ignores size and position
                      hwnd,                      // handle to parent window
@@ -1568,7 +1568,7 @@ void CreateBars(HWND hwnd,HINSTANCE hInstance)
     REBARINFO rbi;
     rbi.cbSize = sizeof(REBARINFO);
     rbi.fMask  = 0;
-    rbi.himl   = reinterpret_cast<HIMAGELIST>(nullptr);
+    rbi.himl   = nullptr;
     SendMessage(hwndReBar,RB_SETBARINFO,0,reinterpret_cast<LPARAM>(&rbi));
 
     REBARBANDINFO rbBand;
@@ -2129,7 +2129,7 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
                            nullptr);
 
         if (hFile != INVALID_HANDLE_VALUE) {
-            SHFILEINFO shfi = { 0 };
+            SHFILEINFO shfi = {};
 
             CloseHandle(hFile);
 
@@ -2567,7 +2567,7 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
 
 
     case IDM_VIEW_FINDTARGET:
-        ThemedDialogBoxParam(g_hLngResContainer,MAKEINTRESOURCE(IDD_FINDTARGET),hwnd,FindTargetDlgProc,reinterpret_cast<LPARAM>(nullptr));
+        ThemedDialogBoxParam(g_hLngResContainer,MAKEINTRESOURCE(IDD_FINDTARGET),hwnd,FindTargetDlgProc,0);
         break;
 
 
@@ -2728,7 +2728,7 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
 
 
     case ACC_SELECTTARGET:
-        ThemedDialogBoxParam(g_hLngResContainer,MAKEINTRESOURCE(IDD_FINDTARGET),hwnd,FindTargetDlgProc,reinterpret_cast<LPARAM>(nullptr));
+        ThemedDialogBoxParam(g_hLngResContainer,MAKEINTRESOURCE(IDD_FINDTARGET),hwnd,FindTargetDlgProc,0);
         break;
 
 
@@ -3482,7 +3482,7 @@ BOOL DisplayLnkFile(LPCWSTR pszLnkFile)
     if (!PathGetLnkPath(pszLnkFile,szTmp,COUNTOF(szTmp))) {
         // Select lnk-file if target is not available
         if (PathIsExistingFile(pszLnkFile)) {
-            SHFILEINFO shfi = { 0 };
+            SHFILEINFO shfi = {};
 
             lstrcpy(szTmp,pszLnkFile);
             PathCchRemoveFileSpec(szTmp, COUNTOF(szTmp));
@@ -3521,7 +3521,7 @@ BOOL DisplayLnkFile(LPCWSTR pszLnkFile)
 
         else { // dwAttr & FILE_ATTRIBUTE_DIRECTORY
             int  i;
-            SHFILEINFO  shfi = { 0 };
+            SHFILEINFO  shfi = {};
             LV_FINDINFO lvfi;
 
             // Current file is ShellLink, get dir and desc
@@ -3561,7 +3561,7 @@ BOOL DisplayLnkFile(LPCWSTR pszLnkFile)
     else {
         // Select lnk-file if target is not available
         if (PathIsExistingFile(pszLnkFile)) {
-            SHFILEINFO shfi = { 0 };
+            SHFILEINFO shfi = {};
 
             lstrcpy(szTmp,pszLnkFile);
             PathCchRemoveFileSpec(szTmp, COUNTOF(szTmp));
@@ -3653,7 +3653,7 @@ BOOL ActivatePrevInst()
                 cds.lpData = lpPathArg;
 
                 // Send lpPathArg to previous instance
-                SendMessage(hwnd,WM_COPYDATA,reinterpret_cast<WPARAM>(nullptr),reinterpret_cast<LPARAM>(&cds));
+                SendMessage(hwnd,WM_COPYDATA,0,reinterpret_cast<LPARAM>(&cds));
 
                 GlobalFree(lpPathArg);
             }
@@ -3796,7 +3796,7 @@ void LaunchTarget(LPCWSTR lpFileName,BOOL bOpenNew)
     LoadTargetParamsOnce();
 
     if ((eUseTargetApplication == UTA_DEFINE_TARGET) || ((eUseTargetApplication != UTA_UNDEFINED) && StrIsEmpty(szTargetApplication))) {
-        ThemedDialogBoxParam(g_hLngResContainer,MAKEINTRESOURCE(IDD_FINDTARGET),hwndMain,FindTargetDlgProc,reinterpret_cast<LPARAM>(nullptr));
+        ThemedDialogBoxParam(g_hLngResContainer,MAKEINTRESOURCE(IDD_FINDTARGET),hwndMain,FindTargetDlgProc,0);
         return;
     }
 

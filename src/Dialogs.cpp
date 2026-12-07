@@ -2418,7 +2418,7 @@ static void FileMRULookupIcon(void* input, bool noFadeHidden, LVITEMW* result)
 {
     LPCWSTR const path = static_cast<std::wstring*>(input)->c_str();
     bool const unc = Path_IsValidUNCPath(path);
-    SHFILEINFO info = { 0 };
+    SHFILEINFO info = {};
     UINT flags = SHGFI_SMALLICON | SHGFI_SYSICONINDEX;
     DWORD_PTR imageList;
     if (unc || !IsExistingFile(Path_GetFileAttributesPath(path))) {
@@ -2757,7 +2757,7 @@ static void _FileMRU_UpdateView(HWND hwnd, HWND hwndLV)
     }
 
     if (error == ERROR_SUCCESS) {
-        SHFILEINFO shfi = { 0 };
+        SHFILEINFO shfi = {};
         SHGetFileInfo(L"Icon", FILE_ATTRIBUTE_NORMAL, &shfi, sizeof(SHFILEINFO),
                       SHGFI_SMALLICON | SHGFI_SYSICONINDEX | SHGFI_USEFILEATTRIBUTES);
         if (data->closed || data->generation != generation) { return; }
@@ -2909,7 +2909,7 @@ static INT_PTR CALLBACK FileMRUDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, LPAR
 
         ResizeDlg_Init(hwnd, Settings.FileMRUDlgSizeX, Settings.FileMRUDlgSizeY, IDC_RESIZEGRIP);
 
-        SHFILEINFO shfi = { 0 };
+        SHFILEINFO shfi = {};
         WCHAR emptyColumn[] = L"";
         LVCOLUMN lvc = { LVCF_FMT | LVCF_TEXT, LVCFMT_LEFT, 0, emptyColumn, -1, 0, 0, 0 };
 
@@ -6332,7 +6332,7 @@ struct RESIZEDLG {
 };
 using PRESIZEDLG = RESIZEDLG*;
 
-typedef const RESIZEDLG* LPCRESIZEDLG;
+using LPCRESIZEDLG = const RESIZEDLG*;
 
 void ResizeDlg_InitEx(HWND hwnd, int cxFrame, int cyFrame, int nIdGrip, RSZ_DLG_DIR iDirection)
 {
@@ -6611,7 +6611,7 @@ void MakeBitmapButton(HWND hwnd, int nCtrlId, WORD uBmpId, int width, int height
     hBmp         = ResampleImageBitmap(hwnd, hBmp, width, height);
 
     HIMAGELIST himlOld = nullptr;
-    BUTTON_IMAGELIST bi = { 0 };
+    BUTTON_IMAGELIST bi = {};
     if (SendMessage(hwndCtrl, BCM_GETIMAGELIST, 0, reinterpret_cast<LPARAM>(&bi))) {
         himlOld = bi.himl;
     }
@@ -6643,7 +6643,7 @@ void MakeColorPickButton(HWND hwnd, int nCtrlId, HINSTANCE hInstance, COLORREF c
     HIMAGELIST himlOld = nullptr;
     COLORMAP colormap[2] = { {0,0}, {0,0} };
 
-    BUTTON_IMAGELIST bi = { 0 };
+    BUTTON_IMAGELIST bi = {};
     if (SendMessage(hwndCtl, BCM_GETIMAGELIST, 0, reinterpret_cast<LPARAM>(&bi))) {
         himlOld = bi.himl;
     }
@@ -6696,7 +6696,7 @@ void MakeColorPickButton(HWND hwnd, int nCtrlId, HINSTANCE hInstance, COLORREF c
 void DeleteBitmapButton(HWND hwnd, int nCtrlId)
 {
     HWND const hwndCtl = GetDlgItem(hwnd, nCtrlId);
-    BUTTON_IMAGELIST bi = { 0 };
+    BUTTON_IMAGELIST bi = {};
     if (SendMessage(hwndCtl, BCM_GETIMAGELIST, 0, reinterpret_cast<LPARAM>(&bi))) {
         ImageList_Destroy(bi.himl);
     }

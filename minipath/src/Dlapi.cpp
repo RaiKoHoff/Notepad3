@@ -63,8 +63,8 @@ static const WCHAR *pDirListProp = L"DirListData";
 //
 BOOL DirList_Init(HWND hwnd,LPCWSTR pszHeader)
 {
-    HIMAGELIST hil = { 0 };
-    SHFILEINFO shfi = { 0 };
+    HIMAGELIST hil = nullptr;
+    SHFILEINFO shfi = {};
 
     // Allocate DirListData Property
     LPDLDATA lpdl = static_cast<LPDLDATA>(GlobalAlloc(GPTR,sizeof(DLDATA)));
@@ -237,7 +237,7 @@ int DirList_Fill(HWND hwnd,LPCWSTR lpszDir,DWORD grfFlags,LPCWSTR lpszFileSpec,
     ULONG dwAttributes = 0;
 
     DL_FILTER dlf;
-    SHFILEINFO shfi = { 0 };
+    SHFILEINFO shfi = {};
 
     LPDLDATA lpdl = static_cast<LPDLDATA>(GetProp(hwnd,pDirListProp));
 
@@ -455,7 +455,7 @@ void WINAPIV DirList_IconThread(LPVOID lpParam)
         lvi.mask  = LVIF_PARAM;
         if (ListView_GetItem(hwnd,&lvi)) {
 
-            SHFILEINFO shfi = { 0 };
+            SHFILEINFO shfi = {};
             PIDLIST_ABSOLUTE pidl;
             DWORD dwAttributes = SFGAO_LINK | SFGAO_SHARE;
 
@@ -974,7 +974,7 @@ BOOL DirList_SelectItem(HWND hwnd,LPCWSTR lpszDisplayName,LPCWSTR lpszFullPath)
 #define LVIS_FLAGS LVIS_SELECTED|LVIS_FOCUSED
 
     WCHAR szShortPath[MAX_PATH];
-    SHFILEINFO  shfi = { 0 };
+    SHFILEINFO  shfi = {};
 
     LV_FINDINFO lvfi;
     DLITEM dli;
@@ -1126,7 +1126,7 @@ BOOL DriveBox_Init(HWND hwnd)
     SendMessage(hwnd, CBEM_SETWINDOWTHEME, 0, reinterpret_cast<LPARAM>(L"Explorer"));
     SendMessage(hwnd, CB_SETEXTENDEDUI, TRUE, 0);
 
-    SHFILEINFO shfi = { 0 };
+    SHFILEINFO shfi = {};
     HIMAGELIST const himl = reinterpret_cast<HIMAGELIST>(SHGetFileInfo(L"C:\\", 0, &shfi, sizeof(SHFILEINFO), SHGFI_SMALLICON | SHGFI_SYSICONINDEX));
     //HIMAGELIST const himl = (HIMAGELIST)SHGetFileInfo(L"C:\\", 0, &shfi, sizeof(SHFILEINFO), SHGFI_LARGEICON | SHGFI_SYSICONINDEX);
     SendMessage(hwnd, CBEM_SETIMAGELIST, 0, reinterpret_cast<LPARAM>(himl));
@@ -1486,7 +1486,7 @@ LRESULT DriveBox_GetDispInfo(HWND hwnd,LPARAM lParam)
 
     NMCOMBOBOXEX *lpnmcbe;
     LPDC_ITEMDATA lpdcid;
-    SHFILEINFO shfi = { 0 };
+    SHFILEINFO shfi = {};
     WCHAR szTemp[256];
 
     lpnmcbe = reinterpret_cast<NMCOMBOBOXEX*>(lParam);

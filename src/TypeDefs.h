@@ -85,10 +85,10 @@
 ///#define DOCPOSFMTA "%i"
 ///#define DOCPOSFMTW L"%i"
 
-typedef Sci_Position   DocPos;
-typedef Sci_PositionU  DocPosU;
-typedef Sci_PositionCR DocPosCR;
-typedef DocPos         DocLn;   // Sci::Line
+using DocPos = Sci_Position;
+using DocPosU = Sci_PositionU;
+using DocPosCR = Sci_PositionCR;
+using DocLn = DocPos;   // Sci::Line
 #define DOCPOSFMTA "%ti"
 #define DOCPOSFMTW L"%ti"
 #define DOCMODDIFYD L"* "
@@ -97,7 +97,7 @@ typedef DocPos         DocLn;   // Sci::Line
 // --------------------------------------------------------------------------
 
 //typedef intptr_t cpi_enc_t;
-typedef int cpi_enc_t;
+using cpi_enc_t = int;
 
 struct WININFO {
 
@@ -136,7 +136,7 @@ extern WININFO g_DefWinInfo;
 // ----------------------------------------------------------------------------
 // see windef.h  and wingdi.h
 //::typedef DWORD COLORREF;
-typedef COLORREF COLORALPHAREF;
+using COLORALPHAREF = COLORREF;
 // typedef unsigned __int32 COLORALPHAREF; //: warning(C4057) different base types
 //::#define RGB(r, g, b) ((COLORREF)(((BYTE)(r) | ((WORD)((BYTE)(g)) << 8)) | (((DWORD)(BYTE)(b)) << 16)))
 #define ARGB(a, r, g, b) ((COLORALPHAREF)(((BYTE)(((r)&0xff)) | ((WORD)((BYTE)((g)&0xff)) << 8)) | (((DWORD)(BYTE)((b)&0xff)) << 16) | (((DWORD)(BYTE)((a)&0xff)) << 24)))
@@ -223,7 +223,7 @@ enum ZOOM_TOOLTIP_POSITION {
 
 //==== Statusbar ==============================================================
 
-typedef WCHAR prefix_t[MICRO_BUFFER];
+using prefix_t = WCHAR[MICRO_BUFFER];
 
 enum STATUS_SECTOR_T {
 
@@ -303,7 +303,7 @@ struct EDITFINDREPLACE {
 };
 using LPEDITFINDREPLACE = EDITFINDREPLACE*;
 
-typedef const EDITFINDREPLACE* const CLPCEDITFINDREPLACE;
+using CLPCEDITFINDREPLACE = const EDITFINDREPLACE* const;
 
 #define INIT_EFR_DATA  { 0, false, false, false, false, false, false, false, true, false, true, nullptr, {}, {} }
 

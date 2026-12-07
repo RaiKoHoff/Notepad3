@@ -3847,7 +3847,7 @@ void CreateBars(HWND hwnd, HINSTANCE hInstance)
 
     REBARINFO rbi = { sizeof(REBARINFO) };
     //rbi.fMask  = 0;
-    rbi.himl   = reinterpret_cast<HIMAGELIST>(nullptr);
+    rbi.himl   = nullptr;
     SendMessage(Globals.hwndRebar, RB_SETBARINFO, 0, reinterpret_cast<LPARAM>(&rbi));
 
     RECT rc = { 0, 0, 0, 0 };
@@ -3894,7 +3894,7 @@ void CreateBars(HWND hwnd, HINSTANCE hInstance)
         WS_EX_COMPOSITED,     // => double-buffering avoids flickering
 #endif
         STATUSCLASSNAME,      // name of status bar class
-        reinterpret_cast<PCTSTR>(nullptr),         // no text when first created
+        nullptr,         // no text when first created
         dwStatusbarStyle,     // creates a visible child window
         0, 0, 0, 0,           // ignores size and position
         hwnd,                 // handle to parent window
@@ -8494,7 +8494,7 @@ static bool _HandleHelpCommands(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lPar
     switch (iLoWParam) {
 
     case IDM_HELP_ONLINEDOCUMENTATION:
-        ShellExecute(0, 0, ONLINE_HELP_WEBSITE, 0, 0, SW_SHOW);
+        ShellExecute(nullptr, nullptr, ONLINE_HELP_WEBSITE, nullptr, nullptr, SW_SHOW);
         break;
 
     case IDM_HELP_ABOUT: {
@@ -11805,7 +11805,7 @@ static void  _UpdateToolbarDelayed()
 //  vSectionWidth[] must be pre-filled with -1
 //
 #define txtWidth 80
-typedef WCHAR sectionTxt_t[txtWidth];
+using sectionTxt_t = WCHAR[txtWidth];
 
 static void  _CalculateStatusbarSections(int vSectionWidth[], sectionTxt_t tchStatusBar[], bool* bIsUpdNeeded)
 {
@@ -13732,7 +13732,7 @@ bool ActivatePrevInst(const bool bSetForground)
                 cds.cbData = static_cast<DWORD>(SizeOfMem(params));
                 cds.lpData = params;
 
-                SendMessage(hwnd,WM_COPYDATA,reinterpret_cast<WPARAM>(nullptr),reinterpret_cast<LPARAM>(&cds));
+                SendMessage(hwnd,WM_COPYDATA,0,reinterpret_cast<LPARAM>(&cds));
                 FreeMem(params);
                 params = nullptr;
 
@@ -13821,7 +13821,7 @@ bool ActivatePrevInst(const bool bSetForground)
                 cds.cbData = static_cast<DWORD>(SizeOfMem(params));
                 cds.lpData = params;
 
-                SendMessage(hwnd,WM_COPYDATA,reinterpret_cast<WPARAM>(nullptr),reinterpret_cast<LPARAM>(&cds));
+                SendMessage(hwnd,WM_COPYDATA,0,reinterpret_cast<LPARAM>(&cds));
                 FreeMem(params);
                 params = nullptr;
                 s_argFilePath.clear();
@@ -13971,7 +13971,7 @@ bool RelaunchMultiInst()
             s_fileList[i].clear();
 
             STARTUPINFO si = { sizeof(STARTUPINFO) };
-            PROCESS_INFORMATION pi = { 0 };
+            PROCESS_INFORMATION pi = {};
             CreateProcessW(nullptr, command.data(), nullptr, nullptr, false, CREATE_NEW_PROCESS_GROUP, nullptr, Paths.WorkingDirectory.c_str(), &si, &pi);
             //~WaitForSingleObject(pi.hProcess, INFINITE);
             WaitForSingleObject(pi.hProcess, 125); // pause 125ms to start next

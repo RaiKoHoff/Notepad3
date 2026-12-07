@@ -229,7 +229,7 @@ bool DirList_Init(HWND hwnd,LPCWSTR pszHeader)
         return false;
     }
     // Add Imagelists
-    SHFILEINFO shfi = { 0 };
+    SHFILEINFO shfi = {};
     HIMAGELIST hil = reinterpret_cast<HIMAGELIST>(SHGetFileInfo(L"C:\\", FILE_ATTRIBUTE_DIRECTORY, &shfi, sizeof(SHFILEINFO),
                                                 SHGFI_SMALLICON | SHGFI_SYSICONINDEX | SHGFI_USEFILEATTRIBUTES));
     ListView_SetImageList(hwnd, hil, LVSIL_SMALL);
@@ -317,7 +317,7 @@ int DirList_Fill(HWND hwnd,LPCWSTR lpszDir,DWORD grfFlags,LPCWSTR lpszFileSpec,
     }
 
     // Initialize default icons
-    SHFILEINFO shfi = { 0 };
+    SHFILEINFO shfi = {};
     SHGetFileInfo(L"Icon",FILE_ATTRIBUTE_DIRECTORY,&shfi,sizeof(SHFILEINFO),
                   SHGFI_USEFILEATTRIBUTES | SHGFI_SMALLICON | SHGFI_SYSICONINDEX);
     lpdl->iDefIconFolder = shfi.iIcon;
@@ -515,7 +515,7 @@ static void DirList_LookupIcon(void* input, bool noFadeHidden, LVITEMW* result)
         folder->Release();
     }
     if (!(result->mask & LVIF_IMAGE)) {
-        SHFILEINFO info = { 0 };
+        SHFILEINFO info = {};
         if (SHGetFileInfo(reinterpret_cast<LPCWSTR>(absolute), 0, &info, sizeof(info),
                           SHGFI_PIDL | SHGFI_SYSICONINDEX | SHGFI_SMALLICON)) {
             result->iImage = info.iIcon;

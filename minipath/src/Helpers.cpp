@@ -1222,7 +1222,7 @@ HDDEDATA CALLBACK DdeCallback(UINT uType, UINT uFmt, HCONV hconv, HSZ hsz1, HSZ 
         return reinterpret_cast<HDDEDATA>(DDE_FACK);
 
     default:
-        return reinterpret_cast<HDDEDATA>(nullptr);
+        return nullptr;
     }
     UNUSED(uFmt);
     UNUSED(hconv);
@@ -1266,7 +1266,7 @@ BOOL ExecDDECommand(LPCWSTR lpszCmdLine,
             hConv = DdeConnect(idInst, hszService, hszTopic, nullptr);
             if (hConv) {
                 DdeClientTransaction(reinterpret_cast<LPBYTE>(lpszURLExec),static_cast<DWORD>(sizeof(WCHAR)*(wcslen(lpszURLExec) + 1)),
-                                     hConv, 0, 0, XTYP_EXECUTE, TIMEOUT_ASYNC, nullptr);
+                                     hConv, nullptr, 0, XTYP_EXECUTE, TIMEOUT_ASYNC, nullptr);
                 DdeDisconnect(hConv);
             } else {
                 bSuccess = FALSE;

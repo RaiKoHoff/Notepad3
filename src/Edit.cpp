@@ -5617,8 +5617,8 @@ struct SORTLINE {
     wchar_t* pwszSortEntry;
 };
 
-typedef int (*FNSTRCMP)(const wchar_t*, const wchar_t*);
-typedef int (*FNSTRLOGCMP)(const wchar_t*, const wchar_t*);
+using FNSTRCMP = int (*)(const wchar_t*, const wchar_t*);
+using FNSTRLOGCMP = int (*)(const wchar_t*, const wchar_t*);
 
 // ----------------------------------------------------------------------------
 
@@ -7468,7 +7468,7 @@ CASE_WM_CTLCOLOR_SET:
 //
 bool EditInsertTagDlg(HWND hwnd, PENCLOSESELDATA pEnclData, UINT* pRepeat)
 {
-    TAGSDATA data = { 0 };
+    TAGSDATA data = {};
     data.pwsz1 = pEnclData->pwsz1;
     data.pwsz2 = pEnclData->pwsz2;
     data.repeat = 1;

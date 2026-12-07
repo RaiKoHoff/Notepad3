@@ -1677,7 +1677,7 @@ BOOL RenameFileDlg(HWND hwnd)
         StringCchCopy(tchDestination, COUNTOF(tchDestination), szFullDestination);
 
         if (SHFileOperation(&shfos) == 0) { // success, select renamed item
-            SHFILEINFO shfi = { 0 };
+            SHFILEINFO shfi = {};
             // refresh directory view
             SendMessage(hwnd,WM_COMMAND,MAKELONG(IDM_VIEW_UPDATE,1),0);
             // get new display name
