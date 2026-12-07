@@ -175,7 +175,7 @@ BOOL GetDirectory2(HWND hwndParent,int iTitle,LPWSTR pszFolder,const KNOWNFOLDER
 //
 extern HWND hwndDirList;
 
-INT_PTR CALLBACK RunDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
+INT_PTR CALLBACK RunDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) noexcept
 {
 
     switch(umsg) {
@@ -381,7 +381,7 @@ INT_PTR RunDlg(HWND hwnd)
 
 extern HISTORY g_mHistory;
 
-INT_PTR CALLBACK GotoDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
+INT_PTR CALLBACK GotoDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) noexcept
 {
 
     static int cxClient;
@@ -574,7 +574,7 @@ INT_PTR GotoDlg(HWND hwnd)
 //
 //  AboutDlgProc()
 //
-INT_PTR CALLBACK AboutDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
+INT_PTR CALLBACK AboutDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) noexcept
 {
     static HFONT hFontTitle;
 
@@ -668,7 +668,7 @@ INT_PTR CALLBACK AboutDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
 //
 extern WCHAR g_wchIniFile[MAX_PATH];
 
-INT_PTR CALLBACK GeneralPageProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
+INT_PTR CALLBACK GeneralPageProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) noexcept
 {
 
     switch (umsg) {
@@ -789,7 +789,7 @@ INT_PTR CALLBACK GeneralPageProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam
 //  AdvancedPageProc
 //
 //
-INT_PTR CALLBACK AdvancedPageProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
+INT_PTR CALLBACK AdvancedPageProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) noexcept
 {
 
     switch (umsg) {
@@ -939,7 +939,7 @@ INT_PTR CALLBACK AdvancedPageProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lPara
 //
 //
 
-INT_PTR CALLBACK ItemsPageProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
+INT_PTR CALLBACK ItemsPageProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) noexcept
 {
 
     static BOOL m_bDefCrNoFilt;
@@ -1112,7 +1112,7 @@ INT_PTR CALLBACK ItemsPageProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
 //  ProgPageProc
 //
 //
-INT_PTR CALLBACK ProgPageProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
+INT_PTR CALLBACK ProgPageProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) noexcept
 {
 
     switch (umsg) {
@@ -1419,7 +1419,7 @@ static void CALLBACK _AppendFilterMenu(LPCWSTR pszFilterName, LPCWSTR pszFilterV
 }
 
 
-INT_PTR CALLBACK GetFilterDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
+INT_PTR CALLBACK GetFilterDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) noexcept
 {
 
     switch(umsg) {
@@ -1571,7 +1571,7 @@ typedef struct tagFILEOPDLGDATA {
 //  RenameFileDlgProc()
 //
 //
-INT_PTR CALLBACK RenameFileDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
+INT_PTR CALLBACK RenameFileDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) noexcept
 {
 
     switch(umsg) {
@@ -1700,7 +1700,7 @@ BOOL RenameFileDlg(HWND hwnd)
 //  CopyMoveDlgProc()
 //
 //
-INT_PTR CALLBACK CopyMoveDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
+INT_PTR CALLBACK CopyMoveDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) noexcept
 {
 
     static int cxClient;
@@ -1991,7 +1991,7 @@ BOOL CopyMoveDlg(HWND hwnd,UINT *wFunc)
 
 extern int flagNoFadeHidden;
 
-INT_PTR CALLBACK OpenWithDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
+INT_PTR CALLBACK OpenWithDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) noexcept
 {
 
     static int cxClient;
@@ -2290,7 +2290,7 @@ BOOL OpenWithDlg(HWND hwnd,LPDLITEM lpdliParam)
 //  NewDirDlgProc()
 //
 //
-INT_PTR CALLBACK NewDirDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
+INT_PTR CALLBACK NewDirDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) noexcept
 {
 
     switch(umsg) {
@@ -2375,7 +2375,7 @@ BOOL NewDirDlg(HWND hwnd,LPWSTR pszNewDir)
 //
 extern int flagPortableMyDocs;
 
-INT_PTR CALLBACK FindWinDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
+INT_PTR CALLBACK FindWinDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) noexcept
 {
 
     static WCHAR *pTargetWndClassBuf;
@@ -2529,7 +2529,7 @@ extern WCHAR szDDEApp[256];
 extern WCHAR szDDETopic[256];
 
 
-INT_PTR CALLBACK FindTargetDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
+INT_PTR CALLBACK FindTargetDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) noexcept
 {
 
     static WCHAR szTargetWndClass[256] = { L'\0' };

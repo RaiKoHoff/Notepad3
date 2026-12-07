@@ -6715,7 +6715,7 @@ void EditMatchBrace(HWND hwnd)
 //
 //  EditLinenumDlgProc()
 //
-static INT_PTR CALLBACK EditLinenumDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
+static INT_PTR CALLBACK EditLinenumDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) noexcept
 {
     UNREFERENCED_PARAMETER(lParam);
 
@@ -6889,7 +6889,7 @@ bool EditLinenumDlg(HWND hwnd)
 //            IDC_MODLNS_CNTLN0_CANONIC 204
 //            IDC_MODLNS_CNTLN0_ZEROFLD 205
 
-static INT_PTR CALLBACK EditModifyLinesDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam)
+static INT_PTR CALLBACK EditModifyLinesDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam) noexcept
 {
 
     static PENCLOSESELDATA pData;
@@ -7138,7 +7138,7 @@ bool EditModifyLinesDlg(HWND hwnd, PENCLOSESELDATA pEnclData)
 //            103 Radio Button
 //            104 Radio Button
 //
-static INT_PTR CALLBACK EditAlignDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
+static INT_PTR CALLBACK EditAlignDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) noexcept
 {
     static int *piAlignMode;
     switch(umsg) {
@@ -7250,7 +7250,7 @@ bool EditAlignDlg(HWND hwnd,int *piAlignMode)
 //  Controls: 100 Input
 //            101 Input
 //
-static INT_PTR CALLBACK EditEncloseSelectionDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam)
+static INT_PTR CALLBACK EditEncloseSelectionDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam) noexcept
 {
     static PENCLOSESELDATA pData;
 
@@ -7359,7 +7359,7 @@ typedef struct _tagsdata {
 } TAGSDATA, *PTAGSDATA;
 
 
-static INT_PTR CALLBACK EditInsertTagDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
+static INT_PTR CALLBACK EditInsertTagDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) noexcept
 {
     static PTAGSDATA pData;
 
@@ -7537,7 +7537,7 @@ bool EditInsertTagDlg(HWND hwnd, PENCLOSESELDATA pEnclData, UINT* pRepeat)
 //  Controls: 100-102 Radio Button
 //            103-109 Check Box
 //
-static INT_PTR CALLBACK EditSortDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
+static INT_PTR CALLBACK EditSortDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) noexcept
 {
     static int* piSortFlags;
 

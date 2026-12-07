@@ -345,7 +345,7 @@ static void  _MQ_AppendCmd(CmdMessageQueue_t* const pMsgQCmd, int cycles)
 // called by MarkAll Timer
 //
 // TIMERPROC
-static void CALLBACK MQ_ExecuteNext(HWND hwnd, UINT uMsg, UINT_PTR idEvent, DWORD dwTime)
+static void CALLBACK MQ_ExecuteNext(HWND hwnd, UINT uMsg, UINT_PTR idEvent, DWORD dwTime) noexcept
 {
     UNREFERENCED_PARAMETER(hwnd);    // must be main wnd
     UNREFERENCED_PARAMETER(uMsg);    // must be WM_TIMER
@@ -633,9 +633,6 @@ static LPCWSTR _EditGetFindStrg(HWND hwnd, const LPEDITFINDREPLACE lpefr, bool b
         s_currentFindPattern.swap(current);
 
         if (lpefr->bWildcardSearch) {
-            if (find.size() > (find.max_size() - 3) / 2) {
-                throw std::length_error("find pattern too long");
-            }
             size_t const capacity = max_s((find.size() * 2) + 2, static_cast<size_t>(FNDRPL_BUFFER)) + 1;
             find.resize(capacity, L'\0');
             if (!_EscapeWildcards(find.data(), find.size(), lpefr)) {
@@ -857,7 +854,7 @@ static bool s_SaveMarkMatchVisible = false;
 //  EM_REPLACESEL inserts multi-line clipboard text unchanged.
 //
 static LRESULT CALLBACK EditBoxForPasteFixes(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam,
-                                             UINT_PTR uIdSubclass, DWORD_PTR dwRefData)
+                                             UINT_PTR uIdSubclass, DWORD_PTR dwRefData) noexcept
 {
     UNREFERENCED_PARAMETER(dwRefData);
 
@@ -973,7 +970,7 @@ static WCHAR s_wchBufIn[FNDRPL_BUFFER] = { L'\0' }; // tmp working buffer
 static WCHAR s_wchBufOut[FNDRPL_BUFFER] = { L'\0' }; // tmp working buffer
 
 
-static INT_PTR CALLBACK EditFindReplaceDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam)
+static INT_PTR CALLBACK EditFindReplaceDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam) noexcept
 {
     static LPEDITFINDREPLACE s_pEfrData = NULL;
 

@@ -780,7 +780,7 @@ bool VerifyContrast(COLORREF cr1,COLORREF cr2)
 //  IsFontAvailable()
 //  Test if a certain font is installed on the system
 //
-static int CALLBACK EnumFontFamExProcFound(CONST LOGFONT *plf, CONST TEXTMETRIC *ptm, DWORD FontType, LPARAM lParam) {
+static int CALLBACK EnumFontFamExProcFound(CONST LOGFONT *plf, CONST TEXTMETRIC *ptm, DWORD FontType, LPARAM lParam) noexcept {
 
     UNREFERENCED_PARAMETER(plf);
     UNREFERENCED_PARAMETER(ptm);

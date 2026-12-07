@@ -52,7 +52,7 @@ struct ListIconTask {
 };
 
 static constexpr UINT WM_LISTICONSREADY = WM_APP + 1;
-static LRESULT CALLBACK ListIconSubclass(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam, UINT_PTR id, DWORD_PTR data);
+static LRESULT CALLBACK ListIconSubclass(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam, UINT_PTR id, DWORD_PTR data) noexcept;
 
 static ListIconTask* ListIconTask_Current(HWND list)
 {
@@ -83,7 +83,7 @@ void ListIconTask_Cancel(HWND list)
     }
 }
 
-static LRESULT CALLBACK ListIconSubclass(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam, UINT_PTR, DWORD_PTR data)
+static LRESULT CALLBACK ListIconSubclass(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam, UINT_PTR, DWORD_PTR data) noexcept
 {
     if (msg == WM_NCDESTROY) {
         ListIconTask_Cancel(hwnd);
@@ -135,7 +135,7 @@ void ListIconTask_SetInput(ListIconTask* task, int index, void* input)
     task->entries[index].input = input;
 }
 
-static unsigned int WINAPI ListIconTask_Run(LPVOID parameter)
+static unsigned int WINAPI ListIconTask_Run(LPVOID parameter) noexcept
 {
     auto* const task = static_cast<ListIconTask*>(parameter);
     HRESULT const com = CoInitializeEx(NULL, COINIT_APARTMENTTHREADED | COINIT_SPEED_OVER_MEMORY);
@@ -609,7 +609,7 @@ bool DirList_DeleteItem(HWND hwnd,LPARAM lParam)
 //
 //  Compares two list items
 //
-int CALLBACK DirList_CompareProcFw(LPARAM lp1,LPARAM lp2,LPARAM lFlags)
+int CALLBACK DirList_CompareProcFw(LPARAM lp1,LPARAM lp2,LPARAM lFlags) noexcept
 {
     LPLV_ITEMDATA lplvid1 = (LPLV_ITEMDATA)lp1;
     LPLV_ITEMDATA lplvid2 = (LPLV_ITEMDATA)lp2;
@@ -629,7 +629,7 @@ int CALLBACK DirList_CompareProcFw(LPARAM lp1,LPARAM lp2,LPARAM lFlags)
     return result;
 }
 
-int CALLBACK DirList_CompareProcRw(LPARAM lp1,LPARAM lp2,LPARAM lFlags)
+int CALLBACK DirList_CompareProcRw(LPARAM lp1,LPARAM lp2,LPARAM lFlags) noexcept
 {
     LPLV_ITEMDATA lplvid1 = (LPLV_ITEMDATA)lp1;
     LPLV_ITEMDATA lplvid2 = (LPLV_ITEMDATA)lp2;

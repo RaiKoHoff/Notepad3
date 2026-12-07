@@ -133,7 +133,7 @@ static int _InfoBoxLng_GetDefaultBtnId(UINT uType)
     }
 }
 
-static INT_PTR CALLBACK _InfoBoxLngDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam)
+static INT_PTR CALLBACK _InfoBoxLngDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam) noexcept
 {
     static HICON   hBoxIcon = NULL;
     static UINT dpi = USER_DEFAULT_SCREEN_DPI;
@@ -930,7 +930,7 @@ typedef struct tagHELPDLG_PARAM {
     LPCWSTR pszBody;
 } HELPDLG_PARAM, *LPHELPDLG_PARAM;
 
-static INT_PTR CALLBACK _HelpDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam)
+static INT_PTR CALLBACK _HelpDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam) noexcept
 {
     switch (umsg) {
     case WM_INITDIALOG: {
@@ -1106,7 +1106,7 @@ static DWORD CALLBACK _LoadRtfCallback(
     LPBYTE pbBuff,       // (in) pointer to the destination buffer
     LONG cb,             // (in) size in bytes of the destination buffer
     LONG FAR* pcb        // (out) number of bytes transfered
-)
+) noexcept
 {
     LPSTR* pstr = (LPSTR*)dwCookie;
     LONG const len = (LONG)StringCchLenA(*pstr,0);
@@ -1130,7 +1130,7 @@ static DWORD CALLBACK _LoadRtfCallback(
 //
 //  AboutDlgProc()
 //
-INT_PTR CALLBACK AboutDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam)
+INT_PTR CALLBACK AboutDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam) noexcept
 {
     static HFONT hVersionFont = NULL;
     static char pAboutResource[8192] = { '\0' };
@@ -1534,7 +1534,7 @@ static void _GetParentDirText(std::wstring& path)
 //
 //  RunDlgProc()
 //
-static INT_PTR CALLBACK RunDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam)
+static INT_PTR CALLBACK RunDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam) noexcept
 {
     switch (umsg) {
     case WM_INITDIALOG: {
@@ -1812,7 +1812,7 @@ static bool _BrowseDirectorySetting(HWND hwnd, LPCWSTR title, std::wstring& dire
     return false;
 }
 
-static INT_PTR CALLBACK OpenWithDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
+static INT_PTR CALLBACK OpenWithDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) noexcept
 {
     static HWND hwndLV = NULL;
 
@@ -2066,7 +2066,7 @@ bool OpenWithDlg(HWND hwnd, LPCWSTR lpstrFile)
 //
 //  FavoritesDlgProc()
 //
-static INT_PTR CALLBACK FavoritesDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
+static INT_PTR CALLBACK FavoritesDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) noexcept
 {
     static HWND hwndLV = NULL;
 
@@ -2302,7 +2302,7 @@ bool FavoritesDlg(HWND hwnd, std::wstring& path)
 //
 //  Controls: IDC_ADDFAV_FILES Edit
 //
-static INT_PTR CALLBACK AddToFavDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam)
+static INT_PTR CALLBACK AddToFavDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam) noexcept
 {
     switch (umsg) {
 
@@ -2958,7 +2958,7 @@ static void _FileMRU_HandleSelection(HWND hwnd, HWND hwndLV, UINT command)
 }
 
 
-static INT_PTR CALLBACK FileMRUDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam)
+static INT_PTR CALLBACK FileMRUDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam) noexcept
 {
     FileMRUDialogData* const data = (umsg == WM_INITDIALOG)
         ? reinterpret_cast<FileMRUDialogData*>(lParam) : _FileMRU_Data(hwnd);
@@ -3263,7 +3263,7 @@ bool FileMRUDlg(HWND hwnd, std::wstring& filePath)
 //            IDC_CHECK_BOX_B Check Box    (Monitoring Log)
 //
 
-static INT_PTR CALLBACK ChangeNotifyDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam)
+static INT_PTR CALLBACK ChangeNotifyDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam) noexcept
 {
     static FILE_WATCHING_MODE s_FWM = FWM_NO_INIT;
     static bool s_wasMonitoring = false;
@@ -3488,7 +3488,7 @@ bool ChangeNotifyDlg(HWND hwnd)
 //
 //  Controls: Edit IDC_COLUMNWRAP
 //
-static INT_PTR CALLBACK ColumnWrapDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam)
+static INT_PTR CALLBACK ColumnWrapDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam) noexcept
 {
     switch (umsg) {
     case WM_INITDIALOG: {
@@ -3609,7 +3609,7 @@ bool ColumnWrapDlg(HWND hwnd,UINT uidDlg, UINT *iNumber)
 //            202 Text
 //            203 Text
 //
-static INT_PTR CALLBACK WordWrapSettingsDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam)
+static INT_PTR CALLBACK WordWrapSettingsDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam) noexcept
 {
     switch (umsg) {
 
@@ -3750,7 +3750,7 @@ bool WordWrapSettingsDlg(HWND hwnd,UINT uidDlg,int *iNumber)
 //  LongLineSettingsDlgProc()
 //  MIDSZ_BUFFER
 //
-static INT_PTR CALLBACK LongLineSettingsDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam)
+static INT_PTR CALLBACK LongLineSettingsDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam) noexcept
 {
     switch (umsg) {
 
@@ -3915,7 +3915,7 @@ bool LongLineSettingsDlg(HWND hwnd,UINT uidDlg, LPWSTR pColList)
 //            104 Check
 //
 
-static INT_PTR CALLBACK TabSettingsDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
+static INT_PTR CALLBACK TabSettingsDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) noexcept
 {
     switch(umsg) {
     case WM_INITDIALOG: {
@@ -4070,7 +4070,7 @@ typedef struct encodedlg {
 }
 ENCODEDLG, *PENCODEDLG;
 
-static INT_PTR CALLBACK SelectDefEncodingDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam)
+static INT_PTR CALLBACK SelectDefEncodingDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam) noexcept
 {
     static cpi_enc_t s_iEnc;
     static bool s_bUseAsFallback;
@@ -4308,7 +4308,7 @@ bool SelectDefEncodingDlg(HWND hwnd, cpi_enc_t* pidREncoding)
 //  SelectEncodingDlgProc()
 //
 //
-static INT_PTR CALLBACK SelectEncodingDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
+static INT_PTR CALLBACK SelectEncodingDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) noexcept
 {
     static HWND hwndLV = NULL;
 
@@ -4519,7 +4519,7 @@ bool SelectEncodingDlg(HWND hwnd, cpi_enc_t* pidREncoding, bool bRecode)
 //  SelectDefLineEndingDlgProc()
 //
 //
-static INT_PTR CALLBACK SelectDefLineEndingDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
+static INT_PTR CALLBACK SelectDefLineEndingDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) noexcept
 {
     switch(umsg) {
     case WM_INITDIALOG: {
@@ -4641,7 +4641,7 @@ bool SelectDefLineEndingDlg(HWND hwnd, LPARAM piOption)
 //  WarnLineEndingDlgProc()
 //
 //
-static INT_PTR CALLBACK WarnLineEndingDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam)
+static INT_PTR CALLBACK WarnLineEndingDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam) noexcept
 {
     switch (umsg) {
     case WM_INITDIALOG: {
@@ -4756,7 +4756,7 @@ bool WarnLineEndingDlg(HWND hwnd, EditFileIOStatus* fioStatus)
 //
 //  WarnIndentationDlgProc()
 //
-static INT_PTR CALLBACK WarnIndentationDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam)
+static INT_PTR CALLBACK WarnIndentationDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam) noexcept
 {
     switch (umsg) {
     case WM_INITDIALOG: {
@@ -4910,7 +4910,7 @@ bool WarnIndentationDlg(HWND hwnd, EditFileIOStatus* fioStatus)
 //
 //  AutoSaveBackupSettingsDlgProc()
 //
-static INT_PTR CALLBACK AutoSaveBackupSettingsDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam)
+static INT_PTR CALLBACK AutoSaveBackupSettingsDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam) noexcept
 {
     UNREFERENCED_PARAMETER(lParam);
 
@@ -7290,7 +7290,7 @@ DLGTEMPLATE* LoadThemedDialogTemplate(LPCTSTR lpDialogTemplateID, HINSTANCE hIns
 
 
 INT_PTR ThemedDialogBoxParam(HINSTANCE hInstance, LPCTSTR lpTemplate, HWND hWndParent,
-                             DLGPROC lpDialogFunc, LPARAM dwInitParam)
+                             ThemedDlgProc lpDialogFunc, LPARAM dwInitParam)
 {
     DLGTEMPLATE* const pDlgTemplate = LoadThemedDialogTemplate(lpTemplate, hInstance);
     INT_PTR const ret = DialogBoxIndirectParam(hInstance, pDlgTemplate, hWndParent, lpDialogFunc, dwInitParam);
@@ -7302,7 +7302,7 @@ INT_PTR ThemedDialogBoxParam(HINSTANCE hInstance, LPCTSTR lpTemplate, HWND hWndP
 
 
 HWND CreateThemedDialogParam(HINSTANCE hInstance, LPCTSTR lpTemplate, HWND hWndParent,
-                             DLGPROC lpDialogFunc, LPARAM dwInitParam)
+                             ThemedDlgProc lpDialogFunc, LPARAM dwInitParam)
 {
     DLGTEMPLATE* const pDlgTemplate = LoadThemedDialogTemplate(lpTemplate, hInstance);
     HWND const hwnd = CreateDialogIndirectParam(hInstance, pDlgTemplate, hWndParent, lpDialogFunc, dwInitParam);
@@ -7578,7 +7578,7 @@ INT_PTR CALLBACK FontDialogHookProc(
     UINT uiMsg,    // message identifier
     WPARAM wParam, // message parameter
     LPARAM lParam  // message parameter
-) {
+) noexcept {
     UNREFERENCED_PARAMETER(wParam);
 
     switch (uiMsg) {
@@ -7689,7 +7689,7 @@ INT_PTR CALLBACK ColorDialogHookProc(
     UINT uiMsg,    // message identifier
     WPARAM wParam, // message parameter
     LPARAM lParam  // message parameter
-) {
+) noexcept {
     UNREFERENCED_PARAMETER(wParam);
 
     switch (uiMsg) {

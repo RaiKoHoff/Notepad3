@@ -222,7 +222,9 @@ BOOL GetThemedDialogFont(LPWSTR,WORD*);
 DLGTEMPLATE* LoadThemedDialogTemplate(LPCTSTR,HINSTANCE);
 #define ThemedDialogBox(hInstance,lpTemplate,hWndParent,lpDialogFunc) \
   ThemedDialogBoxParam(hInstance,lpTemplate,hWndParent,lpDialogFunc,0)
-INT_PTR ThemedDialogBoxParam(HINSTANCE,LPCTSTR,HWND,DLGPROC,LPARAM);
+// noexcept: an exception must not unwind through the dialog manager's frames.
+using ThemedDlgProc = INT_PTR (CALLBACK*)(HWND, UINT, WPARAM, LPARAM) noexcept;
+INT_PTR ThemedDialogBoxParam(HINSTANCE,LPCTSTR,HWND,ThemedDlgProc,LPARAM);
 
 //==== MinimizeToTray Functions - see comments in Helpers.c ===================
 BOOL GetDoAnimateMinimize(VOID);

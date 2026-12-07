@@ -778,7 +778,7 @@ static BOOL _MiniPathSaveFileDlg(HWND hwnd, LPWSTR szFile, int cchFile,
 //  Messages are distributed to the MsgXXX-handlers
 //
 //
-LRESULT CALLBACK MainWndProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
+LRESULT CALLBACK MainWndProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) noexcept
 {
 
     static BOOL bShutdownOK;
@@ -3590,7 +3590,7 @@ BOOL DisplayLnkFile(LPCWSTR pszLnkFile)
 *
 *
 ******************************************************************************/
-BOOL CALLBACK EnumWndProc(HWND hwnd,LPARAM lParam)
+BOOL CALLBACK EnumWndProc(HWND hwnd,LPARAM lParam) noexcept
 {
 
     BOOL bContinue = TRUE;
@@ -3720,7 +3720,7 @@ void ShowNotifyIcon(HWND hwnd,BOOL bAdd)
 
 WCHAR szGlobalWndClass[256] = L"";
 
-BOOL CALLBACK EnumWndProc2(HWND hwnd,LPARAM lParam)
+BOOL CALLBACK EnumWndProc2(HWND hwnd,LPARAM lParam) noexcept
 {
 
     BOOL bContinue = TRUE;

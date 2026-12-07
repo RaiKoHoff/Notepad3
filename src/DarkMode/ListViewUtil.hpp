@@ -13,7 +13,7 @@ void InitListView(HWND hListView)
     HWND hHeader = ListView_GetHeader(hListView);
 
     if (IsDarkModeSupported()) {
-        SetWindowSubclass(hListView, [](HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam, UINT_PTR /*uIdSubclass*/, DWORD_PTR dwRefData) -> LRESULT {
+        SetWindowSubclass(hListView, [](HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam, UINT_PTR /*uIdSubclass*/, DWORD_PTR dwRefData) noexcept -> LRESULT {
             switch (uMsg)
             {
             case WM_NOTIFY: {
@@ -88,7 +88,7 @@ void InitListView(HWND hListView)
 void InitTreeView(HWND hTreeView)
 {
     if (IsDarkModeSupported()) {
-        SetWindowSubclass(hTreeView, [](HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam, UINT_PTR /*uIdSubclass*/, DWORD_PTR dwRefData) -> LRESULT {
+        SetWindowSubclass(hTreeView, [](HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam, UINT_PTR /*uIdSubclass*/, DWORD_PTR dwRefData) noexcept -> LRESULT {
             switch (uMsg)
             {
             case WM_NOTIFY: {

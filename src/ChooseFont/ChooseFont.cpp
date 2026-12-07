@@ -82,7 +82,7 @@ private:
 
     HRESULT DrawSampleText(HDC sampleDC);
 
-    static INT_PTR CALLBACK CFDialogProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam);
+    static INT_PTR CALLBACK CFDialogProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam) noexcept;
 
     BOOL OnInitDialog(HWND dialog, HWND hwndFocus, LPARAM lParam);
     void OnCommand(HWND hwnd, int id, HWND hwndCtl, UINT codeNotify);
@@ -712,7 +712,7 @@ HRESULT ChooseFontDialog::DrawSampleText(HDC sampleDC)
 *                                                                 *
 ******************************************************************/
 
-INT_PTR CALLBACK ChooseFontDialog::CFDialogProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
+INT_PTR CALLBACK ChooseFontDialog::CFDialogProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam) noexcept
 {
     if (message == WM_INITDIALOG) {
         SetWindowLongPtr(hWnd, GWLP_USERDATA, lParam);

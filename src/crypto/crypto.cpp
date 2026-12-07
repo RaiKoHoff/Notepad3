@@ -117,7 +117,7 @@ void SetDialogFocus(HWND hDlg, HWND hwndControl)
 // the complication in this version is that the incoming text is unicode. We deal
 // with it by converting the unicode to an ascii compatible byte stream, so the
 // caller (and hence the rest of the encryption) doesn't know unicode was involved.
-INT_PTR CALLBACK SetKeysDlgProc(HWND hDlg, UINT umsg, WPARAM wParam, LPARAM lParam)
+INT_PTR CALLBACK SetKeysDlgProc(HWND hDlg, UINT umsg, WPARAM wParam, LPARAM lParam) noexcept
 {
     UNREFERENCED_PARAMETER(lParam);
     const WCHAR wDot = (WCHAR)0x25CF;
@@ -314,7 +314,7 @@ CASE_WM_CTLCOLOR_SET :
 // with it by converting the unicode to an ascii compatible byte stream, so the
 // caller (and hence the rest of the encryption) doesn't know unicode was involved.
 //
-INT_PTR CALLBACK GetKeysDlgProc(HWND hDlg, UINT umsg, WPARAM wParam, LPARAM lParam)
+INT_PTR CALLBACK GetKeysDlgProc(HWND hDlg, UINT umsg, WPARAM wParam, LPARAM lParam) noexcept
 {
     UNREFERENCED_PARAMETER(lParam);
 

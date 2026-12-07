@@ -143,17 +143,17 @@ bool FileRevert(bool bIgnoreCmdLnEnc);
 bool FileIO(bool fLoad, LPCWSTR path, EditFileIOStatus* status,
             FileLoadFlags fLoadFlags, FileSaveFlags fSaveFlags, bool bSetSavePoint);
 
-void CALLBACK PasteBoardTimerProc(HWND hwnd, UINT uMsg, UINT_PTR idEvent, DWORD dwTime);
+void CALLBACK PasteBoardTimerProc(HWND hwnd, UINT uMsg, UINT_PTR idEvent, DWORD dwTime) noexcept;
 bool          IsPasteBoardActive(void);
 void          InstallFileWatching(const bool bInstall);
 
 void AutoSaveStart(bool bReset);
 void AutoSaveStop();
 void AutoSaveDoWork(FileSaveFlags fSaveFlags);
-void CALLBACK AutoSaveTimerProc(HWND hwnd, UINT uMsg, UINT_PTR idEvent, DWORD dwTime);
+void CALLBACK AutoSaveTimerProc(HWND hwnd, UINT uMsg, UINT_PTR idEvent, DWORD dwTime) noexcept;
 
 
-LRESULT CALLBACK MainWndProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam);
+LRESULT CALLBACK MainWndProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam) noexcept;
 LRESULT MsgCreate(HWND hwnd, WPARAM wParam, LPARAM lParam);
 LRESULT MsgEndSession(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam);
 LRESULT MsgThemeChanged(HWND hwnd, WPARAM wParam, LPARAM lParam);

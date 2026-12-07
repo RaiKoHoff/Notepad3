@@ -598,7 +598,7 @@ BOOL DirList_DeleteItem(HWND hwnd,LPARAM lParam)
 //
 //  Compares two list items
 //
-int CALLBACK DirList_CompareProcFw(LPARAM lp1,LPARAM lp2,LPARAM lFlags)
+int CALLBACK DirList_CompareProcFw(LPARAM lp1,LPARAM lp2,LPARAM lFlags) noexcept
 {
 
     HRESULT hr;
@@ -629,7 +629,7 @@ int CALLBACK DirList_CompareProcFw(LPARAM lp1,LPARAM lp2,LPARAM lFlags)
 
 }
 
-int CALLBACK DirList_CompareProcRw(LPARAM lp1,LPARAM lp2,LPARAM lFlags)
+int CALLBACK DirList_CompareProcRw(LPARAM lp1,LPARAM lp2,LPARAM lFlags) noexcept
 {
 
     HRESULT hr;

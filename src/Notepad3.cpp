@@ -380,7 +380,7 @@ typedef struct _topmost_wnd_t {
     LPCWSTR pszAppID;
     HWND    hwnd;
 } TOPMOST_WND_T;
-static BOOL CALLBACK _EnumTopmostWndProc(HWND hwnd, LPARAM lParam);
+static BOOL CALLBACK _EnumTopmostWndProc(HWND hwnd, LPARAM lParam) noexcept;
 static bool _ResolveSelectionForOpen(std::wstring& path, int* lineNum, bool* isDir);
 
 // ----------------------------------------------------------------------------
@@ -482,7 +482,7 @@ static void _MQ_AppendCmd(CmdMessageQueue_t* const pMsgQCmd, LONG64 cycles)
 // called by Timer(IDT_TIMER_MRKALL)
 //
 // TIMERPROC
-static void CALLBACK MQ_ExecuteNext(HWND hwnd, UINT uMsg, UINT_PTR idEvent, DWORD dwTime)
+static void CALLBACK MQ_ExecuteNext(HWND hwnd, UINT uMsg, UINT_PTR idEvent, DWORD dwTime) noexcept
 {
     UNREFERENCED_PARAMETER(hwnd);    // must be main window handle
     UNREFERENCED_PARAMETER(uMsg);    // must be WM_TIMER
@@ -827,7 +827,7 @@ void TinyExprToString(LPWSTR pszDest, size_t cchDest, const double dExprEval, co
 // One-shot debounce timer: NM_CLICK on STATUS_TINYEXPR arms this; if NM_DBLCLK fires
 // within GetDoubleClickTime() ms, the dblclk handler kills the timer so we don't
 // copy on a double-click. Otherwise the timer fires once and copies the formatted result.
-static VOID CALLBACK TinyExprCopyTimerProc(HWND hwnd, UINT uMsg, UINT_PTR idEvent, DWORD dwTime)
+static VOID CALLBACK TinyExprCopyTimerProc(HWND hwnd, UINT uMsg, UINT_PTR idEvent, DWORD dwTime) noexcept
 {
     UNREFERENCED_PARAMETER(uMsg);
     UNREFERENCED_PARAMETER(dwTime);
@@ -849,7 +849,7 @@ static VOID CALLBACK TinyExprCopyTimerProc(HWND hwnd, UINT uMsg, UINT_PTR idEven
 
 // Ends the temporary always-on-top window opened around a background URL launch
 // (Ctrl+Shift+Click). Restores Notepad3's normal z-order from Settings.AlwaysOnTop.
-static VOID CALLBACK _ForegroundLockReleaseTimerProc(HWND hwnd, UINT uMsg, UINT_PTR idEvent, DWORD dwTime)
+static VOID CALLBACK _ForegroundLockReleaseTimerProc(HWND hwnd, UINT uMsg, UINT_PTR idEvent, DWORD dwTime) noexcept
 {
     UNREFERENCED_PARAMETER(uMsg);
     UNREFERENCED_PARAMETER(dwTime);
@@ -1894,7 +1894,7 @@ WININFO GetWinInfoByFlag(HWND hwnd, const int flagsPos)
 //
 //  _EnumWndProc : find other Notepad3 window 
 //
-static BOOL CALLBACK _EnumWndProc(HWND hwnd, LPARAM lParam)
+static BOOL CALLBACK _EnumWndProc(HWND hwnd, LPARAM lParam) noexcept
 {
     BOOL  bContinue = TRUE;
     WCHAR szClassName[128] = { L'\0' };
@@ -1929,7 +1929,7 @@ static BOOL CALLBACK _EnumWndProc(HWND hwnd, LPARAM lParam)
 //
 //  _EnumTopmostWndProc : find topmost enabled Notepad3 window of an AppID
 //
-static BOOL CALLBACK _EnumTopmostWndProc(HWND hwnd, LPARAM lParam)
+static BOOL CALLBACK _EnumTopmostWndProc(HWND hwnd, LPARAM lParam) noexcept
 {
     TOPMOST_WND_T* const ptw = (TOPMOST_WND_T*)lParam;
     WCHAR szClassName[64] = { L'\0' };
@@ -1962,7 +1962,7 @@ struct InstanceLookup {
     DWORD error;
 };
 
-static BOOL CALLBACK _EnumWndProc2(HWND hwnd, LPARAM lParam)
+static BOOL CALLBACK _EnumWndProc2(HWND hwnd, LPARAM lParam) noexcept
 {
     auto* const lookup = reinterpret_cast<InstanceLookup*>(lParam);
     BOOL  bContinue = TRUE;
@@ -2142,7 +2142,7 @@ static void _StartupMinimizeMainWnd(HWND hwndMain)
     }
 }
 
-static VOID CALLBACK _DeferMinimizeTimerProc(HWND hwnd, UINT uMsg, UINT_PTR idEvent, DWORD dwTime)
+static VOID CALLBACK _DeferMinimizeTimerProc(HWND hwnd, UINT uMsg, UINT_PTR idEvent, DWORD dwTime) noexcept
 {
     UNREFERENCED_PARAMETER(uMsg);
     UNREFERENCED_PARAMETER(dwTime);
@@ -2582,7 +2582,7 @@ HWND InitInstance(const HINSTANCE hInstance, int nCmdShow)
 //
 //  Messages are distributed to the MsgXXX-handlers
 //
-LRESULT CALLBACK MainWndProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam)
+LRESULT CALLBACK MainWndProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam) noexcept
 {
     switch(umsg) {
     case WM_CREATE:
@@ -2862,7 +2862,7 @@ static void _AutoScrollStop(HWND hwndEdit)
 //
 //  _AutoScrollTimerProc()
 //
-static void CALLBACK _AutoScrollTimerProc(HWND hwnd, UINT uMsg, UINT_PTR idEvent, DWORD dwTime)
+static void CALLBACK _AutoScrollTimerProc(HWND hwnd, UINT uMsg, UINT_PTR idEvent, DWORD dwTime) noexcept
 {
     UNREFERENCED_PARAMETER(uMsg);
     UNREFERENCED_PARAMETER(idEvent);
@@ -2912,7 +2912,7 @@ static void _AutoScrollStart(HWND hwndEdit, POINT pt)
 
 static LRESULT CALLBACK _EditSubclassProc(
     HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam,
-    UINT_PTR uIdSubclass, DWORD_PTR dwRefData)
+    UINT_PTR uIdSubclass, DWORD_PTR dwRefData) noexcept
 {
     UNREFERENCED_PARAMETER(dwRefData);
 
@@ -5336,9 +5336,6 @@ static HRESULT _GetDefaultBrowserClass(std::wstring& browserClass)
         return HRESULT_FROM_WIN32(ERROR_NO_ASSOCIATION);
     }
     std::wstring result;
-    if (length > result.max_size()) {
-        return E_OUTOFMEMORY;
-    }
     try {
         result.resize(length);
     }
@@ -5369,9 +5366,6 @@ static DWORD _ExpandWebTemplateEnvironment(std::wstring& text)
     }
     std::wstring expanded;
     for (int attempt = 0; attempt < 3; ++attempt) {
-        if (length > expanded.max_size()) {
-            return ERROR_OUTOFMEMORY;
-        }
         expanded.resize(length);
         DWORD const written = ExpandEnvironmentStringsW(text.c_str(), expanded.data(), length);
         if (!written) {
@@ -14038,7 +14032,7 @@ bool FileSave(FileSaveFlags fSaveFlags)
 // CountRunningInstances()
 //
 //
-static BOOL CALLBACK _EnumWndCountProc(HWND hwnd, LPARAM lParam)
+static BOOL CALLBACK _EnumWndCountProc(HWND hwnd, LPARAM lParam) noexcept
 {
     WCHAR szClassName[64] = { L'\0' };
     if (GetClassName(hwnd, szClassName, COUNTOF(szClassName))) {
@@ -14357,10 +14351,6 @@ bool RelaunchMultiInst()
             }
             constexpr size_t positionCapacity = 80;
             constexpr size_t extraCapacity = positionCapacity + COUNTOF(L" /n - ") + 1;
-            if (sourceCommand.size() > sourceCommand.max_size() - extraCapacity ||
-                maxFileLength > sourceCommand.max_size() - sourceCommand.size() - extraCapacity) {
-                throw std::length_error("multi-file command line");
-            }
             size_t const len = sourceCommand.size() + maxFileLength + extraCapacity;
             std::wstring command(len, L'\0');
             if (s_cchiFileList < 0 || static_cast<size_t>(s_cchiFileList) > sourceCommand.size()) {
@@ -14706,7 +14696,7 @@ static DocPos _GetZoomCallTipCaret(const RECT* rcViewport)
 //
 //  _FindZoomCallTip()
 //
-static BOOL CALLBACK _FindZoomCallTip(HWND hwnd, LPARAM lParam)
+static BOOL CALLBACK _FindZoomCallTip(HWND hwnd, LPARAM lParam) noexcept
 {
     if (GetWindow(hwnd, GW_OWNER) != GetAncestor(Globals.hwndEdit, GA_ROOT)) {
         return TRUE;
@@ -14876,7 +14866,7 @@ void ShowBraceMatchCallTip(DocPos pos, UINT idsMsg)
 //
 //  PasteBoardTimerProc()
 //
-void CALLBACK PasteBoardTimerProc(HWND hwnd, UINT uMsg, UINT_PTR idEvent, DWORD dwTime) {
+void CALLBACK PasteBoardTimerProc(HWND hwnd, UINT uMsg, UINT_PTR idEvent, DWORD dwTime) noexcept {
 
     UNREFERENCED_PARAMETER(hwnd);
     UNREFERENCED_PARAMETER(uMsg);
@@ -14946,8 +14936,8 @@ void CALLBACK PasteBoardTimerProc(HWND hwnd, UINT uMsg, UINT_PTR idEvent, DWORD 
 
 
 // forward declarations for timer procs (defined after InstallFileWatching)
-static void CALLBACK LogRotateTimerProc(HWND hwnd, UINT uMsg, UINT_PTR idEvent, DWORD dwTime);
-static void CALLBACK AtomicSaveTimerProc(HWND hwnd, UINT uMsg, UINT_PTR idEvent, DWORD dwTime);
+static void CALLBACK LogRotateTimerProc(HWND hwnd, UINT uMsg, UINT_PTR idEvent, DWORD dwTime) noexcept;
+static void CALLBACK AtomicSaveTimerProc(HWND hwnd, UINT uMsg, UINT_PTR idEvent, DWORD dwTime) noexcept;
 
 //=============================================================================
 //
@@ -15075,7 +15065,7 @@ static inline bool PostFileWatchChange(HWND hwnd, ULONG generation)
 
 // FWM_MSGBOX (polling: FileWatching.FileCheckInterval)
 // FWM_AUTORELOAD (also FileWatching.MonitoringLog)
-static void CALLBACK WatchTimerProc(HWND hwnd, UINT uMsg, UINT_PTR idEvent, DWORD dwTime) {
+static void CALLBACK WatchTimerProc(HWND hwnd, UINT uMsg, UINT_PTR idEvent, DWORD dwTime) noexcept {
 
     UNREFERENCED_PARAMETER(dwTime);
     UNREFERENCED_PARAMETER(idEvent);
@@ -15104,7 +15094,7 @@ static LRESULT HandleFileWatchFailure(WPARAM wParam, LPARAM)
 
 #define LOG_ROTATE_MAX_RETRIES 20  // 20 * 500ms = 10 seconds
 
-static void CALLBACK LogRotateTimerProc(HWND hwnd, UINT uMsg, UINT_PTR idEvent, DWORD dwTime) {
+static void CALLBACK LogRotateTimerProc(HWND hwnd, UINT uMsg, UINT_PTR idEvent, DWORD dwTime) noexcept {
 
     UNREFERENCED_PARAMETER(dwTime);
     UNREFERENCED_PARAMETER(idEvent);
@@ -15134,7 +15124,7 @@ static void CALLBACK LogRotateTimerProc(HWND hwnd, UINT uMsg, UINT_PTR idEvent, 
 }
 // ----------------------------------------------------------------------------
 
-static void CALLBACK AtomicSaveTimerProc(HWND hwnd, UINT uMsg, UINT_PTR idEvent, DWORD dwTime) {
+static void CALLBACK AtomicSaveTimerProc(HWND hwnd, UINT uMsg, UINT_PTR idEvent, DWORD dwTime) noexcept {
 
     UNREFERENCED_PARAMETER(dwTime);
     UNREFERENCED_PARAMETER(idEvent);
@@ -15182,7 +15172,7 @@ static void CALLBACK AtomicSaveTimerProc(HWND hwnd, UINT uMsg, UINT_PTR idEvent,
 // ----------------------------------------------------------------------------
 
 
-static unsigned int WINAPI FileChangeObserver(LPVOID parameter)
+static unsigned int WINAPI FileChangeObserver(LPVOID parameter) noexcept
 {
     auto* const run = static_cast<FileWatchRun*>(parameter);
     constexpr DWORD retryInterval = 100;
@@ -15448,7 +15438,7 @@ void AutoSaveDoWork(FileSaveFlags fSaveFlags)
 //
 //  AutoSaveTimerProc()
 //
-void CALLBACK AutoSaveTimerProc(HWND hwnd, UINT uMsg, UINT_PTR idEvent, DWORD dwTime)
+void CALLBACK AutoSaveTimerProc(HWND hwnd, UINT uMsg, UINT_PTR idEvent, DWORD dwTime) noexcept
 {
     UNREFERENCED_PARAMETER(hwnd);
     UNREFERENCED_PARAMETER(uMsg);

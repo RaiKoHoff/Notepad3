@@ -12,7 +12,7 @@ try {
     if (!$enum.Success -or !$cycle.Success) { throw 'Missing zoom position enum or timer cycle' }
     Set-Content (Join-Path $temp 'ZoomTooltipPositionTypes.inc') ($enum.Value + "`n" + $cycle.Value) -Encoding ascii
     $functions = foreach ($name in @('_GetZoomCallTipViewport', '_GetZoomCallTipCaret', '_FindZoomCallTip', '_PositionZoomCallTip', 'ShowZoomCallTip')) {
-        $start = [regex]::Match($source, "(?m)^(?:static )?\w+(?: CALLBACK)? $name\([^\r\n;]*\)\r?$")
+        $start = [regex]::Match($source, "(?m)^(?:static )?\w+(?: CALLBACK)? $name\([^\r\n;]*\)(?: noexcept)?\r?$")
         if (!$start.Success) { throw "Missing $name" }
         $body = $source.IndexOf('{', $start.Index)
         $end = [regex]::Match($source.Substring($body), '(?m)^}')

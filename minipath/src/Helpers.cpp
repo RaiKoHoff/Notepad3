@@ -1215,7 +1215,7 @@ BOOL DirList_IsFileSelected(HWND hwnd)
 //
 
 HDDEDATA CALLBACK DdeCallback(UINT uType, UINT uFmt, HCONV hconv, HSZ hsz1, HSZ hsz2,
-                              HDDEDATA hdata, ULONG_PTR  dwData1, ULONG_PTR  dwData2)
+                              HDDEDATA hdata, ULONG_PTR  dwData1, ULONG_PTR  dwData2) noexcept
 {
     switch (uType) {
     case XTYP_ADVDATA:
@@ -1631,7 +1631,7 @@ void MRU_AddOneItem(LPCWSTR pszKey,LPCWSTR pszNewItem)
 //  IsFontAvailable()
 //  Test if a certain font is installed on the system
 //
-static int CALLBACK EnumFontsProc(CONST LOGFONT* plf, CONST TEXTMETRIC* ptm, DWORD FontType, LPARAM lParam)
+static int CALLBACK EnumFontsProc(CONST LOGFONT* plf, CONST TEXTMETRIC* ptm, DWORD FontType, LPARAM lParam) noexcept
 {
     UNUSED(plf);
     UNUSED(ptm);
@@ -1855,7 +1855,7 @@ DLGTEMPLATE* LoadThemedDialogTemplate(LPCTSTR lpDialogTemplateID, HINSTANCE hIns
 
 
 INT_PTR ThemedDialogBoxParam(HINSTANCE hInstance, LPCTSTR lpTemplate, HWND hWndParent,
-                             DLGPROC lpDialogFunc, LPARAM dwInitParam)
+                             ThemedDlgProc lpDialogFunc, LPARAM dwInitParam)
 {
 
     DLGTEMPLATE* const pDlgTemplate = LoadThemedDialogTemplate(lpTemplate,hInstance);

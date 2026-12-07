@@ -4914,7 +4914,7 @@ static int _GetLexerIndex(PEDITLEXER pLexer)
     return -1;
 }
 
-static int CALLBACK _CompareLexersByDisplayName(LPARAM lParam1, LPARAM lParam2, LPARAM lParamSort)
+static int CALLBACK _CompareLexersByDisplayName(LPARAM lParam1, LPARAM lParam2, LPARAM lParamSort) noexcept
 {
     UNREFERENCED_PARAMETER(lParamSort);
 
@@ -5159,7 +5159,7 @@ static void _UpdateTitleText(HWND hwnd)
 }
 
 
-INT_PTR CALLBACK Style_CustomizeSchemesDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam)
+INT_PTR CALLBACK Style_CustomizeSchemesDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam) noexcept
 {
     static HWND       hwndTV;
     static HFONT      hFontTitle = NULL;
@@ -5882,7 +5882,7 @@ HWND Style_CustomizeSchemesDlg(HWND hwnd)
 //  Style_SelectLexerDlgProc()
 //
 
-INT_PTR CALLBACK Style_SelectLexerDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
+INT_PTR CALLBACK Style_SelectLexerDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) noexcept
 {
     static HWND hwndLV = NULL;
 
