@@ -2576,18 +2576,56 @@ LPCWSTR FatalExceptionMessage(std::exception_ptr exception) noexcept
         }
     }
     catch (const std::bad_alloc&) {
-        return L"Notepad3 ran out of memory and must close.\n\n"
-               L"Unsaved changes are lost; enabled autosave backups keep their last copy.";
+        return L"Notepad3 ran out of memory and must close.";
     }
     catch (...) {}
-    return L"Notepad3 encountered an internal error and must close.\n\n"
-           L"Unsaved changes are lost; enabled autosave backups keep their last copy.";
+    return L"Notepad3 encountered an internal error and must close.";
+}
+
+static HWND s_fatalRecoveryWindow = NULL;
+static UINT s_fatalRecoveryMessage = 0;
+
+void FatalRecovery_SetWindow(HWND hwnd, UINT message) noexcept
+{
+    s_fatalRecoveryWindow = hwnd;
+    s_fatalRecoveryMessage = message;
+}
+
+// From another thread the window's thread answers; a missing or hung window fails the request.
+static bool _FatalRecoveryRequest(WPARAM request, LPARAM data, DWORD_PTR* result) noexcept
+{
+    HWND const hwnd = s_fatalRecoveryWindow;
+    return hwnd && SendMessageTimeoutW(hwnd, s_fatalRecoveryMessage, request, data,
+                                       SMTO_BLOCK | SMTO_ABORTIFHUNG, 30000, result);
 }
 
 void FatalTerminateHandler() noexcept
 {
-    MessageBoxW(NULL, FatalExceptionMessage(std::current_exception()), L"Notepad3",
-                MB_OK | MB_ICONERROR | MB_TASKMODAL | MB_SETFOREGROUND);
+    UINT const type = MB_ICONERROR | MB_TASKMODAL | MB_SETFOREGROUND;
+    LPCWSTR const reason = FatalExceptionMessage(std::current_exception());
+    WCHAR text[FATAL_RECOVERY_PATH_CCH + 256] = { L'\0' };
+    DWORD_PTR unsaved = FALSE;
+    if (!_FatalRecoveryRequest(FATAL_RECOVERY_QUERY, 0, &unsaved) || !unsaved) {
+        StringCchPrintfW(text, COUNTOF(text), L"%s\n\nUnsaved changes are lost; enabled autosave backups keep their last copy.", reason);
+        MessageBoxW(NULL, text, L"Notepad3", MB_OK | type);
+        RaiseFailFastException(NULL, NULL, 0);
+        return;
+    }
+    StringCchPrintfW(text, COUNTOF(text), L"%s\n\nWrite a recovery copy of the unsaved changes?", reason);
+    if (MessageBoxW(NULL, text, L"Notepad3", MB_YESNO | type) == IDYES) {
+        WCHAR path[FATAL_RECOVERY_PATH_CCH] = { L'\0' };
+        DWORD_PTR error = ERROR_TIMEOUT;
+        if (!_FatalRecoveryRequest(FATAL_RECOVERY_WRITE, (LPARAM)path, &error)) {
+            error = ERROR_TIMEOUT;
+        }
+        if (error == ERROR_SUCCESS) {
+            StringCchPrintfW(text, COUNTOF(text), L"%s\n\nThe recovery copy is:\n%s", reason, path);
+        } else {
+            StringCchPrintfW(text, COUNTOF(text), L"%s\n\nWriting the recovery copy failed (error %lu); unsaved changes are lost.",
+                             reason, (unsigned long)error);
+        }
+        MessageBoxW(NULL, text, L"Notepad3", MB_OK | type);
+    }
     RaiseFailFastException(NULL, NULL, 0);
 }
 

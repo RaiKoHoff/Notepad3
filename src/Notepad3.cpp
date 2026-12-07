@@ -333,6 +333,80 @@ static inline void SetSaveNeeded(const bool bSetFlagForced)
     UpdateToolbar();
 }
 
+//==============================================================================
+//
+//  Recovery copy (FatalTerminateHandler)
+//
+static WCHAR s_recoveryDirectory[FATAL_RECOVERY_PATH_CCH] = { L'\0' };
+
+// Without the directory FatalTerminateHandler offers no recovery copy.
+static void _PrepareRecoveryDirectory(HWND hwnd)
+{
+    std::wstring directory;
+    if (Path_GetKnownFolderText(FOLDERID_LocalAppData, directory) != ERROR_SUCCESS) {
+        DiagLog(L"Recovery copy: local application data folder unavailable\n");
+        return;
+    }
+    Path_AppendText(directory, L"Rizonesoft\\Notepad3\\Recovery");
+    // room for the file name that _WriteRecoveryCopy appends
+    if (directory.size() + 128 >= COUNTOF(s_recoveryDirectory)) {
+        DiagLog(L"Recovery copy: directory path too long\n");
+        return;
+    }
+    HRESULT const hr = Path_CreateDirectoryExPath(directory.c_str());
+    if (FAILED(hr) && (hr != HRESULT_FROM_WIN32(ERROR_ALREADY_EXISTS))) {
+        DiagLog(L"Recovery copy: directory creation failed\n");
+        return;
+    }
+    StringCchCopyW(s_recoveryDirectory, COUNTOF(s_recoveryDirectory), directory.c_str());
+    FatalRecovery_SetWindow(hwnd, WM_FATALRECOVERY);
+}
+
+// Writes the document as UTF-8 to a new file in the recovery directory and returns a Win32 error.
+// Runs inside FatalTerminateHandler: path is a FATAL_RECOVERY_PATH_CCH buffer, and only Scintilla's gap
+// move may allocate.
+static DWORD _WriteRecoveryCopy(LPWSTR path) noexcept
+{
+    if (!s_recoveryDirectory[0]) {
+        return ERROR_PATH_NOT_FOUND;
+    }
+    LPCWSTR const name = Paths.CurrentFile.empty() ? L"Untitled" : Path_FindFileNamePath(Paths.CurrentFile.c_str());
+    if (FAILED(StringCchPrintfW(path, FATAL_RECOVERY_PATH_CCH, L"%s\\%.64s.recovered-%lu-%llu.txt", s_recoveryDirectory, name,
+                                (unsigned long)GetCurrentProcessId(), (unsigned long long)GetTickCount64()))) {
+        return ERROR_FILENAME_EXCED_RANGE;
+    }
+    SciCall_SetStatus(SC_STATUS_OK);
+    DocPos const length = SciCall_GetTextLength();
+    const char* const text = SciCall_GetCharacterPointer();
+    if (!text || Sci_IsStatusFailure()) {
+        return ERROR_NOT_ENOUGH_MEMORY;
+    }
+    HANDLE const file = CreateFileW(path, GENERIC_WRITE, 0, NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (file == INVALID_HANDLE_VALUE) {
+        return GetLastError();
+    }
+    DWORD error = ERROR_SUCCESS;
+    DocPos written = 0;
+    while (written < length && error == ERROR_SUCCESS) {
+        DWORD const chunk = (DWORD)min_p(length - written, (DocPos)0x40000000);
+        DWORD done = 0;
+        if (!WriteFile(file, text + written, chunk, &done, NULL)) {
+            error = GetLastError();
+        } else if (done == 0) {
+            error = ERROR_WRITE_FAULT;
+        }
+        written += done;
+    }
+    if (error == ERROR_SUCCESS && !FlushFileBuffers(file)) {
+        error = GetLastError();
+    }
+    CloseHandle(file);
+    if (error != ERROR_SUCCESS) {
+        DeleteFileW(path);
+    }
+    return error;
+}
+
 static inline void SetSavePoint()
 {
     SciCall_SetSavePoint();
@@ -1592,6 +1666,7 @@ int WINAPI wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance, 
     // !!!  now, SciCall_ functions are available (initialized library)
 
     DrawMenuBar(hwnd);
+    _PrepareRecoveryDirectory(hwnd);
 
     HACCEL const hAccMain = LoadAccelerators(hInstance,MAKEINTRESOURCE(IDR_MAINWND));
     HACCEL const hAccFindReplace = LoadAccelerators(hInstance,MAKEINTRESOURCE(IDR_ACCFINDREPLACE));
@@ -1625,6 +1700,7 @@ int WINAPI wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance, 
         }
     }
 
+    FatalRecovery_SetWindow(NULL, 0);
     _CleanUpResources(hwnd, true);
 
 #ifdef _DEBUG
@@ -2601,6 +2677,12 @@ LRESULT CALLBACK MainWndProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam)
     case WM_NEWWINDOWCONFIRM:
         SaveAllSettings(false);
         return DialogNewWindow(hwnd, false, NULL, NULL);
+
+    case WM_FATALRECOVERY:
+        if (wParam == FATAL_RECOVERY_WRITE) {
+            return _WriteRecoveryCopy(reinterpret_cast<LPWSTR>(lParam));
+        }
+        return IsSaveNeeded();
 
     //// This message is posted before Notepad3 reactivates itself
     //case WM_CHANGENOTIFYCLEAR:

@@ -94,19 +94,51 @@ extern "C" LRESULT WINAPI Scintilla_DirectFunction(HANDLE handle, UINT message, 
 static int failures;
 #define CHECK(expr) do { if (!(expr)) { fprintf(stderr, "line %d: %s\n", __LINE__, #expr); ++failures; } } while (0)
 
-// FatalTerminateHandler runs in a child process; its message selects the exit code.
+// FatalTerminateHandler runs in a child process; its last message selects the exit code.
 static LPCWSTR fatalText;
+static bool recoveryOffered;
 int WINAPI TestMessageBoxW(HWND, LPCWSTR text, LPCWSTR caption, UINT type)
 {
     fatalText = (wcscmp(caption, L"Notepad3") == 0 && (type & MB_ICONERROR)) ? text : nullptr;
+    if ((type & MB_TYPEMASK) == MB_YESNO) {
+        recoveryOffered = fatalText && wcsstr(fatalText, L"Write a recovery copy");
+        return IDYES;
+    }
     return IDOK;
 }
 VOID WINAPI TestRaiseFailFastException(PEXCEPTION_RECORD, PCONTEXT, DWORD)
 {
     UINT code = 1;
-    if (fatalText && wcsstr(fatalText, L"out of memory")) { code = 42; }
-    else if (fatalText && wcsstr(fatalText, L"internal error")) { code = 43; }
+    if (fatalText && recoveryOffered && wcsstr(fatalText, L"The recovery copy is:\nC:\\Recovery\\file.txt")) { code = 44; }
+    else if (fatalText && recoveryOffered && wcsstr(fatalText, L"recovery copy failed (error 5)")) { code = 45; }
+    else if (fatalText && !recoveryOffered && wcsstr(fatalText, L"out of memory") && wcsstr(fatalText, L"autosave")) { code = 42; }
+    else if (fatalText && !recoveryOffered && wcsstr(fatalText, L"internal error")) { code = 43; }
     ExitProcess(code);
+}
+// Answers like Notepad3's main window: whether changes are unsaved, and the write result.
+static bool recoveryUnsaved;
+static DWORD recoveryWriteError;
+static LRESULT CALLBACK RecoveryWndProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam)
+{
+    if (message != WM_APP) {
+        return DefWindowProcW(hwnd, message, wParam, lParam);
+    }
+    if (wParam == FATAL_RECOVERY_WRITE) {
+        StringCchCopyW(reinterpret_cast<LPWSTR>(lParam), FATAL_RECOVERY_PATH_CCH, L"C:\\Recovery\\file.txt");
+        return recoveryWriteError;
+    }
+    return recoveryUnsaved;
+}
+static void CreateRecoveryWindow(bool unsaved, DWORD writeError)
+{
+    recoveryUnsaved = unsaved;
+    recoveryWriteError = writeError;
+    WNDCLASSW wc = {};
+    wc.lpfnWndProc = RecoveryWndProc;
+    wc.hInstance = GetModuleHandleW(NULL);
+    wc.lpszClassName = L"TestFatalRecovery";
+    RegisterClassW(&wc);
+    FatalRecovery_SetWindow(CreateWindowExW(0, wc.lpszClassName, L"", 0, 0, 0, 0, 0, HWND_MESSAGE, NULL, wc.hInstance, NULL), WM_APP);
 }
 // Conditional, so the optimizer cannot treat the code after a call as unreachable.
 static void ThrowOutOfMemory() { if (GetCurrentProcessId()) { throw std::bad_alloc(); } }
@@ -120,6 +152,17 @@ static unsigned int WINAPI FatalWorker(LPVOID) noexcept
 }
 static int RunFatalMode(LPCWSTR mode)
 {
+    if (wcscmp(mode, L"recovered") == 0) { CreateRecoveryWindow(true, ERROR_SUCCESS); mode = L"oom"; }
+    if (wcscmp(mode, L"recovery-failed") == 0) { CreateRecoveryWindow(true, ERROR_ACCESS_DENIED); mode = L"oom"; }
+    if (wcscmp(mode, L"saved") == 0) { CreateRecoveryWindow(false, ERROR_SUCCESS); mode = L"oom"; }
+    if (wcscmp(mode, L"recovered-thread") == 0) {
+        // The worker's handler sends to this thread's window, so this thread keeps pumping.
+        CreateRecoveryWindow(true, ERROR_SUCCESS);
+        HANDLE const thread = reinterpret_cast<HANDLE>(_beginthreadex(NULL, 0, FatalWorker, NULL, 0, NULL));
+        MSG msg;
+        while (thread && GetMessageW(&msg, NULL, 0, 0)) { DispatchMessageW(&msg); }
+        return 2;
+    }
     if (wcscmp(mode, L"thread") == 0) {
         HANDLE const thread = reinterpret_cast<HANDLE>(_beginthreadex(NULL, 0, FatalWorker, NULL, 0, NULL));
         if (thread) { WaitForSingleObject(thread, INFINITE); }
@@ -405,6 +448,12 @@ int main(void)
     CHECK(RunFatalChild(L"length") == 43);
     CHECK(RunFatalChild(L"direct") == 43);
     CHECK(RunFatalChild(L"thread") == 42);
+    // With unsaved changes the handler offers a recovery copy and names it or its failure; the window's
+    // thread answers, also for a crash on another thread.
+    CHECK(RunFatalChild(L"recovered") == 44);
+    CHECK(RunFatalChild(L"recovery-failed") == 45);
+    CHECK(RunFatalChild(L"recovered-thread") == 44);
+    CHECK(RunFatalChild(L"saved") == 42);
 
     if (failures) return 1;
     puts("Helpers C-caller tests passed.");

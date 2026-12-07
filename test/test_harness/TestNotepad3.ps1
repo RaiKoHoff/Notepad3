@@ -424,6 +424,17 @@ try {
     & (Join-Path $temp 'TestDeleteCheck.exe')
     if ($LASTEXITCODE -ne 0) { throw "Delete-pair tests failed: $LASTEXITCODE" }
 
+    $start = $source.IndexOf('static DWORD _WriteRecoveryCopy(', [StringComparison]::Ordinal)
+    if ($start -lt 0) { throw 'Missing _WriteRecoveryCopy' }
+    $body = $source.IndexOf('{', $start)
+    $end = [regex]::Match($source.Substring($body), '(?m)^}')
+    if (!$end.Success) { throw 'Missing _WriteRecoveryCopy end' }
+    Set-Content -LiteralPath (Join-Path $temp 'RecoveryCopy.inc') -Encoding utf8 -Value $source.Substring($start, $body + $end.Index + 1 - $start)
+    & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl /nologo /utf-8 /O2 /MT /W4 /WX /std:c++20 /EHsc /DUNICODE /D_UNICODE /I`"$temp`" `"$PSScriptRoot\TestRecoveryCopy.cpp`" /Fe:TestRecoveryCopy.exe"
+    if ($LASTEXITCODE -ne 0) { throw 'Recovery copy test build failed' }
+    & (Join-Path $temp 'TestRecoveryCopy.exe')
+    if ($LASTEXITCODE -ne 0) { throw "Recovery copy tests failed: $LASTEXITCODE" }
+
     if ($source.Contains('static bool _SetToolbarBitmapPath(std::wstring& target, LPCWSTR path)')) {
     $toolbarFunctions = foreach ($signature in @('static bool _SetToolbarBitmapPath(', 'static void _UpdateToolbarBitmapVariant(', 'bool SelectExternalToolBar(', 'static HBITMAP _LoadConfiguredToolbarBitmap(')) {
         $start = $source.IndexOf($signature, [StringComparison]::Ordinal)

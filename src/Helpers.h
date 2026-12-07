@@ -109,8 +109,17 @@ inline size_t SizeOfMem(LPCVOID lpMem)
 
 // Fixed text for an exception that reached std::terminate (none: internal error); allocation-free.
 LPCWSTR FatalExceptionMessage(std::exception_ptr exception) noexcept;
-// std::terminate handler: shows that text and fails fast, keeping the crash report. std::set_terminate
-// is per thread, so wWinMain and each thread entry install it.
+
+// Requests FatalTerminateHandler sends to the recovery window: QUERY returns whether the document has
+// unsaved changes, WRITE writes the recovery copy into the FATAL_RECOVERY_PATH_CCH buffer at lParam's
+// path and returns a Win32 error.
+#define FATAL_RECOVERY_QUERY 0
+#define FATAL_RECOVERY_WRITE 1
+#define FATAL_RECOVERY_PATH_CCH MAX_PATH
+// The window answering message with the requests above, on its own thread; NULL offers no recovery copy.
+void FatalRecovery_SetWindow(HWND hwnd, UINT message) noexcept;
+// std::terminate handler: shows that text, offers a recovery copy of unsaved changes and fails fast,
+// keeping the crash report. std::set_terminate is per thread, so wWinMain and each thread entry install it.
 void FatalTerminateHandler() noexcept;
 
 void DiagLog(const wchar_t *fmt, ...);

@@ -66,6 +66,7 @@ np3params, *LPnp3params;
 //#define WM_CHANGENOTIFYCLEAR     (WM_USER + 5)
 // WM_USER + 6 was the asynchronous taskbar request; do not reuse it.
 #define WM_NEWWINDOWCONFIRM        (WM_USER + 7)       // Taskbar Shift+Click: return whether launch succeeded
+#define WM_FATALRECOVERY           (WM_USER + 8)       // FatalTerminateHandler: FATAL_RECOVERY_QUERY or _WRITE
 
 //==== Timer ==================================================================
 #define ID_WATCHTIMER       (0xA000)        // File Watching

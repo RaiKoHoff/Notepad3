@@ -2,7 +2,7 @@
 
 The remaining work and decision gates are in [cpp-migration.md](cpp-migration.md); finished batches are recorded in [cpp-migration-done.md](cpp-migration-done.md#string-migration-progress). Read `AGENTS.md` and the relevant agent-trail guidance before continuing. This handoff is a snapshot, not permission to bypass decision gates.
 
-Snapshot: `cpp_dev_master`, 2026-12-07, HEAD `194144363` plus the uncommitted fatal out-of-memory tail batch. Stages 6 (retire `HPATHL`/`HSTRINGW`/DynStrg) and 7 (internal C++ linkage) are complete in code. Stage 8 is in progress: the fatal out-of-memory plan is complete with the tail batch; the C idioms are next. Stage 7's linked builds and stage 9 remain.
+Snapshot: `cpp_dev_master`, 2026-12-07, HEAD `37a9a9c79` plus the uncommitted recovery-copy batch. Stages 6 (retire `HPATHL`/`HSTRINGW`/DynStrg) and 7 (internal C++ linkage) are complete in code. Stage 8 is in progress: the fatal out-of-memory plan is complete in code (handler removal and recovery copy; the recovery copy awaits the user's manual GUI test); the C idioms are next. Stage 7's linked builds and stage 9 remain.
 
 ## Next session
 
@@ -28,6 +28,7 @@ TimSort, uthash and the C-style COM calls are done, and the runners have an ASan
 
 - **Stage 8 assessment batches** ([assessment](cpp-migration-stage8-assessment.md)), done; done since: the `std::filesystem` review's S6, S1 and S2, root parsing, display-name surrogates, title retry and failure fallback, checked normalization, leading, component-bounded unexpansion, the unprefixed module-path cache, and the PathLib wrap-up (error-handling audit with the relative INI and MUI fixes; the shortcut race and combining characters closed as accepted). S3-S5 are on the triage list; no PathLib open point remains. The `NormalizedPath` type is not worth building on `std::filesystem::path`.
 - **Fatal out-of-memory plan** (approved; the plan's open point "Fatal out-of-memory instead of local `std::wstring` exception handling" is the spec). Done in all domains, with the `ERROR_OUTOFMEMORY` follow-up (`Path_AppendText` returns nothing). Remaining catches are `FatalExceptionMessage`'s classification and the COM `ExceptionToHResult` blocks in `src\ChooseFont`.
+- **Recovery copy:** done in code (the plan's "Recovery copy" item); the user's manual GUI test of the terminate path is open, and no command in Notepad3 provokes a fatal error.
 - **C idioms:** `NULL` to `nullptr` first, then named casts and plain `struct`, one mechanical batch per idiom.
 
 `/EHs` stays; the plan's triage records that decision.
@@ -81,7 +82,7 @@ Not yet in the plan; offer them as open points or small fixes:
 - `TestDropPaths.cpp`'s known-folder fake always succeeds, so `_IsEphemeralPath` passing an `ERROR_OUTOFMEMORY`/`ERROR_INSUFFICIENT_BUFFER` known-folder error through is untested.
 ## Worktree and safety
 
-- The worktree at this handoff holds only the uncommitted fatal out-of-memory tail batch (including the deleted `test\test_harness\TestDlapiAlloc.cpp`); check that the user committed it before new work. Git warns that it cannot open a very long directory under `test\test_files`; that is expected test data. No fetch or remote-freshness check was performed.
+- The worktree at this handoff holds only the uncommitted recovery-copy batch (including the new `test\test_harness\TestRecoveryCopy.cpp`) and doc edits; check that the user committed it before new work. Git warns that it cannot open a very long directory under `test\test_files`; that is expected test data. No fetch or remote-freshness check was performed.
 - An earlier mistyped MSBuild isolation import regenerated shared `Bin\Release_x86_v145` artifacts. Verify the exact import file and per-project output and post-build destinations before any build; see `agent-trail\build-and-test\windows-build-and-test.md`.
 - The optional `.venv` may not exist; if used, activate and deactivate it in the same shell call. Dependency installs are the user's.
 - Do not assume approval for GUI tests, shared outputs, other build configurations, vendored patches or the out-of-scope `other_sln\Notepad3DLL` project.
