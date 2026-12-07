@@ -24,6 +24,7 @@ Evidence was collected at `0dd8f4c4a` over the 113 first-party files of Notepad3
 | 10 Conversion range check | Accepted; `std::span` for new functions only | Open |
 | 14 Designated initializers | Convention for new and touched code | Open (convention text) |
 | 15 MiniPath | Separate plan after a read-only inventory | Open |
+| 17 Comparison rule | Added after the triage: finish the ordinal switch, one rule per intent; linguistic order follows the selected Notepad3 language | Open |
 | 12 Settings drift | Table rejected; drift check instead | Done |
 | 16 clang-tidy report | Run once | Done; [follow-ups](#follow-ups-from-the-clang-tidy-report) open |
 | C++23, 11, 13 | Deferred or rejected | See [Decided against](#decided-against) |
@@ -37,7 +38,7 @@ Done and committed ahead of stage 9, at the user's request: `Build\scripts\Test-
 Following the triage, and placed against the migration plan's post-plan open points where both touch the same code:
 
 1. **Safety nets, no dependency:** item 4, item 5, item 10, and the [report follow-ups](#follow-ups-from-the-clang-tidy-report).
-2. **Independent foundations:** item 7, item 3, item 6 groups 1 and 2, item 1. Item 1 goes before the migration plan's "Inspect remaining legacy string code", which adds Win32 buffer sites that should use the helpers.
+2. **Independent foundations:** item 17, item 7, item 3, item 6 groups 1 and 2, item 1. Item 17's autocomplete order check comes first, since it may be a defect. Item 1 goes before the migration plan's "Inspect remaining legacy string code", which adds Win32 buffer sites that should use the helpers.
 3. **After the migration plan's "Review custom StringCch helpers" and "Review wide-string API consistency":** item 6 groups 3 and 4, which rewrite the same parts of `src\Helpers.h`.
 4. **After the migration plan's "Standard text parameters after DynStrg":** item 8 for every header except `PathLib.h`, and item 9. That track changes the signatures these two items annotate or replace; `PathLib.h` is stable and goes first.
 5. **After the migration plan's "Watcher attribute-query failures":** item 2, so the worker code is changed once.
@@ -136,10 +137,38 @@ Per batch: focused runners for the touched boundaries (`test\RunTests.ps1`, plai
 ### 15. MiniPath
 
 - **Scope:** a separate plan, written after a read-only inventory in the style of the migration plan's stage 1.
-- **Evidence:** MiniPath compiles as C++20 but has no `std::wstring`; it holds 71 of the 98 `lstr*` calls, all 66 `MAX_PATH`-bound shlwapi `Path*` calls and most of the 356 `BOOL` uses, and it does not use PathLib. The stage 8 assessment found an unbounded `lstrcpy` into a `MAX_PATH + 2` buffer in `minipath\src\minipath.cpp`.
+- **Evidence:** MiniPath compiles as C++20 but has no `std::wstring`; it holds all 66 `MAX_PATH`-bound shlwapi `Path*` calls and most of the 356 `BOOL` uses, and it does not use PathLib. Its `lstrcpy`, `lstrcat` and `wsprintf` calls are bounded `StringCch` calls since `dc74871b6`; 15 `lstrcmp` and 17 `lstrcmpi` calls remain (item 17's rule applies to them).
 - **Unverified:** whether PathLib can be shared. `src\PathLib.cpp` includes `Dialogs.h` and `TypeDefs.h`; the inventory has to list what it uses from them.
 - **Caution:** MiniPath has no harness, so each batch depends on the user's GUI testing. Long-path support is a behavior change and needs approval.
-- **Done when:** the inventory and the plan exist and the user has approved the plan's scope. The unbounded copies are listed first, since they are worth fixing whatever the scope becomes.
+- **Done when:** the inventory and the plan exist and the user has approved the plan's scope.
+
+### 17. One comparison rule per intent
+
+- **Scope:** finish the switch from linguistic to ordinal identifier comparisons (`395b922ae`) by replacing the leftovers below, and record the rule in the coding conventions. Added after the triage of items 1 to 16, at the user's request.
+- **Rule:**
+
+  | Intent | Use | Not |
+  |---|---|---|
+  | Identity, case-sensitive (keys, change detection) | `==`, `starts_with`, `ends_with` on `std::wstring` or `std::wstring_view`; `wcscmp` for two C strings | `StrCmpW`, `lstrcmp`: linguistic, they ignore soft hyphens and equate composed with decomposed text |
+  | Identifier, case-insensitive (extensions, names, switches) | `StrEqualsOrdinalI`, `StrStartsWithOrdinalI` (`src\Helpers.h`) | `StrCmpI*`, `lstrcmpi`, `_wcsicmp`, `towupper` |
+  | Order shown to the user (sorted lines and lists) | `CompareStringEx` with the locale of the selected Notepad3 language | `wcscoll`, `StrCmpIW`, `lstrcmpi` |
+
+  The standard library covers only the first row: it has no usable case-insensitive Unicode comparison (`std::towlower` works per code unit in the C runtime locale), and `std::collate` is `wcscoll` behind the locale machinery. A `std::wstring_view` must not be built from a NULL pointer.
+- **Leftovers:**
+  - Six `StrCmpNI` and two `StrCmpI` calls, the generic macro names the sweep missed: the `appid=`, `sysmru=` and `POS` command-line switches (`src\Notepad3.cpp`) and the lexer-name match (`src\Styles.cpp`).
+  - C runtime locale dependence, since `SetMuiLocaleAll` (`src\MuiLanguage.cpp`) calls `_wsetlocale(LC_ALL, ...)` with the UI language: three `_wcsicmp` (the `.lnk` test in `src\PathLib.cpp`, locale names in `src\MuiLanguage.h`, `wcsicmp_s`), two `towupper` on drive letters (`src\PathLib.cpp`), and 17 `_stricmp`/`_strnicmp`, mostly modeline keywords in `src\uchardet\EncodingDetection.cpp`. Unverified: whether any UI language changes a result; the narrow keyword sites need an ASCII-only comparison, not a locale one.
+  - 13 narrow shlwapi calls (`StrCmpA`, `StrCmpIA`, `StrCmpNA`, `StrCmpNIA`) compare linguistically in the ANSI code page on UTF-8 document bytes. The autocomplete word list (`_InsertAutoCWord` in `src\Edit.cpp`) is sorted and searched with them and handed to Scintilla as `SC_ORDER_PRESORTED`. Unverified: whether Scintilla's own order differs for non-ASCII words and so misses entries; a harness case with such words would settle it.
+  - Nine direct `CompareStringOrdinal` calls beside the helpers.
+- **Steps:** add `std::wstring_view` overloads of the two ordinal helpers, since `CompareStringOrdinal` takes lengths; then replace by group, with the autocomplete order checked first because it may be a defect.
+- **Linguistic locale (user decision):** every locale-dependent comparison uses the locale of the language selected in Notepad3, `Globals.CurrentLngLocaleName`, passed explicitly to `CompareStringEx` through one first-party function. Sites:
+  - Sort Lines (`src\Edit.cpp`): `wcscoll`/`_wcsicoll` already follow the selected language, but only through the C runtime locale that `SetMuiLocaleAll` sets, and they fall back to the system locale when `_wsetlocale` rejects the name. The explicit call removes the fallback and the hidden coupling. Unverified: that `CompareStringEx` with `SORT_STRINGSORT` (plus `NORM_IGNORECASE`) orders exactly as the C runtime functions do; compare both over a sample before replacing.
+  - Sort Lines, logical-numbers option: `StrCmpLogicalW` takes no locale. `CompareStringEx` with `SORT_DIGITSASNUMBERS` is the nearest explicit form but not proven identical; characterize the difference and get the user's approval, or leave this one site on `StrCmpLogicalW`.
+  - Lexer list (`_CompareLexersByDisplayName` in `src\Styles.cpp`): `StrCmpIW` uses the Windows user locale today, so this site changes for users whose Notepad3 language differs from it.
+  - Encoding list (`CmpEncoding` in `src\Encoding.cpp`): the localized display names are sorted ordinally with `wcscmp`; under this rule they sort linguistically.
+  - Out of scope: the directory lists sort through the Shell's `IShellFolder::CompareIDs`, and `_wsetlocale(LC_ALL, ...)` stays, because it also governs number formatting and expression parsing.
+- **Trade-off, recorded:** Sort Lines orders document text, whose language need not be the UI language; the Windows convention would be the user locale. The selected language is kept because it is what Sort Lines does today and gives one rule for the whole application.
+- **Behavior:** results change only for text that differs by an ignorable code point, by composed versus decomposed form, or by locale-specific case folding. That is a behavior change and needs the user's approval with the batch.
+- **Done when:** no leftover call remains, the sort sites call the one linguistic function with the selected language's locale (or the logical-numbers site is recorded as an exception), the helpers' view overloads have cases in `TestHelpers.cpp`, the autocomplete question is answered by a test, and the rule is in `agent-trail\architecture\codebase-and-conventions.md`. MiniPath's `lstrcmp`/`lstrcmpi` calls follow with item 15.
 
 ## Follow-ups from the clang-tidy report
 

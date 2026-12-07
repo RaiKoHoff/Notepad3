@@ -367,48 +367,50 @@ static void _PathCanonicalizeText(std::wstring& path);
 static bool _PathIsSeparator(wchar_t ch) { return ch == L'\\' || ch == L'/'; }
 
 // Starts with a drive letter and a colon.
-static bool _PathHasDriveText(LPCWSTR text)
+static bool _PathHasDriveText(std::wstring_view text)
 {
+    if (text.size() < 2) { return false; }
     bool const letter = (text[0] >= L'A' && text[0] <= L'Z') || (text[0] >= L'a' && text[0] <= L'z');
     return letter && text[1] == L':';
 }
 
 // A drive root (C:\...), UNC or \\?\ path; drive-relative (C:x) and root-relative (\x) paths are not.
-static bool _PathIsFullyQualifiedText(LPCWSTR text)
+static bool _PathIsFullyQualifiedText(std::wstring_view text)
 {
-    if (_PathIsSeparator(text[0]) && _PathIsSeparator(text[1])) { return true; }
-    return _PathHasDriveText(text) && _PathIsSeparator(text[2]);
+    if (text.size() >= 2 && _PathIsSeparator(text[0]) && _PathIsSeparator(text[1])) { return true; }
+    return _PathHasDriveText(text) && text.size() >= 3 && _PathIsSeparator(text[2]);
 }
 
 static LPCWSTR _Path_SkipLPPrefixText(LPCWSTR start);
 
 // Joins like std::filesystem's operator/: a fully qualified more replaces path, a root-relative more
 // takes path's root, and a drive-relative more replaces path unless it names path's drive.
-static void _PathAppendText(std::wstring& path, LPCWSTR more)
+static void _PathAppendText(std::wstring& path, std::wstring_view more)
 {
-    if (!*more) { return; }
+    if (more.empty()) { return; }
     std::wstring joined;
-    LPCWSTR tail = more;
+    std::wstring_view tail = more;
     if (_PathIsFullyQualifiedText(more)) {
         // replaces path
     }
     else if (_PathIsSeparator(more[0])) {
-        joined.assign(_PathHasDriveText(path.c_str()) ? std::wstring_view(path).substr(0, 2) : Path_RootViewText(path.c_str()));
+        joined.assign(_PathHasDriveText(path) ? std::wstring_view(path).substr(0, 2) : Path_RootViewText(path));
     }
     else if (_PathHasDriveText(more)) {
         LPCWSTR const base = _Path_SkipLPPrefixText(path.c_str());
         if (_PathHasDriveText(base) && towupper(base[0]) == towupper(more[0])) {
             joined.assign(path);
-            tail = more + 2;
+            tail.remove_prefix(2);
         }
     }
     else {
         joined.assign(path);
     }
-    if (!joined.empty() && _PathIsSeparator(joined.back()) && _PathIsSeparator(tail[0])) {
-        ++tail; // a root with its separator, such as \\?\C:\, takes a root-relative more
+    bool const tailSeparator = !tail.empty() && _PathIsSeparator(tail[0]);
+    if (!joined.empty() && _PathIsSeparator(joined.back()) && tailSeparator) {
+        tail.remove_prefix(1); // a root with its separator, such as \\?\C:\, takes a root-relative more
     }
-    else if (!joined.empty() && !_PathIsSeparator(joined.back()) && !_PathIsSeparator(tail[0])) {
+    else if (!joined.empty() && !_PathIsSeparator(joined.back()) && !tailSeparator) {
         joined.push_back(L'\\');
     }
     joined.append(tail);
@@ -654,8 +656,8 @@ static LPCWSTR _Path_IsValidUNCText(LPCWSTR path, size_t length, bool* isUNC_out
         return path;
     }
 
-    LPCWSTR const endz = path + length; // terminating zero (L'\0')
-    std::wstring_view rest(path);
+    LPCWSTR const endz = path + length;
+    std::wstring_view rest(path, length);
     bool isUncOrNetShare = false;
 
     if (rest.starts_with(PATHUNC_PREFIX1) || rest.starts_with(PATHUNC_PREFIX2)) {
@@ -703,10 +705,10 @@ static LPCWSTR _Path_IsValidUNCText(LPCWSTR path, size_t length, bool* isUNC_out
 }
 // ----------------------------------------------------------------------------
 
-bool Path_IsValidUNCPath(LPCWSTR path)
+bool Path_IsValidUNCPath(std::wstring_view path)
 {
     bool isUNC = false;
-    _Path_IsValidUNCText(path, path ? wcslen(path) : 0, &isUNC);
+    _Path_IsValidUNCText(path.data(), path.size(), &isUNC);
     return isUNC;
 }
 
@@ -718,11 +720,11 @@ static LPCWSTR _Path_SkipRootText(LPCWSTR path, size_t length)
 
     bool                 isUncOrNetShare = false;
     LPCWSTR       start = _Path_IsValidUNCText(path, length, &isUncOrNetShare);
-    LPCWSTR const endz = path + length; // terminating zero (L'\0')
+    LPCWSTR const endz = path + length;
 
-    if (*start && (*(start + 1) == L':')) { // has drive letter
+    if ((endz - start >= 2) && (start[1] == L':')) { // has drive letter
         start += 2;
-        if (_PathIsSeparator(*start) && !isUncOrNetShare) {
+        if ((start < endz) && _PathIsSeparator(*start) && !isUncOrNetShare) {
             return (start + 1);
         }
         return endz; // invalid root
@@ -751,9 +753,9 @@ static bool _Path_IsRelativeText(LPCWSTR path)
 /*                                                */
 /**************************************************/
 
-void Path_AppendText(std::wstring& path, LPCWSTR more)
+void Path_AppendText(std::wstring& path, std::wstring_view more)
 {
-    if (more) { _PathAppendText(path, more); }
+    _PathAppendText(path, more);
 }
 // ----------------------------------------------------------------------------
 
@@ -828,25 +830,25 @@ std::wstring_view Path_DirectoryViewText(LPCWSTR text)
     return _PathTrimDirectory(original);
 }
 
-std::wstring_view Path_RootViewText(LPCWSTR text)
+std::wstring_view Path_RootViewText(std::wstring_view text)
 {
-    if (!text || !*text) { return {}; }
-    LPCWSTR const root_end = _Path_SkipRootText(text, wcslen(text));
-    if (!root_end || root_end == text) { return {}; }
-    return std::wstring_view(text, static_cast<size_t>(root_end - text));
+    if (text.empty()) { return {}; }
+    LPCWSTR const root_end = _Path_SkipRootText(text.data(), text.size());
+    if (!root_end || root_end == text.data()) { return {}; }
+    return text.substr(0, static_cast<size_t>(root_end - text.data()));
 }
 
 // ----------------------------------------------------------------------------
 
 
 
-void Path_RenameExtensionText(std::wstring& path, LPCWSTR ext)
+void Path_RenameExtensionText(std::wstring& path, std::wstring_view ext)
 {
     LPCWSTR const text = path.c_str();
     LPCWSTR const oldExtension = Path_FindExtensionPath(text);
     std::wstring result(text, oldExtension ? static_cast<size_t>(oldExtension - text) : path.size());
-    if (ext && *ext) {
-        if (*ext != L'.') { result.push_back(L'.'); }
+    if (!ext.empty()) {
+        if (ext[0] != L'.') { result.push_back(L'.'); }
         result.append(ext);
     }
     path.swap(result);

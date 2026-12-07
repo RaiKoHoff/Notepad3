@@ -60,9 +60,9 @@ DWORD Path_BrowseDirectoryText(HWND owner, LPCWSTR title, std::wstring& director
 // Joins with a backslash where needed and canonicalizes, like std::filesystem's operator/: a fully qualified
 // more (drive root, UNC, \\?\) replaces path, a root-relative more (\x) takes path's root, and a drive-relative
 // more (D:x) replaces path unless path is on that drive.
-void Path_AppendText(std::wstring& path, LPCWSTR more);
+void Path_AppendText(std::wstring& path, std::wstring_view more);
 // Replaces the extension with ext, adding the dot when missing; an empty ext removes it. Assignment can throw.
-void Path_RenameExtensionText(std::wstring& path, LPCWSTR ext);
+void Path_RenameExtensionText(std::wstring& path, std::wstring_view ext);
 // Appends the names of the files (not directories) in directory; ERROR_SUCCESS after the last entry,
 // otherwise the error that ended the listing, keeping the names listed before it.
 DWORD Path_ListFilesText(LPCWSTR directory, std::vector<std::wstring>& names);
@@ -83,7 +83,7 @@ DWORD Path_GetFileAttributesPath(LPCWSTR path);
 bool Path_SetFileAttributesPath(LPCWSTR path, DWORD attributes);
 HANDLE Path_CreateFilePath(LPCWSTR path, DWORD access, DWORD share, LPSECURITY_ATTRIBUTES sa,
                            DWORD creation, DWORD flagsAndAttributes, HANDLE templateFile);
-bool Path_IsValidUNCPath(LPCWSTR path);
+bool Path_IsValidUNCPath(std::wstring_view path);
 // True unless fully qualified: drive-relative (C:x) and root-relative (\x) paths are relative.
 bool Path_IsRelativePath(LPCWSTR path);
 // Uses the legacy startup drive-root predicate, not general Windows path validation.
@@ -93,7 +93,7 @@ LPCWSTR Path_FindExtensionPath(LPCWSTR path);
 // Views are invalidated by mutation or release of their source and may not be NUL-terminated.
 std::wstring_view Path_DirectoryViewText(LPCWSTR path);
 // The path's root; empty when the path has none.
-std::wstring_view Path_RootViewText(LPCWSTR path);
+std::wstring_view Path_RootViewText(std::wstring_view path);
 // Quotes source when it contains a space or force is set, unless it starts with a quote; not command-line
 // escaping. Source must not refer to output; allocation can throw.
 void Path_AppendQuotedSpaces(std::wstring& output, std::wstring_view source, bool force);

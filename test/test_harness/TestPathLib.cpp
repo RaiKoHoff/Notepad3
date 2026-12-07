@@ -96,7 +96,7 @@ int main()
         { L"\\\\.\\device\\file.txt", L"file.txt", L".txt" },
         { L"file.\U0001F600", L"file.\U0001F600", L".\U0001F600" }
     };
-    CHECK(!Path_IsValidUNCPath(NULL) && Path_FindFileNamePath(NULL) == NULL && Path_FindExtensionPath(NULL) == NULL);
+    CHECK(!Path_IsValidUNCPath(L"") && Path_FindFileNamePath(NULL) == NULL && Path_FindExtensionPath(NULL) == NULL);
     for (const auto& c : nameCases) {
         size_t const length = wcslen(c.input);
         LPCWSTR const file = Path_FindFileNamePath(c.input);
@@ -317,7 +317,7 @@ int main()
     struct ExtensionCase { LPCWSTR base; LPCWSTR extension; LPCWSTR result; } const extensionCases[] = {
         { L"C:\\folder.name\\file.txt", L"ini", L"C:\\folder.name\\file.ini" },
         { L"C:\\folder\\file", L".log", L"C:\\folder\\file.log" },
-        { L"C:\\folder\\file.old", NULL, L"C:\\folder\\file" },
+        { L"C:\\folder\\file.old", L"", L"C:\\folder\\file" },
         { L"C:\\folder\\file.old", L"", L"C:\\folder\\file" },
         { L"C:\\folder\\.hidden", L"txt", L"C:\\folder\\.txt" },
         { L"C:\\folder\\file", L".", L"C:\\folder\\file." },
@@ -335,7 +335,7 @@ int main()
     Path_RenameExtensionText(path, Path_FindExtensionPath(path.c_str()));
     CHECK(path == L"C:\\folder\\name.longextension");
     path.clear();
-    Path_AppendText(path, NULL);
+    Path_AppendText(path, L"");
     CHECK(path.empty());
 
     path = L"..\\child\\..\\name";
@@ -386,6 +386,10 @@ int main()
         CHECK(Path_IsValidUNCPath(c.input) == c.validUNC);
         CHECK(Path_RootViewText(c.input) == (c.stripped ? c.result : L""));
     }
+    // a view is not read past its length, even when its source continues
+    std::wstring_view const serverOnly = std::wstring_view(L"\\\\server\\share\\folder").substr(0, 8);
+    CHECK(!Path_IsValidUNCPath(serverOnly) && Path_RootViewText(serverOnly) == L"\\\\server");
+    CHECK(Path_RootViewText(std::wstring_view(L"C:\\folder").substr(0, 2)) == L"C:");
 
     TestSetShellMode(1);
     path = L"C:\\shortcut.lnk";

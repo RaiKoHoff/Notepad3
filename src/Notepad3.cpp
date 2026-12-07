@@ -966,7 +966,7 @@ static DWORD _PrepareStartupArgument(LPCWSTR text)
     assert(text);
     std::wstring value;
     if (Path_IsRootRelativePath(text)) {
-        if (Path_RootViewText(Paths.WorkingDirectory.c_str()).empty()) { return ERROR_PATH_NOT_FOUND; }
+        if (Path_RootViewText(Paths.WorkingDirectory).empty()) { return ERROR_PATH_NOT_FOUND; }
         value.assign(Paths.WorkingDirectory);
         Path_AppendText(value, text);
     }

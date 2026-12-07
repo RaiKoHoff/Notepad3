@@ -3091,7 +3091,7 @@ bool Style_SetLexerFromFile(HWND hwnd, LPCWSTR path)
             pLexSniffed = Style_SniffShebang(tchText);
             if (pLexSniffed) {
                 if ((Encoding_GetCurrent() != Globals.DOSEncoding) || !IsLexerStandard(pLexSniffed) || (
-                            StrEqualsOrdinalI(lpszExt,L"nfo") && StrEqualsOrdinalI(lpszExt,L"diz"))) {
+                            !StrEqualsOrdinalI(lpszExt, L".nfo") && !StrEqualsOrdinalI(lpszExt, L".diz"))) {
                     // Although .nfo and .diz were removed from the default lexer's
                     // default extensions list, they may still presist in the user's INI
                     pLexNew = pLexSniffed;

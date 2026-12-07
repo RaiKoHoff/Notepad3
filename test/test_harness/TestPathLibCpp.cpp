@@ -301,7 +301,6 @@ bool TestAppendText() {
         { L"\\\\server\\share\\folder", L"/child", L"\\\\server\\share\\child" },
         { L"", L"child", L"child" },
         { L"C:\\base\\..", L"", L"C:\\base\\.." },
-        { L"C:\\base", nullptr, L"C:\\base" },
         { L"\\\\server\\share\\folder", L"..\\file", L"\\\\server\\share\\file" },
         { L"C:\\base", L"D:\\other\\file", L"D:\\other\\file" },
         { L"C:\\base", L"\\\\server\\share\\file", L"\\\\server\\share\\file" },
@@ -322,7 +321,7 @@ bool TestIniPathText() {
         { L"C:\\folder\\.hidden", L"C:\\folder\\" }, { L"%SystemRoot%\\x.ini", L"%SystemRoot%\\x" }
     };
     struct { LPCWSTR extension; LPCWSTR suffix; } const extensions[] = {
-        { nullptr, L"" }, { L"", L"" }, { L"ini", L".ini" }, { L".log", L".log" }, { L".", L"." }
+        { L"", L"" }, { L"ini", L".ini" }, { L".log", L".log" }, { L".", L"." }
     };
     for (const auto& r : renames) {
         for (const auto& e : extensions) {
