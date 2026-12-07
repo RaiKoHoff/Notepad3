@@ -443,7 +443,7 @@ int IniFileGetInt(LPCWSTR lpFilePath, LPCWSTR lpSectionName, LPCWSTR lpKeyName, 
         return iDefault;
     }
 
-    SI_Error rc = Ini.LoadFile(hFile);
+    SI_Error const rc = Ini.LoadFile(hFile);
     ReleaseFileLock(hFile, ovrLpd);
 
     if (SI_Success(rc)) {
@@ -498,7 +498,7 @@ BOOL IniFileGetBool(LPCWSTR lpFilePath, LPCWSTR lpSectionName, LPCWSTR lpKeyName
         return bDefault;
     }
 
-    SI_Error rc = Ini.LoadFile(hFile);
+    SI_Error const rc = Ini.LoadFile(hFile);
     ReleaseFileLock(hFile, ovrLpd);
 
     if (SI_Success(rc)) {
@@ -580,7 +580,7 @@ BOOL IniFileIterateSection(LPCWSTR lpFilePath, LPCWSTR lpSectionName, IterSectio
         return false;
     }
 
-    SI_Error rc = Ini.LoadFile(hFile);
+    SI_Error const rc = Ini.LoadFile(hFile);
     ReleaseFileLock(hFile, ovrLpd);
 
     if (SI_Success(rc)) {
@@ -1106,8 +1106,8 @@ void LoadSettings()
 
         // --------------------------------------------------------------------------
 
-        int ResX = GetSystemMetrics(SM_CXSCREEN);
-        int ResY = GetSystemMetrics(SM_CYSCREEN);
+        int const ResX = GetSystemMetrics(SM_CXSCREEN);
+        int const ResY = GetSystemMetrics(SM_CYSCREEN);
 
         const WCHAR* const ToolbarImages_Section = L"Toolbar Images";
 
@@ -1265,8 +1265,8 @@ void SaveSettings(BOOL bSaveSettingsNow)
         }
 
         WCHAR tchPosX[32], tchPosY[32], tchSizeX[32], tchSizeY[32], tchMaximized[32];
-        int ResX = GetSystemMetrics(SM_CXSCREEN);
-        int ResY = GetSystemMetrics(SM_CYSCREEN);
+        int const ResX = GetSystemMetrics(SM_CXSCREEN);
+        int const ResY = GetSystemMetrics(SM_CYSCREEN);
         wsprintf(tchPosX, L"%ix%i PosX", ResX, ResY);
         wsprintf(tchPosY, L"%ix%i PosY", ResX, ResY);
         wsprintf(tchSizeX, L"%ix%i SizeX", ResX, ResY);

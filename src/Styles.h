@@ -23,11 +23,11 @@
 
 
 
-#define MARGIN_SCI_LINENUM 0
-#define MARGIN_SCI_BOOKMRK 1
-#define MARGIN_SCI_CHGHIST 2
-#define MARGIN_SCI_FOLDING 3
-#define NUMBER_OF_MARGINS  4
+inline constexpr int MARGIN_SCI_LINENUM = 0;
+inline constexpr int MARGIN_SCI_BOOKMRK = 1;
+inline constexpr int MARGIN_SCI_CHGHIST = 2;
+inline constexpr int MARGIN_SCI_FOLDING = 3;
+inline constexpr int NUMBER_OF_MARGINS  = 4;
 
 #define MARGIN_MARK_HISTORY_MASK (                   \
     (1 << SC_MARKNUM_HISTORY_REVERTED_TO_ORIGIN) |   \

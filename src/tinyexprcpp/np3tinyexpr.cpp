@@ -293,7 +293,7 @@ bool te_expression_is_logical(const std::string &raw)
         const char nxt = (i + 1 < n) ? expr[i + 1] : '\0';
 
         if (c == '"') {
-            size_t e = expr.find('"', i + 1);
+            size_t const e = expr.find('"', i + 1);
             i        = (e == std::string::npos) ? n - 1 : e;
             after_ident = false;
             continue;
@@ -360,7 +360,7 @@ static std::intptr_t map_error(const te_parser &parser, const size_t exprLen)
     if (parser.success()) {
         return 0;
     }
-    int64_t pos = parser.get_last_error_position();
+    int64_t const pos = parser.get_last_error_position();
     if (pos < 0) {
         return 1; // unknown error position — report position 1
     }

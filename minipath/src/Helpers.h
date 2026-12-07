@@ -156,7 +156,7 @@ inline BOOL StrIsEmptyW(LPCWSTR s)
 
 
 //==== History Functions ======================================================
-#define HISTORY_ITEMS 50
+inline constexpr int HISTORY_ITEMS = 50;
 
 
 struct HISTORY {
@@ -176,9 +176,9 @@ BOOL History_CanBack(PHISTORY);
 void History_UpdateToolbar(PHISTORY,HWND,int,int);
 
 //==== MRU Functions ==========================================================
-#define MRU_MAXITEMS 24
-#define MRU_NOCASE    1
-#define MRU_UTF8      2
+inline constexpr int MRU_MAXITEMS = 24;
+inline constexpr int MRU_NOCASE    = 1;
+inline constexpr int MRU_UTF8      = 2;
 
 struct MRULIST {
 

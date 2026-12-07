@@ -170,8 +170,8 @@ const COLORREF s_colorDarkDefault[16] = {
 
 static bool s_bAutoSelect = true;
 
-#define STYLESELECTDLG_X 305
-#define STYLESELECTDLG_Y 344
+constexpr int STYLESELECTDLG_X = 305;
+constexpr int STYLESELECTDLG_Y = 344;
 static int  s_cxStyleSelectDlg = STYLESELECTDLG_X;
 static int  s_cyStyleSelectDlg = STYLESELECTDLG_Y;
 
@@ -809,7 +809,7 @@ static bool _TryTranslateRegexEntry(const WCHAR *pat, size_t patLen, LPWSTR out,
     bool   hasDot = false;
     size_t outLen = 0;
     for (const WCHAR *c = inner; c < innerEnd; ) {
-        WCHAR ch = *c;
+        WCHAR const ch = *c;
         if (ch == L'\\' && (c + 1) < innerEnd && c[1] == L'.') {
             if (outLen + 1 >= outCap) {
                 return false;
@@ -1462,7 +1462,7 @@ static bool Style_StrHasAttributeEx(LPCWSTR lpszStyle, LPCWSTR key, const size_t
     return false;
 }
 
-static __forceinline bool Style_StrHasAttribute(LPCWSTR lpszStyle, LPCWSTR name) {
+static bool Style_StrHasAttribute(LPCWSTR lpszStyle, LPCWSTR name) {
     return Style_StrHasAttributeEx(lpszStyle, name, StringCchLen(name, 0));
 }
 
@@ -1846,10 +1846,10 @@ void Style_SetLexer(HWND hwnd, PEDITLEXER pLexNew)
     }
 
 // Inline-IME Color
-#define _SC_INDIC_IME_INPUT (INDIC_IME + 0)
-#define _SC_INDIC_IME_TARGET (INDIC_IME + 1)
-#define _SC_INDIC_IME_CONVERTED (INDIC_IME + 2)
-#define _SC_INDIC_IME_UNKNOWN INDIC_IME_MAX
+constexpr int _SC_INDIC_IME_INPUT = INDIC_IME + 0;
+constexpr int _SC_INDIC_IME_TARGET = INDIC_IME + 1;
+constexpr int _SC_INDIC_IME_CONVERTED = INDIC_IME + 2;
+constexpr int _SC_INDIC_IME_UNKNOWN = INDIC_IME_MAX;
 
     COLORREF rgb = RGB(0xFF, 0xA0, 0x00);
     COLORREF rgbWrt = RGB(0xFF, 0xA0, 0x00);
@@ -2193,7 +2193,7 @@ void Style_FillRelatedStyles(HWND hwnd, const PEDITLEXER pLexer) {
         }
 
         if (pLexer->lexerID == SCLEX_HTML && pLexer->Styles[i].iStyle8[0] == SCE_HPHP_DEFAULT) {
-            int iRelated[] = { SCE_HPHP_COMMENT, SCE_HPHP_COMMENTLINE, SCE_HPHP_WORD, SCE_HPHP_HSTRING, SCE_HPHP_SIMPLESTRING, SCE_HPHP_NUMBER,
+            int const iRelated[] = { SCE_HPHP_COMMENT, SCE_HPHP_COMMENTLINE, SCE_HPHP_WORD, SCE_HPHP_HSTRING, SCE_HPHP_SIMPLESTRING, SCE_HPHP_NUMBER,
                 SCE_HPHP_OPERATOR, SCE_HPHP_VARIABLE, SCE_HPHP_HSTRING_VARIABLE, SCE_HPHP_COMPLEX_VARIABLE };
             for (auto const iStyle : iRelated) {
                 Style_SetStyles(hwnd, iStyle, pLexer->Styles[i].szValue, fBaseFontSize);
@@ -2201,7 +2201,7 @@ void Style_FillRelatedStyles(HWND hwnd, const PEDITLEXER pLexer) {
         }
 
         if (pLexer->lexerID == SCLEX_HTML && pLexer->Styles[i].iStyle8[0] == SCE_HJ_DEFAULT) {
-            int iRelated[] = { SCE_HJ_COMMENT, SCE_HJ_COMMENTLINE, SCE_HJ_COMMENTDOC, SCE_HJ_KEYWORD, SCE_HJ_WORD, SCE_HJ_DOUBLESTRING,
+            int const iRelated[] = { SCE_HJ_COMMENT, SCE_HJ_COMMENTLINE, SCE_HJ_COMMENTDOC, SCE_HJ_KEYWORD, SCE_HJ_WORD, SCE_HJ_DOUBLESTRING,
                 SCE_HJ_SINGLESTRING, SCE_HJ_STRINGEOL, SCE_HJ_REGEX, SCE_HJ_NUMBER, SCE_HJ_SYMBOLS, SCE_HJ_TEMPLATELITERAL };
             for (auto const iStyle : iRelated) {
                 Style_SetStyles(hwnd, iStyle, pLexer->Styles[i].szValue, fBaseFontSize);
@@ -2209,7 +2209,7 @@ void Style_FillRelatedStyles(HWND hwnd, const PEDITLEXER pLexer) {
         }
 
         if (pLexer->lexerID == SCLEX_HTML && pLexer->Styles[i].iStyle8[0] == SCE_HJA_DEFAULT) {
-            int iRelated[] = { SCE_HJA_COMMENT, SCE_HJA_COMMENTLINE, SCE_HJA_COMMENTDOC, SCE_HJA_KEYWORD, SCE_HJA_WORD, SCE_HJA_DOUBLESTRING,
+            int const iRelated[] = { SCE_HJA_COMMENT, SCE_HJA_COMMENTLINE, SCE_HJA_COMMENTDOC, SCE_HJA_KEYWORD, SCE_HJA_WORD, SCE_HJA_DOUBLESTRING,
                 SCE_HJA_SINGLESTRING, SCE_HJA_STRINGEOL, SCE_HJA_REGEX, SCE_HJA_NUMBER, SCE_HJA_SYMBOLS, SCE_HJA_TEMPLATELITERAL };
             for (auto const iStyle : iRelated) {
                 Style_SetStyles(hwnd, iStyle, pLexer->Styles[i].szValue, fBaseFontSize);
@@ -2217,21 +2217,21 @@ void Style_FillRelatedStyles(HWND hwnd, const PEDITLEXER pLexer) {
         }
 
         if (pLexer->lexerID == SCLEX_HTML && pLexer->Styles[i].iStyle8[0] == SCE_HB_DEFAULT) {
-            int iRelated[] = { SCE_HB_COMMENTLINE, SCE_HB_WORD, SCE_HB_IDENTIFIER, SCE_HB_STRING, SCE_HB_STRINGEOL, SCE_HB_NUMBER };
+            int const iRelated[] = { SCE_HB_COMMENTLINE, SCE_HB_WORD, SCE_HB_IDENTIFIER, SCE_HB_STRING, SCE_HB_STRINGEOL, SCE_HB_NUMBER };
             for (auto const iStyle : iRelated) {
                 Style_SetStyles(hwnd, iStyle, pLexer->Styles[i].szValue, fBaseFontSize);
             }
         }
 
         if (pLexer->lexerID == SCLEX_HTML && pLexer->Styles[i].iStyle8[0] == SCE_HBA_DEFAULT) {
-            int iRelated[] = { SCE_HBA_COMMENTLINE, SCE_HBA_WORD, SCE_HBA_IDENTIFIER, SCE_HBA_STRING, SCE_HBA_STRINGEOL, SCE_HBA_NUMBER };
+            int const iRelated[] = { SCE_HBA_COMMENTLINE, SCE_HBA_WORD, SCE_HBA_IDENTIFIER, SCE_HBA_STRING, SCE_HBA_STRINGEOL, SCE_HBA_NUMBER };
             for (auto const iStyle : iRelated) {
                 Style_SetStyles(hwnd, iStyle, pLexer->Styles[i].szValue, fBaseFontSize);
             }
         }
 
         if ((pLexer->lexerID == SCLEX_HTML || pLexer->lexerID == SCLEX_XML) && pLexer->Styles[i].iStyle8[0] == SCE_H_SGML_DEFAULT) {
-            int iRelated[] = { SCE_H_SGML_COMMAND, SCE_H_SGML_1ST_PARAM, SCE_H_SGML_DOUBLESTRING, SCE_H_SGML_SIMPLESTRING, SCE_H_SGML_ERROR,
+            int const iRelated[] = { SCE_H_SGML_COMMAND, SCE_H_SGML_1ST_PARAM, SCE_H_SGML_DOUBLESTRING, SCE_H_SGML_SIMPLESTRING, SCE_H_SGML_ERROR,
                 SCE_H_SGML_SPECIAL, SCE_H_SGML_ENTITY, SCE_H_SGML_COMMENT, SCE_H_SGML_1ST_PARAM_COMMENT, SCE_H_SGML_BLOCK_DEFAULT };
             for (auto const iStyle : iRelated) {
                 Style_SetStyles(hwnd, iStyle, pLexer->Styles[i].szValue, fBaseFontSize);
@@ -2239,7 +2239,7 @@ void Style_FillRelatedStyles(HWND hwnd, const PEDITLEXER pLexer) {
         }
 
         if ((pLexer->lexerID == SCLEX_HTML || pLexer->lexerID == SCLEX_XML) && pLexer->Styles[i].iStyle8[0] == SCE_H_CDATA) {
-            int iRelated[] = { SCE_HP_START, SCE_HP_DEFAULT, SCE_HP_COMMENTLINE, SCE_HP_NUMBER, SCE_HP_STRING,
+            int const iRelated[] = { SCE_HP_START, SCE_HP_DEFAULT, SCE_HP_COMMENTLINE, SCE_HP_NUMBER, SCE_HP_STRING,
                 SCE_HP_CHARACTER, SCE_HP_WORD, SCE_HP_TRIPLE, SCE_HP_TRIPLEDOUBLE, SCE_HP_CLASSNAME,
                 SCE_HP_DEFNAME, SCE_HP_OPERATOR, SCE_HP_IDENTIFIER, SCE_HPA_START, SCE_HPA_DEFAULT,
                 SCE_HPA_COMMENTLINE, SCE_HPA_NUMBER, SCE_HPA_STRING, SCE_HPA_CHARACTER, SCE_HPA_WORD,
@@ -2251,7 +2251,7 @@ void Style_FillRelatedStyles(HWND hwnd, const PEDITLEXER pLexer) {
         }
 
         if (pLexer->lexerID == SCLEX_XML && pLexer->Styles[i].iStyle8[0] == SCE_H_CDATA) {
-            int iRelated[] = { SCE_H_SCRIPT, SCE_H_ASP, SCE_H_ASPAT, SCE_H_QUESTION,
+            int const iRelated[] = { SCE_H_SCRIPT, SCE_H_ASP, SCE_H_ASPAT, SCE_H_QUESTION,
                 SCE_HPHP_DEFAULT, SCE_HPHP_COMMENT, SCE_HPHP_COMMENTLINE, SCE_HPHP_WORD, SCE_HPHP_HSTRING,
                 SCE_HPHP_SIMPLESTRING, SCE_HPHP_NUMBER, SCE_HPHP_OPERATOR, SCE_HPHP_VARIABLE,
                 SCE_HPHP_HSTRING_VARIABLE, SCE_HPHP_COMPLEX_VARIABLE, SCE_HJ_START, SCE_HJ_DEFAULT,
@@ -2275,14 +2275,14 @@ void Style_FillRelatedStyles(HWND hwnd, const PEDITLEXER pLexer) {
         }
 
         if (pLexer->lexerID == SCLEX_CPP && pLexer->Styles[i].iStyle8[0] == SCE_C_STRING) {
-            int iRelated[] = { SCE_C_CHARACTER, SCE_C_STRINGEOL, SCE_C_VERBATIM, SCE_C_STRINGRAW, SCE_C_HASHQUOTEDSTRING };
+            int const iRelated[] = { SCE_C_CHARACTER, SCE_C_STRINGEOL, SCE_C_VERBATIM, SCE_C_STRINGRAW, SCE_C_HASHQUOTEDSTRING };
             for (auto const iStyle : iRelated) {
                 Style_SetStyles(hwnd, iStyle, pLexer->Styles[i].szValue, fBaseFontSize);
             }
         }
 
         if (pLexer->lexerID == SCLEX_SQL && pLexer->Styles[i].iStyle8[0] == SCE_SQL_COMMENT) {
-            int iRelated[] = { SCE_SQL_COMMENTLINE, SCE_SQL_COMMENTDOC, SCE_SQL_COMMENTLINEDOC, SCE_SQL_COMMENTDOCKEYWORD, SCE_SQL_COMMENTDOCKEYWORDERROR };
+            int const iRelated[] = { SCE_SQL_COMMENTLINE, SCE_SQL_COMMENTDOC, SCE_SQL_COMMENTLINEDOC, SCE_SQL_COMMENTDOCKEYWORD, SCE_SQL_COMMENTDOCKEYWORDERROR };
             for (auto const iStyle : iRelated) {
                 Style_SetStyles(hwnd, iStyle, pLexer->Styles[i].szValue, fBaseFontSize);
             }
@@ -2820,7 +2820,7 @@ PEDITLEXER  Style_SniffShebang(char* pchText)
     char* tokEnd = p;
 
     // Find basename of first token (after last '/' or '\')
-    char* bn = tokStart;
+    char const* bn = tokStart;
     for (char* s = tokStart; s < tokEnd; ++s) {
         if (*s == '/' || *s == '\\') {
             bn = s + 1;
@@ -2857,7 +2857,7 @@ PEDITLEXER  Style_SniffShebang(char* pchText)
     }
 
     // Strip trailing version suffix: digits, dots, dashes (e.g. python3.11 -> python, Rscript-4.3 -> Rscript)
-    char* bnEnd = tokEnd;
+    char const* bnEnd = tokEnd;
     while (bnEnd > bn) {
         char const c = *(bnEnd - 1);
         if ((c >= '0' && c <= '9') || c == '.' || c == '-') {
@@ -3643,7 +3643,7 @@ bool Style_StrGetFontQuality(LPCWSTR lpszStyle, LPWSTR lpszQuality, int cchQuali
 //
 bool Style_StrGetCharSet(LPCWSTR lpszStyle, int* i)
 {
-    WCHAR *p = StrStr(lpszStyle, L"charset:");
+    WCHAR  const*p = StrStr(lpszStyle, L"charset:");
     if (p) {
         p += CONSTSTRGLEN(L"charset:");
         int iValue = 0;
@@ -3663,7 +3663,7 @@ bool Style_StrGetCharSet(LPCWSTR lpszStyle, int* i)
 bool Style_StrGetSizeInt(LPCWSTR lpszStyle, int* i)
 {
     if (i) {
-        WCHAR* p = StrStr(lpszStyle, L"size:");
+        WCHAR const* p = StrStr(lpszStyle, L"size:");
         if (p) {
             p += CONSTSTRGLEN(L"size:");
             return Str2Int(p, i);
@@ -3722,7 +3722,7 @@ bool Style_StrGetSizeIntEx(LPCWSTR lpszStyle, int* i)
 //
 bool Style_StrGetSizeFloat(LPCWSTR lpszStyle, float* f)
 {
-    WCHAR *p = StrStr(lpszStyle, L"size:");
+    WCHAR  const*p = StrStr(lpszStyle, L"size:");
     if (p) {
         p += CONSTSTRGLEN(L"size:");
         return Str2Float(p, f);
@@ -4066,7 +4066,7 @@ bool Style_StrGetStrokeWidth(HWND hwnd, int indicID, LPCWSTR lpszStyle, int *piS
 //
 bool Style_StrGetCase(LPCWSTR lpszStyle, int* i)
 {
-    WCHAR *p = StrStr(lpszStyle, L"case:");
+    WCHAR  const*p = StrStr(lpszStyle, L"case:");
     if (p) {
         p += CONSTSTRGLEN(L"case:");
         p += StrSpn(p, L" ");
@@ -5161,7 +5161,7 @@ INT_PTR CALLBACK Style_CustomizeSchemesDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
         MakeBitmapButton(hwnd, IDC_PREVSTYLE, IDB_PREV, -1, -1);
         MakeBitmapButton(hwnd, IDC_NEXTSTYLE, IDB_NEXT, -1, -1);
 
-        COLORREF cr = COLORREF_MAX; // SciCall_StyleGetFore(STYLE_DEFAULT);
+        COLORREF const cr = COLORREF_MAX; // SciCall_StyleGetFore(STYLE_DEFAULT);
         MakeColorPickButton(hwnd, IDC_STYLEFORE, Globals.hInstance, cr);
         MakeColorPickButton(hwnd, IDC_STYLEBACK, Globals.hInstance, cr);
 
@@ -5466,8 +5466,8 @@ CASE_WM_CTLCOLOR_SET:
         HTREEITEM htiTarget = nullptr;
         TVHITTESTINFO tvht = {};
         if (fDragging && bIsStyleSelected) {
-            LONG xCur = static_cast<LONG>(static_cast<short>(LOWORD(lParam)));
-            LONG yCur = static_cast<LONG>(static_cast<short>(HIWORD(lParam)));
+            LONG const xCur = static_cast<LONG>(static_cast<short>(LOWORD(lParam)));
+            LONG const yCur = static_cast<LONG>(static_cast<short>(HIWORD(lParam)));
 
             //ImageList_DragMove(xCur,yCur);
             //ImageList_DragShowNolock(false);
@@ -5834,7 +5834,7 @@ INT_PTR CALLBACK Style_SelectLexerDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPAR
         ListView_SetColumnWidth(hwndLV,0,LVSCW_AUTOSIZE_USEHEADER);
 
         // Select current lexer
-        int lvItems = ListView_GetItemCount(hwndLV);
+        int const lvItems = ListView_GetItemCount(hwndLV);
         for (int i = 0; i < lvItems; i++) {
             PEDITLEXER const pLexer = _GetListViewLexer(hwndLV, i);
             if (pLexer && (pLexer->resID == (*pSelectedLexer)->resID)) {
@@ -5926,7 +5926,7 @@ CASE_WM_CTLCOLOR_SET:
 
             case LVN_ITEMCHANGED:
             case LVN_DELETEITEM: {
-                int i = ListView_GetNextItem(hwndLV, -1, LVNI_ALL | LVNI_SELECTED);
+                int const i = ListView_GetNextItem(hwndLV, -1, LVNI_ALL | LVNI_SELECTED);
                 PEDITLEXER const pSelected = _GetListViewLexer(hwndLV, i);
                 CheckDlgButton(hwnd, IDC_DEFAULTSCHEME,
                                SetBtn(pSelected && (pSelected == pDefaultLexer)));

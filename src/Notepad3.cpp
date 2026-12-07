@@ -303,7 +303,7 @@ static TBBUTTON  s_tbbMainWnd[] = {
     { 26, IDT_VIEW_CHASING_DOCTAIL, TBSTATE_ENABLED, BTNS_BUTTON, { 0 }, 0, 0 }
 };
 // don't show buttons beyond this TBBUTTON[] index:
-#define TBBUTTON_LAST_DEFAULT (39)
+constexpr int TBBUTTON_LAST_DEFAULT = 39;
 
 WCHAR              TBBUTTON_DEFAULT_IDS[256] = { L'\0' };  // filled in _InitGlobals()
 extern const WCHAR* const TBBUTTON_DEFAULT_IDS_OLD = L"1 32 2 4 3 28 0 5 6 0 7 8 9 0 10 11 0 30 0 12 0 24 26 0 22 23 0 13 14 0 27 0 15 0 25 0 17";
@@ -462,7 +462,7 @@ static bool _ResolveSelectionForOpen(std::wstring& path, int* lineNum, bool* isD
 static HANDLE s_hEvent = INVALID_HANDLE_VALUE;
 // SetEvent(s_hEvent);
 // ResetEvent(s_hEvent);
-static __forceinline bool IsEventSignaled() {
+static bool IsEventSignaled() {
     return (WaitForSingleObject(s_hEvent, 0) == WAIT_OBJECT_0);
 }
 #endif
@@ -470,7 +470,7 @@ static __forceinline bool IsEventSignaled() {
 // ----------------------------------------------------------------------------
 
 
-__forceinline bool NotifyDocChanged()
+static bool NotifyDocChanged()
 {
     return ((SciCall_GetModEventMask() & EVM_Default) == EVM_Default);
 }
@@ -1014,7 +1014,7 @@ static LPnp3params _AllocateStartupParams(size_t size, bool report)
 //==============================================================================
 
 static volatile HANDLE    s_hEventAppIsClosing = INVALID_HANDLE_VALUE;
-static __forceinline bool IsAppClosing() {
+static bool IsAppClosing() {
     return (WaitForSingleObject(s_hEventAppIsClosing, 0) == WAIT_OBJECT_0);
 }
 
@@ -2392,7 +2392,7 @@ HWND InitInstance(const HINSTANCE hInstance, int nCmdShow)
     // Check for /c [if no file is specified] -- even if a file is specified
     if (s_flagNewFromClipboard) {
         if (SciCall_CanPaste()) {
-            bool bAutoIndent2 = Settings.AutoIndent;
+            bool const bAutoIndent2 = Settings.AutoIndent;
             Settings.AutoIndent = false;
             EditJumpTo(-1, 0);
             LimitNotifyEvents();
@@ -2767,11 +2767,11 @@ LRESULT CALLBACK MainWndProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam)
 //  Auto-Scroll (middle-click continuous scroll, Firefox-style)
 //
 
-#define ID_AUTOSCROLLTIMER (0xA004)
-#define AUTOSCROLL_TIMER_MS             30
-#define AUTOSCROLL_DEADZONE             15
-#define AUTOSCROLL_DIVISOR              60.0
-#define AUTOSCROLL_CLICK_THRESHOLD_MS  200
+constexpr int ID_AUTOSCROLLTIMER = 0xA004;
+constexpr int AUTOSCROLL_TIMER_MS             = 30;
+constexpr int AUTOSCROLL_DEADZONE             = 15;
+constexpr double AUTOSCROLL_DIVISOR              = 60.0;
+constexpr int AUTOSCROLL_CLICK_THRESHOLD_MS  = 200;
 
 static bool      s_bAutoScrollMode = false;
 static bool      s_bAutoScrollHeld = false;
@@ -3533,7 +3533,7 @@ bool SelectExternalToolBar(HWND hwnd)
 }
 
 
-#define NUMTOOLBITMAPS (31)
+constexpr int NUMTOOLBITMAPS = 31;
 
 //=============================================================================
 //
@@ -3653,8 +3653,8 @@ static HIMAGELIST _CreateScaledToolbarImageList(HWND hWnd, HBITMAP hBmp)
 //
 void CreateBars(HWND hwnd, HINSTANCE hInstance)
 {
-    DWORD dwToolbarStyle = NP3_WS_TOOLBAR /*| TBSTYLE_CUSTOMERASE */ | TBSTYLE_TRANSPARENT;
-    DWORD dwToolbarExStyle = TBSTYLE_EX_DOUBLEBUFFER /* | TBSTYLE_EX_HIDECLIPPEDBUTTONS */;
+    DWORD const dwToolbarStyle = NP3_WS_TOOLBAR /*| TBSTYLE_CUSTOMERASE */ | TBSTYLE_TRANSPARENT;
+    DWORD const dwToolbarExStyle = TBSTYLE_EX_DOUBLEBUFFER /* | TBSTYLE_EX_HIDECLIPPEDBUTTONS */;
 
     if (Settings.ToolBarTheme < 0) { // undefined: determine High DPI screen
         UINT const dpi = Scintilla_GetWindowDPI(hwnd);
@@ -4082,9 +4082,9 @@ LRESULT MsgSize(HWND hwnd, WPARAM wParam, LPARAM lParam)
     //    break;
     //}
 
-    int x = 0;
+    int const x = 0;
     int y = 0;
-    int cx = GET_X_LPARAM(lParam);
+    int const cx = GET_X_LPARAM(lParam);
     int cy = GET_Y_LPARAM(lParam);
 
     if (Settings.ShowToolbar) {
@@ -5020,7 +5020,7 @@ LRESULT MsgTrayMessage(HWND hwnd, WPARAM wParam, LPARAM lParam)
         POINT pt = { -1, -1 };
         GetCursorPos(&pt);
         SetMenuDefaultItem(hMenuPopup, IDM_TRAY_RESTORE, false);
-        int iCmd = TrackPopupMenu(hMenuPopup,
+        int const iCmd = TrackPopupMenu(hMenuPopup,
                               TPM_NONOTIFY | TPM_RETURNCMD | TPM_LEFTBUTTON | TPM_RIGHTBUTTON,
                               pt.x, pt.y, 0, hwnd, nullptr);
 
@@ -8990,7 +8990,7 @@ static bool _HandleCmdCommands(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lPara
 
 
     case CMD_COPYWINPOS: {
-        WININFO wi = GetMyWindowPlacement(Globals.hwndMain, nullptr, 0, false);
+        WININFO const wi = GetMyWindowPlacement(Globals.hwndMain, nullptr, 0, false);
         WCHAR   wchBuf[128] = { L'\0' };
         StringCchPrintf(wchBuf, COUNTOF(wchBuf), L"/pos " WINDOWPOS_STRGFORMAT, wi.x, wi.y, wi.cx, wi.cy, wi.dpi, static_cast<int>(wi.max));
         SetClipboardText(hwnd, wchBuf, StringCchLen(wchBuf, 0));
@@ -9003,7 +9003,7 @@ static bool _HandleCmdCommands(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lPara
         break;
 
     case CMD_FULLSCRWINPOS: {
-        WININFO wi = GetMyWindowPlacement(hwnd, nullptr, 0, false);
+        WININFO const wi = GetMyWindowPlacement(hwnd, nullptr, 0, false);
         SnapToWinInfoPos(hwnd, wi, SCR_FULL_SCREEN, SW_SHOWDEFAULT);
     }
     break;
@@ -9391,7 +9391,7 @@ LRESULT MsgUahMenuBar(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam)
 
         auto* pUDMI = reinterpret_cast<UAHDRAWMENUITEM*>(lParam);
 
-        HBRUSH* pbrBackground = &Globals.hbrDarkModeBkgBrush;
+        HBRUSH const* pbrBackground = &Globals.hbrDarkModeBkgBrush;
 
         // get the menu item string
         wchar_t      menuString[256] = { 0 };
@@ -9432,7 +9432,7 @@ LRESULT MsgUahMenuBar(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam)
             }
         }
 
-        DTTOPTS opts = { sizeof(opts), DTT_TEXTCOLOR, iTextStateID != MPI_DISABLED ? Settings2.DarkModeTxtColor : RGB(0x80, 0x80, 0x80) };
+        DTTOPTS const opts = { sizeof(opts), DTT_TEXTCOLOR, iTextStateID != MPI_DISABLED ? Settings2.DarkModeTxtColor : RGB(0x80, 0x80, 0x80) };
 
         FillRect(pUDMI->um.hdc, &pUDMI->dis.rcItem, *pbrBackground);
         DrawThemeTextEx(s_darkMenuTheme, pUDMI->um.hdc, MENU_BARITEM, MBI_NORMAL, menuString, mii.cch, dwFlags, &pUDMI->dis.rcItem, &opts);
@@ -10228,7 +10228,7 @@ static inline void _SaveSelectionToBuffer()
         s_SelectionBuffer[1] = 'X';
         return;
     }
-    size_t len = SciCall_GetSelText(nullptr);
+    size_t const len = SciCall_GetSelText(nullptr);
     if ((len + 3) > SizeOfMem(s_SelectionBuffer)) {
         s_SelectionBuffer = static_cast<char*>(ReAllocMem(s_SelectionBuffer, len + 3, HEAP_ZERO_MEMORY));
     }
@@ -10543,7 +10543,7 @@ static LRESULT _MsgNotifyFromEdit(HWND hwnd, const SCNotification* const scn)
     static int _s_indic_click_modifiers = SCMOD_NORM;
 
     bool bModified = false;
-    LRESULT resMN = _MsgNotifyLean(scn, &bModified);
+    LRESULT const resMN = _MsgNotifyLean(scn, &bModified);
 
     switch (pnmh->code) {
     // not send
@@ -10827,7 +10827,7 @@ static LRESULT _MsgNotifyFromEdit(HWND hwnd, const SCNotification* const scn)
 
 
     case SCN_MARGINRIGHTCLICK: {
-        POINT pt = { -1, -1 };
+        POINT const pt = { -1, -1 };
         MsgContextMenu(hwnd, SCN_MARGINRIGHTCLICK, MAKEWPARAM(pt.x, pt.y), reinterpret_cast<LPARAM>(scn));
     }
     break;
@@ -11426,7 +11426,7 @@ static void ParseCmdLnOption(LPWSTR lp1, LPWSTR lp2, const size_t len)
 
         case L'G':
             if (ExtractFirstArgument(lp2, lp1, lp2, static_cast<int>(len))) {
-                int itok = swscanf_s(lp1, L"%i,%i", &s_iInitialLine, &s_iInitialColumn);
+                int const itok = swscanf_s(lp1, L"%i,%i", &s_iInitialLine, &s_iInitialColumn);
                 if (itok == 1 || itok == 2) { // scan successful
                     s_flagJumpTo = true;
                 }
@@ -11802,7 +11802,7 @@ static void  _UpdateToolbarDelayed()
 //  _CalculateStatusbarSections
 //  vSectionWidth[] must be pre-filled with -1
 //
-#define txtWidth 80
+constexpr int txtWidth = 80;
 using sectionTxt_t = WCHAR[txtWidth];
 
 static void  _CalculateStatusbarSections(int vSectionWidth[], sectionTxt_t tchStatusBar[], bool* bIsUpdNeeded)
@@ -11940,7 +11940,7 @@ static void  _CalculateStatusbarSections(int vSectionWidth[], sectionTxt_t tchSt
 //
 static double _InterpMultiSelectionTinyExpr(std::intptr_t* piExprError)
 {
-#define _tmpBufCnt 128
+constexpr int _tmpBufCnt = 128;
     char tmpRectSelN[_tmpBufCnt] = { '\0' };
 
     DocPosU const selCount = SciCall_GetSelections();
@@ -12519,7 +12519,7 @@ static void  _UpdateStatusbarDelayed(bool bForceRedraw)
         int aStatusbarSections[STATUS_SECTOR_COUNT] = SBS_INIT_ZERO;
         BYTE cnt = 0;
         int totalWidth = 0;
-        for (int id : g_vSBSOrder) {
+        for (int const id : g_vSBSOrder) {
             if ((id >= 0) && (g_vStatusbarSectionWidth[id] >= 0)) {
                 totalWidth += g_vStatusbarSectionWidth[id];
                 aStatusbarSections[cnt++] = totalWidth;
@@ -12541,7 +12541,7 @@ static void  _UpdateStatusbarDelayed(bool bForceRedraw)
 
         SendMessage(Globals.hwndStatus, SB_SETPARTS, static_cast<WPARAM>(cnt), reinterpret_cast<LPARAM>(aStatusbarSections));
         cnt = 0;
-        for (int id : g_vSBSOrder) {
+        for (int const id : g_vSBSOrder) {
             if ((id >= 0) && (g_vStatusbarSectionWidth[id] >= 0)) {
                 StatusSetText(Globals.hwndStatus, cnt++, tchStatusBar[id]);
             }
@@ -13368,7 +13368,7 @@ static void _MRU_UpdateSession()
 static void _MRU_AddSession()
 {
     bool const   bIsLogFile = IsFileVarLogFile();
-    cpi_enc_t    iCurrEnc = Encoding_GetCurrent();
+    cpi_enc_t    const iCurrEnc = Encoding_GetCurrent();
     const DocPos iCaretPos = bIsLogFile ? -1 : SciCall_GetCurrentPos();
     const DocPos iAnchorPos = bIsLogFile ? -1 : (Sci_IsMultiOrRectangleSelection() ? -1 : SciCall_GetAnchor());
     WCHAR        wchBookMarks[MRU_BMRK_SIZE] = { L'\0' };
@@ -13773,7 +13773,7 @@ bool ActivatePrevInst(const bool bSetForground)
                 if (s_lpSchemeArg) {
                     cb += (StringCchLen(s_lpSchemeArg, 0) + 1) * sizeof(WCHAR);
                 }
-                size_t cchTitleExcerpt = StringCchLen(s_wchTitleExcerpt,COUNTOF(s_wchTitleExcerpt));
+                size_t const cchTitleExcerpt = StringCchLen(s_wchTitleExcerpt,COUNTOF(s_wchTitleExcerpt));
                 if (cchTitleExcerpt) {
                     cb += (cchTitleExcerpt + 1) * sizeof(WCHAR);
                 }
@@ -13882,7 +13882,7 @@ bool LaunchNewInstance(HWND hwnd, LPCWSTR lpszParameter, LPCWSTR lpszFilePath)
         int const offset = Settings2.LaunchInstanceWndPosOffset;
         int const bFullVisible = Settings2.LaunchInstanceFullVisible;
         int const instCnt = CountRunningInstances();
-        WININFO wi = GetMyWindowPlacement(hwnd, nullptr, offset * instCnt, bFullVisible);
+        WININFO const wi = GetMyWindowPlacement(hwnd, nullptr, offset * instCnt, bFullVisible);
         StringCchPrintf(wchPos, COUNTOF(wchPos), L"-pos " WINDOWPOS_STRGFORMAT, wi.x, wi.y, wi.cx, wi.cy, wi.dpi, static_cast<int>(wi.max));
     }
 
@@ -13929,7 +13929,7 @@ bool RelaunchMultiInst()
 
         int fileListOffset = s_cchiFileList;
         WCHAR* const start = sourceCommand.data();
-        WCHAR* separator = start + s_cchiFileList;
+        WCHAR const* separator = start + s_cchiFileList;
         while (separator > start && separator[-1] == L' ') { --separator; }
         bool const hasSeparator = separator > start && (separator[-1] == L'-' || separator[-1] == L'+') &&
             (separator == start + 1 || separator[-2] == L' ');
@@ -14437,7 +14437,7 @@ void CALLBACK PasteBoardTimerProc(HWND hwnd, UINT uMsg, UINT_PTR idEvent, DWORD 
         }
 
         if (SciCall_CanPaste()) {
-            bool bAutoIndent2 = Settings.AutoIndent;
+            bool const bAutoIndent2 = Settings.AutoIndent;
             Settings.AutoIndent = false;
             LimitNotifyEvents();
             UndoTransActionBegin();

@@ -83,14 +83,14 @@ void ResetEncryption()
 // result string for simple, non-unicode characters.
 // this is used to convert a unicode password to a byte stream compatible with an ascii password
 //
-void unicodeStringCpy(char *dest, WCHAR *src, int destSize)
+void unicodeStringCpy(char *dest, const WCHAR *src, int destSize)
 {
     int sidx = 0;
     int didx = 0;
-    int destLim = destSize - 1;
+    int const destLim = destSize - 1;
     while ((src[sidx] != 0) && (didx < destLim))
     {
-        WCHAR c = src[sidx++];
+        WCHAR const c = src[sidx++];
         auto clow = static_cast<char>(c & 0xff);
         if (clow != 0)
         {
@@ -262,7 +262,7 @@ CASE_WM_CTLCOLOR_SET :
             WCHAR newMasKey[WKEY_LEN] = { 0 };
             GetDlgItemText(hDlg, IDC_PWD_EDIT2, newMasKey, COUNTOF(newMasKey));
             {
-                bool newuse = (newMasKey[0] > ' ');	// no leading whitespace or empty passwords
+                bool const newuse = (newMasKey[0] > ' ');	// no leading whitespace or empty passwords
                 CheckDlgButton(hDlg, IDC_PWD_CHECK1, SetBtn(newuse));
 
                 if (newuse)
@@ -495,7 +495,7 @@ int ReadAndDecryptFile(HWND hwnd, HANDLE hFile, size_t fileSize, void** result, 
 
             if (ldata && (ldata[0] == PREAMBLE))
             {
-                long scheme = ldata[1];
+                long const scheme = ldata[1];
                 unsigned long code_offset = PREAMBLE_SIZE + AES_MAX_IV_SIZE;
 
                 switch (scheme)

@@ -103,7 +103,7 @@ int FormatLngStringW(LPWSTR lpOutput, int nOutput, UINT uIdFormat, ...)
         if (LoadLngStringW(uIdFormat, pBuffer, nOutput)) {
             va_list args;
             va_start(args, uIdFormat);
-            int t = vswprintf_s(lpOutput, nOutput, pBuffer, args);
+            int const t = vswprintf_s(lpOutput, nOutput, pBuffer, args);
             va_end(args);
             lpOutput[t] = L'\0';
         }
@@ -125,7 +125,7 @@ int FormatLngStringA(LPSTR lpOutput, int nOutput, UINT uIdFormat, ...)
         if (LoadLngStringA(uIdFormat, pBuffer, nOutput)) {
             va_list args;
             va_start(args, uIdFormat);
-            int t = vsprintf_s(lpOutput, nOutput, pBuffer, args);
+            int const t = vsprintf_s(lpOutput, nOutput, pBuffer, args);
             va_end(args);
             lpOutput[t] = '\0';
         }
@@ -268,7 +268,7 @@ BOOL BitmapMergeAlpha(HBITMAP hbmp,COLORREF crDest)
 
             for (y = 0; y < bmp.bmHeight; y++) {
                 for (x = 0; x < bmp.bmWidth; x++) {
-                    BYTE alpha = prgba[x].rgbReserved;
+                    BYTE const alpha = prgba[x].rgbReserved;
                     prgba[x].rgbRed = ((prgba[x].rgbRed * alpha) + (GetRValue(crDest) * (255-alpha))) >> 8;
                     prgba[x].rgbGreen = ((prgba[x].rgbGreen * alpha) + (GetGValue(crDest) * (255-alpha))) >> 8;
                     prgba[x].rgbBlue = ((prgba[x].rgbBlue * alpha) + (GetBValue(crDest) * (255-alpha))) >> 8;
@@ -596,7 +596,7 @@ void PathRelativeToApp(
     WCHAR wchUserFiles[MAX_PATH];
     WCHAR wchPath[MAX_PATH];
     WCHAR wchResult[MAX_PATH];
-    DWORD dwAttrTo = (bSrcIsFile) ? 0 : FILE_ATTRIBUTE_DIRECTORY;
+    DWORD const dwAttrTo = (bSrcIsFile) ? 0 : FILE_ATTRIBUTE_DIRECTORY;
 
     GetModuleFileName(nullptr,wchAppPath,COUNTOF(wchAppPath));
     PathRemoveFileSpec(wchAppPath);
@@ -1765,7 +1765,7 @@ static inline int DialogTemplate_FontAttrSize(BOOL bDialogEx)
 static inline BYTE* DialogTemplate_GetFontSizeField(DLGTEMPLATE* pTemplate)
 {
 
-    BOOL bDialogEx = DialogTemplate_IsDialogEx(pTemplate);
+    BOOL const bDialogEx = DialogTemplate_IsDialogEx(pTemplate);
     WORD* pw;
 
     if (bDialogEx) {
@@ -1798,7 +1798,7 @@ DLGTEMPLATE* LoadThemedDialogTemplate(LPCTSTR lpDialogTemplateID, HINSTANCE hIns
     }
 
     HGLOBAL const hRsrcMem = LoadResource(hInstance,hRsrc);
-    DLGTEMPLATE* const pRsrcMem = hRsrcMem ? static_cast<DLGTEMPLATE*>(LockResource(hRsrcMem)) : nullptr;
+    DLGTEMPLATE const* const pRsrcMem = hRsrcMem ? static_cast<DLGTEMPLATE*>(LockResource(hRsrcMem)) : nullptr;
     if (!pRsrcMem) {
         return nullptr;
     }
@@ -1833,12 +1833,12 @@ DLGTEMPLATE* LoadThemedDialogTemplate(LPCTSTR lpDialogTemplateID, HINSTANCE hIns
     }
 
     size_t const cbNew = cbFontAttr + ((wcslen(wchFaceName) + 1) * sizeof(WCHAR));
-    BYTE* const pbNew = reinterpret_cast<BYTE*>(wchFaceName);
+    BYTE const* const pbNew = reinterpret_cast<BYTE*>(wchFaceName);
 
     BYTE* pb = DialogTemplate_GetFontSizeField(pTemplate);
     size_t const cbOld = (bHasFont ? cbFontAttr + 2 * (wcslen(reinterpret_cast<WCHAR*>(pb + cbFontAttr)) + 1) : 0);
 
-    BYTE* const pOldControls = reinterpret_cast<BYTE*>((reinterpret_cast<DWORD_PTR>(pb) + cbOld + 3) & ~static_cast<DWORD_PTR>(3));
+    BYTE const* const pOldControls = reinterpret_cast<BYTE*>((reinterpret_cast<DWORD_PTR>(pb) + cbOld + 3) & ~static_cast<DWORD_PTR>(3));
     BYTE* const pNewControls = reinterpret_cast<BYTE*>((reinterpret_cast<DWORD_PTR>(pb) + cbNew + 3) & ~static_cast<DWORD_PTR>(3));
 
     WORD const nCtrl = (bDialogEx ? (reinterpret_cast<DLGTEMPLATEEX*>(pTemplate))->cDlgItems : pTemplate->cdit);

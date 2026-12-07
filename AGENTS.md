@@ -29,6 +29,7 @@ Notepad3 is a Windows-only Win32 C/C++ editor built on Scintilla/Lexilla. Start 
 
 - Docs: `pwsh -NoProfile -File Build\scripts\Test-Docs.ps1`.
 - C++ idioms, after C++ changes: `pwsh -NoProfile -File Build\scripts\Test-CppIdioms.ps1`.
+- Settings load/save drift, after adding or changing a `[Settings]` key: `pwsh -NoProfile -File Build\scripts\Test-SettingsDrift.ps1`.
 - Checker regression: `pwsh -NoProfile -File Build\scripts\tests\Test-Docs.Tests.ps1` (creates and removes disposable Git fixture repositories; fixture-only writes are allowed).
 - Build, other tests, and tool prerequisites: [Windows build and test](agent-trail/build-and-test/windows-build-and-test.md). Compile-only feedback is not a linked application build.
 

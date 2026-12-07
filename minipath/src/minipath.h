@@ -170,7 +170,7 @@ extern SETTINGS2_T Settings2;
 
 //==== Function Declarations ==================================================
 BOOL InitApplication(HINSTANCE);
-HWND InitInstance(HINSTANCE,LPWSTR,int);
+HWND InitInstance(HINSTANCE,LPCWSTR,int);
 BOOL ActivatePrevInst();
 void ShowNotifyIcon(HWND,BOOL);
 

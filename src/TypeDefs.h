@@ -239,20 +239,20 @@ enum STATUS_SECTOR_T {
 
 #define STATUSBAR_DEFAULT_IDS  L"0 1 15 14 2 4 5 6 7 8 9 10 11"
 #define STATUSBAR_SECTION_WIDTH_SPECS L"30 20 20 20 20 20 20 0 0 0 0 0 0 0 20 24"
-#define STAUSBAR_RIGHT_MARGIN 20
+inline constexpr int STAUSBAR_RIGHT_MARGIN = 20;
 
 #define MB_ICONSHIELD 0x000000B0L
 
 #define COLORREF_MAX (DWORD_MAX)
 
-#define GLOBAL_INITIAL_FONTSIZE 11.0f
+inline constexpr float GLOBAL_INITIAL_FONTSIZE = 11.0f;
 
 // NP3 zoom constants (percentage-based, 100 = normal)
-#define NP3_MIN_ZOOM_PERCENT   10
-#define NP3_MAX_ZOOM_PERCENT  1000
-#define NP3_DEFAULT_ZOOM       100
+inline constexpr int NP3_MIN_ZOOM_PERCENT   = 10;
+inline constexpr int NP3_MAX_ZOOM_PERCENT  = 1000;
+inline constexpr int NP3_DEFAULT_ZOOM       = 100;
 // Base font size in Scintilla FontSizeMultiplier units (points * 100) for zoom conversion
-#define NP3_ZOOM_BASE_FONT_SIZE ((int)(GLOBAL_INITIAL_FONTSIZE * 100))
+inline constexpr int NP3_ZOOM_BASE_FONT_SIZE = static_cast<int>(GLOBAL_INITIAL_FONTSIZE * 100);
 
 // --------------------------------------------------------------------------
 
@@ -307,17 +307,17 @@ using CLPCEDITFINDREPLACE = const EDITFINDREPLACE* const;
 
 #define INIT_EFR_DATA  { 0, false, false, false, false, false, false, false, true, false, true, nullptr, {}, {} }
 
-#define IDMSG_SWITCHTOFIND    300
-#define IDMSG_SWITCHTOREPLACE 301
+inline constexpr int IDMSG_SWITCHTOFIND    = 300;
+inline constexpr int IDMSG_SWITCHTOREPLACE = 301;
 
-#define MRU_MAXITEMS    32
-#define MRU_ITEMSFILE   32
-#define MRU_ITEMSFNDRPL 16
-#define MRU_NOCASE       1
-#define MRU_UTF8         2
-#define MRU_BMRK_SIZE  512
+inline constexpr int MRU_MAXITEMS    = 32;
+inline constexpr int MRU_ITEMSFILE   = 32;
+inline constexpr int MRU_ITEMSFNDRPL = 16;
+inline constexpr int MRU_NOCASE       = 1;
+inline constexpr int MRU_UTF8         = 2;
+inline constexpr int MRU_BMRK_SIZE  = 512;
 // INI line buffer for find/replace MRU items: pattern + surrounding quotes + NUL + spare
-#define MRU_FNDRPL_ITEM_LEN  (FNDRPL_BUFFER + 4)
+inline constexpr int MRU_FNDRPL_ITEM_LEN  = FNDRPL_BUFFER + 4;
 
 struct MRULIST {
 
@@ -428,7 +428,7 @@ enum INDIC_ID {
 
 // --------------------------------------------------------------------------
 
-#define ENCLDATA_SIZE 256
+inline constexpr int ENCLDATA_SIZE = 256;
 struct ENCLOSESELDATA {
 
     WCHAR pwsz1[ENCLDATA_SIZE];
@@ -439,8 +439,8 @@ using PENCLOSESELDATA = ENCLOSESELDATA*;
 
 // --------------------------------------------------------------------------
 
-#define SC_NP3_CURSORARROW 2
-#define SC_NP3_CURSORHAND  8
+inline constexpr int SC_NP3_CURSORARROW = 2;
+inline constexpr int SC_NP3_CURSORHAND  = 8;
 
 //=============================================================================
 
@@ -898,7 +898,7 @@ struct SETTINGS2_T {
 };
 using PSETTINGS2_T = SETTINGS2_T*;
 
-#define Default_ExitOnESCSkipLevel 2
+inline constexpr int Default_ExitOnESCSkipLevel = 2;
 
 extern SETTINGS2_T Settings2;
 extern WCHAR Default_PreferredLanguageLocaleName[];

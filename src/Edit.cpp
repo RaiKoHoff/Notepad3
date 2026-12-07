@@ -441,7 +441,7 @@ bool EditConvertText(HWND hwnd, cpi_enc_t encSource, cpi_enc_t encDest)
 //
 bool EditSetNewEncoding(HWND hwnd, cpi_enc_t iNewEncoding, bool bSupressWarning)
 {
-    cpi_enc_t iCurrentEncoding = Encoding_GetCurrent();
+    cpi_enc_t const iCurrentEncoding = Encoding_GetCurrent();
 
     if (iCurrentEncoding != iNewEncoding) {
 
@@ -487,7 +487,7 @@ bool EditIsRecodingNeeded(WCHAR* pszText, int cchLen)
         return false;
     }
 
-    UINT codepage = Encoding_GetCodePage(Encoding_GetCurrent());
+    UINT const codepage = Encoding_GetCodePage(Encoding_GetCurrent());
 
     if ((codepage == CP_UTF7) || (codepage == CP_UTF8)) {
         return false;
@@ -498,7 +498,7 @@ bool EditIsRecodingNeeded(WCHAR* pszText, int cchLen)
         dwFlags |= (WC_COMPOSITECHECK | WC_DEFAULTCHAR);
     }
 
-    bool  useNullParams = Encoding_IsMBCS(Encoding_GetCurrent()) ? true : false;
+    bool  const useNullParams = Encoding_IsMBCS(Encoding_GetCurrent()) ? true : false;
 
     BOOL bDefaultCharsUsed = FALSE;
     ptrdiff_t cch = 0;
@@ -514,7 +514,7 @@ bool EditIsRecodingNeeded(WCHAR* pszText, int cchLen)
         }
     }
 
-    bool bSuccess = ((cch >= cchLen) && (cch != 0xFFFD)) ? true : false;
+    bool const bSuccess = ((cch >= cchLen) && (cch != 0xFFFD)) ? true : false;
 
     return (!bSuccess || bDefaultCharsUsed);
 }
@@ -609,9 +609,9 @@ char* EditGetClipboardText(HWND hwnd, bool bCheckEncoding, int* pLineCount, int*
     if (SciCall_GetPasteConvertEndings()) {
         char* ptmp = static_cast<char*>(AllocMem((mlen+1)*2, HEAP_ZERO_MEMORY));
         if (ptmp) {
-            char *s = pmch;
+            char  const*s = pmch;
             char *d = ptmp;
-            int eolmode = SciCall_GetEOLMode();
+            int const eolmode = SciCall_GetEOLMode();
             for (ptrdiff_t i = 0; (i <= mlen) && (*s != '\0'); ++i, ++lenLastLine) {
                 if (*s == '\n' || *s == '\r') {
                     if (eolmode == SC_EOL_CR) {
@@ -634,7 +634,7 @@ char* EditGetClipboardText(HWND hwnd, bool bCheckEncoding, int* pLineCount, int*
                 }
             }
             *d = '\0';
-            int mlen2 = static_cast<int>(d - ptmp);
+            int const mlen2 = static_cast<int>(d - ptmp);
 
             FreeMem(pmch);
             pmch = static_cast<char*>(AllocMem(static_cast<size_t>(mlen2) + 1LL, HEAP_ZERO_MEMORY));
@@ -645,7 +645,7 @@ char* EditGetClipboardText(HWND hwnd, bool bCheckEncoding, int* pLineCount, int*
         }
     } else {
         // count lines only
-        char *s = pmch;
+        char  const*s = pmch;
         for (ptrdiff_t i = 0; (i <= mlen) && (*s != '\0'); ++i, ++lenLastLine) {
             if (*s == '\n' || *s == '\r') {
                 if ((*s == '\r') && (i + 1 < mlen) && (*(s + 1) == '\n')) {
@@ -2709,7 +2709,7 @@ void EditSelectToMatchingBrace()
         const DocPos iSelEnd = SciCall_GetSelectionEnd();
         const bool bHasSelection = (iSelStart != iSelEnd);
 
-        DocPos iSearchFrom = bHasSelection ? iSelStart : iCurPos;
+        DocPos const iSearchFrom = bHasSelection ? iSelStart : iCurPos;
         const DocPos iEnclosing = _FindEnclosingOpenBrace(iSearchFrom, bHasSelection ? iSelEnd : iSearchFrom);
 
         if (iEnclosing != static_cast<DocPos>(-1)) {
@@ -2903,7 +2903,7 @@ void EditModifyNumber(HWND hwnd, bool bIncrease)
     const char *const pTrimmed = szSel + iLeadWS;
 
     char chBody[256] = { '\0' };
-    bool bHandled = _ModifyDec(pTrimmed, bIncrease, chBody, COUNTOF(chBody))
+    bool const bHandled = _ModifyDec(pTrimmed, bIncrease, chBody, COUNTOF(chBody))
                  || _ModifyHex(pTrimmed, bIncrease, chBody, COUNTOF(chBody))
                  || _ModifyBin(pTrimmed, bIncrease, chBody, COUNTOF(chBody));
 
@@ -3084,11 +3084,11 @@ void EditTabsToSpaces(int nTabWidth,bool bOnlyIndentingWS)
     DocPos iCurPos    = SciCall_GetCurrentPos();
     DocPos iAnchorPos = SciCall_GetAnchor();
 
-    DocPos iSelStart = SciCall_GetSelectionStart();
+    DocPos const iSelStart = SciCall_GetSelectionStart();
     //DocLn iLine = SciCall_LineFromPosition(iSelStart);
     //iSelStart = SciCall_PositionFromLine(iLine);   // re-base selection to start of line
-    DocPos iSelEnd = SciCall_GetSelectionEnd();
-    DocPos iSelCount = (iSelEnd - iSelStart);
+    DocPos const iSelEnd = SciCall_GetSelectionEnd();
+    DocPos const iSelCount = (iSelEnd - iSelStart);
 
 
     const char* pszText = SciCall_GetRangePointer(iSelStart, iSelCount);
@@ -3114,7 +3114,7 @@ void EditTabsToSpaces(int nTabWidth,bool bOnlyIndentingWS)
     bool bIsLineStart = true;
     bool bModified = false;
     for (int iTextW = 0; iTextW < cchTextW; iTextW++) {
-        WCHAR w = pszTextW[iTextW];
+        WCHAR const w = pszTextW[iTextW];
         if (w == L'\t' && (!bOnlyIndentingWS || bIsLineStart)) {
             for (int j = 0; j < nTabWidth - i % nTabWidth; j++) {
                 pszConvW[cchConvW++] = L' ';
@@ -3139,7 +3139,7 @@ void EditTabsToSpaces(int nTabWidth,bool bOnlyIndentingWS)
         char * const pszText2 = static_cast<char*>(AllocMem(static_cast<size_t>(cchConvW) * 3, HEAP_ZERO_MEMORY));
         if (pszText2) {
 
-        ptrdiff_t cchConvM = WideCharToMultiByteEx(Encoding_SciCP,0,pszConvW,cchConvW,
+        ptrdiff_t const cchConvM = WideCharToMultiByteEx(Encoding_SciCP,0,pszConvW,cchConvW,
                              pszText2,SizeOfMem(pszText2),nullptr,nullptr);
 
         if (iCurPos < iAnchorPos) {
@@ -3212,7 +3212,7 @@ void EditSpacesToTabs(int nTabWidth,bool bOnlyIndentingWS)
     bool bModified = false;
     WCHAR space[256] = { L'\0' };
     for (int iTextW = 0; iTextW < cchTextW; iTextW++) {
-        WCHAR w = pszTextW[iTextW];
+        WCHAR const w = pszTextW[iTextW];
         if ((w == L' ' || w == L'\t') && (!bOnlyIndentingWS || bIsLineStart)) {
             space[j++] = w;
             if (j == nTabWidth - i % nTabWidth || w == L'\t') {
@@ -3254,7 +3254,7 @@ void EditSpacesToTabs(int nTabWidth,bool bOnlyIndentingWS)
         char *pszText2 = static_cast<char*>(AllocMem(static_cast<size_t>(cchConvW) * 3, HEAP_ZERO_MEMORY));
         if (pszText2) {
 
-        ptrdiff_t cchConvM = WideCharToMultiByteEx(Encoding_SciCP,0,pszConvW,cchConvW,
+        ptrdiff_t const cchConvM = WideCharToMultiByteEx(Encoding_SciCP,0,pszConvW,cchConvW,
                              pszText2,SizeOfMem(pszText2),nullptr,nullptr);
 
         if (iAnchorPos > iCurPos) {
@@ -3586,7 +3586,7 @@ static void _EditModifyLinesImpl(const PENCLOSESELDATA pEnclData, DocPos iResetP
         char* p = strstr(mszPrefix1, EXPR_BEG);
         while (!bPrefixNum && p) {
             char* q = p + CONSTSTRGLEN(EXPR_BEG);
-            char* t = q;
+            char const* t = q;
             q = strstr(q, EXPR_END);
             if (q) {
                 bPrefixNum = true;
@@ -3612,7 +3612,7 @@ static void _EditModifyLinesImpl(const PENCLOSESELDATA pEnclData, DocPos iResetP
         char* p = strstr(mszAppend1, EXPR_BEG);
         while (!bAppendNum && p) {
             char* q = p + CONSTSTRGLEN(EXPR_BEG);
-            char* t = q;
+            char const* t = q;
             q = strstr(q, EXPR_END);
             if (q) {
                 bAppendNum = true;
@@ -3637,7 +3637,7 @@ static void _EditModifyLinesImpl(const PENCLOSESELDATA pEnclData, DocPos iResetP
     double      L = 0.0, I = 0.0, N = 1.0;
     np3::tinyexpr::Expression pTinyExprPre;
     np3::tinyexpr::Expression pTinyExprPost;
-    np3::tinyexpr::Binding vars[] = { { "L", &L }, { "I", &I }, { "N", &N } };
+    np3::tinyexpr::Binding const vars[] = { { "L", &L }, { "I", &I }, { "N", &N } };
 
     int iNumWidthPre = 1;
     if (bPrefixNum)
@@ -3673,7 +3673,7 @@ static void _EditModifyLinesImpl(const PENCLOSESELDATA pEnclData, DocPos iResetP
             }
         }
         else {
-            char ch = mszTinyExprPre[err];
+            char const ch = mszTinyExprPre[err];
             mszTinyExprPre[err] = '\0';
             StringCchPrintfA(mszTEMsgPre, COUNTOF(mszTEMsgPre), teErrMsgPreFmt, pszPrefixNumPad, mszTinyExprPre);
             mszTinyExprPre[err] = ch;
@@ -3714,7 +3714,7 @@ static void _EditModifyLinesImpl(const PENCLOSESELDATA pEnclData, DocPos iResetP
             }
         }
         else {
-            char ch = mszTinyExprPost[err];
+            char const ch = mszTinyExprPost[err];
             mszTinyExprPost[err] = '\0';
             StringCchPrintfA(mszTEMsgPost, COUNTOF(mszTEMsgPost), teErrMsgPostFmt, pszAppendNumPad, mszTinyExprPost);
             mszTinyExprPost[err] = ch;
@@ -4059,7 +4059,7 @@ void EditAlignText(int nMode)
                         if (iWords > 1 && iWordsLength >= 2 &&
                                 ((nMode != ALIGN_JUSTIFY_EX || !bNextLineIsBlank || iLineStart == iLineEnd) ||
                                  (bNextLineIsBlank && iWordsLength > (iMaxLength - iMinIndent) * 0.75))) {
-                            int iGaps = iWords - 1;
+                            int const iGaps = iWords - 1;
                             DocPos const iSpacesPerGap = (iMaxLength - iMinIndent - iWordsLength) / iGaps;
                             DocPos const iExtraSpaces = (iMaxLength - iMinIndent - iWordsLength) % iGaps;
 
@@ -4299,7 +4299,7 @@ void EditToggleLineCommentsSimple(LPCWSTR pwszComment, bool bInsertAtStart, LnCm
         const char* tchBuf = SciCall_GetRangePointer(iIndentPos, cchComment + 1);
         bool const bHasLnCmnt = IsSameCharSequence(tchBuf, mszComment, cchComment);
         bool const  bHasPrefix = IsSameCharSequence(tchBuf, mszPrefix, static_cast<int>(cchPrefix));
-        int iAction = (mode == LNC_TOGGLE) ? ((bHasLnCmnt || bHasPrefix) ? LNC_REMOVE : LNC_ADD) : mode;
+        int const iAction = (mode == LNC_TOGGLE) ? ((bHasLnCmnt || bHasPrefix) ? LNC_REMOVE : LNC_ADD) : mode;
 
         switch (iAction) {
         case LNC_ADD: {
@@ -4532,8 +4532,8 @@ void EditPadWithSpaces(HWND hwnd, bool bSkipEmpty) {
         DocPos const iCaretColumn = SciCall_GetColumn(SciCall_GetSelectionNCaret(0)) + SciCall_GetSelectionNCaretVirtualSpace(0);
         bool const bSelLeft2Right = (iAnchorColumn <= iCaretColumn);
 
-        DocLn iRcAnchorLine = SciCall_LineFromPosition(selAnchorMainPos);
-        DocLn iRcCaretLine = SciCall_LineFromPosition(selCaretMainPos);
+        DocLn const iRcAnchorLine = SciCall_LineFromPosition(selAnchorMainPos);
+        DocLn const iRcCaretLine = SciCall_LineFromPosition(selCaretMainPos);
         DocLn const iLineCount = abs_p(iRcCaretLine - iRcAnchorLine) + 1;
 
         // lots of spaces
@@ -4597,7 +4597,7 @@ void EditPadWithSpaces(HWND hwnd, bool bSkipEmpty) {
         const DocPos iSelStart = SciCall_GetSelectionStart();
         const DocPos iSelEnd = SciCall_GetSelectionEnd();
 
-        DocLn iStartLine = SciCall_LineFromPosition(iSelStart);
+        DocLn const iStartLine = SciCall_LineFromPosition(iSelStart);
         DocLn iEndLine = SciCall_LineFromPosition(iSelEnd);
         if (iSelEnd < SciCall_GetLineEndPosition(iEndLine)) {
             --iEndLine;
@@ -4647,7 +4647,7 @@ void EditStripFirstCharacter(HWND hwnd)
         const DocPos vSpcAnchorMainPos = SciCall_GetRectangularSelectionAnchorVirtualSpace();
         const DocPos vSpcCaretMainPos = SciCall_GetRectangularSelectionCaretVirtualSpace();
 
-        DocPos      iMaxLineLen = Sci_GetRangeMaxLineLength(iLineStart, iLineEnd);
+        DocPos      const iMaxLineLen = Sci_GetRangeMaxLineLength(iLineStart, iLineEnd);
         char* const lineBuffer = static_cast<char*>(AllocMem(iMaxLineLen + 1, HEAP_ZERO_MEMORY));
         DocPos      remCount = 0;
         if (lineBuffer) {
@@ -4725,7 +4725,7 @@ void EditStripLastCharacter(HWND hwnd, bool bIgnoreSelection, bool bTrailingBlan
             const DocPos vSpcAnchorMainPos = SciCall_GetRectangularSelectionAnchorVirtualSpace();
             const DocPos vSpcCaretMainPos = SciCall_GetRectangularSelectionCaretVirtualSpace();
 
-            DocPos iMaxLineLen = Sci_GetRangeMaxLineLength(iLineStart, iLineEnd);
+            DocPos const iMaxLineLen = Sci_GetRangeMaxLineLength(iLineStart, iLineEnd);
             char* const lineBuffer = static_cast<char*>(AllocMem(iMaxLineLen + 1, HEAP_ZERO_MEMORY));
             DocPos remCount = 0;
             if (lineBuffer) {
@@ -4857,7 +4857,7 @@ void EditCompressBlanks()
 
         UndoTransActionBegin();
 
-        DocPos iMaxLineLen = Sci_GetRangeMaxLineLength(iLineStart, iLineEnd);
+        DocPos const iMaxLineLen = Sci_GetRangeMaxLineLength(iLineStart, iLineEnd);
         char* lineBuffer = static_cast<char*>(AllocMem(iMaxLineLen + 1, HEAP_ZERO_MEMORY));
         DocPos remCount = 0;
         if (lineBuffer) {
@@ -4875,7 +4875,7 @@ void EditCompressBlanks()
                 DocPos diff = 0;
                 DocPos const len = (selTargetEnd - selTargetStart);
                 if (len >= 0) {
-                    char* pText = SciCall_GetRangePointer(selTargetStart, len + 1);
+                    char const* pText = SciCall_GetRangePointer(selTargetStart, len + 1);
                     const char* pEnd = (pText + len);
                     DocPos i = 0;
                     while (pText < pEnd) {
@@ -5349,7 +5349,7 @@ void EditWrapToColumnEx(HWND hwnd, DocPosU nColumn)
 
     if (!SciCall_IsSelectionEmpty()) {
         iSelStart = SciCall_GetSelectionStart();
-        DocLn iLine = SciCall_LineFromPosition(iSelStart);
+        DocLn const iLine = SciCall_LineFromPosition(iSelStart);
         iSelStart = SciCall_PositionFromLine(iLine);   // re-base selection to start of line
         iSelEnd = SciCall_GetSelectionEnd();
         iSelCount = (iSelEnd - iSelStart);
@@ -5549,7 +5549,7 @@ void EditJoinLinesEx(bool bPreserveParagraphs, bool bCRLF2Space)
 
     auto cchJoin = static_cast<DocPos>(-1);
 
-    char* pszText = SciCall_GetRangePointer(iSelStart, iSelLength);
+    char const* pszText = SciCall_GetRangePointer(iSelStart, iSelLength);
 
     char* const pszJoin = static_cast<char*>(AllocMem(iSelLength + 1, HEAP_ZERO_MEMORY));
     if (pszJoin == nullptr) {
@@ -5767,7 +5767,7 @@ void EditSortLines(HWND hwnd, int iSortFlags)
         iAnchorPosVS = SciCall_GetRectangularSelectionAnchorVirtualSpace();
     }
 
-    DocPos      iMaxLineLen = Sci_GetRangeMaxLineLength(iLineStart, iLineEnd);
+    DocPos      const iMaxLineLen = Sci_GetRangeMaxLineLength(iLineStart, iLineEnd);
     char* const pmsz = static_cast<char*>(AllocMem(iMaxLineLen + 1, HEAP_ZERO_MEMORY));
 
     int ichlMax = 3;
@@ -6074,7 +6074,7 @@ void EditGetExcerpt(HWND hwnd, LPWSTR lpszExcerpt, DWORD cchExcerpt)
         DocPos const rlen = SciCall_GetTextRangeFull(&tr);
         MultiByteToWideCharEx(Encoding_SciCP, 0, pszText, rlen, pszTextW, len);
 
-        for (WCHAR* p = pszTextW; *p && cch < COUNTOF(tch)-1; p++) {
+        for (WCHAR const* p = pszTextW; *p && cch < COUNTOF(tch)-1; p++) {
             if (*p == L'\r' || *p == L'\n' || *p == L'\t' || *p == L' ') {
                 tch[cch++] = L' ';
                 while (*(p+1) == L'\r' || *(p+1) == L'\n' || *(p+1) == L'\t' || *(p+1) == L' ') {
@@ -6194,7 +6194,7 @@ bool EditCheckNewLineInACFillUps()
 //  Auto-complete words (by Aleksandar Lekov)
 //
 
-#define _MAX_AUTOC_WORD_LEN 240
+constexpr int _MAX_AUTOC_WORD_LEN = 240;
 
 // Keeps words sorted by StrCmpIA (SC_ORDER_PRESORTED with ignore-case) or by StrCmpA, without duplicates.
 static bool _InsertAutoCWord(std::vector<std::string>& words, const char* word, size_t length, bool bSortIgnoreCase)
@@ -6226,7 +6226,7 @@ static bool _InsertAutoCWord(std::vector<std::string>& words, const char* word, 
 
 // ----------------------------------------------
 
-static __forceinline const char*  _strNextLexKeyWord(const char* strg, const char* const wdroot, DocPosCR* pwdlen)
+static const char*  _strNextLexKeyWord(const char* strg, const char* const wdroot, DocPosCR* pwdlen)
 {
     char const sep = ' ';
     bool found = false;
@@ -7003,7 +7003,7 @@ static INT_PTR CALLBACK EditModifyLinesDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
         pt.x = LOWORD(lParam);
         pt.y = HIWORD(lParam);
         HWND hwndHover = ChildWindowFromPoint(hwnd,pt);
-        DWORD dwId = GetWindowLong(hwndHover,GWL_ID);
+        DWORD const dwId = GetWindowLong(hwndHover,GWL_ID);
 
         if (dwId >= IDC_MODLNS_DOCLN_CANONIC && dwId <= IDC_MODLNS_TINYEXPR_ALL) {
             GetCapture();
@@ -7022,7 +7022,7 @@ static INT_PTR CALLBACK EditModifyLinesDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
         if (id_capture != 0) {
             ReleaseCapture();
             if (id_hover == id_capture) {
-                int id_focus = GetWindowLong(GetFocus(),GWL_ID);
+                int const id_focus = GetWindowLong(GetFocus(),GWL_ID);
                 if (id_focus == IDC_MODLNS_ED_PREPEND || id_focus == IDC_MODLNS_ED_APPEND) {
                     WCHAR wch[64];
                     GetDlgItemText(hwnd,id_capture,wch,COUNTOF(wch));
@@ -7805,7 +7805,7 @@ void  EditSetBookmarkList(HWND hwnd, LPCWSTR pszBookMarks)
 //  EditBookmarkNext()
 //
 
-#define NOT_FOUND_LN ((DocLn)-1)
+constexpr DocLn NOT_FOUND_LN = -1;
 
 // Sticky-state for F2/Shift+F2 dual bookmark/change-history navigation.
 // Module-scope so EditBookmarkResetNavigation can clear them on document load
@@ -8056,7 +8056,7 @@ void EditFoldPerformAction(DocLn ln, int mode, FOLD_ACTION action)
 
         for (; ln < lnTotal; ++ln) {
             int lv = SciCall_GetFoldLevel(ln);
-            bool fHeader = lv & SC_FOLDLEVELHEADERFLAG;
+            bool const fHeader = lv & SC_FOLDLEVELHEADERFLAG;
             lv &= SC_FOLDLEVELNUMBERMASK;
 
             if (lv < lvStop || (lv == lvStop && fHeader && ln != lnNode)) {
@@ -8150,7 +8150,7 @@ void EditFoldCmdKey(FOLD_MOVE move, FOLD_ACTION action)
 
         // Jump to the next visible fold point
         if (move == DOWN) {
-            DocLn lnTotal = SciCall_GetLineCount();
+            DocLn const lnTotal = SciCall_GetLineCount();
             for (ln = ln + 1; ln < lnTotal; ++ln) {
                 if ((SciCall_GetFoldLevel(ln) & SC_FOLDLEVELHEADERFLAG) && SciCall_GetLineVisible(ln)) {
                     EditJumpTo(ln + 1, 0);

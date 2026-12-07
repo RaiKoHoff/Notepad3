@@ -19,7 +19,7 @@ try {
     if (!$sortLine.Success) { throw 'Missing SORTLINE' }
     $sortOrder = [regex]::Match($source, '(?ms)^enum SortOrderMask \{.*?^\};')
     if (!$sortOrder.Success) { throw 'Missing SortOrderMask' }
-    $autoCWordLen = [regex]::Match($source, '(?m)^#define _MAX_AUTOC_WORD_LEN .*$')
+    $autoCWordLen = [regex]::Match($source, '(?m)^constexpr int _MAX_AUTOC_WORD_LEN .*$')
     if (!$autoCWordLen.Success) { throw 'Missing _MAX_AUTOC_WORD_LEN' }
     $functions = foreach ($name in @('EditReplaceSelection', 'EditDetectEOLMode', '_BumpUInt', '_ParseUInt32', '_ModifyDec', '_ModifyHex', '_ModifyBin', 'CmpStd', 'CmpStdI', 'CmpLexicographical', 'CmpStdLogical', '_SortLines', '_InsertAutoCWord', '_ReplaceCCharsInUndo', '_EditCChars', 'EditEscapeCChars', 'EditUnescapeCChars', 'EditUpdateTimestamps')) {
         $start = [regex]::Match($source, "(?m)^(?:static\s+)?(?:unsigned int|void|bool|int)\s+$name\(")

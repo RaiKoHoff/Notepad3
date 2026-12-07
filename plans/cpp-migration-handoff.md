@@ -28,7 +28,6 @@ Top rule: vendored third-party code is outside the migration; the [plan's scope]
 
 Stage 8 is closed. Stage 9's ARM64 audit and completion gate checklist are in the plan; the linked builds and GUI tests are the user's. Candidates to propose with `AskUserQuestion`:
 
-- **`inline`/`constexpr` review** of first-party macros and constants.
 - **Custom `StringCch*` helper review:** which wrappers `std::wstring` callers no longer need.
 - **Text-parameter review:** `LPCWSTR` parameters that could take `std::wstring_view` (mind the NUL-termination rule in item 4 below).
 

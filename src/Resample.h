@@ -32,33 +32,33 @@
 
 
 /* Stock (i.e. already defined) filters */
-#define STOCK_FILTER_BELL               0x00000000
-#define STOCK_FILTER_BOX                0x00000001
-#define STOCK_FILTER_CATMULLROM         0x00000002
-#define STOCK_FILTER_COSINE             0x00000003
-#define STOCK_FILTER_CUBICCONVOLUTION   0x00000004
-#define STOCK_FILTER_CUBICSPLINE        0x00000005
-#define STOCK_FILTER_HERMITE            0x00000006
-#define STOCK_FILTER_LANCZOS3           0x00000007
-#define STOCK_FILTER_LANCZOS8           0x00000008
-#define STOCK_FILTER_MITCHELL           0x00000009
-#define STOCK_FILTER_QUADRATIC          0x0000000A
-#define STOCK_FILTER_QUADRATICBSPLINE   0x0000000B
-#define STOCK_FILTER_TRIANGLE           0x0000000C
+inline constexpr int STOCK_FILTER_BELL               = 0x00000000;
+inline constexpr int STOCK_FILTER_BOX                = 0x00000001;
+inline constexpr int STOCK_FILTER_CATMULLROM         = 0x00000002;
+inline constexpr int STOCK_FILTER_COSINE             = 0x00000003;
+inline constexpr int STOCK_FILTER_CUBICCONVOLUTION   = 0x00000004;
+inline constexpr int STOCK_FILTER_CUBICSPLINE        = 0x00000005;
+inline constexpr int STOCK_FILTER_HERMITE            = 0x00000006;
+inline constexpr int STOCK_FILTER_LANCZOS3           = 0x00000007;
+inline constexpr int STOCK_FILTER_LANCZOS8           = 0x00000008;
+inline constexpr int STOCK_FILTER_MITCHELL           = 0x00000009;
+inline constexpr int STOCK_FILTER_QUADRATIC          = 0x0000000A;
+inline constexpr int STOCK_FILTER_QUADRATICBSPLINE   = 0x0000000B;
+inline constexpr int STOCK_FILTER_TRIANGLE           = 0x0000000C;
 
-#define STOCK_FILTERS                   0x0000000D
+inline constexpr int STOCK_FILTERS                   = 0x0000000D;
 
 
 /* Errors */
-#define E_INVALID_BITMAP                0x20000001
-#define E_INVALID_BITMAP_DATA           0x20000002
-#define E_UNABLE_TO_LOAD_BITMAP_BITS    0x20000003
-#define E_UNABLE_TO_CREATE_BITMAP       0x20000004
-#define  E_INVALID_OUT_BITMAP_DATA      0x20000005
-#define E_MEMORY_ERROR                  0x20000006
-#define E_RESAMPLE_ERROR                0x20000007
-#define E_UNABLE_TO_SET_BITMAP          0x20000008
-#define E_UNABLE_TO_SET_FILTER          0x20000009
+inline constexpr int E_INVALID_BITMAP                = 0x20000001;
+inline constexpr int E_INVALID_BITMAP_DATA           = 0x20000002;
+inline constexpr int E_UNABLE_TO_LOAD_BITMAP_BITS    = 0x20000003;
+inline constexpr int E_UNABLE_TO_CREATE_BITMAP       = 0x20000004;
+inline constexpr int E_INVALID_OUT_BITMAP_DATA      = 0x20000005;
+inline constexpr int E_MEMORY_ERROR                  = 0x20000006;
+inline constexpr int E_RESAMPLE_ERROR                = 0x20000007;
+inline constexpr int E_UNABLE_TO_SET_BITMAP          = 0x20000008;
+inline constexpr int E_UNABLE_TO_SET_FILTER          = 0x20000009;
 
 HBITMAP CreateResampledBitmap(HDC hdc, HBITMAP hBmpSource, DWORD dwWidth, DWORD dwHeight, DWORD dwFilter);
 HBITMAP CreateUserFilterResampledBitmap(HDC hdc, HBITMAP hBmpSource, DWORD dwWidth, DWORD dwHeight, double (*CustomFilterFunc)(double), double dRadius);

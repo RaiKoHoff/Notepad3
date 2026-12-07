@@ -63,10 +63,10 @@ static HWND      hwndToolbar;
 static HWND      hwndReBar;
 
 
-#define NUMTOOLBITMAPS  15
-#define NUMINITIALTOOLS  6
+constexpr int NUMTOOLBITMAPS  = 15;
+constexpr int NUMINITIALTOOLS  = 6;
 
-#define TBFILTERBMP 13
+constexpr int TBFILTERBMP = 13;
 
 TBBUTTON  tbbMainWnd[] = { {0,IDT_HISTORY_BACK,TBSTATE_ENABLED,TBSTYLE_BUTTON,0,0},
     {1,IDT_HISTORY_FORWARD,TBSTATE_ENABLED,TBSTYLE_BUTTON,0,0},
@@ -496,7 +496,7 @@ BOOL InitApplication(HINSTANCE hInstance)
 //  InitInstance()
 //
 //
-HWND InitInstance(HINSTANCE hInstance,LPWSTR pszCmdLine,int nCmdShow)
+HWND InitInstance(HINSTANCE hInstance,LPCWSTR pszCmdLine,int nCmdShow)
 {
     UNUSED(pszCmdLine);
 
@@ -796,7 +796,7 @@ LRESULT CALLBACK MainWndProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) no
 
         // Init directory watching
         // iAutoRefreshRate is in 1/10 sec
-        int iAutoRefreshRate = IniFileGetInt(g_wchIniFile, L"Settings2", L"AutoRefreshRate", 30);
+        int const iAutoRefreshRate = IniFileGetInt(g_wchIniFile, L"Settings2", L"AutoRefreshRate", 30);
         if (iAutoRefreshRate) {
             SetTimer(hwnd,ID_TIMER,(iAutoRefreshRate * 100),nullptr);
         }
@@ -1015,7 +1015,7 @@ CASE_WM_CTLCOLOR_SET:
     case WM_CONTEXTMENU: {
         int   imenu = 0;
         DWORD dwpts;
-        int   nID = GetDlgCtrlID(reinterpret_cast<HWND>(wParam));
+        int   const nID = GetDlgCtrlID(reinterpret_cast<HWND>(wParam));
 
         if (nID != IDC_DIRLIST && nID != IDC_DRIVEBOX &&
                 nID != IDC_TOOLBAR && nID != IDC_STATUSBAR &&
@@ -1100,7 +1100,7 @@ CASE_WM_CTLCOLOR_SET:
             break;
 
         case SC_RESTORE: {
-            LRESULT lrv = DefWindowProc(hwnd,umsg,wParam,lParam);
+            LRESULT const lrv = DefWindowProc(hwnd,umsg,wParam,lParam);
             ShowOwnedPopups(hwnd,TRUE);
             return(lrv);
         }
@@ -1387,12 +1387,12 @@ void CreateBars(HWND hwnd,HINSTANCE hInstance)
     HIMAGELIST himl;
     BOOL bExternalBitmap = FALSE;
 
-    DWORD dwToolbarStyle   = WS_TOOLBAR | TBSTYLE_FLAT | TBSTYLE_TOOLTIPS | CCS_ADJUSTABLE;
-    DWORD dwToolbarStyleEx = TBSTYLE_EX_DOUBLEBUFFER;
+    DWORD const dwToolbarStyle   = WS_TOOLBAR | TBSTYLE_FLAT | TBSTYLE_TOOLTIPS | CCS_ADJUSTABLE;
+    DWORD const dwToolbarStyleEx = TBSTYLE_EX_DOUBLEBUFFER;
     DWORD dwStatusbarStyle = WS_CHILD | WS_CLIPSIBLINGS;
     DWORD dwReBarStyle = WS_REBAR;
 
-    BOOL bIsAppThemed = PrivateIsAppThemed();
+    BOOL const bIsAppThemed = PrivateIsAppThemed();
 
     int i,n;
     WCHAR tchDesc[256];
@@ -1721,9 +1721,9 @@ void MsgSize(HWND hwnd,WPARAM wParam,LPARAM lParam)
         return;
     }
 
-    int x  = 0;
+    int const x  = 0;
     int y  = 0;
-    int cx = LOWORD(lParam);
+    int const cx = LOWORD(lParam);
     int cy = HIWORD(lParam);
 
     RECT rc;
@@ -2819,7 +2819,7 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
         WCHAR   tch[MAX_PATH];
 
         int i,d;
-        int iItem = ListView_GetNextItem(hwndDirList,-1,LVNI_ALL | LVNI_FOCUSED);
+        int const iItem = ListView_GetNextItem(hwndDirList,-1,LVNI_ALL | LVNI_FOCUSED);
 
         dli.ntype = DLE_NONE;
         dli.mask = DLI_TYPE | DLI_FILENAME;
@@ -2860,7 +2860,7 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
         WCHAR   tch[MAX_PATH];
 
         int i,d;
-        int iItem = ListView_GetNextItem(hwndDirList,-1,LVNI_ALL | LVNI_FOCUSED);
+        int const iItem = ListView_GetNextItem(hwndDirList,-1,LVNI_ALL | LVNI_FOCUSED);
 
         dli.ntype = DLE_NONE;
         dli.mask = DLI_TYPE | DLI_FILENAME;
@@ -3118,7 +3118,7 @@ LRESULT MsgNotify(HWND hwnd,WPARAM wParam,LPARAM lParam)
 
         case TBN_RESET: {
             int i;
-            int c = static_cast<int>(SendMessage(hwndToolbar,TB_BUTTONCOUNT,0,0));
+            int const c = static_cast<int>(SendMessage(hwndToolbar,TB_BUTTONCOUNT,0,0));
             for (i = 0; i < c; i++) {
                 SendMessage(hwndToolbar,TB_DELETEBUTTON,0,0);
             }
@@ -3214,7 +3214,7 @@ BOOL ChangeDirectory(HWND hwnd,LPCWSTR lpszNewDir,BOOL bUpdateHistory)
         WCHAR tch[256],tchnum[64];
         int cItems;
 
-        int iTopItem = ListView_GetTopIndex(hwndDirList);
+        int const iTopItem = ListView_GetTopIndex(hwndDirList);
 
         GetCurrentDirectory(COUNTOF(Settings.szCurDir), Settings.szCurDir);
 
@@ -3244,7 +3244,7 @@ BOOL ChangeDirectory(HWND hwnd,LPCWSTR lpszNewDir,BOOL bUpdateHistory)
         if (!fUpdate) {
             ListView_EnsureVisible(hwndDirList,0,FALSE);
         } else {
-            int iJump = min(iTopItem + ListView_GetCountPerPage(hwndDirList),cItems - 1);
+            int const iJump = min(iTopItem + ListView_GetCountPerPage(hwndDirList),cItems - 1);
             ListView_EnsureVisible(hwndDirList,iJump,TRUE);
             ListView_EnsureVisible(hwndDirList,iTopItem,TRUE);
         }
@@ -3343,7 +3343,7 @@ void ParseCommandLine()
                     flagPosParam = 1;
                     Settings.wi.x = Settings.wi.y = Settings.wi.cx = Settings.wi.cy = CW_USEDEFAULT;
                 } else if (ExtractFirstArgument(lp2,lp1,lp2)) {
-                    int itok =
+                    int const itok =
                         swscanf_s(lp1,L"%i,%i,%i,%i",&Settings.wi.x,&Settings.wi.y,&Settings.wi.cx,&Settings.wi.cy);
                     if (itok == 4) { // scan successful
                         flagPosParam = 1;

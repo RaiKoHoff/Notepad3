@@ -11,29 +11,29 @@
 #include "Resample.h"
 
 /* Quite arbitrary */
-#define MAX_FILTER_RADIUS   16.0
-#define MIN_RESAMPLE_WIDTH  0x00000001
-#define MAX_RESAMPLE_WIDTH  0x00001000
-#define MIN_RESAMPLE_HEIGHT 0x00000001
-#define MAX_RESAMPLE_HEIGHT 0x00001000
+constexpr double MAX_FILTER_RADIUS   = 16.0;
+constexpr int MIN_RESAMPLE_WIDTH  = 0x00000001;
+constexpr int MAX_RESAMPLE_WIDTH  = 0x00001000;
+constexpr int MIN_RESAMPLE_HEIGHT = 0x00000001;
+constexpr int MAX_RESAMPLE_HEIGHT = 0x00001000;
 
 /* RGBA */
-#define COLOR_COMPONENTS 4
+constexpr int COLOR_COMPONENTS = 4;
 
 /* Each core filter has its own radius */
-#define DEFAULT_LANCZOS8_RADIUS         8.0
-#define DEFAULT_LANCZOS3_RADIUS         3.0
-#define DEFAULT_HERMITE_RADIUS          1.0
-#define DEFAULT_BOX_RADIUS              0.5
-#define DEFAULT_TRIANGLE_RADIUS         1.0
-#define DEFAULT_BELL_RADIUS             1.5
-#define DEFAULT_CUBICSPLINE_RADIUS      2.0
-#define DEFAULT_MITCHELL_RADIUS         2.0
-#define DEFAULT_COSINE_RADIUS           1.0
-#define DEFAULT_CATMULLROM_RADIUS       2.0
-#define DEFAULT_QUADRATIC_RADIUS        1.5
-#define DEFAULT_QUADRATICBSPLINE_RADIUS 1.5
-#define DEFAULT_CUBICCONVOLUTION_RADIUS 3.0
+constexpr double DEFAULT_LANCZOS8_RADIUS         = 8.0;
+constexpr double DEFAULT_LANCZOS3_RADIUS         = 3.0;
+constexpr double DEFAULT_HERMITE_RADIUS          = 1.0;
+constexpr double DEFAULT_BOX_RADIUS              = 0.5;
+constexpr double DEFAULT_TRIANGLE_RADIUS         = 1.0;
+constexpr double DEFAULT_BELL_RADIUS             = 1.5;
+constexpr double DEFAULT_CUBICSPLINE_RADIUS      = 2.0;
+constexpr double DEFAULT_MITCHELL_RADIUS         = 2.0;
+constexpr double DEFAULT_COSINE_RADIUS           = 1.0;
+constexpr double DEFAULT_CATMULLROM_RADIUS       = 2.0;
+constexpr double DEFAULT_QUADRATIC_RADIUS        = 1.5;
+constexpr double DEFAULT_QUADRATICBSPLINE_RADIUS = 1.5;
+constexpr double DEFAULT_CUBICCONVOLUTION_RADIUS = 3.0;
 
 /* Filter function type */
 using PFN_FILTER = double (*)(double);
@@ -361,7 +361,7 @@ BOOL _resample(BYTE *ibuf, LONG iw, LONG ih, BYTE *obuf, LONG ow, LONG oh, PFN_F
     double xScale = NAN, yScale = NAN;
 
     /* Alias (pointer to DWORD) for ibuf */
-    DWORD *ib = nullptr;
+    DWORD  const*ib = nullptr;
     /* Alias (pointer to DWORD ) for obuf */
     DWORD *ob = nullptr;
 

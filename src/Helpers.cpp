@@ -386,7 +386,7 @@ bool IsProcessElevated()
     do {
         if (OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &hToken)) {
             TOKEN_ELEVATION elevationToken;
-            DWORD expectedRetVal = sizeof(TOKEN_ELEVATION);
+            DWORD const expectedRetVal = sizeof(TOKEN_ELEVATION);
             DWORD dwReturnLength = 0;
             if (GetTokenInformation(hToken, TokenElevation, &elevationToken, expectedRetVal, &dwReturnLength)) {
                 if (dwReturnLength == expectedRetVal) {
@@ -673,7 +673,7 @@ bool BitmapMergeAlpha(HBITMAP hbmp,COLORREF crDest)
             if (prgba) {
                 for (int y = 0; y < bmp.bmHeight; y++) {
                     for (int x = 0; x < bmp.bmWidth; x++) {
-                        BYTE alpha = prgba[x].rgbReserved;
+                        BYTE const alpha = prgba[x].rgbReserved;
                         prgba[x].rgbRed = ((prgba[x].rgbRed * alpha) + (GetRValue(crDest) * (255 - alpha))) >> 8;
                         prgba[x].rgbGreen = ((prgba[x].rgbGreen * alpha) + (GetGValue(crDest) * (255 - alpha))) >> 8;
                         prgba[x].rgbBlue = ((prgba[x].rgbBlue * alpha) + (GetBValue(crDest) * (255 - alpha))) >> 8;
@@ -751,12 +751,12 @@ bool BitmapGrayScale(HBITMAP hbmp)
 //
 bool VerifyContrast(COLORREF cr1,COLORREF cr2)
 {
-    BYTE r1 = GetRValue(cr1);
-    BYTE g1 = GetGValue(cr1);
-    BYTE b1 = GetBValue(cr1);
-    BYTE r2 = GetRValue(cr2);
-    BYTE g2 = GetGValue(cr2);
-    BYTE b2 = GetBValue(cr2);
+    BYTE const r1 = GetRValue(cr1);
+    BYTE const g1 = GetGValue(cr1);
+    BYTE const b1 = GetBValue(cr1);
+    BYTE const r2 = GetRValue(cr2);
+    BYTE const g2 = GetGValue(cr2);
+    BYTE const b2 = GetBValue(cr2);
     return (((abs((3*r1 + 5*g1 + 1*b1) - (3*r2 + 6*g2 + 1*b2))) >= 400) ||
             ((abs(r1-r2) + abs(b1-b2) + abs(g1-g2)) >= 400));
 }
@@ -1810,9 +1810,9 @@ size_t UnSlashA(LPSTR pchInOut, UINT cpEdit)
             } else if (*s == '\\') {
                 *o = '\\';
             } else if (*s == 'x' || *s == 'u') {
-                bool bShort = (*s == 'x');
+                bool const bShort = (*s == 'x');
                 char ch[8];
-                char* pch = ch;
+                char const* pch = ch;
                 WCHAR val[2] = L"";
                 int hex = 0;
                 val[0] = 0;
@@ -1901,9 +1901,9 @@ size_t UnSlashW(LPWSTR pchInOut, UINT cpEdit)
             } else if (*s == L'\\') {
                 *o = L'\\';
             } else if (*s == L'x' || *s == L'u') {
-                bool bShort = (*s == L'x');
+                bool const bShort = (*s == L'x');
                 char ch[8];
-                char* pch = ch;
+                char const* pch = ch;
                 WCHAR val[2] = { L'\0' };
                 int hex = 0;
                 val[0] = L'\0';
@@ -2151,7 +2151,7 @@ int Hex2Char(char* ch, int cnt)
     auto* const wch = static_cast<WCHAR*>(AllocMem(cnt * sizeof(WCHAR), HEAP_ZERO_MEMORY));
     if (wch) {
         int ci  = 0;
-        char* p = ch;
+        char const* p = ch;
         while (*p) {
             if (*p == '\\') {
                 p++;

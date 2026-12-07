@@ -86,7 +86,7 @@ const char* Encoding_GetTitleInfoA()
 //=============================================================================
 
 //#define MIN_CONFIDENCE_ANSI_NOT_UTF8 0.98f // if confidence is above this threshold, we consider it ANSI, even if it could be UTF-8
-#define MIN_CONFIDENCE_ANSI_NOT_UTF8 0.995f // if confidence is above this threshold, we consider it ANSI, even if it could be UTF-8
+constexpr float MIN_CONFIDENCE_ANSI_NOT_UTF8 = 0.995f; // if confidence is above this threshold, we consider it ANSI, even if it could be UTF-8
 
 #define ENC_PARSE_NAM_ASCII                ",ASCII,ascii,"
 #define ENC_PARSE_NAM_ANSI                 ",ANSI,ansi,SYSTEM,system" ENC_PARSE_NAM_ASCII
@@ -917,9 +917,9 @@ bool FileVars_Apply(LPFILEVARS lpfv)
 bool FileVars_ParseInt(const char* pszData, const char* pszName, int* piValue)
 {
 
-    char* pvStart = StrStrIA_UTF8(pszData, pszName);
+    char const* pvStart = StrStrIA_UTF8(pszData, pszName);
     while (pvStart) {
-        char chPrev = (pvStart > pszData) ? *(pvStart - 1) : 0;
+        char const chPrev = (pvStart > pszData) ? *(pvStart - 1) : 0;
         if (!IsCharAlphaNumericA(chPrev) && chPrev != '-' && chPrev != '_') {
             pvStart += StringCchLenA(pszName, 0);
             while (*pvStart == ' ') {
@@ -949,7 +949,7 @@ bool FileVars_ParseInt(const char* pszData, const char* pszName, int* piValue)
         *pvEnd = 0;
         StrTrimUTF8(tch, " \t:=\"'");
 
-        int itok = sscanf_s(tch, "%i", piValue);
+        int const itok = sscanf_s(tch, "%i", piValue);
         if (itok == 1) {
             return true;
         }
@@ -975,7 +975,7 @@ bool FileVars_ParseStr(const char* pszData, const char* pszName, char* pszValue,
 
     const char* pvStart = StrStrIA_UTF8(pszData, pszName);
     while (pvStart) {
-        char chPrev = (pvStart > pszData) ? *(pvStart - 1) : 0;
+        char const chPrev = (pvStart > pszData) ? *(pvStart - 1) : 0;
         if (!IsCharAlphaNumericA(chPrev) && chPrev != '-' && chPrev != '_') {
             pvStart += StringCchLenA(pszName, 0);
             while (*pvStart == ' ') {
@@ -1066,7 +1066,7 @@ cpi_enc_t FileVars_GetEncoding(LPFILEVARS lpfv)
 //=============================================================================
 //=============================================================================
 
-__forceinline static cpi_enc_t _SetAnsiDefaultEncoding(const ENC_DET_T* const encDetRes)
+static cpi_enc_t _SetAnsiDefaultEncoding(const ENC_DET_T* const encDetRes)
 {
     // Pure ASCII (7-bit) - use UTF-8 if configured, otherwise ANSI default
     if (Settings.LoadASCIIasUTF8 && encDetRes->bPureASCII7Bit) {

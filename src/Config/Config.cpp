@@ -751,7 +751,7 @@ long IniFileGetLong(LPCWSTR iniPath, LPCWSTR lpSectionName, LPCWSTR lpKeyName, l
         return lDefault;
     }
 
-    SI_Error rc = Ini.LoadFile(hFile);
+    SI_Error const rc = Ini.LoadFile(hFile);
     ReleaseFileLock(hFile, ovrLpd);
 
     if (SI_Success(rc)) {
@@ -806,7 +806,7 @@ bool IniFileGetBool(LPCWSTR iniPath, LPCWSTR lpSectionName, LPCWSTR lpKeyName, b
         return bDefault;
     }
 
-    SI_Error rc = Ini.LoadFile(hFile);
+    SI_Error const rc = Ini.LoadFile(hFile);
     ReleaseFileLock(hFile, ovrLpd);
 
     if (SI_Success(rc)) {
@@ -888,7 +888,7 @@ bool IniFileIterateSection(LPCWSTR iniPath, LPCWSTR lpSectionName, IterSectionFu
         return false;
     }
 
-    SI_Error rc = Ini.LoadFile(hFile);
+    SI_Error const rc = Ini.LoadFile(hFile);
     ReleaseFileLock(hFile, ovrLpd);
 
     if (SI_Success(rc)) {
@@ -2185,14 +2185,6 @@ void LoadSettings()
   }                                                                               \
   else {                                                                          \
     IniSectionDelete(IniSecSettings, _W(_STRG(VARNAME)), false);                  \
-  }
-
-#define SAVE_VALUE2_IF_NOT_EQ_DEFAULT2(TYPE, VARNAME)                             \
-  if (Settings2.VARNAME != Defaults2.VARNAME) {                                   \
-    IniSectionSet##TYPE(IniSecSettings2, _W(_STRG(VARNAME)), Settings.VARNAME);   \
-  }                                                                               \
-  else {                                                                          \
-    IniSectionDelete(IniSecSettings2, _W(_STRG(VARNAME)), false);                 \
   }
 
 // encoding: internal<->external mapping

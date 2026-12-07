@@ -23,38 +23,38 @@
 #include "TypeDefs.h"
 
 
-#define NCP_DEFAULT            1
-#define NCP_UTF8               2
-#define NCP_UTF8_SIGN          4
-#define NCP_UNICODE            8
-#define NCP_UNICODE_REVERSE   16
-#define NCP_UNICODE_BOM       32
-#define NCP_ANSI              64
-#define NCP_OEM              128
-#define NCP_MBCS             256
-#define NCP_ASCII_7BIT       512
-#define NCP_INTERNAL         (NCP_DEFAULT|NCP_UTF8|NCP_UTF8_SIGN|NCP_UNICODE|NCP_UNICODE_REVERSE|NCP_UNICODE_BOM|NCP_ANSI|NCP_OEM|NCP_MBCS|NCP_ASCII_7BIT)
-#define NCP_EXTERNAL_8BIT   1024
-#define NCP_RECODE          2048
+inline constexpr int NCP_DEFAULT            = 1;
+inline constexpr int NCP_UTF8               = 2;
+inline constexpr int NCP_UTF8_SIGN          = 4;
+inline constexpr int NCP_UNICODE            = 8;
+inline constexpr int NCP_UNICODE_REVERSE   = 16;
+inline constexpr int NCP_UNICODE_BOM       = 32;
+inline constexpr int NCP_ANSI              = 64;
+inline constexpr int NCP_OEM              = 128;
+inline constexpr int NCP_MBCS             = 256;
+inline constexpr int NCP_ASCII_7BIT       = 512;
+inline constexpr int NCP_INTERNAL         = NCP_DEFAULT|NCP_UTF8|NCP_UTF8_SIGN|NCP_UNICODE|NCP_UNICODE_REVERSE|NCP_UNICODE_BOM|NCP_ANSI|NCP_OEM|NCP_MBCS|NCP_ASCII_7BIT;
+inline constexpr int NCP_EXTERNAL_8BIT   = 1024;
+inline constexpr int NCP_RECODE          = 2048;
 
-#define CPI_ASCII_7BIT       (-7)
-#define CPI_GET              (-2)
-#define CPI_NONE             (-1)
+inline constexpr cpi_enc_t CPI_ASCII_7BIT       = -7;
+inline constexpr cpi_enc_t CPI_GET              = -2;
+inline constexpr cpi_enc_t CPI_NONE             = -1;
 // following IDs must match with : NP2ENCODING g_Encodings[]
-#define CPI_ANSI_DEFAULT       0
-#define CPI_OEM                1
-#define CPI_UNICODEBOM         2
-#define CPI_UNICODEBEBOM       3
-#define CPI_UNICODE            4
-#define CPI_UNICODEBE          5
-#define CPI_UTF8               6
-#define CPI_UTF8SIGN           7
-#define CPI_UTF7               8
+inline constexpr cpi_enc_t CPI_ANSI_DEFAULT       = 0;
+inline constexpr cpi_enc_t CPI_OEM                = 1;
+inline constexpr cpi_enc_t CPI_UNICODEBOM         = 2;
+inline constexpr cpi_enc_t CPI_UNICODEBEBOM       = 3;
+inline constexpr cpi_enc_t CPI_UNICODE            = 4;
+inline constexpr cpi_enc_t CPI_UNICODEBE          = 5;
+inline constexpr cpi_enc_t CPI_UTF8               = 6;
+inline constexpr cpi_enc_t CPI_UTF8SIGN           = 7;
+inline constexpr cpi_enc_t CPI_UTF7               = 8;
 
-#define CPI_UTF32       CPI_NONE // invalid
-#define CPI_UTF32BE     CPI_NONE // invalid
-#define CPI_UCS4       CPI_UTF32 // invalid
-#define CPI_UCS4BE   CPI_UTF32BE // invalid
+inline constexpr cpi_enc_t CPI_UTF32       = CPI_NONE; // invalid
+inline constexpr cpi_enc_t CPI_UTF32BE     = CPI_NONE; // invalid
+inline constexpr cpi_enc_t CPI_UCS4       = CPI_UTF32; // invalid
+inline constexpr cpi_enc_t CPI_UCS4BE   = CPI_UTF32BE; // invalid
 
 #define Encoding_IsNONE(enc) ((enc) == CPI_NONE)
 
@@ -157,14 +157,14 @@ inline bool IsDBCSCodePage(UINT cp)
 
 // ----------------------------------------------------------------------------
 
-#define FV_TABWIDTH        1
-#define FV_INDENTWIDTH     2
-#define FV_TABSASSPACES    4
-#define FV_TABINDENTS      8
-#define FV_WORDWRAP       16
-#define FV_LONGLINESLIMIT 32
-#define FV_ENCODING       64
-#define FV_MODE          128
+inline constexpr int FV_TABWIDTH        = 1;
+inline constexpr int FV_INDENTWIDTH     = 2;
+inline constexpr int FV_TABSASSPACES    = 4;
+inline constexpr int FV_TABINDENTS      = 8;
+inline constexpr int FV_WORDWRAP       = 16;
+inline constexpr int FV_LONGLINESLIMIT = 32;
+inline constexpr int FV_ENCODING       = 64;
+inline constexpr int FV_MODE          = 128;
 
 bool       FileVars_GetFromData(const char* lpData, size_t cbData, LPFILEVARS lpfv);
 bool       FileVars_Apply(LPFILEVARS lpfv);

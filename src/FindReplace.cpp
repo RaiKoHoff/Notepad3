@@ -2312,7 +2312,7 @@ bool EditReplace(HWND hwnd, LPEDITFINDREPLACE lpefr)
     // redo find to get group ranges filled
     DocPos start = (SciCall_IsSelectionEmpty() ? SciCall_GetCurrentPos() : selBeg);
     DocPos end = Sci_GetDocEndPosition();
-    DocPos _start = start;
+    DocPos const _start = start;
     Globals.iReplacedOccurrences = 0;
 
     LPCWSTR wchFind = _EditGetFindStrg(hwnd, lpefr, false);
@@ -2568,8 +2568,8 @@ static void EditMarkAll(LPCWSTR wchFind, int sFlags, DocPos rangeStart, DocPos r
             // nothing selected, get word under caret if flagged
             if (Settings.MarkOccurrencesCurrentWord && (sFlags & SCFIND_WHOLEWORD)) {
                 DocPos const iCurPos = SciCall_GetCurrentPos();
-                DocPos iWordStart = SciCall_WordStartPosition(iCurPos, true);
-                DocPos iWordEnd = SciCall_WordEndPosition(iCurPos, true);
+                DocPos const iWordStart = SciCall_WordStartPosition(iCurPos, true);
+                DocPos const iWordEnd = SciCall_WordEndPosition(iCurPos, true);
                 if (iWordStart == iWordEnd) {
                     goto observe;
                 }

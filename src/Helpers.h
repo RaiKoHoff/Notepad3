@@ -113,8 +113,8 @@ LPCWSTR FatalExceptionMessage(std::exception_ptr exception) noexcept;
 // Requests FatalTerminateHandler sends to the recovery window: QUERY returns whether the document has
 // unsaved changes, WRITE writes the recovery copy into the FATAL_RECOVERY_PATH_CCH buffer at lParam's
 // path and returns a Win32 error.
-#define FATAL_RECOVERY_QUERY 0
-#define FATAL_RECOVERY_WRITE 1
+inline constexpr int FATAL_RECOVERY_QUERY = 0;
+inline constexpr int FATAL_RECOVERY_WRITE = 1;
 #define FATAL_RECOVERY_PATH_CCH MAX_PATH
 // The window answering message with the requests above, on its own thread; NULL offers no recovery copy.
 void FatalRecovery_SetWindow(HWND hwnd, UINT message) noexcept;
@@ -165,12 +165,12 @@ inline DocPos abs_p(const DocPos x) {
 
 // swap
 inline void swapi(int *a, int *b) {
-    int t = *a;
+    int const t = *a;
     *a = *b;
     *b = t;
 }
 inline void swapos(DocPos *a, DocPos *b) {
-    DocPos t = *a;
+    DocPos const t = *a;
     *a = *b;
     *b = t;
 }
@@ -885,7 +885,7 @@ int    ReadStrgsFromCSV(LPCWSTR wchCSVStrg, prefix_t sMatrix[], int iCount, int 
 size_t ReadVectorFromString(LPCWSTR wchStrg, int iVector[], size_t iCount, int iMin, int iMax, int iDefault, bool ordered);
 size_t NormalizeColumnVector(LPSTR chStrg_in, LPWSTR wchStrg_out, size_t iCount);
 
-#define MAX_ESCAPE_HEX_DIGIT 4
+inline constexpr int MAX_ESCAPE_HEX_DIGIT = 4;
 int Hex2Char(char* ch, int cnt);
 
 size_t SimpleHash(LPCWSTR string);

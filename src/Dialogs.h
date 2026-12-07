@@ -28,7 +28,7 @@
 
 // ----------------------------------------------------------------------------
 
-#define DIALOG_FONT_SIZE_INCR 0  // will increase default dialog font size
+inline constexpr int DIALOG_FONT_SIZE_INCR = 0; // will increase default dialog font size
 
 #define SetExplorerTheme(hwnd) SetWindowTheme((hwnd), L"Explorer", nullptr)
 

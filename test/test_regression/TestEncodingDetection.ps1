@@ -24,7 +24,7 @@ try {
         if (!$end.Success) { throw "Missing function end: $signature" }
         return $text.Substring($start, $body + $end.Index + 1 - $start)
     }
-    $start = $header.IndexOf('#define NCP_DEFAULT')
+    $start = $header.IndexOf('inline constexpr int NCP_DEFAULT')
     $end = $header.IndexOf('struct NP2ENCODING {')
     $types = $header.Substring($start, $end - $start)
     $start = $header.IndexOf('struct ENC_DET_T {')
@@ -38,7 +38,7 @@ try {
         (Get-Function $source 'static cpi_enc_t DetectUTF16ByNullDistribution(')
         (Get-Function $source 'static cpi_enc_t DetectUTF16ByWindows(')
         (Get-Function $source 'static bool DetectUTF32ByRange(')
-        (Get-Function $source '__forceinline static cpi_enc_t _SetAnsiDefaultEncoding(')
+        (Get-Function $source 'static cpi_enc_t _SetAnsiDefaultEncoding(')
         (Get-Function $source 'static void _SetResultingEncoding(')
         (Get-Function $source 'static char* _BuildAnalysisSample(')
         (Get-Function $source 'static bool _MayBeStateful7Bit(')

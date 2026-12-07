@@ -602,7 +602,7 @@ LONG InfoBoxLng(UINT uType, LPCWSTR lpstrSetting, UINT uidMsg, ...)
             lpMsgBuf = nullptr;
         }
 
-        WCHAR wcht = *CharPrev(msgBox.lpstrMessage, StrEnd(msgBox.lpstrMessage, COUNTOF(wchMessage)));
+        WCHAR const wcht = *CharPrev(msgBox.lpstrMessage, StrEnd(msgBox.lpstrMessage, COUNTOF(wchMessage)));
         if (IsCharAlphaNumeric(wcht) || wcht == '"' || wcht == '\'') {
             StringCchCat(msgBox.lpstrMessage, COUNTOF(wchMessage), L".");
         }
@@ -1126,7 +1126,7 @@ INT_PTR CALLBACK AboutDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam
 {
     static HFONT hVersionFont = nullptr;
     static char pAboutResource[8192] = { '\0' };
-    static char* pAboutInfo = nullptr;
+    static char const* pAboutInfo = nullptr;
     static UINT dpi = USER_DEFAULT_SCREEN_DPI;
 
     switch (umsg) {
@@ -1170,7 +1170,7 @@ INT_PTR CALLBACK AboutDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam
         SendDlgItemMessage(hwnd, IDC_RICHEDITABOUT, EM_SHOWSCROLLBAR, SB_VERT, TRUE);
         SendDlgItemMessage(hwnd, IDC_RICHEDITABOUT, EM_SETZOOM, 1, 1); //, 0, 0); // OFF
 
-        DWORD styleFlags = SES_EXTENDBACKCOLOR; // | SES_HYPERLINKTOOLTIPS;
+        DWORD const styleFlags = SES_EXTENDBACKCOLOR; // | SES_HYPERLINKTOOLTIPS;
         SendDlgItemMessage(hwnd, IDC_RICHEDITABOUT, EM_SETEDITSTYLE, static_cast<WPARAM>(styleFlags), static_cast<LPARAM>(styleFlags));
         SendDlgItemMessage(hwnd, IDC_RICHEDITABOUT, EM_AUTOURLDETECT,
             static_cast<WPARAM>(AURL_ENABLEURL|AURL_ENABLEEAURLS|AURL_ENABLETELNO), reinterpret_cast<LPARAM>("http:https:"));
@@ -3544,7 +3544,7 @@ static INT_PTR CALLBACK WordWrapSettingsDlgProc(HWND hwnd, UINT umsg, WPARAM wPa
         for (int i = 0; i < 4; i++) {
             GetDlgItemText(hwnd, 200 + i, tch, COUNTOF(tch));
             StringCchCat(tch, COUNTOF(tch), L"|");
-            WCHAR* p1 = tch;
+            WCHAR const* p1 = tch;
             WCHAR* p2 = StrChr(p1, L'|');
             while (p2) {
                 *p2++ = L'\0';
@@ -3612,7 +3612,7 @@ CASE_WM_CTLCOLOR_SET:
 
             Settings.ShowWordWrapSymbols = false;
             iSel = static_cast<int>(SendDlgItemMessage(hwnd, 101, CB_GETCURSEL, 0, 0));
-            int iSel2 = static_cast<int>(SendDlgItemMessage(hwnd, 102, CB_GETCURSEL, 0, 0));
+            int const iSel2 = static_cast<int>(SendDlgItemMessage(hwnd, 102, CB_GETCURSEL, 0, 0));
             if (iSel > 0 || iSel2 > 0) {
                 Settings.ShowWordWrapSymbols = true;
                 Settings.WordWrapSymbols = iSel + iSel2 * 10;
@@ -4346,7 +4346,7 @@ CASE_WM_CTLCOLOR_SET:
 
             case LVN_ITEMCHANGED:
             case LVN_DELETEITEM: {
-                int i = ListView_GetNextItem(hwndLV,-1,LVNI_ALL | LVNI_SELECTED);
+                int const i = ListView_GetNextItem(hwndLV,-1,LVNI_ALL | LVNI_SELECTED);
                 DialogEnableControl(hwnd,IDOK,i != -1);
             }
             break;
@@ -5292,7 +5292,7 @@ void SnapToWinInfoPos(HWND hwnd, const WININFO winInfo, SCREEN_MODE mode, UINT n
 
     DWORD const dwRmvFScrStyle = WS_OVERLAPPEDWINDOW | WS_BORDER;
 
-    DWORD dwStyle = GetWindowLong(hwnd, GWL_STYLE);
+    DWORD const dwStyle = GetWindowLong(hwnd, GWL_STYLE);
     RECT  rcCurrent;
     GetWindowRect(hwnd, &rcCurrent);
 
@@ -6935,7 +6935,7 @@ static inline size_t DialogTemplate_FontAttrSize(bool bDialogEx)
 static inline BYTE* DialogTemplate_GetFontSizeField(DLGTEMPLATE* pTemplate)
 {
 
-    bool bDialogEx = DialogTemplate_IsDialogEx(pTemplate);
+    bool const bDialogEx = DialogTemplate_IsDialogEx(pTemplate);
     WORD* pw = nullptr;
 
     if (bDialogEx) {
@@ -6968,7 +6968,7 @@ DLGTEMPLATE* LoadThemedDialogTemplate(LPCTSTR lpDialogTemplateID, HINSTANCE hIns
     }
 
     HGLOBAL const hRsrcMem = LoadResource(hInstance, hRsrc);
-    DLGTEMPLATE* const pRsrcMem = hRsrcMem ? static_cast<DLGTEMPLATE*>(LockResource(hRsrcMem)) : nullptr;
+    DLGTEMPLATE const* const pRsrcMem = hRsrcMem ? static_cast<DLGTEMPLATE*>(LockResource(hRsrcMem)) : nullptr;
     if (!pRsrcMem) {
         return nullptr;
     }
@@ -7003,12 +7003,12 @@ DLGTEMPLATE* LoadThemedDialogTemplate(LPCTSTR lpDialogTemplateID, HINSTANCE hIns
     }
 
     size_t const cbNew = cbFontAttr + ((StringCchLen(wchFaceName, COUNTOF(wchFaceName)) + 1) * sizeof(WCHAR));
-    BYTE* const pbNew = reinterpret_cast<BYTE*>(wchFaceName);
+    BYTE const* const pbNew = reinterpret_cast<BYTE*>(wchFaceName);
 
     BYTE* pb = DialogTemplate_GetFontSizeField(pTemplate);
     size_t const cbOld = (bHasFont ? cbFontAttr + 2 * (StringCchLen(reinterpret_cast<WCHAR*>(pb + cbFontAttr), 0) + 1) : 0);
 
-    BYTE* const pOldControls = reinterpret_cast<BYTE*>((reinterpret_cast<DWORD_PTR>(pb) + cbOld + 3) & ~static_cast<DWORD_PTR>(3));
+    BYTE const* const pOldControls = reinterpret_cast<BYTE*>((reinterpret_cast<DWORD_PTR>(pb) + cbOld + 3) & ~static_cast<DWORD_PTR>(3));
     BYTE* const pNewControls = reinterpret_cast<BYTE*>((reinterpret_cast<DWORD_PTR>(pb) + cbNew + 3) & ~static_cast<DWORD_PTR>(3));
 
     WORD const nCtrl = (bDialogEx ? (reinterpret_cast<DLGTEMPLATEEX*>(pTemplate))->cDlgItems : pTemplate->cdit);
@@ -7450,7 +7450,7 @@ INT_PTR CALLBACK ColorDialogHookProc(
         if (pChooseColor && pChooseColor->lCustData) {
             POINT const pt = *reinterpret_cast<POINT*>(pChooseColor->lCustData);
             SetWindowPos(hdlg, nullptr, pt.x, pt.y, 0, 0, (SWP_NOZORDER | SWP_NOSIZE | SWP_HIDEWINDOW) & ~SWP_SHOWWINDOW);
-            WININFO wi = GetMyWindowPlacement(hdlg, nullptr, 0, true);
+            WININFO const wi = GetMyWindowPlacement(hdlg, nullptr, 0, true);
             SetWindowPos(hdlg, nullptr, wi.x, wi.y, wi.cx, wi.cy, SWP_NOZORDER | SWP_NOSIZE | SWP_SHOWWINDOW);
             SetForegroundWindow(hdlg);
         } else {

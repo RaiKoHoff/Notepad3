@@ -339,7 +339,7 @@ bool EditPrint(HWND hwnd,LPCWSTR pszDocTitle,LPCWSTR pszPageFormat)
     WCHAR pageString[32] = { L'\0' };
 
     while (lengthPrinted < lengthDoc) {
-        bool printPage = (!(pdlg.Flags & PD_PAGENUMS) ||
+        bool const printPage = (!(pdlg.Flags & PD_PAGENUMS) ||
                           ((static_cast<DWORD>(pageNum) >= dwPageFrom) && (static_cast<DWORD>(pageNum) <= dwPageTo)));
 
         StringCchPrintf(pageString,COUNTOF(pageString),pszPageFormat,pageNum);
@@ -357,7 +357,7 @@ bool EditPrint(HWND hwnd,LPCWSTR pszDocTitle,LPCWSTR pszPageFormat)
             SetTextColor(hdc, colorBlack);
             SetBkColor(hdc, colorWhite);
             SelectObject(hdc, fontHeader);
-            UINT ta = SetTextAlign(hdc, TA_BOTTOM);
+            UINT const ta = SetTextAlign(hdc, TA_BOTTOM);
             RECT rcw = {frPrint.rc.left, frPrint.rc.top - headerLineHeight - headerLineHeight / 2,
                         frPrint.rc.right, frPrint.rc.top - headerLineHeight / 2
                        };
@@ -399,8 +399,8 @@ bool EditPrint(HWND hwnd,LPCWSTR pszDocTitle,LPCWSTR pszPageFormat)
             SetTextColor(hdc, colorBlack);
             SetBkColor(hdc, colorWhite);
             SelectObject(hdc, fontFooter);
-            UINT ta = SetTextAlign(hdc, TA_TOP);
-            RECT rcw = {frPrint.rc.left, frPrint.rc.bottom + footerLineHeight / 2,
+            UINT const ta = SetTextAlign(hdc, TA_TOP);
+            RECT const rcw = {frPrint.rc.left, frPrint.rc.bottom + footerLineHeight / 2,
                         frPrint.rc.right, frPrint.rc.bottom + footerLineHeight + footerLineHeight / 2
                        };
 
@@ -489,7 +489,7 @@ static UINT_PTR CALLBACK _LPSetupHookProc(HWND hwnd, UINT uiMsg, WPARAM wParam, 
                                 1080, 1081, 1082,               // preview rects
                                 IDC_STATIC, IDC_STATIC2, IDC_STATIC3, IDC_STATIC4, IDC_STATIC5, IDC_STATIC6
                               };
-            for (int i : ctl) {
+            for (int const i : ctl) {
                 SetWindowTheme(GetDlgItem(hwnd, i), L"", L""); // remove theme for BS_AUTORADIOBUTTON
             }
         }
@@ -584,7 +584,7 @@ CASE_WM_CTLCOLOR_SET:
                                 1137, 1138,                 // standard: paper size, source combos
                                 1155, 1156, 1157, 1158      // standard: margin edits
                               };
-            for (int id : ctl) {
+            for (int const id : ctl) {
                 HWND const hCtl = GetDlgItem(hwnd, id);
                 AllowDarkModeForWindowEx(hCtl, darkModeEnabled);
                 SendMessage(hCtl, WM_THEMECHANGED, 0, 0);

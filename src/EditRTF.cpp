@@ -601,7 +601,7 @@ void EditCopyAsRTF(HWND hwnd)
     if (hRTF || hTxt) {
         ::EmptyClipboard();
         if (hRTF) {
-            UINT cfRTF = ::RegisterClipboardFormatW(L"Rich Text Format");
+            UINT const cfRTF = ::RegisterClipboardFormatW(L"Rich Text Format");
             if (cfRTF) {
                 if (!::SetClipboardData(cfRTF, hRTF)) {
                     ::GlobalFree(hRTF);

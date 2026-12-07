@@ -194,56 +194,26 @@ LPCWSTR const PATH_CSIDL_FAVORITES   = L"%CSIDL:FAVORITES%";
 
 //==== StrSafe extensions =======================================================
 
-__forceinline bool StrIsEmptyW(LPCWSTR s)
+static bool StrIsEmptyW(LPCWSTR s)
 {
     return (!s || (*s == L'\0'));
 }
 
-//inline size_t StringCchLenA(LPCSTR s, size_t n) {
-//  n = (n ? n : STRSAFE_MAX_CCH); size_t len; return (size_t)(!s ? 0 : (SUCCEEDED(StringCchLengthA(s, n, &len)) ? len : n));
-//}
-__forceinline size_t StringCchLenA(LPCSTR s, const size_t n)
+static size_t min_s(const size_t x, const size_t y)
 {
-    return (s ? strnlen_s(s, (n ? n : STRSAFE_MAX_CCH)) : 0LL);
+    return (x > y) ? y : x;
 }
-
-//inline size_t StringCchLenW(LPCWSTR s, size_t n) {
-//  n = (n ? n : STRSAFE_MAX_CCH); size_t len; return (size_t)(!s ? 0 : (SUCCEEDED(StringCchLengthW(s, n, &len)) ? len : n));
-//}
-__forceinline size_t StringCchLenW(LPCWSTR s, const size_t n)
-{
-    return (s ? wcsnlen_s(s, (n ? n : STRSAFE_MAX_CCH)) : 0LL);
-}
-
-#if defined(UNICODE) || defined(_UNICODE)
-#define StringCchLen(s, n) StringCchLenW((s), (n))
-#else
-#define StringCchLen(s, n) StringCchLenA((s), (n))
-#endif
-
-// ----------------------------------------------------------------------------
-
-// typesafe min/max
-//#define _min_(x,y) (((x) > (y)) ? (y) : (x))
-#define _RETCMPMIN_  { return (x > y) ? y : x; }
-__forceinline int min_i(const int x, const int y) _RETCMPMIN_
-__forceinline size_t min_s(const size_t x, const size_t y) _RETCMPMIN_
-
-//#define _max_(x,y) (((x) < (y)) ? (y) : (x))
-#define _RETCMPMAX_  { return (x < y) ? y : x; }
-__forceinline int max_i(const int x, const int y) _RETCMPMAX_
-__forceinline size_t max_s(const size_t x, const size_t y) _RETCMPMAX_
 
 // ----------------------------------------------------------------------------
 
 
-__forceinline wchar_t _wcsgetprev(LPCWSTR str, LPCWSTR c)
+static wchar_t _wcsgetprev(LPCWSTR str, LPCWSTR c)
 {
     if (!str)
         return L'\0';
     return (c && (c > str)) ? *(c - 1) : L'\0';
 }
-__forceinline wchar_t _wcsgetnext(LPCWSTR c)
+static wchar_t _wcsgetnext(LPCWSTR c)
 {
     return (c && *c) ? *(c + 1) : L'\0';
 }
@@ -983,7 +953,7 @@ DWORD Path_ExpandToolSetting(std::wstring& command)
         return ERROR_SUCCESS;
     }
     std::wstring result = command;
-    for (wchar_t quote : { L'"', L'\'' }) {
+    for (wchar_t const quote : { L'"', L'\'' }) {
         size_t const first = result.find_first_not_of(quote);
         if (first == std::wstring::npos) {
             result.clear();

@@ -1159,7 +1159,7 @@ int DriveBox_Fill(HWND hwnd)
 
     ULONG dwAttributes = 0;
 
-    DWORD grfFlags = SHCONTF_FOLDERS;
+    DWORD const grfFlags = SHCONTF_FOLDERS;
 
 
     // Init ComboBox
@@ -1221,7 +1221,7 @@ int DriveBox_Fill(HWND hwnd)
 
                             // Windows XP: check if pidlEntry is a drive
                             SHDESCRIPTIONID di;
-                            HRESULT hr = SHGetDataFromIDList(lpsf,pidlEntry,SHGDFIL_DESCRIPTIONID,
+                            HRESULT const hr = SHGetDataFromIDList(lpsf,pidlEntry,SHGDFIL_DESCRIPTIONID,
                                                              &di,sizeof(SHDESCRIPTIONID));
                             if (hr != NOERROR || (di.dwDescriptionId >= SHDID_COMPUTER_DRIVE35 &&
                                                   di.dwDescriptionId <= SHDID_COMPUTER_OTHER)) {
@@ -1243,7 +1243,7 @@ int DriveBox_Fill(HWND hwnd)
 
                                         while ((SendMessage(hwnd, CBEM_GETITEM, 0, reinterpret_cast<LPARAM>(&cbei2)))) {
                                             lpdcid2 = reinterpret_cast<LPDC_ITEMDATA>(cbei2.lParam);
-                                            HRESULT hr2 = (lpdcid->lpsf->CompareIDs(
+                                            HRESULT const hr2 = (lpdcid->lpsf->CompareIDs(
                                                 0,
                                                 lpdcid->pidl,
                                                 lpdcid2->pidl));
@@ -1311,7 +1311,7 @@ BOOL DriveBox_GetSelDrive(HWND hwnd,LPWSTR lpszDrive,int nDrive,BOOL fNoSlash)
 
     COMBOBOXEXITEM cbei;
     LPDC_ITEMDATA lpdcid;
-    int i = static_cast<int>(SendMessage(hwnd,CB_GETCURSEL,0,0));
+    int const i = static_cast<int>(SendMessage(hwnd,CB_GETCURSEL,0,0));
 
     // CB_ERR means no Selection
     if (i == CB_ERR) {
@@ -1349,7 +1349,7 @@ BOOL DriveBox_SelectDrive(HWND hwnd,LPCWSTR lpszPath)
     WCHAR szRoot[64];
 
     int i;
-    int cbItems = static_cast<int>(SendMessage(hwnd,CB_GETCOUNT,0,0));
+    int const cbItems = static_cast<int>(SendMessage(hwnd,CB_GETCOUNT,0,0));
 
     // No Drives in Combo Box
     if (!cbItems) {

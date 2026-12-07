@@ -262,7 +262,7 @@ void Encoding_SetLabel(cpi_enc_t iEncoding)
     GetLngString(g_Encodings[iEncoding].idsName, wch1, COUNTOF(wch1));
 
     // point to correct label in list
-    WCHAR* pwsz = StrChr(wch1, L';');
+    WCHAR const* pwsz = StrChr(wch1, L';');
     if (pwsz) {
         pwsz = StrChr(CharNext(pwsz), L';');
         if (pwsz) {
@@ -380,7 +380,7 @@ void Encoding_AddToListView(HWND hwnd, cpi_enc_t idSel, bool bRecodeOnly)
         lvi.pszText = wchBuf;
 
         for (int i = 0; i < Encoding_CountOf(); i++) {
-            cpi_enc_t id = pEE[i].id;
+            cpi_enc_t const id = pEE[i].id;
             if (!bRecodeOnly || (g_Encodings[id].uFlags & NCP_RECODE)) {
                 lvi.iItem = ListView_GetItemCount(hwnd);
 
@@ -469,7 +469,7 @@ void Encoding_AddToComboboxEx(HWND hwnd, cpi_enc_t idSel, bool bRecodeOnly)
         cbei.iSelectedImage = 0;
 
         for (int i = 0; i < Encoding_CountOf(); i++) {
-            cpi_enc_t id = pEE[i].id;
+            cpi_enc_t const id = pEE[i].id;
             if (!bRecodeOnly || (g_Encodings[id].uFlags & NCP_RECODE)) {
                 cbei.iItem = SendMessage(hwnd, CB_GETCOUNT, 0, 0);
 

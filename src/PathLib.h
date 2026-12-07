@@ -111,7 +111,7 @@ bool Path_GetLnkPathText(LPCWSTR link, std::wstring* target);
 #define PTHAPI __stdcall
 
 // PATHCCH_MAX_CCH: (0x7FFF + 1 for NULL terminator)
-#define PATHLONG_MAX_CCH 0x8000 
+inline constexpr int PATHLONG_MAX_CCH = 0x8000;
 
 // ----------------------------------------------------------------------------
 inline size_t max_sz(const size_t x, const size_t y) { return (x < y) ? y : x; }

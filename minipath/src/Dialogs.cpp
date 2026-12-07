@@ -424,7 +424,7 @@ INT_PTR CALLBACK GotoDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) no
         SetWindowLongPtr(GetDlgItem(hwnd,IDC_RESIZEGRIP),GWL_STYLE,
                          GetWindowLongPtr(GetDlgItem(hwnd,IDC_RESIZEGRIP),GWL_STYLE)|SBS_SIZEGRIP|WS_CLIPSIBLINGS);
 
-        int cGrip = GetSystemMetricsForDpi(SM_CXHTHUMB,dpi);
+        int const cGrip = GetSystemMetricsForDpi(SM_CXHTHUMB,dpi);
         SetWindowPos(GetDlgItem(hwnd,IDC_RESIZEGRIP),nullptr,cxClient-cGrip,
                      cyClient-cGrip,cGrip,cGrip,SWP_NOZORDER);
 
@@ -433,7 +433,7 @@ INT_PTR CALLBACK GotoDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) no
 
         for (int i = 0; i < HISTORY_ITEMS; i++) {
             if (g_mHistory.psz[i]) {
-                int iItem = static_cast<int>(SendDlgItemMessage(hwnd,IDC_GOTO,
+                int const iItem = static_cast<int>(SendDlgItemMessage(hwnd,IDC_GOTO,
                                                     CB_FINDSTRINGEXACT,static_cast<WPARAM>(-1),reinterpret_cast<LPARAM>(g_mHistory.psz[i])));
                 if (iItem != LB_ERR) {
                     SendDlgItemMessage(hwnd,IDC_GOTO,CB_DELETESTRING,iItem,0);
@@ -465,8 +465,8 @@ INT_PTR CALLBACK GotoDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) no
     case WM_SIZE: {
         RECT rc;
 
-        int dxClient = LOWORD(lParam) - cxClient;
-        int dyClient = HIWORD(lParam) - cyClient;
+        int const dxClient = LOWORD(lParam) - cxClient;
+        int const dyClient = HIWORD(lParam) - cyClient;
         cxClient = LOWORD(lParam);
         cyClient = HIWORD(lParam);
 
@@ -1337,7 +1337,7 @@ INT_PTR OptionsPropSheet(HWND hwnd,HINSTANCE hInstance)
     psh.nStartPage  = 0;
     psh.ppsp        = psp;
 
-    INT_PTR nResult = PropertySheet(&psh);
+    INT_PTR const nResult = PropertySheet(&psh);
 
     if (psp[0].pResource) {
         LocalFree(const_cast<DLGTEMPLATE*>(psp[0].pResource));
@@ -1795,8 +1795,8 @@ INT_PTR CALLBACK CopyMoveDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam
     case WM_SIZE: {
         RECT rc;
 
-        int dxClient = LOWORD(lParam) - cxClient;
-        int dyClient = HIWORD(lParam) - cyClient;
+        int const dxClient = LOWORD(lParam) - cxClient;
+        int const dyClient = HIWORD(lParam) - cyClient;
         cxClient = LOWORD(lParam);
         cyClient = HIWORD(lParam);
 
@@ -2077,8 +2077,8 @@ INT_PTR CALLBACK OpenWithDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam
     case WM_SIZE: {
         RECT rc;
 
-        int dxClient = LOWORD(lParam) - cxClient;
-        int dyClient = HIWORD(lParam) - cyClient;
+        int const dxClient = LOWORD(lParam) - cxClient;
+        int const dyClient = HIWORD(lParam) - cyClient;
         cxClient = LOWORD(lParam);
         cyClient = HIWORD(lParam);
 

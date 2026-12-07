@@ -2,207 +2,190 @@
 
 ## Goal and scope
 
-Follow-up to the [C++ migration plan](cpp-migration.md), to start after its stage 9 completion gates pass. The migration made first-party code compile and link as C++20 and replaced DynStrg with `std::wstring`; this plan lists modern C++ and standard-library features the migration and its post-plan open points have not considered, each with its evidence in the current code.
+Follow-up to the [C++ migration plan](cpp-migration.md), to start after its stage 9 completion gates pass. The migration made first-party code compile and link as C++20 and replaced DynStrg with `std::wstring`; this plan holds the modern C++ and standard-library changes the user accepted in a triage of 16 candidates, and records the rejected ones so they are not proposed again.
 
-The migration plan's rules carry over unchanged: vendored code is outside (same list and exceptions), behavior is preserved by default, every material change needs individual approval, each batch stays buildable with focused tests, and linked builds, GUI tests and commits are the user's. Static CRT and portable deployment stay; no new dependency without approval.
+The migration plan's rules carry over unchanged: vendored code is outside (same list and exceptions), behavior is preserved by default, every material change needs individual approval, each batch stays buildable with focused tests, and linked builds, GUI tests and commits are the user's. Static CRT and portable deployment stay; no new dependency without approval. The language standard stays C++20.
 
-Every item below is a candidate; the [triage](#triage) records the user's decision on each, and it overrides the item's own proposal where they differ.
+Evidence was collected at `0dd8f4c4a` over the 113 first-party files of Notepad3 and MiniPath, mostly as regular-expression counts with comments stripped. Counts are approximate and only the cited sites were read; recount and re-locate by symbol before a batch, since line numbers move.
 
-## Triage
+## Status
 
-| Item | Decision | Scope |
+| Item | Decision | State |
 |---|---|---|
-| C++23 gate | Deferred | Stay on C++20; reopen only when an accepted item needs a C++23 feature |
-| 1 Buffer helper | Accepted, narrowed | Tested helpers for the two or three commonest Win32 families, used in new and touched code; no sweep of the 59 sites |
-| 2 Worker state | Accepted, narrowed | `std::atomic` for flags and counters, low priority; manual reference counting stays, no `std::shared_ptr` |
-| 3 Enumerations | Accepted, narrowed | `BUFFER_SIZES` and `CFG_VERSION` become `constexpr` constants; closed sets become `enum class`, one per commit; flag enumerations and the C26812 suppression stay |
-| 4 and 16 Idiom gate | Accepted | Enforce `bugprone-undefined-memory-manipulation` and `modernize-use-starts-ends-with`; give `StyleDefinition` an `operator==`, then enforce `bugprone-suspicious-memory-comparison` |
-| 5 `constinit` | Trial | One Debug and Release compile; keep it if it compiles unchanged, otherwise drop the item |
-| 6 Macros | Accepted in full | All four groups: reentrancy guard, `constexpr` color and bit arithmetic, `A`/`W` pairs to overloads (inside the migration plan's `StringCch` review), Win32 conveniences and setting predicates |
-| 7 `min`/`max`/`clamp` | Accepted in full | Replace all 199 calls and delete the typed helpers; fix the `_dw` return type first |
-| 8 Attributes | Accepted, narrowed | `[[nodiscard]]` by header, PathLib first; `UNREFERENCED_PARAMETER` stays except in touched functions |
-| 9 Result types | Accepted, narrowed | Only `ResolveSelectionToPath` and `Path_RelativePathToText` return a small struct instead of a `bool*` second output; the stage 7 three-tier contract stays |
-| 10 `std::span` | Accepted, narrowed | Range check in `WideCharToMultiByteEx` and `MultiByteToWideCharEx`; `std::span` for new functions only |
-| 11 Number parsing | Deferred | No own batch; characterize with the migration plan's configuration and INI open points |
-| 12 Settings table | Audit only | Compare the load list with the save list read-only and report mismatches; decide on the table from the result |
-| 13 Formatting | Rejected | `StringCchPrintf` stays; no `std::format` pilot, no array-reference overload |
-| 14 Designated initializers | Convention | For new and touched code; no sweep, no enforcement |
-| 15 MiniPath | Separate plan | Read-only inventory first, then `std::wstring` and shared PathLib; the long-path behavior change needs approval |
+| 1 Win32 buffer helpers | Accepted: helpers for the commonest families, no sweep | Open |
+| 2 Worker state | Accepted: `std::atomic` only | Open, low priority |
+| 3 Enumerations | Accepted: constants and closed sets; flag enumerations stay | Open |
+| 4 Byte-wise operation guard | Accepted | Open |
+| 5 `constinit` | Trial compile only | Open |
+| 6 Macros to functions | Accepted in full, four groups | Open |
+| 7 `std::min`/`max`/`clamp` | Accepted in full | Open |
+| 8 `[[nodiscard]]` | Accepted; `UNREFERENCED_PARAMETER` stays | Open |
+| 9 Result structs | Accepted for two functions | Open |
+| 10 Conversion range check | Accepted; `std::span` for new functions only | Open |
+| 14 Designated initializers | Convention for new and touched code | Open (convention text) |
+| 15 MiniPath | Separate plan after a read-only inventory | Open |
+| 12 Settings drift | Table rejected; drift check instead | Done |
+| 16 clang-tidy report | Run once | Done; [follow-ups](#follow-ups-from-the-clang-tidy-report) open |
+| C++23, 11, 13 | Deferred or rejected | See [Decided against](#decided-against) |
 
-## Baseline
+Done ahead of stage 9, at the user's request: `Build\scripts\Test-SettingsDrift.ps1` and the deletion of the unused `SAVE_VALUE2_IF_NOT_EQ_DEFAULT2` macro in `src\Config\Config.cpp`.
 
-Counted at `0dd8f4c4a` over the 113 first-party files of Notepad3 and MiniPath (comments stripped, regular-expression counts, so approximate; vendored files and `resource.h` excluded).
+## Order
 
-| Feature | Uses | Legacy counterpart | Uses |
-|---|---|---|---|
-| `std::span` | 2 (`np3tinyexpr`) | `MultiByteToWideChar`/`WideCharToMultiByte` pointer and length pairs | 140 |
-| `std::atomic`, `std::thread`, `std::mutex` | 0 | `volatile`, `Interlocked*`, `_beginthreadex`, `SRWLOCK` | 15, 15, 4, 1 |
-| `enum class` | 3 | unscoped `enum` | 41 |
-| `std::min`/`max`/`clamp` and other algorithms | 18 | `min_i`, `max_p`, `clampi` and 27 more typed helpers | 199 calls |
-| `std::from_chars` | 0 | `swscanf_s`/`sscanf_s`, `wcsto*`/`_wtoi`/`StrToIntEx` | 15, 17 |
-| `std::format` | 0 | `StringCchPrintf*` | 247 |
-| `[[nodiscard]]` | 7 (`PathLib.h`) | | |
-| `[[maybe_unused]]` | 1 | `UNREFERENCED_PARAMETER` | 156 |
-| `constinit`, `consteval` | 0 | | |
-| designated initializers | 0 | `= { 0 }` followed by member assignments | 123 |
-| `std::optional`, `std::expected`, structured bindings | 0 | `std::wstring&` output parameters | 120 |
-| `constexpr`/`inline` functions | 42 `constexpr` | function-like macros | 225 |
-| `std::wstring` in MiniPath | 0 | `lstr*`, shlwapi `Path*`, `BOOL` in MiniPath | 98, 66, 356 (both projects) |
+Following the triage, and placed against the migration plan's post-plan open points where both touch the same code:
 
-`Test-CppIdioms.ps1` enforces four clang-tidy checks: `google-readability-casting`, `modernize-use-auto`, `modernize-use-nullptr` and `modernize-use-using`.
+1. **Safety nets, no dependency:** item 4, item 5, item 10, and the [report follow-ups](#follow-ups-from-the-clang-tidy-report).
+2. **Independent foundations:** item 7, item 3, item 6 groups 1 and 2, item 1. Item 1 goes before the migration plan's "Inspect remaining legacy string code", which adds Win32 buffer sites that should use the helpers.
+3. **After the migration plan's "Review custom StringCch helpers" and "Review wide-string API consistency":** item 6 groups 3 and 4, which rewrite the same parts of `src\Helpers.h`.
+4. **After the migration plan's "Standard text parameters after DynStrg":** item 8 for every header except `PathLib.h`, and item 9. That track changes the signatures these two items annotate or replace; `PathLib.h` is stable and goes first.
+5. **After the migration plan's "Watcher attribute-query failures":** item 2, so the worker code is changed once.
+6. **Item 15**, then the [final step](#final-step-overall-code-review-simplification-and-cross-cutting-audit).
 
-## Already covered or decided
+Per batch: focused runners for the touched boundaries (`test\RunTests.ps1`, plain and `-Sanitize` where the change touches buffers), `Build\scripts\Test-CppIdioms.ps1`, Debug Win32 and x64 `ClCompile` with the symbol check, and a Release `/GL-` per-function disassembly comparison where an item claims identical code generation. Linked builds and GUI checks follow the migration plan's stage 9 checklist.
 
-Not repeated here; these stay with the migration plan.
+## Accepted items
 
-- **Post-plan open points:** `std::wstring_view` text parameters, remaining legacy string code (the 573 stack and 66 static `WCHAR` buffers and the fixed `WCHAR` members of the settings structs belong there), wide-string API consistency, the custom `StringCch` helpers, `__forceinline`/`const`/`constexpr` for constants, the allocation strategy (`AllocMem` with 122 calls, 74 of them in `src\Edit.cpp`) and the layered code review.
-- **Decided:** no modules, PathLib instead of `std::filesystem` paths, RAII only for function-local heap buffers with several exits (no COM smart pointer, no scope guard), `/EHs` stays, RTTI stays, `EDITLEXER` keeps its flexible array member, `SciCall.h` and its `DeclareSciCall*` macros stay, fatal out-of-memory instead of local handlers.
+### 1. Helpers for the Win32 writable-buffer contract
 
-## Decision gate: C++23
+- **Scope:** tested helpers for the two or three commonest Win32 families; new and touched code uses them. The 59 existing `resize(` sites are not swept.
+- **Evidence:** the sites hand-write the stage 6 rule (resize, call, reconcile, retry) in differing variants: `Path_ExpandEnvStringsText` loops on the returned length, other PathLib sites cut with `wcslen(c_str())`.
+- **Steps:** inventory which Win32 functions the 59 sites call and pick the families by count. Per family, write one function template that takes a lambda `(wchar_t* buffer, size_t capacity)`, in the shape of `_CallWithLongPath` (`src\PathLib.cpp`). The families differ in whether the returned length counts the terminator and in how truncation is signalled (`GetModuleFileNameW`, `ExpandEnvironmentStringsW`, `GetWindowTextW`), so each gets its own policy; no single generic loop.
+- **Done when:** each helper has harness cases for an exact fit, one retry, a failure and an empty result, and the coding conventions name the helpers as the form for new code.
 
-Several items below have a C++23 form. The local toolset 14.52 offers `/std:c++23`; 14.50 offers only `c++20` and `c++latest` (`cl /?`). The projects set `stdcpp20` and keep conditional `v141` to `v143` toolsets (`src\Notepad3.vcxproj:51-53`).
+### 2. `std::atomic` for the worker state
 
-- **Decide first:** stay on C++20, or raise Notepad3 and MiniPath to `/std:c++23`. Recommendation: raise it only if the CI image and every supported toolset have the switch, and drop the `v141`-`v143` conditions in the same approved change if they are dead. Vendored TinyExpr++, uchardet and SimpleIni compile in the same projects, so they must build unchanged under the new standard; Scintilla and Lexilla keep their own setting.
-- **Unverified:** the CI runner's MSVC version, and whether `Test-CppIdioms.ps1`'s clang-tidy accepts `/std:c++23` in `cl` driver mode. A `ClCompile` of all configurations plus one tidy run settles both.
-- **What C++23 adds for this code:** `basic_string::resize_and_overwrite` (item 1), `std::expected` (item 9), `std::to_underlying` (item 3), `std::unreachable`, `std::byteswap` and `contains`. Each item names its C++20 fallback, so a rejection of C++23 blocks none of them.
+- **Scope:** `std::atomic` for the flags and counters of `ListIconTask` (`src\Dlapi.cpp`) and the reference count of `FileWatchRun` (`src\Notepad3.cpp`). Manual reference counting, `_beginthreadex` and the event handles stay; no `std::shared_ptr`, `std::jthread` or `std::stop_token`.
+- **Evidence:** four `volatile LONG` fields driven by 13 `Interlocked*` calls, some as `InterlockedCompareExchange(&x, 0, 0)` used as a read, with `TRUE`/`FALSE` stored in `LONG`.
+- **Caution:** a `std::atomic` member ends aggregate initialization and copying: `s_fileWatch = { SRWLOCK_INIT }` and `new (std::nothrow) FileWatchRun{}` need a second look. This code works and is harness-tested; the gain is readability only.
+- **Done when:** no `volatile` or `Interlocked*` remains on these fields, the watcher and list-icon harnesses pass plain and with `-Sanitize`, and the user's GUI check of file-change notification and the list-icon dialogs passes.
 
-## Candidates
+### 3. Scoped enumerations and constants
 
-Ordered from shared foundations to their consumers; items 1 to 5 are the ones with a correctness benefit.
-
-### 1. One helper for the Win32 writable-buffer contract
-
-- **Evidence:** 59 `resize(` and 90 `.data()` sites (`src\Notepad3.cpp` 21, `src\Dialogs.cpp` 17, `src\PathLib.cpp` 8) hand-write the stage 6 rule: resize, call, reconcile to the returned length, retry on an insufficient buffer. Variants differ: `src\PathLib.cpp:1011-1022` loops on the returned length, `:639` and `:1058` cut with `wcslen(c_str())`.
-- **Proposal:** one first-party function template that takes a lambda `(wchar_t* buffer, size_t capacity) -> size_t` plus the retry policy, in the shape of `_CallWithLongPath` (`src\PathLib.cpp:380`). With C++23 its body is `resize_and_overwrite`, which also skips the zero fill; with C++20 it is the existing resize loop.
-- **Caution:** the Win32 functions disagree on whether the returned length counts the terminator and on how truncation is signalled (`GetModuleFileNameW` versus `ExpandEnvironmentStringsW` versus `GetWindowTextW`). The helper needs one policy per family, each characterized before its sites move; no single generic loop.
-
-### 2. `std::atomic` and shared ownership for the worker state
-
-- **Evidence:** `ListIconTask` has four `volatile LONG` fields driven by 13 `Interlocked*` calls, some as `InterlockedCompareExchange(&x, 0, 0)` used as a read (`src\Dlapi.cpp:42-45`, `:94`, `:141`); `FileWatchRun` counts references by hand (`src\Notepad3.cpp:615`, `:717`); `s_hEventAppIsClosing` is a `volatile HANDLE` (`:1016`).
-- **Proposal:** `std::atomic<bool>`/`std::atomic<int>` for the flags and counters, which states the intent and removes the `TRUE`/`FALSE`-in-`LONG` encoding. Then assess `std::shared_ptr` for the two manually reference-counted run objects, which keeps the asynchronous retirement rule without the hand-written release functions.
-- **Not recommended:** `std::jthread` and `std::stop_token`. The workers wait on Win32 handles with `WaitForMultipleObjects`, every thread entry must install `FatalTerminateHandler` and be `noexcept`, and `_beginthreadex` already does what is needed.
-- **Caution:** `std::atomic` in a struct ends aggregate copying and `ZeroMemory`; the file-watcher and list-icon harnesses pin the lifetimes and must keep passing.
-
-### 3. Scoped enumerations
-
-- **Evidence:** 41 unscoped enumerations against 3 `enum class`; the analyzer's "prefer enum class" warning C26812 is disabled for every first-party unit (`src\TypeDefs.h:64-65`). Three kinds are mixed: closed sets (`FILE_WATCHING_MODE`, `WIN_DISPL_MODE`, `FR_STATES`), bit flags (`HYPERLINK_OPS`, `FileLoadFlags`, `FileSaveFlags`, `SciEventMask`), and constants in enumeration form (`BUFFER_SIZES`, `CFG_VERSION`).
-- **Proposal:** closed sets become `enum class` with an explicit underlying type; flag sets become `enum class` with `constexpr` `|`, `&` and `~` operators from one shared template; `BUFFER_SIZES` becomes `inline constexpr size_t` constants, which also ends the signed/unsigned comparisons with `size_t`. Remove the C26812 suppression at the end.
-- **Caution:** many of these values are stored in the INI as integers and cast in the `GET_CAST_INT_VALUE_FROM_INISECTION` macros; the numeric values and ranges are a file format. Convert one enumeration per commit, closed sets first.
+- **Scope:** `BUFFER_SIZES` and `CFG_VERSION` become `inline constexpr` constants. Closed-set enumerations become `enum class` with an explicit underlying type, one per commit. Flag enumerations (`HYPERLINK_OPS`, `FileLoadFlags`, `FileSaveFlags`, `SciEventMask`) and the C26812 suppression in `src\TypeDefs.h` stay.
+- **Evidence:** 41 unscoped enumerations against 3 `enum class`; `performance-enum-size` reports 64 enumerations without a sized underlying type, 38 in `TypeDefs.h`.
+- **Steps:** first list the 41 enumerations with their kind (closed set, flags, constants) and whether the value reaches the INI, Scintilla or Win32 as an integer; that list decides which closed sets are worth converting. An enumeration whose every use needs a cast stays unscoped.
+- **Caution:** values stored in the INI are a file format; numeric values and ranges must not change.
+- **Done when:** the list exists with a decision per enumeration, each converted one compiles on Debug and Release x86/x64 with unchanged enumerator values, and `Test-SettingsDrift.ps1` passes.
 
 ### 4. Guard against byte-wise operations on non-trivial types
 
-- **Evidence:** 57 `ZeroMemory`/`memset` and 56 `memcpy`/`CopyMemory` calls remain while the global structs and file-watcher state own `std::wstring` members; `src\EditRTF.cpp:179` compares `StyleDefinition` objects with `memcmp`, which also compares padding.
-- **Proposal:** add `bugprone-undefined-memory-manipulation` and `bugprone-suspicious-memory-comparison` to both `.clang-tidy` files so the idiom check rejects a byte-wise operation on a non-trivial type, and give `StyleDefinition` a defaulted `operator==`. No source change is expected where the checks pass.
+- **Scope:** enforce `bugprone-undefined-memory-manipulation` and `bugprone-suspicious-memory-comparison` in the idiom gate; enforce `modernize-use-starts-ends-with` with them.
+- **Evidence:** a positive control (a struct owning a `std::wstring`, zeroed and copied four ways) showed that clang-tidy reports `memset` and `memcpy` but not `ZeroMemory` and `CopyMemory`: both are Windows SDK macros, and findings inside system-header macros are suppressed unless `--system-headers` is given. First-party code has 47 `ZeroMemory` and 16 `CopyMemory` calls against 12 `memset` and 21 `memcpy`, so the check without the flag misses most of them.
+- **Current result:** with `--system-headers`, the 166 runs report no undefined memory manipulation and one memory comparison (`StyleDefinition` in `src\EditRTF.cpp`). The flag also surfaces 9 `modernize-use-auto` findings inside SDK headers.
+- **Steps:** give `StyleDefinition` a defaulted `operator==` and use it. Add a second clang-tidy pass to `Test-CppIdioms.ps1` that runs only the two memory checks with `--system-headers` (`--checks=-*,...` on the command line replaces the configured set, so the SDK noise of the other checks stays out). Add `modernize-use-starts-ends-with` to both `.clang-tidy` files.
+- **Done when:** the gate passes on the sources, and fails on a fixture that calls `ZeroMemory` on a struct owning a `std::wstring`.
 
-### 5. `constinit` for the global state
+### 5. `constinit` trial
 
-- **Evidence:** `Globals`, `Settings`, `Settings2`, `Flags`, `Paths`, `FocusedView` and `FileWatching` (`src\TypeDefs.h:509-949`) are namespace-scope objects used from every unit; some own `std::wstring`. No `constinit` exists.
-- **Proposal:** declare their definitions `constinit`. It compiles only when the object is constant-initialized, so it proves no unit can observe one of them before its dynamic initialization, and it fails the build when a later member breaks that.
+- **Scope:** one attempt to declare the global state objects (`Globals`, `Settings`, `Settings2`, `Flags`, `Paths`, `FocusedView`, `FileWatching`) `constinit`.
+- **Unverified:** whether MSVC can constant-initialize a struct with `std::wstring` members in Debug builds (iterator debugging). No initialization-order defect is known, so the item only adds a compile-time proof.
+- **Done when:** it compiles unchanged on Debug and Release x86/x64 and is kept, or it does not and the item is dropped. No member is changed to make it compile.
 
 ### 6. Function-like macros to functions
 
-- **Evidence:** 225 function-like macros (`src\Helpers.h` 54, `src\TypeDefs.h` 29, MiniPath's `Helpers.h` 22). The migration plan's `constexpr` review covers value macros only. Groups:
-  - color arithmetic (`ARGB`, `AxRGB`, `RGBA_TO_COLREF`, `GetAValue`; `src\TypeDefs.h:142-160`) and bit masks (`BITMASK_GEN`, `TEST_BIT`; `:262-263`): `constexpr` functions;
-  - Win32 conveniences (`SendWMCommand`, `EnableCmd`, `CheckTool`, `SetBtn`; `src\Helpers.h:301-523`) and setting predicates (`IsSettingDarkMode`, `GET_WRAP_MODE`; `src\TypeDefs.h:757-1022`): `inline` functions, which evaluate each argument once;
-  - `#if defined(UNICODE)` pairs that select an `A` or `W` function (`StrIsEmpty`, `StringCchLen`, `StrEnd`, `StringCchStartsWith`; `src\Helpers.h:318-802`): overloads on `LPCSTR` and `LPCWSTR`, since the build is Unicode-only;
-  - `SET_FCT_GUARD`/`RESET_FCT_GUARD` (`src\TypeDefs.h:1058-1063`, four users): an RAII reentrancy guard like `NotifyEventsGuard` (`src\Notepad3.h`), which also resets the flag on an early `return`.
-- **Keep as macros:** stringizing and token pasting (`_W`, `_STRG`), `COUNTOF`, `DeclareSciCall*`, `DbgLog`, and anything a resource script reads.
-- **Coordinate** with the migration plan's `StringCch` helper review, which touches the same header.
+- **Scope:** all four groups. 222 function-like macros exist; 44 are the `DeclareSciCall*` family in `src\SciCall.h`, which stays, and 32 are MiniPath's, which wait for item 15. The rest is mostly `src\Helpers.h` (54) and `src\TypeDefs.h` (29).
+  1. `SET_FCT_GUARD`/`RESET_FCT_GUARD` (`src\TypeDefs.h`, two users in `src\Notepad3.cpp`): an RAII reentrancy guard like `NotifyEventsGuard` (`src\Notepad3.h`). Neither guarded body contains a `return`, so the stuck flag is a latent hazard only.
+  2. Color arithmetic (`ARGB`, `AxRGB`, `RGBA_TO_COLREF`, `GetAValue`) and bit masks (`BITMASK_GEN`, `TEST_BIT`) in `src\TypeDefs.h`: `constexpr` functions.
+  3. `#if defined(UNICODE)` pairs that select an `A` or `W` function (`StrIsEmpty`, `StringCchLen`, `StrEnd`, `StringCchStartsWith`): overloads on `LPCSTR` and `LPCWSTR`.
+  4. Win32 conveniences (`SendWMCommand`, `EnableCmd`, `CheckTool`, `SetBtn`) and setting predicates (`IsSettingDarkMode`, `GET_WRAP_MODE`): `inline` functions.
+- **Keep as macros:** stringizing and token pasting (`_W`, `_STRG`), `COUNTOF`, `DeclareSciCall*`, `DbgLog`, the INI load and save macros, and anything a resource script reads.
+- **Caution:** a macro accepts any argument type; a function fixes one. Each conversion is reviewed at its call sites for an argument that changes type. Fix the 17 `bugprone-macro-parentheses` findings in the macros that stay.
+- **Done when:** per group, the listed macros are gone, the units compile on Debug and Release x86/x64, and for group 2 the Release disassembly of the callers is unchanged.
 
 ### 7. Standard `min`, `max` and `clamp`
 
-- **Evidence:** 30 type-suffixed helpers (`src\Helpers.h:136-199`) with 199 calls. `min_dw` and `max_dw` take `DWORD` and return `long` (`:142`, `:155`), a silent narrowing.
-- **Proposal:** call `std::min`, `std::max` and `std::clamp` (`NOMINMAX` is global) and delete the helpers; update the coding convention that names the typed equivalents. Mixed-type calls that relied on implicit conversion get an explicit cast, which is where to review each one; fix the `_dw` return type first, as its own change.
+- **Scope:** replace all calls and delete the typed helpers.
+- **Evidence:** 26 helpers in `src\Helpers.h` with 208 calls: `clampi` 85 (48 in `src\Config\Config.cpp`, where the INI load macros also use it), `max_i` 16, `min_i` 15, `max_l` 13, `min_s` 12. Six helpers have no caller (`min_cr`, `max_cr`, `min_u`, `min_ll`, `min_dw`, `min_f`). `min_dw` and `max_dw` take `DWORD` and return `long`; the one `max_dw` caller is `SciCall_SetLayoutThreads(max_dw(2, GetNumberOfProcessors()))`.
+- **Steps:** delete the six unused helpers and correct `max_dw` first, as their own change. Then replace per file. `std::min`, `std::max` and `std::clamp` need identical argument types and return a reference: a mixed-type call gets an explicit cast, and no result is bound to `auto&`. The 231 `bugprone-narrowing-conversions` findings (92 in `src\Edit.cpp`) mark where the casts need review.
+- **Done when:** no typed helper remains, the coding convention names the standard functions, the focused runners pass, and the Release disassembly of each touched function is unchanged or its difference explained.
 
-### 8. Attributes: `[[nodiscard]]` and unnamed parameters
+### 8. `[[nodiscard]]`
 
-- **Evidence:** `[[nodiscard]]` marks 7 PathLib functions; the status-returning `bool`/`DWORD` functions beside them do not have it (`Path_ExpandCommandLine`, `Path_GetModuleFilePathText`, `Path_ResolveShortcutText`; `src\PathLib.h:23-105`). 156 `UNREFERENCED_PARAMETER` lines, 82 in `src\Notepad3.cpp`.
-- **Proposal:** `[[nodiscard]]` on every first-party function whose result is its only failure report, with the fourteen deliberately unchecked calls of the migration plan written as `(void)` or `std::ignore` at the call. Leave a parameter unnamed, or mark it `[[maybe_unused]]` when only some configurations use it, instead of `UNREFERENCED_PARAMETER`.
+- **Scope:** first-party functions whose result is their only failure report. `UNREFERENCED_PARAMETER` stays, except in functions touched anyway.
+- **Evidence:** 7 declarations in `src\PathLib.h` have the attribute. A further 261 declarations in first-party headers return `bool`, `DWORD` or `HRESULT` without it (`Config.h` 41, `Encoding.h` 32, `Helpers.h` 31, `Styles.h` 31, `Dialogs.h` 27, `PathLib.h` 26, `Edit.h` 25); how many report a failure, and how many callers ignore one, is not counted.
+- **Steps:** per header, add the attribute to the failure-reporting functions and compile: with `/WX` every ignoring caller is an error, which is the count. Each one is either a missed check to handle or a deliberate ignore written as `(void)`, as for the migration plan's fourteen deliberately unchecked calls. `PathLib.h` first.
+- **Done when:** per header, every failure-reporting function is attributed, all configurations compile, and each `(void)` at a call is justified in the review.
 
-### 9. Result types for pure-output functions
+### 9. Result structs for the two-result functions
 
-- **Evidence:** 120 `std::wstring&` output parameters. Some functions are pure producers with a separate status: `Path_GetModuleFilePathText`, `Path_GetAppDirectoryText`, `Path_GetCurrentDirectoryText`, `Path_GetKnownFolderText` (`src\PathLib.h:48-55`); `ResolveSelectionToPath(token, output, bool* isDir)` and `Path_RelativePathToText(..., bool* relative)` return two results through pointers.
-- **Decision needed:** stage 7 rejected a generic result type because C++20 has no `std::expected` and the in/out functions carry only a status. With C++23 the pure producers could return `std::expected<std::wstring, DWORD>`, and the two-result functions a small struct read through structured bindings; `std::optional<std::wstring>` is the C++20 form for found/not-found.
-- **Recommendation:** keep the three-tier decision for in/out transforms, which reuse the caller's buffer. Convert only pure producers, and only after measuring that returned strings do not add allocations on the status-bar and title paths.
+- **Scope:** `ResolveSelectionToPath(token, output, bool* isDir)` and `Path_RelativePathToText(..., bool* relative)` only. The stage 7 three-tier contract and the other `std::wstring&` output parameters stay.
+- **Caution:** `Path_RelativePathToText` is `[[nodiscard]] DWORD` today, so its struct carries the error code as well as the flag, and the path stays an in/out parameter. `test\test_harness\TestPathLib.cpp` pins the signature.
+- **Done when:** neither function takes a `bool*`, their harness cases pass unchanged in meaning, and no caller reads a flag after a failed call.
 
-### 10. `std::span` for buffer and length pairs
+### 10. Conversion range check
 
-- **Evidence:** 140 conversion calls pass a pointer and a separately computed length (79 in `src\Edit.cpp`); the `...Ex` wrappers cast `ptrdiff_t` lengths to `int` without a range check (`src\Helpers.h:609-630`), relying on the 2 GB file limit.
-- **Proposal:** first-party functions that take a buffer and its size take `std::span<char>`, `std::span<const char>` or `std::span<WCHAR>`; a fixed array or `std::vector` converts implicitly, so a mismatched `COUNTOF` cannot compile. Start with the encoding conversion and the hex/number helpers in `src\Edit.cpp` and with `src\Resample.cpp`'s pixel rows; put the `int` range check into the two wrappers.
+- **Scope:** `WideCharToMultiByteEx` and `MultiByteToWideCharEx` (`src\Helpers.h`) check that their `ptrdiff_t` lengths fit `int` before the cast. `std::span` is the form for new functions that take a buffer and its size; no existing signature changes.
+- **Evidence:** the wrappers cast without a check and rely on the 2 GB file limit.
+- **Decision needed:** the failure behavior. Recommended: return 0 with `ERROR_INVALID_PARAMETER`, which callers already treat as a failed conversion, plus a Debug assertion. Unverified: that every caller tests for 0.
+- **Done when:** the check exists with a harness case for an oversized length, and the callers' handling of 0 is confirmed.
 
-### 11. Number parsing
+### 14. Designated initializers
 
-- **Evidence:** 15 `scanf`-family and 17 `wcsto*`/`_wtoi`/`StrToIntEx` calls with four different contracts for overflow, trailing text and base prefixes (`_wtoi` in `src\Helpers.cpp:1301-1388`, `swscanf_s(L"%x")` in `src\Config\Config.cpp:1706-1731` and `src\Styles.cpp:1093`, `:3966`, `StrToIntEx` in `src\Styles.cpp:4012`).
-- **Proposal:** `std::from_chars` for the narrow sites (`src\Edit.cpp:2752`, `src\Notepad3.cpp:9646`, `:10023`, `:11970`): locale-independent, no terminator needed, an explicit error for overflow. `from_chars` has no `wchar_t` overload, so the wide sites get one first-party pair (integer and hexadecimal) with a stated contract.
-- **Caution:** INI and command-line parsing are compatibility surfaces; characterize what each site accepts today (leading spaces, `0x`, trailing text) before unifying.
+- **Scope:** a coding-convention line: new and touched code initializes a Win32 structure as `T x = { .cbSize = sizeof(T), .hwnd = hwnd };` where the members are known at the definition. Members must appear in declaration order. No sweep of the 123 `= { 0 }` sites, no clang-tidy enforcement.
+- **Done when:** the convention is in `agent-trail\architecture\codebase-and-conventions.md`.
 
-### 12. A settings table instead of load and save macros
+### 15. MiniPath
 
-- **Evidence:** `src\Config\Config.cpp` invokes `GET_*_VALUE_FROM_INISECTION` and `SAVE_*_IF_NOT_EQ_DEFAULT` 222 times (`:1746-1762`, `:2182-2199`); each setting's name, default and range is written once for loading and again for saving, and the two lists can drift.
-- **Proposal:** one `constexpr` table of descriptors (member pointer, key name, default, minimum, maximum), iterated by the loader and the saver.
-- **Caution:** the largest design item here. Defaults that depend on earlier settings, the encoding mapping and the key order in the written INI are behavior; start with a characterization test that round-trips a full INI, and pilot on the plain `bool` and `int` settings only.
+- **Scope:** a separate plan, written after a read-only inventory in the style of the migration plan's stage 1.
+- **Evidence:** MiniPath compiles as C++20 but has no `std::wstring`; it holds 71 of the 98 `lstr*` calls, all 66 `MAX_PATH`-bound shlwapi `Path*` calls and most of the 356 `BOOL` uses, and it does not use PathLib. The stage 8 assessment found an unbounded `lstrcpy` into a `MAX_PATH + 2` buffer in `minipath\src\minipath.cpp`.
+- **Unverified:** whether PathLib can be shared. `src\PathLib.cpp` includes `Dialogs.h` and `TypeDefs.h`; the inventory has to list what it uses from them.
+- **Caution:** MiniPath has no harness, so each batch depends on the user's GUI testing. Long-path support is a behavior change and needs approval.
+- **Done when:** the inventory and the plan exist and the user has approved the plan's scope. The unbounded copies are listed first, since they are worth fixing whatever the scope becomes.
 
-### 13. Formatting
+## Follow-ups from the clang-tidy report
 
-- **Evidence:** 247 `StringCchPrintf*` calls plus 27 `wsprintf`/`swprintf`, with format strings checked only by `/analyze`.
-- **Assessment:** `std::format` would check format strings at compile time, but it pulls the formatting and locale machinery into a statically linked executable, and localized format strings loaded from resources would need `std::vformat`, which throws on a bad format. Source of uncertainty: the size cost is not measured.
-- **Proposal:** measure one Release x64 pilot (the INI diagnostics in `src\Config\Config.cpp`) before any decision; expect to reject on size. Independently, an array-reference overload `template <size_t N> FormatTo(WCHAR (&)[N], ...)` removes the buffer and `COUNTOF` pair from most of the 247 calls.
+Small, independent of the items above, and unowned until scheduled:
 
-### 14. Designated initializers for Win32 structures
+- **Unread findings:** two `bugprone-signed-char-misuse` in `src\Helpers.cpp` (a `char` read into an `int` in an escape-sequence parser), four `bugprone-inc-dec-in-conditions`, nine `bugprone-assignment-in-if-condition`, and the empty `catch` in `src\tinyexprcpp\np3tinyexpr.cpp`. Read each and fix or dismiss it.
+- **Branch clones:** 27 `bugprone-branch-clone` findings, 16 in `src\Styles.cpp`; read once for copy-paste errors.
+- **Ranges:** six `modernize-use-ranges` and one `readability-use-anyofallof` finding; fix them, then enforce both checks.
+- **Resampler offsets:** eight `LONG` products are used as pointer offsets in `src\Resample.cpp`. They are safe while the output size limits hold; widen the operands to `ptrdiff_t`.
+- **One value parameter:** `performance-unnecessary-value-param` in `src\Helpers.cpp` (a `std::exception_ptr` passed by value).
 
-- **Evidence:** 123 `= { 0 }` initializations, most followed by member assignments (`OPENFILENAME`, `LVCOLUMN`, `TBBUTTON`, `SHELLEXECUTEINFO`); 34 in `src\Dialogs.cpp`.
-- **Proposal:** `T x = { .cbSize = sizeof(T), .hwnd = hwnd };` where the members are known at the definition, which also allows `const`. Members must appear in declaration order. Apply when a function is touched for another reason, not as a sweep; this also clears part of the 169 `-Wmissing-field-initializers` warnings the clang-cl check left.
+## Decided against
 
-### 15. MiniPath parity
+- **C++23 (deferred):** toolset 14.52 has `/std:c++23`, 14.50 does not, and the CI compiler was not checked. No accepted item needs it. Reopen only when one does; then compile all configurations, including the vendored TinyExpr++, uchardet and SimpleIni in the same projects, and run the idiom gate with the switch.
+- **Item 11, number parsing (deferred):** 15 `scanf`-family and 17 `wcsto*`/`_wtoi`/`StrToIntEx` calls follow four different contracts, but `std::from_chars` has no `wchar_t` overload and INI and command-line parsing are compatibility surfaces. Characterize it with the migration plan's configuration and INI open points, not as its own batch.
+- **Item 12, settings table (rejected):** an audit found no drift between `LoadSettings()` and `_SaveSettings()` in the `[Settings]` section, and the load and save orders differ for 82 of the 107 common settings, so a single table would need two orders or would change the written key order. `Test-SettingsDrift.ps1` guards against drift instead. Not examined: `MultiEdgeLines` and `ToolbarButtons` are read with `IniSectionGetStringNoQuotes` and written with `IniSectionSetString`.
+- **Item 13, formatting (rejected):** `std::format` pulls formatting and locale code into the statically linked executable, and localized format strings from resources would need `std::vformat`, which throws on a bad format string. An array-reference overload that drops the `COUNTOF` argument would add a second calling style for cosmetics. The 247 `StringCchPrintf*` calls stay.
+- **Narrowed out of accepted items:** a sweep of the 59 buffer sites (item 1), `std::shared_ptr`, `std::jthread` and `std::stop_token` for the workers (item 2), flag enumerations as `enum class` (item 3), a sweep of the 156 `UNREFERENCED_PARAMETER` lines (item 8), `std::optional` or `std::expected` returns for pure producers (item 9), and `std::span` in existing signatures (item 10).
+- **Never proposed, with reasons:** `std::chrono` (nine tick-count sites that feed Win32 timers or file names), `std::source_location` in `DiagLog` (embeds names in the Release executable), wrappers for the 727 `reinterpret_cast`s (the Win32 API requires the conversions), `std::size` for the 1385 `COUNTOF`s (`ARRAYSIZE` already rejects a pointer in C++), and a ranges sweep.
+- **Stays with the migration plan:** `std::wstring_view` text parameters, remaining legacy string code, wide-string API consistency, the custom `StringCch` helpers and the allocation strategy. Its earlier decisions also stand: no modules, PathLib instead of `std::filesystem` paths, RAII only for function-local heap buffers with several exits, `/EHs`, RTTI, the `EDITLEXER` flexible array member, `SciCall.h`, and fatal out-of-memory handling.
 
-- **Evidence:** MiniPath compiles as C++20 but has no `std::wstring`; it holds 71 of the 98 `lstr*` calls (`minipath\src\minipath.cpp`), all 66 `MAX_PATH`-bound shlwapi `Path*` calls, most of the 356 `BOOL` uses, 7 `__try` blocks and 18 of the 27 `wsprintf`-family calls; it does not use PathLib. The stage 8 assessment found an unbounded `lstrcpy` there (`minipath\src\minipath.cpp:3372-3373`).
-- **Decision needed:** whether MiniPath gets the string and path migration Notepad3 had (owned `std::wstring`, long paths through shared PathLib, as it already shares DarkMode) or stays as is. Recommendation: a separate plan after items 1 and 7, starting with a read-only inventory like stage 1; the long-path behavior change needs approval.
+## Reference: clang-tidy report
 
-### 16. Wider idiom gate
+Run once at `0dd8f4c4a` with the flags of `Test-CppIdioms.ps1` and `bugprone-*`, `performance-*`, `modernize-use-starts-ends-with`, `modernize-use-ranges`, `modernize-use-designated-initializers`, `modernize-macro-to-enum`, `readability-use-anyofallof`, `cppcoreguidelines-macro-usage` and `modernize-use-nodiscard`: 166 runs, no compile error, 3285 unique findings, none in a vendored file. `resource.h` is included in the counts. The run did not use `--system-headers`, so findings inside SDK macros are missing from it (see item 4).
 
-- **Proposal:** run clang-tidy once in report mode with a wider set and triage the counts before enforcing anything: `bugprone-*`, `performance-*` (unnecessary copies of `std::wstring`), `modernize-use-starts-ends-with`, `modernize-use-ranges`, `modernize-use-designated-initializers`, `modernize-macro-to-enum`, `readability-use-anyofallof`, `cppcoreguidelines-macro-usage`, and `modernize-use-nodiscard` for item 8. Add a check to `src\.clang-tidy` and `minipath\.clang-tidy` only when its findings are zero, as with the four enforced today.
-- **Order:** first of all, since its report sizes items 3, 4, 6, 8 and 14.
-- **Report (run once at `0dd8f4c4a`):** 166 runs with the script's flags and the checks above, no compile error, 3285 unique findings, none in a vendored file. `resource.h` is included in the counts.
+| Findings | Check | Mostly in | Disposition |
+|---|---|---|---|
+| 808 | `cppcoreguidelines-macro-usage` | `TypeDefs.h` 120, `resource.h` 94, `Helpers.h` 90, `EncodingDetection.cpp` 90 | Counts value macros too; never enforce |
+| 692 | `modernize-use-designated-initializers` | `Notepad3.cpp` 140, `Styles.cpp` 123, `Dialogs.cpp` 90 | Item 14; never enforce |
+| 417 | `bugprone-reserved-identifier` | `Notepad3.cpp` 139, `PathLib.cpp` 44 | The `_Name` convention for file-local functions; ignore |
+| 309 | `performance-no-int-to-ptr` | `Dialogs.cpp` 98 | `LPARAM` and window-data casts; ignore |
+| 266 | `bugprone-easily-swappable-parameters` | `Dialogs.cpp` 58, `Notepad3.cpp` 50 | Ignore |
+| 260 | `modernize-macro-to-enum` | `TypeDefs.h` 66, `resource.h` 52, `Encoding.h` 23, `Notepad3.h` 23 | Value macros; the migration plan's territory |
+| 231 | `bugprone-narrowing-conversions` | `Edit.cpp` 92, `Dialogs.cpp` 39 | Item 7; `/W4` does not report these |
+| 116 | `bugprone-switch-missing-default-case` | `Dialogs.cpp` 40, MiniPath's `Dialogs.cpp` 32 | Message switches; ignore |
+| 64 | `performance-enum-size` | `TypeDefs.h` 38 | Item 3 |
+| 27 | `bugprone-branch-clone` | `Styles.cpp` 16 | Follow-up |
+| 17 | `bugprone-macro-parentheses` | `Config.cpp` 4 | Item 6 |
+| 13 | `bugprone-exception-escape` | 11 `noexcept` window, dialog, timer and enumeration procedures, 2 guard destructors in `Notepad3.h` | By design: an escaping exception terminates. Never enforce |
+| 9 | `bugprone-implicit-widening-of-multiplication-result` | `Resample.cpp` 8 | Follow-up |
+| 6, 1 | `modernize-use-ranges`, `readability-use-anyofallof` | `Edit.cpp` 3 | Follow-up |
+| 4 | `modernize-use-nodiscard` | `np3tinyexpr.h`, `EncodingDetection.cpp` | Reports only `const` member functions; does not size item 8 |
+| 3 | `bugprone-throwing-static-initialization` | the static SimpleIni objects in both `Config.cpp` files | Relevant to item 5 |
+| 1 | `bugprone-suspicious-memory-comparison` | `EditRTF.cpp` | Item 4 |
+| 0 | `bugprone-undefined-memory-manipulation`, `modernize-use-starts-ends-with` | | Item 4 |
 
-  | Findings | Check | Mostly in | Disposition |
-  |---|---|---|---|
-  | 0 | `bugprone-undefined-memory-manipulation`, `modernize-use-starts-ends-with`, the `performance-*` copy checks except one `performance-unnecessary-value-param` (`src\Helpers.cpp:2569`) | | Enforce at once (item 4's first check) |
-  | 1 | `bugprone-suspicious-memory-comparison` | `src\EditRTF.cpp:179` | Fix, then enforce (item 4) |
-  | 808 | `cppcoreguidelines-macro-usage` | `TypeDefs.h` 120, `resource.h` 94, `Helpers.h` 90, `EncodingDetection.cpp` 90 | Sizes item 6; counts value macros too, and `resource.h` must stay |
-  | 260 | `modernize-macro-to-enum` | `TypeDefs.h` 66, `resource.h` 52, `Encoding.h` 23, `Notepad3.h` 23 | The migration plan's `constexpr` review |
-  | 692 | `modernize-use-designated-initializers` | `Notepad3.cpp` 140, `Styles.cpp` 123, `Dialogs.cpp` 90 | Item 14; too many to enforce |
-  | 64 | `performance-enum-size` | `TypeDefs.h` 38 | Item 3: an explicit underlying type |
-  | 13 | `bugprone-exception-escape` | 11 `noexcept` window, dialog, timer and enumeration procedures, 2 guard destructors (`src\Notepad3.h:190`, `:213`) | By design: an escaping exception terminates. Never enforce |
-  | 231 | `bugprone-narrowing-conversions` | `Edit.cpp` 92, `Dialogs.cpp` 39 | Review with item 7; `/W4` does not report these |
-  | 116 | `bugprone-switch-missing-default-case` | `Dialogs.cpp` 40, MiniPath's `Dialogs.cpp` 32 | Message switches; ignore |
-  | 417 | `bugprone-reserved-identifier` | `Notepad3.cpp` 139, `PathLib.cpp` 44 | The `_Name` convention for file-local functions; a naming decision, not a defect |
-  | 309 | `performance-no-int-to-ptr` | `Dialogs.cpp` 98 | `LPARAM` and window-data casts; ignore |
-  | 266 | `bugprone-easily-swappable-parameters` | `Dialogs.cpp` 58, `Notepad3.cpp` 50 | Ignore |
-  | 27 | `bugprone-branch-clone` | `Styles.cpp` 16 | Read once for copy-paste errors |
-  | 17 | `bugprone-macro-parentheses` | `Config.cpp` 4 | Fix with item 6 |
-  | 9 | `bugprone-implicit-widening-of-multiplication-result` | `src\Resample.cpp:456-573` (8) | `LONG` products used as pointer offsets; safe while the output limits hold, widen with item 10 |
-  | 6, 1 | `modernize-use-ranges`, `readability-use-anyofallof` | `Edit.cpp` 3 | Fix, then enforce |
-  | 4 | `modernize-use-nodiscard` | `np3tinyexpr.h:54`, `EncodingDetection.cpp:469-470` | Reports only `const` member functions, so it does not size item 8 |
-  | 3 | `bugprone-throwing-static-initialization` | `s_INI`, `s_TMPINI` (`src\Config\Config.cpp:283`, `:344`; MiniPath's `Config.cpp:147`) | Static SimpleIni objects; relevant to item 5 |
+Read and found benign: the 10 `bugprone-sizeof-expression` findings (`ZeroMemory` sizes), `bugprone-not-null-terminated-result` in `src\Notepad3.cpp` (the terminator is checked on the next line), the two `string_view::data()` calls (the length is passed), and the four widening casts.
 
-  Read and found benign: the 10 `sizeof` products (`ZeroMemory` sizes), `bugprone-not-null-terminated-result` at `src\Notepad3.cpp:9499` (the terminator is checked on the next line), the two `string_view::data()` calls at `:5335` and `:5341` (the length is passed), and the four widening casts. Unread: the two `bugprone-signed-char-misuse` hits at `src\Helpers.cpp:2175` and `:2178`, the four `bugprone-inc-dec-in-conditions`, nine `bugprone-assignment-in-if-condition` and the empty `catch` in `src\tinyexprcpp\np3tinyexpr.cpp:415`.
+## Final step: overall code review, simplification and cross-cutting audit
 
-## Considered, not recommended
+Moved here from the migration plan's post-plan open points; it runs last, after the accepted items above and the migration plan's domain tracks, so it reviews the code in its final shape.
 
-- **`std::chrono`:** nine tick-count sites, all feeding Win32 timers or file names; no unit confusion to fix.
-- **`std::source_location` in `DiagLog`:** embeds file and function names in the Release executable for a best-effort log.
-- **Named-cast wrappers for the 727 `reinterpret_cast`s:** nearly all are `LPARAM`/`WPARAM` and window-data conversions the Win32 API requires; a wrapper would hide them without removing them.
-- **`std::size` for the 1385 `COUNTOF`s:** `ARRAYSIZE` already rejects a pointer in C++; the churn buys nothing. Items 10 and 13 remove the pairs where it matters.
-- **Ranges and views as a sweep:** no ranges are used, and the hand loops are mostly index loops over Win32 controls. Leave it to the report in item 16.
+The migration and this plan touch most first-party units, so a single pass would be too large to review reliably. Start with a planning session that fixes scope, layering and order; they are undecided.
 
-## Order and gates
-
-Following the [triage](#triage):
-
-1. Safety nets with little or no source change: the idiom gate (items 4 and 16), the `constinit` trial (item 5), the conversion range check (item 10) and the settings audit (item 12).
-2. `[[nodiscard]]` by header (item 8).
-3. Shared foundations: `min`/`max`/`clamp` (item 7), macros (item 6), enumerations (item 3) and the buffer helpers (item 1), each by header or domain.
-4. Domain work: the two result structs (item 9) and the worker atomics (item 2).
-5. The MiniPath inventory and plan (item 15).
-
-Per batch: focused runners for the touched boundaries (`test\RunTests.ps1`, plain and `-Sanitize` where the change touches buffers), `Build\scripts\Test-CppIdioms.ps1`, Debug Win32 and x64 `ClCompile` with the symbol check, and a Release `/GL-` disassembly or size comparison where a change claims identical code generation. Linked builds and GUI checks follow the migration plan's stage 9 checklist.
+- **Layers:** divide the review by domain (for example PathLib, configuration and INI, file I/O and dialogs, editor and Scintilla integration, startup and window lifecycle, styles and lexers), ordered from shared foundations to their consumers. Use the migration plan's open-point tracks as the domains and fold in their audits and this plan's results instead of repeating them.
+- **Per domain:** a high-effort correctness review, then a simplification pass (duplicate helpers, dead bridges and shims, redundant copies).
+- **Across domains:** audit each concern separately: error and diagnostic handling, exception policy, memory allocation, string and path contracts, threading and reentry, security-sensitive boundaries, and test coverage.
+- **Gate:** each layer needs focused tests and the user's approval of findings before behavior changes.
