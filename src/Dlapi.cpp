@@ -956,11 +956,11 @@ PIDLIST_ABSOLUTE IL_Create(PCIDLIST_ABSOLUTE pidl1,UINT cb1,
 
     // Init new ITEMIDLIST
     if (pidl && pidl1) {
-        CopyMemory((LPBYTE)pidl, (const void*)pidl1, cb1);
+        CopyMemory(reinterpret_cast<LPBYTE>(pidl), static_cast<const void*>(pidl1), cb1);
     }
     // pidl2 can't be NULL here
     if (pidl) {
-        CopyMemory((LPBYTE)pidl + cb1, (const void*)pidl2, cb2);
+        CopyMemory(reinterpret_cast<LPBYTE>(pidl) + cb1, static_cast<const void*>(pidl2), cb2);
     }
     return pidl;
 }

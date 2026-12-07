@@ -224,7 +224,7 @@ size_t IniSectionGetString(LPCWSTR lpSectionName, LPCWSTR lpKeyName, LPCWSTR lpD
     StringCchCopyW(lpReturnedString, cchReturnedString,
                    s_INI.GetValue(lpSectionName, lpKeyName, lpDefault, &bHasMultiple));
     //assert(!bHasMultiple);
-    return (size_t)wcslen(lpReturnedString);
+    return wcslen(lpReturnedString);
 }
 // ============================================================================
 
@@ -232,7 +232,7 @@ size_t IniSectionGetString(LPCWSTR lpSectionName, LPCWSTR lpKeyName, LPCWSTR lpD
 int IniSectionGetInt(LPCWSTR lpSectionName, LPCWSTR lpKeyName, int iDefault)
 {
     bool bHasMultiple = false;
-    auto const iValue = (int)s_INI.GetLongValue(lpSectionName, lpKeyName, (long)iDefault, &bHasMultiple);
+    auto const iValue = static_cast<int>(s_INI.GetLongValue(lpSectionName, lpKeyName, static_cast<long>(iDefault), &bHasMultiple));
     //assert(!bHasMultiple);
     return iValue;
 }
@@ -272,7 +272,7 @@ double IniSectionGetDouble(LPCWSTR lpSectionName, LPCWSTR lpKeyName, double dDef
 BOOL IniSectionGetBool(LPCWSTR lpSectionName, LPCWSTR lpKeyName, BOOL bDefault)
 {
     bool bHasMultiple = false;
-    BOOL const bValue = (BOOL)s_INI.GetBoolValue(lpSectionName, lpKeyName, (bool)bDefault, &bHasMultiple);
+    BOOL const bValue = static_cast<BOOL>(s_INI.GetBoolValue(lpSectionName, lpKeyName, static_cast<bool>(bDefault), &bHasMultiple));
     //assert(!bHasMultiple);
     return bValue;
 }
@@ -289,7 +289,7 @@ BOOL IniSectionSetString(LPCWSTR lpSectionName, LPCWSTR lpKeyName, LPCWSTR lpStr
 
 BOOL IniSectionSetInt(LPCWSTR lpSectionName, LPCWSTR lpKeyName, int iValue)
 {
-    SI_Error const rc = s_INI.SetLongValue(lpSectionName, lpKeyName, (long)iValue, nullptr, false, !s_bUseMultiKey);
+    SI_Error const rc = s_INI.SetLongValue(lpSectionName, lpKeyName, static_cast<long>(iValue), nullptr, false, !s_bUseMultiKey);
     return SI_Success(rc);
 }
 
@@ -307,7 +307,7 @@ BOOL IniSectionSetLongLong(LPCWSTR lpSectionName, LPCWSTR lpKeyName, long long l
 
 BOOL IniSectionSetHex(LPCWSTR lpSectionName, LPCWSTR lpKeyName, int iValue)
 {
-    SI_Error const rc = s_INI.SetLongValue(lpSectionName, lpKeyName, (long)iValue, nullptr, true, !s_bUseMultiKey);
+    SI_Error const rc = s_INI.SetLongValue(lpSectionName, lpKeyName, static_cast<long>(iValue), nullptr, true, !s_bUseMultiKey);
     return SI_Success(rc);
 }
 // ============================================================================
@@ -372,7 +372,7 @@ size_t IniFileGetString(LPCWSTR lpFilePath, LPCWSTR lpSectionName, LPCWSTR lpKey
 {
     if (StrIsEmpty(lpFilePath)) {
         StringCchCopyW(lpReturnedString, cchReturnedString, lpDefault);
-        return (size_t)wcslen(lpReturnedString);
+        return wcslen(lpReturnedString);
     }
 
     CSimpleIni Ini(s_bIsUTF8, s_bUseMultiKey, s_bUseMultiLine);
@@ -381,7 +381,7 @@ size_t IniFileGetString(LPCWSTR lpFilePath, LPCWSTR lpSectionName, LPCWSTR lpKey
     HANDLE hFile = AcquireReadFileLock(lpFilePath, ovrLpd);
     if (hFile == INVALID_HANDLE_VALUE) {
         StringCchCopyW(lpReturnedString, cchReturnedString, lpDefault);
-        return (size_t)wcslen(lpReturnedString);
+        return wcslen(lpReturnedString);
     }
 
     SI_Error const rc = Ini.LoadFile(hFile);
@@ -394,7 +394,7 @@ size_t IniFileGetString(LPCWSTR lpFilePath, LPCWSTR lpSectionName, LPCWSTR lpKey
     } else {
         StringCchCopyW(lpReturnedString, cchReturnedString, lpDefault);
     }
-    return (size_t)wcslen(lpReturnedString);
+    return wcslen(lpReturnedString);
 }
 // ============================================================================
 
@@ -448,7 +448,7 @@ int IniFileGetInt(LPCWSTR lpFilePath, LPCWSTR lpSectionName, LPCWSTR lpKeyName, 
 
     if (SI_Success(rc)) {
         bool bHasMultiple = false;
-        int const iValue = Ini.GetLongValue(lpSectionName, lpKeyName, (long)iDefault, &bHasMultiple);
+        int const iValue = Ini.GetLongValue(lpSectionName, lpKeyName, static_cast<long>(iDefault), &bHasMultiple);
         //assert(!bHasMultiple);
         return iValue;
     }
@@ -474,7 +474,7 @@ BOOL IniFileSetInt(LPCWSTR lpFilePath, LPCWSTR lpSectionName, LPCWSTR lpKeyName,
 
     SI_Error rc = Ini.LoadFile(hFile);
     if (SI_Success(rc)) {
-        Ini.SetLongValue(lpSectionName, lpKeyName, (long)iValue, nullptr, false, !s_bUseMultiKey);
+        Ini.SetLongValue(lpSectionName, lpKeyName, static_cast<long>(iValue), nullptr, false, !s_bUseMultiKey);
         rc = Ini.SaveFile(hFile, s_bWriteSIG);
     }
     ReleaseFileLock(hFile, ovrLpd);

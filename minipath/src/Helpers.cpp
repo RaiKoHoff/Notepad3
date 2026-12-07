@@ -98,7 +98,7 @@ int LoadLngStringA(UINT uID, LPSTR lpBuffer, int nBufferMax)
 //
 int FormatLngStringW(LPWSTR lpOutput, int nOutput, UINT uIdFormat, ...)
 {
-    WCHAR* pBuffer = (WCHAR*)LocalAlloc(LPTR, sizeof(WCHAR)*nOutput);
+    WCHAR* pBuffer = static_cast<WCHAR*>(LocalAlloc(LPTR, sizeof(WCHAR)*nOutput));
     if (pBuffer) {
         if (LoadLngStringW(uIdFormat, pBuffer, nOutput)) {
             va_list args;
@@ -108,7 +108,7 @@ int FormatLngStringW(LPWSTR lpOutput, int nOutput, UINT uIdFormat, ...)
             lpOutput[t] = L'\0';
         }
         LocalFree(pBuffer);
-        return (int)wcslen(lpOutput);
+        return static_cast<int>(wcslen(lpOutput));
     } else {
         return 0;
     }
@@ -120,7 +120,7 @@ int FormatLngStringW(LPWSTR lpOutput, int nOutput, UINT uIdFormat, ...)
 //
 int FormatLngStringA(LPSTR lpOutput, int nOutput, UINT uIdFormat, ...)
 {
-    CHAR* pBuffer = (CHAR*)LocalAlloc(LPTR, sizeof(CHAR)*nOutput);
+    CHAR* pBuffer = static_cast<CHAR*>(LocalAlloc(LPTR, sizeof(CHAR)*nOutput));
     if (pBuffer) {
         if (LoadLngStringA(uIdFormat, pBuffer, nOutput)) {
             va_list args;
@@ -130,7 +130,7 @@ int FormatLngStringA(LPSTR lpOutput, int nOutput, UINT uIdFormat, ...)
             lpOutput[t] = '\0';
         }
         LocalFree(pBuffer);
-        return (int)strlen(lpOutput);
+        return static_cast<int>(strlen(lpOutput));
     } else {
         return 0;
     }
@@ -264,7 +264,7 @@ BOOL BitmapMergeAlpha(HBITMAP hbmp,COLORREF crDest)
         if (bmp.bmBitsPixel == 32) {
 
             int x,y;
-            RGBQUAD *prgba = (RGBQUAD *)bmp.bmBits;
+            RGBQUAD *prgba = static_cast<RGBQUAD *>(bmp.bmBits);
 
             for (y = 0; y < bmp.bmHeight; y++) {
                 for (x = 0; x < bmp.bmWidth; x++) {
@@ -274,7 +274,7 @@ BOOL BitmapMergeAlpha(HBITMAP hbmp,COLORREF crDest)
                     prgba[x].rgbBlue = ((prgba[x].rgbBlue * alpha) + (GetBValue(crDest) * (255-alpha))) >> 8;
                     prgba[x].rgbReserved = 0xFF;
                 }
-                prgba = (RGBQUAD*)((LPBYTE)prgba + bmp.bmWidthBytes);
+                prgba = reinterpret_cast<RGBQUAD*>(reinterpret_cast<LPBYTE>(prgba) + bmp.bmWidthBytes);
             }
             return TRUE;
         }
@@ -296,7 +296,7 @@ BOOL BitmapAlphaBlend(HBITMAP hbmp,COLORREF crDest,BYTE alpha)
         if (bmp.bmBitsPixel == 32) {
 
             int x,y;
-            RGBQUAD *prgba = (RGBQUAD *)bmp.bmBits;
+            RGBQUAD *prgba = static_cast<RGBQUAD *>(bmp.bmBits);
 
             for (y = 0; y < bmp.bmHeight; y++) {
                 for (x = 0; x < bmp.bmWidth; x++) {
@@ -304,7 +304,7 @@ BOOL BitmapAlphaBlend(HBITMAP hbmp,COLORREF crDest,BYTE alpha)
                     prgba[x].rgbGreen = ((prgba[x].rgbGreen * alpha) + (GetGValue(crDest) * (255-alpha))) >> 8;
                     prgba[x].rgbBlue = ((prgba[x].rgbBlue * alpha) + (GetBValue(crDest) * (255-alpha))) >> 8;
                 }
-                prgba = (RGBQUAD*)((LPBYTE)prgba + bmp.bmWidthBytes);
+                prgba = reinterpret_cast<RGBQUAD*>(reinterpret_cast<LPBYTE>(prgba) + bmp.bmWidthBytes);
             }
             return TRUE;
         }
@@ -326,14 +326,14 @@ BOOL BitmapGrayScale(HBITMAP hbmp)
         if (bmp.bmBitsPixel == 32) {
 
             int x,y;
-            RGBQUAD *prgba = (RGBQUAD *)bmp.bmBits;
+            RGBQUAD *prgba = static_cast<RGBQUAD *>(bmp.bmBits);
 
             for (y = 0; y < bmp.bmHeight; y++) {
                 for (x = 0; x < bmp.bmWidth; x++) {
                     prgba[x].rgbRed = prgba[x].rgbGreen = prgba[x].rgbBlue =
-                            (((BYTE)((prgba[x].rgbRed * 38 + prgba[x].rgbGreen * 75 + prgba[x].rgbBlue * 15) >> 7) * 0x80) + (0xD0 * (255-0x80))) >> 8;
+                            ((static_cast<BYTE>((prgba[x].rgbRed * 38 + prgba[x].rgbGreen * 75 + prgba[x].rgbBlue * 15) >> 7) * 0x80) + (0xD0 * (255-0x80))) >> 8;
                 }
-                prgba = (RGBQUAD*)((LPBYTE)prgba + bmp.bmWidthBytes);
+                prgba = reinterpret_cast<RGBQUAD*>(reinterpret_cast<LPBYTE>(prgba) + bmp.bmWidthBytes);
             }
             return TRUE;
         }
@@ -435,14 +435,14 @@ void MakeBitmapButton(HWND hwnd, int nCtlId, HINSTANCE hInstance, WORD uBmpId)
     HWND hwndCtl = GetDlgItem(hwnd,nCtlId);
     BITMAP bmp;
     BUTTON_IMAGELIST bi;
-    HBITMAP hBmp = (HBITMAP)LoadImage(hInstance,MAKEINTRESOURCE(uBmpId),IMAGE_BITMAP,0,0,LR_CREATEDIBSECTION);
+    HBITMAP hBmp = static_cast<HBITMAP>(LoadImage(hInstance,MAKEINTRESOURCE(uBmpId),IMAGE_BITMAP,0,0,LR_CREATEDIBSECTION));
     GetObject(hBmp,sizeof(BITMAP),&bmp);
     bi.himl = ImageList_Create(bmp.bmWidth,bmp.bmHeight,ILC_COLOR32|ILC_MASK,1,0);
     ImageList_AddMasked(bi.himl,hBmp,CLR_DEFAULT);
     DeleteObject(hBmp);
     SetRect(&bi.margin,0,0,0,0);
     bi.uAlign = BUTTON_IMAGELIST_ALIGN_CENTER;
-    SendMessage(hwndCtl,BCM_SETIMAGELIST,0,(LPARAM)&bi);
+    SendMessage(hwndCtl,BCM_SETIMAGELIST,0,reinterpret_cast<LPARAM>(&bi));
 }
 
 
@@ -454,7 +454,7 @@ void DeleteBitmapButton(HWND hwnd,int nCtlId)
 {
     HWND hwndCtl = GetDlgItem(hwnd,nCtlId);
     BUTTON_IMAGELIST bi;
-    if (SendMessage(hwndCtl,BCM_GETIMAGELIST,0,(LPARAM)&bi)) {
+    if (SendMessage(hwndCtl,BCM_GETIMAGELIST,0,reinterpret_cast<LPARAM>(&bi))) {
         ImageList_Destroy(bi.himl);
     }
 }
@@ -468,7 +468,7 @@ void SetWindowTransparentMode(HWND hwnd, BOOL bTransparentMode, int iOpacityLeve
 {
     if (bTransparentMode) {
         SetWindowLongPtr(hwnd, GWL_EXSTYLE, GetWindowLongPtr(hwnd, GWL_EXSTYLE) | WS_EX_LAYERED);
-        BYTE const bAlpha = (BYTE)MulDiv(iOpacityLevel, 255, 100);
+        BYTE const bAlpha = static_cast<BYTE>(MulDiv(iOpacityLevel, 255, 100));
         SetLayeredWindowAttributes(hwnd, 0, bAlpha, LWA_ALPHA);
     } else {
         SetWindowLongPtr(hwnd, GWL_EXSTYLE, GetWindowLongPtr(hwnd, GWL_EXSTYLE) & ~WS_EX_LAYERED);
@@ -483,7 +483,7 @@ void SetWindowTransparentMode(HWND hwnd, BOOL bTransparentMode, int iOpacityLeve
 BOOL StatusSetText(HWND hwnd,UINT nPart,LPCWSTR lpszText)
 {
     UINT const uFlags = SBT_OWNERDRAW | nPart;
-    return (BOOL)SendMessage(hwnd,SB_SETTEXT,uFlags,(LPARAM)lpszText);
+    return static_cast<BOOL>(SendMessage(hwnd,SB_SETTEXT,uFlags,reinterpret_cast<LPARAM>(lpszText)));
 }
 
 
@@ -498,10 +498,10 @@ int Toolbar_GetButtons(HWND hwnd,int cmdBase,LPWSTR lpszButtons,int cchButtons)
     TBBUTTON tbb;
 
     StringCchCopy(tchButtons, COUNTOF(tchButtons), L"");
-    int const c = std::min(50,(int)SendMessage(hwnd,TB_BUTTONCOUNT,0,0));
+    int const c = std::min(50,static_cast<int>(SendMessage(hwnd,TB_BUTTONCOUNT,0,0)));
 
     for (int i = 0; i < c; i++) {
-        SendMessage(hwnd,TB_GETBUTTON,(WPARAM)i,(LPARAM)&tbb);
+        SendMessage(hwnd,TB_GETBUTTON,static_cast<WPARAM>(i),reinterpret_cast<LPARAM>(&tbb));
         wsprintf(tchItem,L"%i ",
                  (tbb.idCommand==0)?0:tbb.idCommand-cmdBase+1);
         StringCchCat(tchButtons, COUNTOF(tchButtons), tchItem);
@@ -513,7 +513,7 @@ int Toolbar_GetButtons(HWND hwnd,int cmdBase,LPWSTR lpszButtons,int cchButtons)
 
 int Toolbar_SetButtons(HWND hwnd,int cmdBase,LPCWSTR lpszButtons,void* buttons,int ctbb)
 {
-    LPCTBBUTTON const ptbb = (LPCTBBUTTON)buttons;
+    LPCTBBUTTON const ptbb = static_cast<LPCTBBUTTON>(buttons);
     WCHAR tchButtons[512];
     int i,c;
     int iCmd;
@@ -523,10 +523,10 @@ int Toolbar_SetButtons(HWND hwnd,int cmdBase,LPCWSTR lpszButtons,void* buttons,i
     TrimStringW(tchButtons);
     WCHAR *p = wcsstr(tchButtons, L"  ");
     while (p) {
-        MoveMemory((WCHAR*)p, (WCHAR*)p + 1, (wcslen(p) + 1) * sizeof(WCHAR));
+        MoveMemory(static_cast<WCHAR*>(p), static_cast<WCHAR*>(p) + 1, (wcslen(p) + 1) * sizeof(WCHAR));
         p = wcsstr(tchButtons, L"  ");
     }
-    c = (int)SendMessage(hwnd,TB_BUTTONCOUNT,0,0);
+    c = static_cast<int>(SendMessage(hwnd,TB_BUTTONCOUNT,0,0));
     for (i = 0; i < c; i++) {
         SendMessage(hwnd,TB_DELETEBUTTON,0,0);
     }
@@ -542,14 +542,14 @@ int Toolbar_SetButtons(HWND hwnd,int cmdBase,LPCWSTR lpszButtons,void* buttons,i
             iCmd = (iCmd==0)?0:iCmd+cmdBase-1;
             for (i = 0; i < ctbb; i++) {
                 if (ptbb[i].idCommand == iCmd) {
-                    SendMessage(hwnd,TB_ADDBUTTONS,(WPARAM)1,(LPARAM)&ptbb[i]);
+                    SendMessage(hwnd,TB_ADDBUTTONS,static_cast<WPARAM>(1),reinterpret_cast<LPARAM>(&ptbb[i]));
                     break;
                 }
             }
         }
         p = StrEnd(p)+1;
     }
-    return((int)SendMessage(hwnd,TB_BUTTONCOUNT,0,0));
+    return(static_cast<int>(SendMessage(hwnd,TB_BUTTONCOUNT,0,0)));
 }
 
 
@@ -565,7 +565,7 @@ void Toolbar_SetButtonImage(HWND hwnd,int idCommand,int iImage)
     tbbi.dwMask = TBIF_IMAGE;
     tbbi.iImage = iImage;
 
-    SendMessage(hwnd,TB_SETBUTTONINFO,(WPARAM)idCommand,(LPARAM)&tbbi);
+    SendMessage(hwnd,TB_SETBUTTONINFO,static_cast<WPARAM>(idCommand),reinterpret_cast<LPARAM>(&tbbi));
 }
 
 
@@ -757,14 +757,14 @@ BOOL PathGetLnkPath(LPCWSTR pszLnkFile,LPWSTR pszResPath,int cchResPath)
 
     if (SUCCEEDED(CoCreateInstance(CLSID_ShellLink,nullptr,
                                    CLSCTX_INPROC_SERVER,
-                                   IID_IShellLink,(void**)&psl))) {
+                                   IID_IShellLink,reinterpret_cast<void**>(&psl)))) {
         IPersistFile *ppf;
 
-        if (SUCCEEDED(psl->QueryInterface(IID_IPersistFile,(void**)&ppf))) {
+        if (SUCCEEDED(psl->QueryInterface(IID_IPersistFile,reinterpret_cast<void**>(&ppf)))) {
             WCHAR wsz[MAX_PATH];
 
             /*MultiByteToWideChar(CP_ACP,MB_PRECOMPOSED,pszLnkFile,-1,wsz,MAX_PATH);*/
-            StringCchCopy((WCHAR*)wsz, COUNTOF(wsz), pszLnkFile);
+            StringCchCopy(reinterpret_cast<WCHAR*>(wsz), COUNTOF(wsz), pszLnkFile);
 
             if (SUCCEEDED(ppf->Load(wsz,STGM_READ))) {
                 if (NOERROR == psl->GetPath(pszResPath,cchResPath,&fd,0)) {
@@ -858,14 +858,14 @@ BOOL PathCreateLnk(LPCWSTR pszLnkDir,LPCWSTR pszPath)
 
     if (SUCCEEDED(CoCreateInstance(CLSID_ShellLink,nullptr,
                                    CLSCTX_INPROC_SERVER,
-                                   IID_IShellLink,(void**)&psl))) {
+                                   IID_IShellLink,reinterpret_cast<void**>(&psl)))) {
         IPersistFile *ppf;
 
-        if (SUCCEEDED(psl->QueryInterface(IID_IPersistFile,(void**)&ppf))) {
+        if (SUCCEEDED(psl->QueryInterface(IID_IPersistFile,reinterpret_cast<void**>(&ppf)))) {
             WCHAR wsz[MAX_PATH];
 
             /*MultiByteToWideChar(CP_ACP,MB_PRECOMPOSED,tchLnkFileName,-1,wsz,MAX_PATH);*/
-            StringCchCopy((WCHAR*)wsz, COUNTOF(wsz), tchLnkFileName);
+            StringCchCopy(reinterpret_cast<WCHAR*>(wsz), COUNTOF(wsz), tchLnkFileName);
 
             if (NOERROR == psl->SetPath(pszPath) &&
                     SUCCEEDED(ppf->Save(wsz,TRUE))) {
@@ -1114,7 +1114,7 @@ int FormatNumberStr(LPWSTR lpNumberStr)
         }
     }
 
-    return((int)wcslen(lpNumberStr));
+    return(static_cast<int>(wcslen(lpNumberStr)));
 }
 
 
@@ -1170,18 +1170,18 @@ HDROP CreateDropHandle(LPCWSTR lpFileName)
                                 sizeof(DROPFILES) + sizeof(WCHAR) * (wcslen(lpFileName) + 2));
 
     if (hDrop) {
-        LPDROPFILES lpdf = (LPDROPFILES)GlobalLock(hDrop);
+        LPDROPFILES lpdf = static_cast<LPDROPFILES>(GlobalLock(hDrop));
         if (lpdf) {
             lpdf->pFiles = sizeof(DROPFILES);
             lpdf->pt.x = 0;
             lpdf->pt.y = 0;
             lpdf->fNC = TRUE;
             lpdf->fWide = TRUE;
-            StringCchCopy((WCHAR*)&lpdf[1], wcslen(lpFileName) + 2, lpFileName);
+            StringCchCopy(reinterpret_cast<WCHAR*>(&lpdf[1]), wcslen(lpFileName) + 2, lpFileName);
         }
         GlobalUnlock(hDrop);
     }
-    return (HDROP)hDrop;
+    return static_cast<HDROP>(hDrop);
 }
 
 
@@ -1219,10 +1219,10 @@ HDDEDATA CALLBACK DdeCallback(UINT uType, UINT uFmt, HCONV hconv, HSZ hsz1, HSZ 
 {
     switch (uType) {
     case XTYP_ADVDATA:
-        return (HDDEDATA)DDE_FACK;
+        return reinterpret_cast<HDDEDATA>(DDE_FACK);
 
     default:
-        return (HDDEDATA)nullptr;
+        return reinterpret_cast<HDDEDATA>(nullptr);
     }
     UNUSED(uFmt);
     UNUSED(hconv);
@@ -1265,7 +1265,7 @@ BOOL ExecDDECommand(LPCWSTR lpszCmdLine,
         if (hszService && hszTopic) {
             hConv = DdeConnect(idInst, hszService, hszTopic, nullptr);
             if (hConv) {
-                DdeClientTransaction((LPBYTE)lpszURLExec,(DWORD)(sizeof(WCHAR)*(wcslen(lpszURLExec) + 1)),
+                DdeClientTransaction(reinterpret_cast<LPBYTE>(lpszURLExec),static_cast<DWORD>(sizeof(WCHAR)*(wcslen(lpszURLExec) + 1)),
                                      hConv, 0, 0, XTYP_EXECUTE, TIMEOUT_ASYNC, nullptr);
                 DdeDisconnect(hConv);
             } else {
@@ -1444,7 +1444,7 @@ void History_UpdateToolbar(PHISTORY ph,HWND hwnd,int cmdBack,int cmdForward)
 LPMRULIST MRU_Create(LPCWSTR pszRegKey,int iFlags,int iSize)
 {
 
-    LPMRULIST pmru = (LPMRULIST)LocalAlloc(LPTR,sizeof(MRULIST));
+    LPMRULIST pmru = static_cast<LPMRULIST>(LocalAlloc(LPTR,sizeof(MRULIST)));
     if (pmru) {
         ZeroMemory(pmru, sizeof(MRULIST));
         (void)StringCchCopy(pmru->szRegKey, COUNTOF(pmru->szRegKey), pszRegKey);
@@ -1460,7 +1460,7 @@ BOOL MRU_Destroy(LPMRULIST pmru)
     int i;
     for (i = 0; i < pmru->iSize; i++) {
         if (pmru->pszItems[i]) {
-            LocalFree((LPWSTR)pmru->pszItems[i]);
+            LocalFree(const_cast<LPWSTR>(pmru->pszItems[i]));
         }
     }
     ZeroMemory(pmru,sizeof(MRULIST));
@@ -1484,7 +1484,7 @@ BOOL MRU_Add(LPMRULIST pmru,LPCWSTR pszNew)
     int i;
     for (i = 0; i < pmru->iSize; i++) {
         if (MRU_Compare(pmru,pmru->pszItems[i],pszNew) == 0) {
-            LocalFree((LPWSTR)pmru->pszItems[i]);
+            LocalFree(const_cast<LPWSTR>(pmru->pszItems[i]));
             break;
         }
     }
@@ -1504,7 +1504,7 @@ BOOL MRU_Delete(LPMRULIST pmru,int iIndex)
         return(0);
     }
     if (pmru->pszItems[iIndex]) {
-        LocalFree((LPWSTR)pmru->pszItems[iIndex]);
+        LocalFree(const_cast<LPWSTR>(pmru->pszItems[iIndex]));
     }
     for (i = iIndex; i < pmru->iSize-1; i++) {
         pmru->pszItems[i] = pmru->pszItems[i+1];
@@ -1519,7 +1519,7 @@ BOOL MRU_Empty(LPMRULIST pmru)
     int i;
     for (i = 0; i < pmru->iSize; i++) {
         if (pmru->pszItems[i]) {
-            LocalFree((LPWSTR)pmru->pszItems[i]);
+            LocalFree(const_cast<LPWSTR>(pmru->pszItems[i]));
             pmru->pszItems[i] = nullptr;
         }
     }
@@ -1540,7 +1540,7 @@ int MRU_Enum(LPMRULIST pmru,int iIndex,LPWSTR pszItem,int cchItem)
             return(-1);
         } else {
             (void)StringCchCopy(pszItem, cchItem, pmru->pszItems[iIndex]);
-            return((int)wcslen(pszItem));
+            return(static_cast<int>(wcslen(pszItem)));
         }
     }
 }
@@ -1561,7 +1561,7 @@ BOOL MRU_Load(LPMRULIST pmru)
         for (i = 0; i < pmru->iSize; i++) {
             StringCchPrintf(tchName, COUNTOF(tchName), L"%.2i", i + 1);
             if (IniSectionGetString(RegKey_Section, tchName, L"", tchItem, COUNTOF(tchItem))) {
-                size_t const len = (size_t)wcslen(tchItem);
+                size_t const len = wcslen(tchItem);
                 if ((len > 0) && (tchItem[0] == L'"') && (tchItem[len - 1] == L'"')) {
                     MoveMemory(tchItem, (tchItem + 1), len * sizeof(WCHAR));
                     tchItem[len - 2] = L'\0'; // clear dangling '"'
@@ -1608,7 +1608,7 @@ void MRU_LoadToCombobox(HWND hwnd,LPCWSTR pszKey)
     MRU_Load(pmru);
     for (i = 0; i < MRU_Count(pmru); i++) {
         MRU_Enum(pmru,i,tch,COUNTOF(tch));
-        SendMessage(hwnd,CB_ADDSTRING,0,(LPARAM)tch);
+        SendMessage(hwnd,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(tch));
     }
     MRU_Destroy(pmru);
 }
@@ -1636,7 +1636,7 @@ static int CALLBACK EnumFontsProc(CONST LOGFONT* plf, CONST TEXTMETRIC* ptm, DWO
     UNUSED(plf);
     UNUSED(ptm);
     UNUSED(FontType);
-    *((PBOOL)lParam) = TRUE;
+    *(reinterpret_cast<PBOOL>(lParam)) = TRUE;
     return 0;
 }
 
@@ -1644,7 +1644,7 @@ BOOL IsFontAvailable(LPCWSTR lpszFontName)
 {
     BOOL fFound = FALSE;
     HDC const hDC = GetDC(nullptr);
-    EnumFonts(hDC, lpszFontName, EnumFontsProc, (LPARAM)&fFound);
+    EnumFonts(hDC, lpszFontName, EnumFontsProc, reinterpret_cast<LPARAM>(&fFound));
     ReleaseDC(nullptr, hDC);
     return fFound;
 }
@@ -1713,7 +1713,7 @@ BOOL GetThemedDialogFont(LPWSTR lpFaceName, WORD* wSize)
                 if (lf.lfHeight < 0) {
                     lf.lfHeight = -lf.lfHeight;
                 }
-                *wSize = (WORD)MulDiv(lf.lfHeight, 72, iLogPixelsY);
+                *wSize = static_cast<WORD>(MulDiv(lf.lfHeight, 72, iLogPixelsY));
                 if (*wSize < 9) {
                     *wSize = 9;
                 }
@@ -1731,7 +1731,7 @@ BOOL GetThemedDialogFont(LPWSTR lpFaceName, WORD* wSize)
         if (ncm.lfMessageFont.lfHeight < 0) {
             ncm.lfMessageFont.lfHeight = -ncm.lfMessageFont.lfHeight;
         }
-        *wSize = (WORD)MulDiv(ncm.lfMessageFont.lfHeight, 72, iLogPixelsY);
+        *wSize = static_cast<WORD>(MulDiv(ncm.lfMessageFont.lfHeight, 72, iLogPixelsY));
         if (*wSize < 9) {
             *wSize = 9;
         }
@@ -1746,47 +1746,47 @@ BOOL GetThemedDialogFont(LPWSTR lpFaceName, WORD* wSize)
 static inline BOOL DialogTemplate_IsDialogEx(const DLGTEMPLATE* pTemplate)
 {
 
-    return ((DLGTEMPLATEEX*)pTemplate)->signature == 0xFFFF;
+    return (reinterpret_cast<const DLGTEMPLATEEX*>(pTemplate))->signature == 0xFFFF;
 }
 
 static inline BOOL DialogTemplate_HasFont(const DLGTEMPLATE* pTemplate)
 {
 
     return (DS_SETFONT &
-            (DialogTemplate_IsDialogEx(pTemplate) ? ((DLGTEMPLATEEX*)pTemplate)->style : pTemplate->style));
+            (DialogTemplate_IsDialogEx(pTemplate) ? (reinterpret_cast<const DLGTEMPLATEEX*>(pTemplate))->style : pTemplate->style));
 }
 
 static inline int DialogTemplate_FontAttrSize(BOOL bDialogEx)
 {
 
-    return (int)sizeof(WORD) * (bDialogEx ? 3 : 1);
+    return static_cast<int>(sizeof(WORD)) * (bDialogEx ? 3 : 1);
 }
 
-static inline BYTE* DialogTemplate_GetFontSizeField(const DLGTEMPLATE* pTemplate)
+static inline BYTE* DialogTemplate_GetFontSizeField(DLGTEMPLATE* pTemplate)
 {
 
     BOOL bDialogEx = DialogTemplate_IsDialogEx(pTemplate);
     WORD* pw;
 
     if (bDialogEx) {
-        pw = (WORD*)((DLGTEMPLATEEX*)pTemplate + 1);
+        pw = reinterpret_cast<WORD*>(reinterpret_cast<DLGTEMPLATEEX*>(pTemplate) + 1);
     } else {
-        pw = (WORD*)(pTemplate + 1);
+        pw = reinterpret_cast<WORD*>(pTemplate + 1);
     }
 
-    if (*pw == (WORD)-1) {
+    if (*pw == static_cast<WORD>(-1)) {
         pw += 2;
     } else
         while(*pw++);
 
-    if (*pw == (WORD)-1) {
+    if (*pw == static_cast<WORD>(-1)) {
         pw += 2;
     } else
         while(*pw++);
 
     while (*pw++);
 
-    return (BYTE*)pw;
+    return reinterpret_cast<BYTE*>(pw);
 }
 
 
@@ -1798,13 +1798,13 @@ DLGTEMPLATE* LoadThemedDialogTemplate(LPCTSTR lpDialogTemplateID, HINSTANCE hIns
     }
 
     HGLOBAL const hRsrcMem = LoadResource(hInstance,hRsrc);
-    DLGTEMPLATE* const pRsrcMem = hRsrcMem ? (DLGTEMPLATE*)LockResource(hRsrcMem) : nullptr;
+    DLGTEMPLATE* const pRsrcMem = hRsrcMem ? static_cast<DLGTEMPLATE*>(LockResource(hRsrcMem)) : nullptr;
     if (!pRsrcMem) {
         return nullptr;
     }
 
-    size_t const dwTemplateSize = (size_t)SizeofResource(hInstance,hRsrc);
-    DLGTEMPLATE* const pTemplate = dwTemplateSize ? (DLGTEMPLATE*)LocalAlloc(LPTR, dwTemplateSize + LF_FACESIZE * 2) : nullptr;
+    size_t const dwTemplateSize = static_cast<size_t>(SizeofResource(hInstance,hRsrc));
+    DLGTEMPLATE* const pTemplate = dwTemplateSize ? static_cast<DLGTEMPLATE*>(LocalAlloc(LPTR, dwTemplateSize + LF_FACESIZE * 2)) : nullptr;
 
     if (!pTemplate) {
         UnlockResource(hRsrcMem);
@@ -1812,7 +1812,7 @@ DLGTEMPLATE* LoadThemedDialogTemplate(LPCTSTR lpDialogTemplateID, HINSTANCE hIns
         return nullptr;
     }
 
-    CopyMemory((BYTE*)pTemplate,pRsrcMem,dwTemplateSize);
+    CopyMemory(reinterpret_cast<BYTE*>(pTemplate),pRsrcMem,dwTemplateSize);
     UnlockResource(hRsrcMem);
     FreeResource(hRsrcMem);
 
@@ -1827,28 +1827,28 @@ DLGTEMPLATE* LoadThemedDialogTemplate(LPCTSTR lpDialogTemplateID, HINSTANCE hIns
     size_t const cbFontAttr = DialogTemplate_FontAttrSize(bDialogEx);
 
     if (bDialogEx) {
-        ((DLGTEMPLATEEX*)pTemplate)->style |= DS_SHELLFONT;
+        (reinterpret_cast<DLGTEMPLATEEX*>(pTemplate))->style |= DS_SHELLFONT;
     } else {
         pTemplate->style |= DS_SHELLFONT;
     }
 
     size_t const cbNew = cbFontAttr + ((wcslen(wchFaceName) + 1) * sizeof(WCHAR));
-    BYTE* const pbNew = (BYTE*)wchFaceName;
+    BYTE* const pbNew = reinterpret_cast<BYTE*>(wchFaceName);
 
     BYTE* pb = DialogTemplate_GetFontSizeField(pTemplate);
-    size_t const cbOld = (bHasFont ? cbFontAttr + 2 * (wcslen((WCHAR*)(pb + cbFontAttr)) + 1) : 0);
+    size_t const cbOld = (bHasFont ? cbFontAttr + 2 * (wcslen(reinterpret_cast<WCHAR*>(pb + cbFontAttr)) + 1) : 0);
 
-    BYTE* const pOldControls = (BYTE*)(((DWORD_PTR)pb + cbOld + 3) & ~(DWORD_PTR)3);
-    BYTE* const pNewControls = (BYTE*)(((DWORD_PTR)pb + cbNew + 3) & ~(DWORD_PTR)3);
+    BYTE* const pOldControls = reinterpret_cast<BYTE*>((reinterpret_cast<DWORD_PTR>(pb) + cbOld + 3) & ~static_cast<DWORD_PTR>(3));
+    BYTE* const pNewControls = reinterpret_cast<BYTE*>((reinterpret_cast<DWORD_PTR>(pb) + cbNew + 3) & ~static_cast<DWORD_PTR>(3));
 
-    WORD const nCtrl = (bDialogEx ? ((DLGTEMPLATEEX*)pTemplate)->cDlgItems : pTemplate->cdit);
+    WORD const nCtrl = (bDialogEx ? (reinterpret_cast<DLGTEMPLATEEX*>(pTemplate))->cDlgItems : pTemplate->cdit);
 
     if (cbNew != cbOld && nCtrl > 0) {
-        MoveMemory(pNewControls, pOldControls, (dwTemplateSize - (pOldControls - (BYTE*)pTemplate)));
+        MoveMemory(pNewControls, pOldControls, (dwTemplateSize - (pOldControls - reinterpret_cast<BYTE*>(pTemplate))));
     }
 
-    *(WORD*)pb = wFontSize;
-    MoveMemory(pb + cbFontAttr, pbNew, (size_t)(cbNew - cbFontAttr));
+    *reinterpret_cast<WORD*>(pb) = wFontSize;
+    MoveMemory(pb + cbFontAttr, pbNew, static_cast<size_t>(cbNew - cbFontAttr));
 
     return pTemplate;
 }

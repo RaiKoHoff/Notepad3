@@ -154,7 +154,7 @@ int flagPosParam        = 0;
 
 inline int LangIDToLocaleName(const LANGID lngID, LPWSTR lpName_out, size_t cchName) {
     LCID const lcid = MAKELCID(lngID, SORT_DEFAULT);
-    return LCIDToLocaleName(lcid, lpName_out, (int)cchName, 0);
+    return LCIDToLocaleName(lcid, lpName_out, static_cast<int>(cchName), 0);
 }
 
 // ----------------------------------------------------------------------------
@@ -169,9 +169,9 @@ LANGID GetLangIdByLocaleName(LPCWSTR pLocaleName) {
         if (res > 0) {
             // get LANGID
             DWORD value = 0;
-            res = GetLocaleInfoEx(wchLngLocalName, LOCALE_ILANGUAGE | LOCALE_RETURN_NUMBER, (LPWSTR)&value, sizeof(value) / sizeof(WCHAR));
+            res = GetLocaleInfoEx(wchLngLocalName, LOCALE_ILANGUAGE | LOCALE_RETURN_NUMBER, reinterpret_cast<LPWSTR>(&value), sizeof(value) / sizeof(WCHAR));
             if (res > 0) {
-                return (LANGID)value;
+                return static_cast<LANGID>(value);
             }
         }
     }
@@ -245,7 +245,7 @@ BOOL GetUserPreferredLanguage(LPWSTR pszPrefLocaleName_out, int cchBuffer)
     DWORD cchLngsBuffer = 0;
     WCHAR wchLngLocalName[LOCALE_NAME_MAX_LENGTH] = { L'\0' };
     if (GetUserPreferredUILanguages(MUI_LANGUAGE_NAME, &numLngs, nullptr, &cchLngsBuffer)) {
-        WCHAR* const pwszLngsBuffer = (WCHAR*)LocalAlloc(LPTR, (cchLngsBuffer + 2) * sizeof(WCHAR));
+        WCHAR* const pwszLngsBuffer = static_cast<WCHAR*>(LocalAlloc(LPTR, (cchLngsBuffer + 2) * sizeof(WCHAR)));
         if (pwszLngsBuffer) {
             if (GetUserPreferredUILanguages(MUI_LANGUAGE_NAME, &numLngs, pwszLngsBuffer, &cchLngsBuffer) && (numLngs > 0)) {
                 // get the first (list ordered by preference)
@@ -261,7 +261,7 @@ BOOL GetUserPreferredLanguage(LPWSTR pszPrefLocaleName_out, int cchBuffer)
         }
     }
     if (!numLngs) { // last try
-        numLngs = GetLocaleInfoEx(LOCALE_NAME_USER_DEFAULT, LOCALE_SNAME, (LPWSTR)wchLngLocalName, COUNTOF(wchLngLocalName)) > 1 ? 1 : 0;
+        numLngs = GetLocaleInfoEx(LOCALE_NAME_USER_DEFAULT, LOCALE_SNAME, reinterpret_cast<LPWSTR>(wchLngLocalName), COUNTOF(wchLngLocalName)) > 1 ? 1 : 0;
     }
     if (numLngs) {
         StringCchCopy(pszPrefLocaleName_out, cchBuffer, wchLngLocalName);
@@ -441,7 +441,7 @@ int WINAPI wWinMain(HINSTANCE hInstance,HINSTANCE hPrevInst,LPWSTR lpCmdLine,int
     }
     OleUninitialize();
 
-    return(int)(msg.wParam);
+    return static_cast<int>(msg.wParam);
 }
 
 
@@ -476,13 +476,13 @@ BOOL InitApplication(HINSTANCE hInstance)
     ZeroMemory(&wc, sizeof(WNDCLASS));
 
     wc.style         = CS_BYTEALIGNWINDOW;
-    wc.lpfnWndProc   = (WNDPROC)MainWndProc;
+    wc.lpfnWndProc   = static_cast<WNDPROC>(MainWndProc);
     wc.cbClsExtra    = 0;
     wc.cbWndExtra    = 0;
     wc.hInstance     = hInstance;
     wc.hIcon         = g_hDlgIconSmall;
     wc.hCursor       = LoadCursor(hInstance,IDC_ARROW);
-    wc.hbrBackground = (HBRUSH)(COLOR_3DFACE+1);
+    wc.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_3DFACE+1);
     wc.lpszMenuName  = nullptr;
     wc.lpszClassName = WC_MINIPATH;
 
@@ -690,7 +690,7 @@ static BOOL _MiniPathSaveFileDlg(HWND hwnd, LPWSTR szFile, int cchFile,
     IFileSaveDialog *pfd = nullptr;
     HRESULT hr = CoCreateInstance(
         CLSID_FileSaveDialog, nullptr, CLSCTX_INPROC_SERVER,
-        IID_IFileSaveDialog, (void **)&pfd);
+        IID_IFileSaveDialog, reinterpret_cast<void **>(&pfd));
     if (FAILED(hr)) {
         return FALSE;
     }
@@ -715,8 +715,8 @@ static BOOL _MiniPathSaveFileDlg(HWND hwnd, LPWSTR szFile, int cchFile,
             ++count;
         }
         if (count > 0) {
-            COMDLG_FILTERSPEC *spec = (COMDLG_FILTERSPEC *)LocalAlloc(LPTR,
-                count * sizeof(COMDLG_FILTERSPEC));
+            COMDLG_FILTERSPEC *spec = static_cast<COMDLG_FILTERSPEC *>(LocalAlloc(LPTR,
+                count * sizeof(COMDLG_FILTERSPEC)));
             if (spec) {
                 p = lpFilter;
                 int i = 0;
@@ -727,7 +727,7 @@ static BOOL _MiniPathSaveFileDlg(HWND hwnd, LPWSTR szFile, int cchFile,
                     p += lstrlenW(p) + 1;
                     ++i;
                 }
-                pfd->SetFileTypes((UINT)count, spec);
+                pfd->SetFileTypes(static_cast<UINT>(count), spec);
                 LocalFree(spec);
             }
         }
@@ -736,7 +736,7 @@ static BOOL _MiniPathSaveFileDlg(HWND hwnd, LPWSTR szFile, int cchFile,
     if (lpInitialDir && *lpInitialDir) {
         IShellItem *psi = nullptr;
         if (SUCCEEDED(SHCreateItemFromParsingName(lpInitialDir, nullptr,
-                IID_IShellItem, (void **)&psi))) {
+                IID_IShellItem, reinterpret_cast<void **>(&psi)))) {
             pfd->SetFolder(psi);
             psi->Release();
         }
@@ -849,7 +849,7 @@ LRESULT CALLBACK MainWndProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) no
 
 CASE_WM_CTLCOLOR_SET:
         if (UseDarkMode()) {
-            return SetDarkModeCtlColors((HDC)wParam);
+            return SetDarkModeCtlColors(reinterpret_cast<HDC>(wParam));
         }
         break;
 
@@ -897,7 +897,7 @@ CASE_WM_CTLCOLOR_SET:
     case WM_NCMBUTTONDOWN:
     case WM_NCRBUTTONUP:
     case WM_NCMBUTTONUP: {
-        HWND const hwndTT = (HWND)SendMessage(hwndToolbar,TB_GETTOOLTIPS,0,0);
+        HWND const hwndTT = reinterpret_cast<HWND>(SendMessage(hwndToolbar,TB_GETTOOLTIPS,0,0));
         if (wParam != HTCAPTION) {
             SendMessage(hwndTT,TTM_POP,0,0);
             return DefWindowProc(hwnd,umsg,wParam,lParam);
@@ -912,7 +912,7 @@ CASE_WM_CTLCOLOR_SET:
         msg.pt.x = HIWORD(GetMessagePos());
         msg.pt.y = LOWORD(GetMessagePos());
 
-        SendMessage(hwndTT,TTM_RELAYEVENT,0,(LPARAM)&msg);
+        SendMessage(hwndTT,TTM_RELAYEVENT,0,reinterpret_cast<LPARAM>(&msg));
     }
     return DefWindowProc(hwnd,umsg,wParam,lParam);
 
@@ -943,7 +943,7 @@ CASE_WM_CTLCOLOR_SET:
 
 
     case WM_DPICHANGED: {
-            const RECT* rect = (RECT*)lParam;
+            const RECT* rect = reinterpret_cast<RECT*>(lParam);
             SetWindowPos(hwnd, nullptr, rect->left, rect->top, rect->right - rect->left, rect->bottom - rect->top, SWP_NOZORDER | SWP_NOACTIVATE);
             RedrawWindow(hwnd, nullptr, nullptr, RDW_FRAME | RDW_INVALIDATE | RDW_ERASE | RDW_INTERNALPAINT | RDW_ALLCHILDREN | RDW_UPDATENOW);
         }
@@ -975,7 +975,7 @@ CASE_WM_CTLCOLOR_SET:
 
     case WM_DROPFILES: {
         WCHAR szBuf[MAX_PATH+40];
-        HDROP hDrop = (HDROP)wParam;
+        HDROP hDrop = reinterpret_cast<HDROP>(wParam);
 
         if (IsIconic(hwnd)) {
             ShowWindow(hwnd,SW_RESTORE);
@@ -986,7 +986,7 @@ CASE_WM_CTLCOLOR_SET:
         DragQueryFile(hDrop,0,szBuf,COUNTOF(szBuf));
         DisplayPath(szBuf,IDS_ERR_DROP1);
 
-        if (DragQueryFile(hDrop,(UINT)(-1),nullptr,0) > 1) {
+        if (DragQueryFile(hDrop,static_cast<UINT>(-1),nullptr,0) > 1) {
             ErrorMessage(1,IDS_ERR_DROP2);
         }
 
@@ -996,10 +996,10 @@ CASE_WM_CTLCOLOR_SET:
 
 
     case WM_COPYDATA: {
-        PCOPYDATASTRUCT pcds = (PCOPYDATASTRUCT)lParam;
+        PCOPYDATASTRUCT pcds = reinterpret_cast<PCOPYDATASTRUCT>(lParam);
 
         if (pcds->dwData == DATA_MINIPATH_PATHARG) {
-            LPWSTR lpsz = (LPWSTR)LocalAlloc(LPTR,pcds->cbData);
+            LPWSTR lpsz = static_cast<LPWSTR>(LocalAlloc(LPTR,pcds->cbData));
             if (lpsz) {
                 CopyMemory(lpsz, pcds->lpData, pcds->cbData);
 
@@ -1015,7 +1015,7 @@ CASE_WM_CTLCOLOR_SET:
     case WM_CONTEXTMENU: {
         int   imenu = 0;
         DWORD dwpts;
-        int   nID = GetDlgCtrlID((HWND)wParam);
+        int   nID = GetDlgCtrlID(reinterpret_cast<HWND>(wParam));
 
         if (nID != IDC_DIRLIST && nID != IDC_DRIVEBOX &&
                 nID != IDC_TOOLBAR && nID != IDC_STATUSBAR &&
@@ -1050,7 +1050,7 @@ CASE_WM_CTLCOLOR_SET:
 
         TrackPopupMenuEx(GetSubMenu(hmenu,imenu),
                          TPM_LEFTBUTTON | TPM_RIGHTBUTTON,
-                         (int)(short)LOWORD(dwpts)+1,(int)(short)HIWORD(dwpts)+1,hwnd,nullptr);
+                         static_cast<int>(static_cast<short>(LOWORD(dwpts)))+1,static_cast<int>(static_cast<short>(HIWORD(dwpts)))+1,hwnd,nullptr);
 
         DestroyMenu(hmenu);
     }
@@ -1128,12 +1128,12 @@ CASE_WM_CTLCOLOR_SET:
     // will only be send by ConboBox, _not_ by ComboBox_Ex_
     case WM_MEASUREITEM: {
         if (wParam == IDC_DRIVEBOX) {
-            LPMEASUREITEMSTRUCT const lpmis = (LPMEASUREITEMSTRUCT)lParam;
-            HIMAGELIST const himl = (HIMAGELIST)SendMessage(hwndDriveBox, CBEM_GETIMAGELIST, 0, 0);
+            LPMEASUREITEMSTRUCT const lpmis = static_cast<LPMEASUREITEMSTRUCT>(lParam);
+            HIMAGELIST const himl = static_cast<HIMAGELIST>(SendMessage(hwndDriveBox, CBEM_GETIMAGELIST, 0, 0));
             int cx, cy;
             if (ImageList_GetIconSize(himl, &cx, &cy)) {
-                if (lpmis->itemHeight < (UINT)(cx + 8)) {
-                    lpmis->itemHeight = (UINT)(cx + 8);
+                if (lpmis->itemHeight < static_cast<UINT>(cx + 8)) {
+                    lpmis->itemHeight = static_cast<UINT>(cx + 8);
                 }
             }
         }
@@ -1211,13 +1211,13 @@ LRESULT MsgCreate(HWND hwnd,WPARAM wParam,LPARAM lParam)
     HWND hwndTT;
     TOOLINFO ti;
 
-    LVCOLUMN lvc = { LVCF_FMT|LVCF_TEXT, LVCFMT_LEFT, 0, (LPWSTR)L"", -1, 0, 0, 0 };
+    LVCOLUMN lvc = { LVCF_FMT|LVCF_TEXT, LVCFMT_LEFT, 0, const_cast<LPWSTR>(L""), -1, 0, 0, 0 };
 
     HMENU hmenu;
     WCHAR  tch[64];
     MENUITEMINFO mii;
 
-    HINSTANCE hInstance = ((LPCREATESTRUCT)lParam)->hInstance;
+    HINSTANCE hInstance = (reinterpret_cast<LPCREATESTRUCT>(lParam))->hInstance;
 
     // Create Toolbar and Statusbar
     CreateBars(hwnd, hInstance);
@@ -1231,7 +1231,7 @@ LRESULT MsgCreate(HWND hwnd,WPARAM wParam,LPARAM lParam)
                       WS_DIRLIST,
                       0,0,0,0,
                       hwnd,
-                      (HMENU)IDC_DIRLIST,
+                      reinterpret_cast<HMENU>(IDC_DIRLIST),
                       hInstance,
                       nullptr);
 
@@ -1282,7 +1282,7 @@ LRESULT MsgCreate(HWND hwnd,WPARAM wParam,LPARAM lParam)
                        dwDriveBoxStyle,
                        0,0,0,GetSystemMetricsForDpi(SM_CYFULLSCREEN,GetDpiForWindow(hwnd)),
                        hwnd,
-                       (HMENU)IDC_DRIVEBOX,
+                       reinterpret_cast<HMENU>(IDC_DRIVEBOX),
                        hInstance,
                        nullptr);
 
@@ -1315,11 +1315,11 @@ LRESULT MsgCreate(HWND hwnd,WPARAM wParam,LPARAM lParam)
     ti.cbSize = sizeof(TOOLINFO);
     ti.uFlags = TTF_IDISHWND;
     ti.hwnd = hwnd;
-    ti.uId = (UINT_PTR)hwnd;
+    ti.uId = reinterpret_cast<UINT_PTR>(hwnd);
     ti.lpszText = LPSTR_TEXTCALLBACK;
 
-    hwndTT = (HWND)SendMessage(hwndToolbar,TB_GETTOOLTIPS,0,0);
-    SendMessage(hwndTT,TTM_ADDTOOL,0,(LPARAM)&ti);
+    hwndTT = reinterpret_cast<HWND>(SendMessage(hwndToolbar,TB_GETTOOLTIPS,0,0));
+    SendMessage(hwndTT,TTM_ADDTOOL,0,reinterpret_cast<LPARAM>(&ti));
 
     // --------------------------------------------------------------------------
 
@@ -1368,7 +1368,7 @@ static HBITMAP _LoadBitmapFile(LPCWSTR path)
     if (!PathIsExistingFile(path)) {
         return nullptr;
     }
-    HBITMAP const hbmp = (HBITMAP)LoadImage(nullptr, path, IMAGE_BITMAP, 0, 0, LR_CREATEDIBSECTION | LR_LOADFROMFILE);
+    HBITMAP const hbmp = static_cast<HBITMAP>(LoadImage(nullptr, path, IMAGE_BITMAP, 0, 0, LR_CREATEDIBSECTION | LR_LOADFROMFILE));
     return hbmp;
 }
 
@@ -1403,7 +1403,7 @@ void CreateBars(HWND hwnd,HINSTANCE hInstance)
     }
 
     hwndToolbar = CreateWindowEx(dwToolbarStyleEx,TOOLBARCLASSNAME,nullptr,dwToolbarStyle,
-                                 0,0,0,0,hwnd,(HMENU)IDC_TOOLBAR,hInstance,nullptr);
+                                 0,0,0,0,hwnd,reinterpret_cast<HMENU>(IDC_TOOLBAR),hInstance,nullptr);
 
 
     InitWindowCommon(hwndToolbar, TRUE);
@@ -1414,7 +1414,7 @@ void CreateBars(HWND hwnd,HINSTANCE hInstance)
     }
 #endif
 
-    SendMessage(hwndToolbar,TB_BUTTONSTRUCTSIZE,(WPARAM)sizeof(TBBUTTON),0);
+    SendMessage(hwndToolbar,TB_BUTTONSTRUCTSIZE,static_cast<WPARAM>(sizeof(TBBUTTON)),0);
 
     // Add normal Toolbar Bitmap
     hbmp = nullptr;
@@ -1424,14 +1424,14 @@ void CreateBars(HWND hwnd,HINSTANCE hInstance)
     if (hbmp) {
         bExternalBitmap = TRUE;
     } else {
-        hbmp = (HBITMAP)LoadImage(hInstance,MAKEINTRESOURCE(IDR_MAINWND),IMAGE_BITMAP,0,0,LR_CREATEDIBSECTION);
-        hbmpCopy = (HBITMAP)CopyImage(hbmp,IMAGE_BITMAP,0,0,LR_CREATEDIBSECTION);
+        hbmp = static_cast<HBITMAP>(LoadImage(hInstance,MAKEINTRESOURCE(IDR_MAINWND),IMAGE_BITMAP,0,0,LR_CREATEDIBSECTION));
+        hbmpCopy = static_cast<HBITMAP>(CopyImage(hbmp,IMAGE_BITMAP,0,0,LR_CREATEDIBSECTION));
     }
     GetObject(hbmp,sizeof(BITMAP),&bmp);
     himl = ImageList_Create(bmp.bmWidth/NUMTOOLBITMAPS,bmp.bmHeight,ILC_COLOR32|ILC_MASK,0,0);
     ImageList_AddMasked(himl,hbmp,CLR_DEFAULT);
     DeleteObject(hbmp);
-    SendMessage(hwndToolbar,TB_SETIMAGELIST,0,(LPARAM)himl);
+    SendMessage(hwndToolbar,TB_SETIMAGELIST,0,reinterpret_cast<LPARAM>(himl));
 
     // Optionally add hot Toolbar Bitmap
     hbmp = nullptr;
@@ -1442,7 +1442,7 @@ void CreateBars(HWND hwnd,HINSTANCE hInstance)
             himl = ImageList_Create(bmp.bmWidth/NUMTOOLBITMAPS,bmp.bmHeight,ILC_COLOR32|ILC_MASK,0,0);
             ImageList_AddMasked(himl,hbmp,CLR_DEFAULT);
             DeleteObject(hbmp);
-            SendMessage(hwndToolbar,TB_SETHOTIMAGELIST,0,(LPARAM)himl);
+            SendMessage(hwndToolbar,TB_SETHOTIMAGELIST,0,reinterpret_cast<LPARAM>(himl));
         }
     }
 
@@ -1455,7 +1455,7 @@ void CreateBars(HWND hwnd,HINSTANCE hInstance)
             himl = ImageList_Create(bmp.bmWidth/NUMTOOLBITMAPS,bmp.bmHeight,ILC_COLOR32|ILC_MASK,0,0);
             ImageList_AddMasked(himl,hbmp,CLR_DEFAULT);
             DeleteObject(hbmp);
-            SendMessage(hwndToolbar,TB_SETDISABLEDIMAGELIST,0,(LPARAM)himl);
+            SendMessage(hwndToolbar,TB_SETDISABLEDIMAGELIST,0,reinterpret_cast<LPARAM>(himl));
             bExternalBitmap = TRUE;
         }
     }
@@ -1470,7 +1470,7 @@ void CreateBars(HWND hwnd,HINSTANCE hInstance)
         if (fProcessed) {
             himl = ImageList_Create(bmp.bmWidth/NUMTOOLBITMAPS,bmp.bmHeight,ILC_COLOR32|ILC_MASK,0,0);
             ImageList_AddMasked(himl,hbmpCopy,CLR_DEFAULT);
-            SendMessage(hwndToolbar,TB_SETDISABLEDIMAGELIST,0,(LPARAM)himl);
+            SendMessage(hwndToolbar,TB_SETDISABLEDIMAGELIST,0,reinterpret_cast<LPARAM>(himl));
         }
     }
     if (hbmpCopy) {
@@ -1496,14 +1496,14 @@ void CreateBars(HWND hwnd,HINSTANCE hInstance)
             if (IniSectionGetString(ToolbarLabels_Section, tchIndex, L"", tchDesc, COUNTOF(tchDesc)) &&
                     lstrcmpi(tchDesc, L"(none)") != 0) {
 
-                tbbMainWnd[i].iString = SendMessage(hwndToolbar, TB_ADDSTRING, 0, (LPARAM)tchDesc);
+                tbbMainWnd[i].iString = SendMessage(hwndToolbar, TB_ADDSTRING, 0, reinterpret_cast<LPARAM>(tchDesc));
                 tbbMainWnd[i].fsStyle |= BTNS_AUTOSIZE | BTNS_SHOWTEXT;
             }
 
             else if ((n == 5 || n == 8) && lstrcmpi(tchDesc, L"(none)") != 0) {
 
                 GetLngString(42000 + n, tchDesc, COUNTOF(tchDesc));
-                tbbMainWnd[i].iString = SendMessage(hwndToolbar, TB_ADDSTRING, 0, (LPARAM)tchDesc);
+                tbbMainWnd[i].iString = SendMessage(hwndToolbar, TB_ADDSTRING, 0, reinterpret_cast<LPARAM>(tchDesc));
                 tbbMainWnd[i].fsStyle |= BTNS_AUTOSIZE | BTNS_SHOWTEXT;
             }
 
@@ -1518,12 +1518,12 @@ void CreateBars(HWND hwnd,HINSTANCE hInstance)
     SendMessage(hwndToolbar,TB_SETEXTENDEDSTYLE,0,
                 SendMessage(hwndToolbar,TB_GETEXTENDEDSTYLE,0,0) | TBSTYLE_EX_MIXEDBUTTONS);
 
-    SendMessage(hwndToolbar,TB_ADDBUTTONS,NUMINITIALTOOLS,(LPARAM)tbbMainWnd);
+    SendMessage(hwndToolbar,TB_ADDBUTTONS,NUMINITIALTOOLS,reinterpret_cast<LPARAM>(tbbMainWnd));
     //SendMessage(hwndToolbar,TB_SAVERESTORE,FALSE,(LPARAM)lptbsp);
     if (Toolbar_SetButtons(hwndToolbar,IDT_HISTORY_BACK, Settings.tchToolbarButtons,tbbMainWnd,COUNTOF(tbbMainWnd)) == 0) {
-        SendMessage(hwndToolbar,TB_ADDBUTTONS,NUMINITIALTOOLS,(LPARAM)tbbMainWnd);
+        SendMessage(hwndToolbar,TB_ADDBUTTONS,NUMINITIALTOOLS,reinterpret_cast<LPARAM>(tbbMainWnd));
     }
-    SendMessage(hwndToolbar,TB_GETITEMRECT,0,(LPARAM)&rc);
+    SendMessage(hwndToolbar,TB_GETITEMRECT,0,reinterpret_cast<LPARAM>(&rc));
     //SendMessage(hwndToolbar,TB_SETINDENT,2,0);
 
     if (Settings.bShowStatusbar) {
@@ -1534,11 +1534,11 @@ void CreateBars(HWND hwnd,HINSTANCE hInstance)
     hwndStatus = CreateWindowEx(
                      WS_EX_COMPOSITED,          // => double-buffering avoids flickering
                      STATUSCLASSNAME,           // name of status bar class
-                     (PCTSTR)nullptr,              // no text when first created
+                     reinterpret_cast<PCTSTR>(nullptr),              // no text when first created
                      dwStatusbarStyle,          // creates a visible child window
                      0, 0, 0, 0,                // ignores size and position
                      hwnd,                      // handle to parent window
-                     (HMENU)IDC_STATUSBAR,      // child window identifier
+                     reinterpret_cast<HMENU>(IDC_STATUSBAR),      // child window identifier
                      hInstance,                 // handle to application instance
                      nullptr);                     // no window creation data
 
@@ -1553,7 +1553,7 @@ void CreateBars(HWND hwnd,HINSTANCE hInstance)
 
     // Create ReBar and add Toolbar
     hwndReBar = CreateWindowEx(WS_EX_TOOLWINDOW,REBARCLASSNAME,nullptr,dwReBarStyle,
-                               0,0,0,0,hwnd,(HMENU)IDC_REBAR,hInstance,nullptr);
+                               0,0,0,0,hwnd,reinterpret_cast<HMENU>(IDC_REBAR),hInstance,nullptr);
 
 
     // Theme = false (!) ~ you cannot change a toolbar's color when a visual style is active
@@ -1568,8 +1568,8 @@ void CreateBars(HWND hwnd,HINSTANCE hInstance)
     REBARINFO rbi;
     rbi.cbSize = sizeof(REBARINFO);
     rbi.fMask  = 0;
-    rbi.himl   = (HIMAGELIST)nullptr;
-    SendMessage(hwndReBar,RB_SETBARINFO,0,(LPARAM)&rbi);
+    rbi.himl   = reinterpret_cast<HIMAGELIST>(nullptr);
+    SendMessage(hwndReBar,RB_SETBARINFO,0,reinterpret_cast<LPARAM>(&rbi));
 
     REBARBANDINFO rbBand;
     rbBand.cbSize  = sizeof(REBARBANDINFO);
@@ -1580,14 +1580,14 @@ void CreateBars(HWND hwnd,HINSTANCE hInstance)
         rbBand.fStyle |= RBBS_CHILDEDGE;
     }
     rbBand.hbmBack = nullptr;
-    rbBand.lpText     = (LPWSTR)L"Toolbar";
+    rbBand.lpText     = const_cast<LPWSTR>(L"Toolbar");
     rbBand.clrFore    = GetModeTextColor(UseDarkMode());
     rbBand.clrBack    = GetModeBkColor(UseDarkMode());
     rbBand.hwndChild  = hwndToolbar;
     rbBand.cxMinChild = (rc.right - rc.left) * COUNTOF(tbbMainWnd);
     rbBand.cyMinChild = (rc.bottom - rc.top) + 2 * rc.top;
     rbBand.cx         = 0;
-    SendMessage(hwndReBar,RB_INSERTBAND,(WPARAM)-1,(LPARAM)&rbBand);
+    SendMessage(hwndReBar,RB_INSERTBAND,static_cast<WPARAM>(-1),reinterpret_cast<LPARAM>(&rbBand));
 
     SetWindowPos(hwndReBar,nullptr,0,0,0,0,SWP_NOZORDER);
     GetWindowRect(hwndReBar,&rc);
@@ -1609,9 +1609,9 @@ LRESULT MsgDrawItem(HWND hwnd, WPARAM wParam, LPARAM lParam)
     UNUSED(hwnd);
 
     if (LOWORD(wParam) == IDC_STATUSBAR) { // Statusbar SB_SETTEXT caused parent's WM_DRAWITEM message
-        const DRAWITEMSTRUCT* const pDIS = (const DRAWITEMSTRUCT* const)lParam;
+        const DRAWITEMSTRUCT* const pDIS = reinterpret_cast<const DRAWITEMSTRUCT* const>(lParam);
 
-        int const partId = (int)pDIS->itemID;
+        int const partId = static_cast<int>(pDIS->itemID);
         if (partId == -1) {
             return FALSE;
         }
@@ -1649,7 +1649,7 @@ LRESULT MsgDrawItem(HWND hwnd, WPARAM wParam, LPARAM lParam)
 
 #endif
 
-        LPCWSTR const text = (LPCWSTR)(pDIS->itemData);
+        LPCWSTR const text = reinterpret_cast<LPCWSTR>(pDIS->itemData);
         ExtTextOut(hdc, rc.left + 1, rc.top + 1, ETO_OPAQUE | ETO_NUMERICSLOCAL, &rc, text, lstrlen(text), nullptr);
 
         //~EndPaint(hWndItem, &ps);
@@ -1667,7 +1667,7 @@ LRESULT MsgDrawItem(HWND hwnd, WPARAM wParam, LPARAM lParam)
 //
 void MsgThemeChanged(HWND hwnd,WPARAM wParam,LPARAM lParam)
 {
-    HINSTANCE hInstance = (HINSTANCE)(INT_PTR)GetWindowLongPtr(hwnd,GWLP_HINSTANCE);
+    HINSTANCE hInstance = reinterpret_cast<HINSTANCE>(static_cast<INT_PTR>(GetWindowLongPtr(hwnd,GWLP_HINSTANCE)));
 
     //BOOL const bIsAppThemed = PrivateIsAppThemed();
     //if (Settings.bFullRowSelect)
@@ -1686,7 +1686,7 @@ void MsgThemeChanged(HWND hwnd,WPARAM wParam,LPARAM lParam)
 
     // recreate toolbar and statusbar
     WCHAR chStatus[255] = { 0 };
-    SendMessage(hwndStatus,SB_GETTEXT,ID_FILEINFO,(LPARAM)chStatus);
+    SendMessage(hwndStatus,SB_GETTEXT,ID_FILEINFO,reinterpret_cast<LPARAM>(chStatus));
 
     // recreate toolbar and statusbar
     Toolbar_GetButtons(hwndToolbar,IDT_HISTORY_BACK, Settings.tchToolbarButtons,COUNTOF(Settings.tchToolbarButtons));
@@ -1772,7 +1772,7 @@ void MsgSize(HWND hwnd,WPARAM wParam,LPARAM lParam)
     //GetClientRect(hwndStatus,&rc);
     int aWidth[1] = { 0 };
     aWidth[0] = -1;
-    SendMessage(hwndStatus,SB_SETPARTS,COUNTOF(aWidth),(LPARAM)aWidth);
+    SendMessage(hwndStatus,SB_SETPARTS,COUNTOF(aWidth),reinterpret_cast<LPARAM>(aWidth));
     InvalidateRect(hwndStatus,nullptr,TRUE);
     StatusSetText(hwndStatus, ID_FILEINFO, L"");
 
@@ -1790,7 +1790,7 @@ void MsgInitMenu(HWND hwnd,WPARAM wParam,LPARAM lParam)
 
     int i; // Helper
     DLITEM dli;
-    HMENU hmenu = (HMENU)wParam;
+    HMENU hmenu = reinterpret_cast<HMENU>(wParam);
 
     i = (ListView_GetSelectedCount(hwndDirList));
     dli.mask = DLI_TYPE;
@@ -1940,7 +1940,7 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
                 if (PathGetLnkPath(dli.szFileName,tch,COUNTOF(tch))) {
                     ExpandEnvironmentStringsEx(tch,COUNTOF(tch));
                     dwAttr = GetFileAttributes(tch);
-                    if ((dwAttr == (DWORD)(-1)) || (dwAttr & FILE_ATTRIBUTE_DIRECTORY)) {
+                    if ((dwAttr == static_cast<DWORD>(-1)) || (dwAttr & FILE_ATTRIBUTE_DIRECTORY)) {
                         DisplayLnkFile(dli.szFileName);
                     } else
                         // Made sure link points to a file
@@ -1980,7 +1980,7 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
                 if (PathGetLnkPath(dli.szFileName,tch,COUNTOF(tch))) {
                     ExpandEnvironmentStringsEx(tch,COUNTOF(tch));
                     dwAttr = GetFileAttributes(tch);
-                    if ((dwAttr == (DWORD)(-1)) || (dwAttr & FILE_ATTRIBUTE_DIRECTORY)) {
+                    if ((dwAttr == static_cast<DWORD>(-1)) || (dwAttr & FILE_ATTRIBUTE_DIRECTORY)) {
                         DisplayLnkFile(dli.szFileName);
                     } else
                         // Made sure link points to a file
@@ -2567,7 +2567,7 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
 
 
     case IDM_VIEW_FINDTARGET:
-        ThemedDialogBoxParam(g_hLngResContainer,MAKEINTRESOURCE(IDD_FINDTARGET),hwnd,FindTargetDlgProc,(LPARAM)nullptr);
+        ThemedDialogBoxParam(g_hLngResContainer,MAKEINTRESOURCE(IDD_FINDTARGET),hwnd,FindTargetDlgProc,reinterpret_cast<LPARAM>(nullptr));
         break;
 
 
@@ -2620,7 +2620,7 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
         if (!hData) {
             break;
         }
-        pData = (LPWSTR)GlobalLock(hData);
+        pData = static_cast<LPWSTR>(GlobalLock(hData));
         if (!pData) {
             GlobalFree(hData);
             break;
@@ -2728,7 +2728,7 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
 
 
     case ACC_SELECTTARGET:
-        ThemedDialogBoxParam(g_hLngResContainer,MAKEINTRESOURCE(IDD_FINDTARGET),hwnd,FindTargetDlgProc,(LPARAM)nullptr);
+        ThemedDialogBoxParam(g_hLngResContainer,MAKEINTRESOURCE(IDD_FINDTARGET),hwnd,FindTargetDlgProc,reinterpret_cast<LPARAM>(nullptr));
         break;
 
 
@@ -2970,7 +2970,7 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
 //
 LRESULT MsgNotify(HWND hwnd,WPARAM wParam,LPARAM lParam)
 {
-    LPNMHDR pnmh = (LPNMHDR)lParam;
+    LPNMHDR pnmh = reinterpret_cast<LPNMHDR>(lParam);
 
     switch(pnmh->idFrom) {
     case IDC_DIRLIST:
@@ -3004,7 +3004,7 @@ LRESULT MsgNotify(HWND hwnd,WPARAM wParam,LPARAM lParam)
             FILETIME   ft;
             SYSTEMTIME st;
 
-            NM_LISTVIEW *pnmlv = (NM_LISTVIEW*)lParam;
+            NM_LISTVIEW *pnmlv = reinterpret_cast<NM_LISTVIEW*>(lParam);
 
             if ((pnmlv->uNewState & LVIS_SELECTED|LVIS_FOCUSED) !=
                     (pnmlv->uOldState & LVIS_SELECTED|LVIS_FOCUSED)) {
@@ -3021,8 +3021,8 @@ LRESULT MsgNotify(HWND hwnd,WPARAM wParam,LPARAM lParam)
                         }
                     }
 
-                    isize = ( ((LONGLONG)fd.nFileSizeHigh) << 32 ) + fd.nFileSizeLow;
-                    StrFormatByteSize((LONGLONG)isize,tchsize,COUNTOF(tchsize));
+                    isize = ( (static_cast<LONGLONG>(fd.nFileSizeHigh)) << 32 ) + fd.nFileSizeLow;
+                    StrFormatByteSize(isize,tchsize,COUNTOF(tchsize));
 
                     FileTimeToLocalFileTime(&fd.ftLastWriteTime,&ft);
                     FileTimeToSystemTime(&ft,&st);
@@ -3106,11 +3106,11 @@ LRESULT MsgNotify(HWND hwnd,WPARAM wParam,LPARAM lParam)
             return TRUE;
 
         case TBN_GETBUTTONINFO: {
-            if (((LPTBNOTIFY)lParam)->iItem < COUNTOF(tbbMainWnd)) {
+            if ((reinterpret_cast<LPTBNOTIFY>(lParam))->iItem < COUNTOF(tbbMainWnd)) {
                 WCHAR tch[256] = { L'\0' };
-                GetLngString(tbbMainWnd[((LPTBNOTIFY)lParam)->iItem].idCommand,tch,COUNTOF(tch));
-                StringCchCopyN(((LPTBNOTIFY)lParam)->pszText, ((LPTBNOTIFY)lParam)->cchText, tch, COUNTOF(tch));
-                CopyMemory(&((LPTBNOTIFY)lParam)->tbButton,&tbbMainWnd[((LPTBNOTIFY)lParam)->iItem],sizeof(TBBUTTON));
+                GetLngString(tbbMainWnd[(reinterpret_cast<LPTBNOTIFY>(lParam))->iItem].idCommand,tch,COUNTOF(tch));
+                StringCchCopyN((reinterpret_cast<LPTBNOTIFY>(lParam))->pszText, (reinterpret_cast<LPTBNOTIFY>(lParam))->cchText, tch, COUNTOF(tch));
+                CopyMemory(&(reinterpret_cast<LPTBNOTIFY>(lParam))->tbButton,&tbbMainWnd[(reinterpret_cast<LPTBNOTIFY>(lParam))->iItem],sizeof(TBBUTTON));
                 return TRUE;
             }
         }
@@ -3118,18 +3118,18 @@ LRESULT MsgNotify(HWND hwnd,WPARAM wParam,LPARAM lParam)
 
         case TBN_RESET: {
             int i;
-            int c = (int)SendMessage(hwndToolbar,TB_BUTTONCOUNT,0,0);
+            int c = static_cast<int>(SendMessage(hwndToolbar,TB_BUTTONCOUNT,0,0));
             for (i = 0; i < c; i++) {
                 SendMessage(hwndToolbar,TB_DELETEBUTTON,0,0);
             }
             if (Toolbar_SetButtons(hwndToolbar,IDT_HISTORY_BACK,L"1 2 3 4 5 0 8",tbbMainWnd,COUNTOF(tbbMainWnd)) == 0) {
-                SendMessage(hwndToolbar,TB_ADDBUTTONS,NUMINITIALTOOLS,(LPARAM)tbbMainWnd);
+                SendMessage(hwndToolbar,TB_ADDBUTTONS,NUMINITIALTOOLS,reinterpret_cast<LPARAM>(tbbMainWnd));
             }
             return(0);
         }
 
         case NM_CUSTOMDRAW: {
-            LPNMTBCUSTOMDRAW const lpNMTBCustomDraw = (LPNMTBCUSTOMDRAW)lParam;
+            LPNMTBCUSTOMDRAW const lpNMTBCustomDraw = reinterpret_cast<LPNMTBCUSTOMDRAW>(lParam);
             LRESULT res = CDRF_DODEFAULT;
             switch (lpNMTBCustomDraw->nmcd.dwDrawStage) {
             case CDDS_PREPAINT:
@@ -3159,12 +3159,12 @@ LRESULT MsgNotify(HWND hwnd,WPARAM wParam,LPARAM lParam)
         switch(pnmh->code) {
         case TTN_NEEDTEXT: {
             WCHAR tch[256] = { L'\0' };
-            if (((LPTOOLTIPTEXT)lParam)->uFlags & TTF_IDISHWND) {
-                PathCompactPathEx(((LPTOOLTIPTEXT)lParam)->szText, Settings.szCurDir,
-                                  COUNTOF(((LPTOOLTIPTEXT)lParam)->szText),0);
+            if ((reinterpret_cast<LPTOOLTIPTEXT>(lParam))->uFlags & TTF_IDISHWND) {
+                PathCompactPathEx((reinterpret_cast<LPTOOLTIPTEXT>(lParam))->szText, Settings.szCurDir,
+                                  COUNTOF((reinterpret_cast<LPTOOLTIPTEXT>(lParam))->szText),0);
             } else {
                 GetLngString((UINT)pnmh->idFrom,tch,COUNTOF(tch));
-                StringCchCopyN(((LPTOOLTIPTEXT)lParam)->szText, 80, tch, COUNTOF(tch));
+                StringCchCopyN((reinterpret_cast<LPTOOLTIPTEXT>(lParam))->szText, 80, tch, COUNTOF(tch));
             }
         }
         break;
@@ -3301,8 +3301,8 @@ void ParseCommandLine()
     // Good old console can also send args separated by Tabs
     StrTab2Space(lpCmdLine);
 
-    lp1 = (LPWSTR)LocalAlloc(LPTR,sizeof(WCHAR)*(lstrlen(lpCmdLine) + 1));
-    lp2 = (LPWSTR)LocalAlloc(LPTR,sizeof(WCHAR)*(lstrlen(lpCmdLine) + 1));
+    lp1 = static_cast<LPWSTR>(LocalAlloc(LPTR,sizeof(WCHAR)*(lstrlen(lpCmdLine) + 1)));
+    lp2 = static_cast<LPWSTR>(LocalAlloc(LPTR,sizeof(WCHAR)*(lstrlen(lpCmdLine) + 1)));
 
     // Start with 2nd argument
     ExtractFirstArgument(lpCmdLine, lp1, lp2);
@@ -3363,7 +3363,7 @@ void ParseCommandLine()
                         GlobalFree(lpFilterArg);
                     }
 
-                    lpFilterArg = (LPWSTR)GlobalAlloc(GPTR,sizeof(WCHAR)*(lstrlen(lp1)+1));
+                    lpFilterArg = static_cast<LPWSTR>(GlobalAlloc(GPTR,sizeof(WCHAR)*(lstrlen(lp1)+1)));
                     lstrcpy(lpFilterArg,lp1);
                 }
                 break;
@@ -3381,7 +3381,7 @@ void ParseCommandLine()
                 GlobalFree(lpPathArg);
             }
 
-            lpPathArg = (LPWSTR)GlobalAlloc(GPTR,sizeof(WCHAR)*(MAX_PATH+2));
+            lpPathArg = static_cast<LPWSTR>(GlobalAlloc(GPTR,sizeof(WCHAR)*(MAX_PATH+2)));
             lstrcpy(lpPathArg,lp1);
         }
 
@@ -3600,7 +3600,7 @@ BOOL CALLBACK EnumWndProc(HWND hwnd,LPARAM lParam) noexcept
 
         if (lstrcmpi(szClassName,WC_MINIPATH) == 0) {
 
-            *(HWND*)lParam = hwnd;
+            *reinterpret_cast<HWND*>(lParam) = hwnd;
 
             if (IsWindowEnabled(hwnd)) {
                 bContinue = FALSE;
@@ -3622,7 +3622,7 @@ BOOL ActivatePrevInst()
         return(FALSE);
     }
 
-    EnumWindows(EnumWndProc,(LPARAM)&hwnd);
+    EnumWindows(EnumWndProc,reinterpret_cast<LPARAM>(&hwnd));
 
     // Found a window
     if (hwnd != nullptr) {
@@ -3640,7 +3640,7 @@ BOOL ActivatePrevInst()
             SetForegroundWindow(hwnd);
 
             if (lpPathArg) {
-                ExpandEnvironmentStringsEx(lpPathArg,(DWORD)GlobalSize(lpPathArg)/sizeof(WCHAR));
+                ExpandEnvironmentStringsEx(lpPathArg,static_cast<DWORD>(GlobalSize(lpPathArg))/sizeof(WCHAR));
 
                 if (PathIsRelative(lpPathArg)) {
                     WCHAR tchTmp[MAX_PATH];
@@ -3649,11 +3649,11 @@ BOOL ActivatePrevInst()
                     lstrcpy(lpPathArg, tchTmp);
                 }
                 cds.dwData = DATA_MINIPATH_PATHARG;
-                cds.cbData = (DWORD)GlobalSize(lpPathArg);
+                cds.cbData = static_cast<DWORD>(GlobalSize(lpPathArg));
                 cds.lpData = lpPathArg;
 
                 // Send lpPathArg to previous instance
-                SendMessage(hwnd,WM_COPYDATA,(WPARAM)nullptr,(LPARAM)&cds);
+                SendMessage(hwnd,WM_COPYDATA,reinterpret_cast<WPARAM>(nullptr),reinterpret_cast<LPARAM>(&cds));
 
                 GlobalFree(lpPathArg);
             }
@@ -3698,7 +3698,7 @@ void ShowNotifyIcon(HWND hwnd,BOOL bAdd)
 {
     static HICON hIcon = nullptr;
     if (!hIcon) {
-        hIcon = (HICON)LoadImage(g_hInstance, MAKEINTRESOURCE(IDR_MAINWND), IMAGE_ICON, 16, 16, LR_DEFAULTCOLOR);
+        hIcon = static_cast<HICON>(LoadImage(g_hInstance, MAKEINTRESOURCE(IDR_MAINWND), IMAGE_ICON, 16, 16, LR_DEFAULTCOLOR));
     }
     NOTIFYICONDATA nid;
     ZeroMemory(&nid,sizeof(NOTIFYICONDATA));
@@ -3730,7 +3730,7 @@ BOOL CALLBACK EnumWndProc2(HWND hwnd,LPARAM lParam) noexcept
 
         if (lstrcmpi(szClassName,szGlobalWndClass) == 0) {
 
-            *(HWND*)lParam = hwnd;
+            *reinterpret_cast<HWND*>(lParam) = hwnd;
 
             if (IsWindowEnabled(hwnd)) {
                 bContinue = FALSE;
@@ -3755,8 +3755,8 @@ void LoadTargetParamsOnce(void)
         const WCHAR* const TargetApp_Section = L"Target Application";
 
         if (IniSectionGetInt(TargetApp_Section, L"UseTargetApplication", 0xFB) != 0xFB) {
-            eUseTargetApplication = (UseTargetApp)IniSectionGetInt(TargetApp_Section, L"UseTargetApplication", eUseTargetApplication);
-            eTargetApplicationMode = (TargetAppMode)IniSectionGetInt(TargetApp_Section, L"TargetApplicationMode", eTargetApplicationMode);
+            eUseTargetApplication = static_cast<UseTargetApp>(IniSectionGetInt(TargetApp_Section, L"UseTargetApplication", eUseTargetApplication));
+            eTargetApplicationMode = static_cast<TargetAppMode>(IniSectionGetInt(TargetApp_Section, L"TargetApplicationMode", eTargetApplicationMode));
             IniSectionGetString(TargetApp_Section, L"TargetApplicationPath", szTargetApplication, szTargetApplication, COUNTOF(szTargetApplication));
             IniSectionGetString(TargetApp_Section, L"TargetApplicationParams", szTargetApplicationParams, szTargetApplicationParams, COUNTOF(szTargetApplicationParams));
             IniSectionGetString(TargetApp_Section, L"TargetApplicationWndClass", szTargetApplicationWndClass, szTargetApplicationWndClass, COUNTOF(szTargetApplicationWndClass));
@@ -3796,7 +3796,7 @@ void LaunchTarget(LPCWSTR lpFileName,BOOL bOpenNew)
     LoadTargetParamsOnce();
 
     if ((eUseTargetApplication == UTA_DEFINE_TARGET) || ((eUseTargetApplication != UTA_UNDEFINED) && StrIsEmpty(szTargetApplication))) {
-        ThemedDialogBoxParam(g_hLngResContainer,MAKEINTRESOURCE(IDD_FINDTARGET),hwndMain,FindTargetDlgProc,(LPARAM)nullptr);
+        ThemedDialogBoxParam(g_hLngResContainer,MAKEINTRESOURCE(IDD_FINDTARGET),hwndMain,FindTargetDlgProc,reinterpret_cast<LPARAM>(nullptr));
         return;
     }
 
@@ -3804,7 +3804,7 @@ void LaunchTarget(LPCWSTR lpFileName,BOOL bOpenNew)
         lstrcpy(szGlobalWndClass,szTargetApplicationWndClass);
 
         if (!bOpenNew) { // hwnd == NULL
-            EnumWindows(EnumWndProc2,(LPARAM)&hwnd);
+            EnumWindows(EnumWndProc2,reinterpret_cast<LPARAM>(&hwnd));
         }
 
         // Found a window
@@ -3819,7 +3819,7 @@ void LaunchTarget(LPCWSTR lpFileName,BOOL bOpenNew)
 
             if (lpFileName) {
                 hDrop = CreateDropHandle(lpFileName);
-                PostMessage(hwnd,WM_DROPFILES,(WPARAM)hDrop,(LPARAM)0);
+                PostMessage(hwnd,WM_DROPFILES,reinterpret_cast<WPARAM>(hDrop),static_cast<LPARAM>(0));
             }
         } else { // Either no window or disabled - run target.exe
             WCHAR  szFile[MAX_PATH];
@@ -3850,7 +3850,7 @@ void LaunchTarget(LPCWSTR lpFileName,BOOL bOpenNew)
                     PathGetLnkPath(lpFileName,szTmp,COUNTOF(szTmp))) {
                 lpParam = szTmp;
             } else {
-                lpParam = (LPWSTR)lpFileName;
+                lpParam = const_cast<LPWSTR>(lpFileName);
             }
 
             //if (Is32bitExe(szTargetApplication))
@@ -3908,7 +3908,7 @@ void LaunchTarget(LPCWSTR lpFileName,BOOL bOpenNew)
                     PathGetLnkPath(lpFileName,szTmp,COUNTOF(szTmp))) {
                 lpParam = szTmp;
             } else {
-                lpParam = (LPWSTR)lpFileName;
+                lpParam = const_cast<LPWSTR>(lpFileName);
             }
 
             //if (Is32bitExe(szTargetApplication))
@@ -3995,7 +3995,7 @@ void SnapToTarget(HWND hwnd)
     }
 
     hwnd2 = nullptr;
-    EnumWindows(EnumWndProc2,(LPARAM)&hwnd2);
+    EnumWindows(EnumWndProc2,reinterpret_cast<LPARAM>(&hwnd2));
 
     // Found a window
     if (hwnd2 != nullptr) {

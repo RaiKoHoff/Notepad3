@@ -405,7 +405,7 @@ BOOL _resample(BYTE *ibuf, LONG iw, LONG ih, BYTE *obuf, LONG ow, LONG oh, PFN_F
     ob = reinterpret_cast<DWORD *>(obuf);
 
     if (ow == iw && oh == ih) { /* Aame size, no resampling */
-        CopyMemory(ob, ib, (size_t)iw * (size_t)ih * sizeof(COLORREF));
+        CopyMemory(ob, ib, static_cast<size_t>(iw) * static_cast<size_t>(ih) * sizeof(COLORREF));
         return TRUE;
     }
 

@@ -624,7 +624,7 @@ void BackgroundWorker_Start(BackgroundWorker* worker, _beginthreadex_proc_type r
     if (worker && IS_VALID_HANDLE(worker->eventCancel) && !IS_VALID_HANDLE(worker->workerThread) &&
         ResetEvent(worker->eventCancel)) {
         uintptr_t const thread = _beginthreadex(nullptr, 0, routine, property, 0, nullptr); // MT(d) static
-        worker->workerThread = thread ? (HANDLE)thread : INVALID_HANDLE_VALUE;
+        worker->workerThread = thread ? static_cast<HANDLE>(thread) : INVALID_HANDLE_VALUE;
     }
 }
 
@@ -1768,7 +1768,7 @@ UINT CodePageFromCharSet(const UINT uCharSet)
 UINT CharSetFromCodePage(const UINT uCodePage)
 {
     CHARSETINFO ci;
-    if (TranslateCharsetInfo((DWORD*)(UINT_PTR)uCodePage, &ci, TCI_SRCCODEPAGE)) {
+    if (TranslateCharsetInfo(static_cast<DWORD*>(static_cast<UINT_PTR>(uCodePage)), &ci, TCI_SRCCODEPAGE)) {
         return(ci.ciCharset);  // corresponds to SCI: SC_CHARSET_XXX
     }
     return(ANSI_CHARSET);
@@ -2219,8 +2219,8 @@ ptrdiff_t WideCharToMultiByteEx(
     BOOL bIsDefCharUse = FALSE;
 
     while ((inBufCnt > 0LL) || (inBufCnt == -1LL)) {
-        int const cnt = (inBufCnt > maxBufSize) ? (int)maxBufSize : ((inBufCnt > 0LL) ? (int)inBufCnt : -1);
-        int const siz = (outBufSiz > (ptrdiff_t)INT_MAX) ? INT_MAX : (int)outBufSiz;
+        int const cnt = (inBufCnt > maxBufSize) ? static_cast<int>(maxBufSize) : ((inBufCnt > 0LL) ? static_cast<int>(inBufCnt) : -1);
+        int const siz = (outBufSiz > static_cast<ptrdiff_t>(INT_MAX)) ? INT_MAX : static_cast<int>(outBufSiz);
 
         int const bytes = WideCharToMultiByte(CodePage, dwFlags, inPtr, cnt, outPtr, siz, lpDefaultChar, lpUsedDefaultChar);
         if (bytes <= 0) {
@@ -2231,17 +2231,17 @@ ptrdiff_t WideCharToMultiByteEx(
             bIsDefCharUse = TRUE;
         }
 
-        int const usedWChr = (inBufCnt > maxBufSize) ? (outPtr ? MultiByteToWideChar(CodePage, dwFlags, outPtr, bytes, nullptr, 0) : 0) : (int)inBufCnt;
+        int const usedWChr = (inBufCnt > maxBufSize) ? (outPtr ? MultiByteToWideChar(CodePage, dwFlags, outPtr, bytes, nullptr, 0) : 0) : static_cast<int>(inBufCnt);
 
-        bytesConv += (ptrdiff_t)bytes;
+        bytesConv += static_cast<ptrdiff_t>(bytes);
         if (outPtr) {
-            outPtr += (ptrdiff_t)bytes;
-            outBufSiz -= (ptrdiff_t)bytes;
+            outPtr += static_cast<ptrdiff_t>(bytes);
+            outBufSiz -= static_cast<ptrdiff_t>(bytes);
         }
         if (inBufCnt > 0LL) {
-            inBufCnt -= (ptrdiff_t)usedWChr;
+            inBufCnt -= static_cast<ptrdiff_t>(usedWChr);
         }
-        inPtr += (ptrdiff_t)usedWChr;
+        inPtr += static_cast<ptrdiff_t>(usedWChr);
     }
 
     if (lpUsedDefaultChar) {
@@ -2275,28 +2275,28 @@ ptrdiff_t MultiByteToWideCharEx(
     static ptrdiff_t const maxBufSize = (INT_MAX - 1);
 
     while ((inBufSiz > 0LL) || (inPtr && (*inPtr != '\0'))) {
-        int const siz = (inBufSiz > maxBufSize) ? (int)maxBufSize : ((inBufSiz > 0LL) ? (int)inBufSiz : -1);
-        int const cnt = (outBufCnt > (ptrdiff_t)INT_MAX) ? INT_MAX : (int)outBufCnt;
+        int const siz = (inBufSiz > maxBufSize) ? static_cast<int>(maxBufSize) : ((inBufSiz > 0LL) ? static_cast<int>(inBufSiz) : -1);
+        int const cnt = (outBufCnt > static_cast<ptrdiff_t>(INT_MAX)) ? INT_MAX : static_cast<int>(outBufCnt);
 
         int const wchars = MultiByteToWideChar(CodePage, dwFlags, inPtr, siz, outPtr, cnt);
         if (wchars <= 0) {
             break;
         }
 
-        int const usedMBC = (inBufSiz > maxBufSize) ? (outPtr ? WideCharToMultiByte(CodePage, dwFlags, outPtr, wchars, nullptr, 0, nullptr, nullptr) : 0) : (int)inBufSiz;
+        int const usedMBC = (inBufSiz > maxBufSize) ? (outPtr ? WideCharToMultiByte(CodePage, dwFlags, outPtr, wchars, nullptr, 0, nullptr, nullptr) : 0) : static_cast<int>(inBufSiz);
 
-        wcharConv += (ptrdiff_t)wchars;
+        wcharConv += static_cast<ptrdiff_t>(wchars);
         if (outPtr) {
-            outPtr += (ptrdiff_t)wchars;
-            outBufCnt -= (ptrdiff_t)wchars;
+            outPtr += static_cast<ptrdiff_t>(wchars);
+            outBufCnt -= static_cast<ptrdiff_t>(wchars);
         }
         if (inBufSiz > 0LL) {
-            inBufSiz -= (ptrdiff_t)usedMBC;
+            inBufSiz -= static_cast<ptrdiff_t>(usedMBC);
             if (inBufSiz <= 0LL) {
                 inPtr = &strgEnd;
             }
         } else {
-            inPtr += (ptrdiff_t)usedMBC;
+            inPtr += static_cast<ptrdiff_t>(usedMBC);
         }
     }
     return wcharConv;
@@ -2401,7 +2401,7 @@ size_t ReadVectorFromString(LPCWSTR wchStrg, int iVector[], size_t iCount, int i
     // ensure single spaces only
     const WCHAR *p = StrStr(wchTmpBuff, L"  ");
     while (p) {
-        MoveMemory((WCHAR*)p, (WCHAR*)p + 1, (StringCchLen(p,0) + 1) * sizeof(WCHAR));
+        MoveMemory(const_cast<WCHAR*>(p), const_cast<WCHAR*>(p) + 1, (StringCchLen(p,0) + 1) * sizeof(WCHAR));
         p = StrStr(wchTmpBuff, L"  ");  // next
     }
     // separate values

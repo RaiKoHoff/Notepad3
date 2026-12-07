@@ -1759,7 +1759,7 @@ bool EditSaveFile(
             LPWSTR const lpDataWide = static_cast<LPWSTR>(AllocMem((cbData+1+bomoffset) * 2, HEAP_ZERO_MEMORY));
             if (lpDataWide) {
                 if (bom) {
-                    CopyMemory((char*)lpDataWide, bom, bomoffset * 2);
+                    CopyMemory(reinterpret_cast<char*>(lpDataWide), bom, bomoffset * 2);
                     bomoffset = 1;
                 }
                 ptrdiff_t const cbDataWide = bomoffset +
@@ -1937,10 +1937,10 @@ void EditInvertCase(HWND hwnd)
             bool bChanged = false;
             for (int i = 0; i < cchTextW; i++) {
                 if (IsCharUpperW(pszTextW[i])) {
-                    pszTextW[i] = LOWORD(CharLowerW((LPWSTR)(LONG_PTR)MAKELONG(pszTextW[i], 0)));
+                    pszTextW[i] = LOWORD(CharLowerW(reinterpret_cast<LPWSTR>(static_cast<LONG_PTR>(MAKELONG(pszTextW[i], 0)))));
                     bChanged = true;
                 } else if (IsCharLowerW(pszTextW[i])) {
-                    pszTextW[i] = LOWORD(CharUpperW((LPWSTR)(LONG_PTR)MAKELONG(pszTextW[i], 0)));
+                    pszTextW[i] = LOWORD(CharUpperW(reinterpret_cast<LPWSTR>(static_cast<LONG_PTR>(MAKELONG(pszTextW[i], 0)))));
                     bChanged = true;
                 }
             }
@@ -2093,13 +2093,13 @@ void EditSentenceCase(HWND hwnd)
                     if (IsCharAlphaNumericW(pszTextW[i])) {
                         if (bNewSentence) {
                             if (IsCharLowerW(pszTextW[i])) {
-                                pszTextW[i] = LOWORD(CharUpperW((LPWSTR)(LONG_PTR)MAKELONG(pszTextW[i], 0)));
+                                pszTextW[i] = LOWORD(CharUpperW(reinterpret_cast<LPWSTR>(static_cast<LONG_PTR>(MAKELONG(pszTextW[i], 0)))));
                                 bChanged = true;
                             }
                             bNewSentence = false;
                         } else {
                             if (IsCharUpperW(pszTextW[i])) {
-                                pszTextW[i] = LOWORD(CharLowerW((LPWSTR)(LONG_PTR)MAKELONG(pszTextW[i], 0)));
+                                pszTextW[i] = LOWORD(CharLowerW(reinterpret_cast<LPWSTR>(static_cast<LONG_PTR>(MAKELONG(pszTextW[i], 0)))));
                                 bChanged = true;
                             }
                         }

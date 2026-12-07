@@ -740,9 +740,9 @@ int Style_RgbAlpha(int rgbFore, int rgbBack, int alpha)
 {
     alpha = clampi(alpha, SC_ALPHA_TRANSPARENT, SC_ALPHA_OPAQUE);
     return static_cast<int>(RGB(
-               (0xFF - alpha) * (int)GetRValue(rgbBack) / 0xFF + alpha * (int)GetRValue(rgbFore) / 0xFF,
-               (0xFF - alpha) * (int)GetGValue(rgbBack) / 0xFF + alpha * (int)GetGValue(rgbFore) / 0xFF,
-               (0xFF - alpha) * (int)GetBValue(rgbBack) / 0xFF + alpha * (int)GetBValue(rgbFore) / 0xFF));
+               (0xFF - alpha) * static_cast<int>(GetRValue(rgbBack)) / 0xFF + alpha * static_cast<int>(GetRValue(rgbFore)) / 0xFF,
+               (0xFF - alpha) * static_cast<int>(GetGValue(rgbBack)) / 0xFF + alpha * static_cast<int>(GetGValue(rgbFore)) / 0xFF,
+               (0xFF - alpha) * static_cast<int>(GetBValue(rgbBack)) / 0xFF + alpha * static_cast<int>(GetBValue(rgbFore)) / 0xFF));
 }
 
 
@@ -753,7 +753,7 @@ int Style_RgbAlpha(int rgbFore, int rgbBack, int alpha)
 static void _PrepareThemeFilter(std::wstring& filter)
 {
     filter.assign(EXTENSIONS_FILTER_BUFFER + 1, L'\0');
-    GetLngString(IDS_MUI_FILTER_INI, filter.data(), (int)filter.size());
+    GetLngString(IDS_MUI_FILTER_INI, filter.data(), static_cast<int>(filter.size()));
     PrepareFilterStr(filter.data());
 }
 
@@ -3986,7 +3986,7 @@ bool Style_StrGetColor(LPCWSTR lpszStyle, COLOR_LAYER layer, COLORALPHAREF* rgba
         *rgbaOrig = color;
     }
     if (bFGLayer && UseDarkMode()) {
-        color = AxRGB(GetAValue(color), ContrastColor(ARGB_TO_COLREF(color), ((float)Settings.DarkModeHiglightContrast / 100.0f)));
+        color = AxRGB(GetAValue(color), ContrastColor(ARGB_TO_COLREF(color), (static_cast<float>(Settings.DarkModeHiglightContrast) / 100.0f)));
     }
     if (rgba) {
         *rgba = color;
@@ -4502,7 +4502,7 @@ bool Style_SelectFont(HWND hwnd, LPWSTR lpszStyle, int cchStyle, LPCWSTR sLexerN
         }
         // HACK: to get the full font name instead of font family name
         // [see: Style_FontDialogHook() WM_INITDIALOG]
-        cf.lCustData = (LPARAM)nullptr;
+        cf.lCustData = static_cast<LPARAM>(nullptr);
         ChooseFont(&cf);
     } else {
         if (!ChooseFont(&cf) || StrIsEmpty(lf.lfFaceName)) {
@@ -5155,8 +5155,8 @@ INT_PTR CALLBACK Style_CustomizeSchemesDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
 
         UINT const flagIconSize = (dpi >= LargeIconDPI()) ? SHGFI_LARGEICON : SHGFI_SMALLICON;
         TreeView_SetImageList(hwndTV,
-                              (HIMAGELIST)SHGetFileInfoW(L"C:\\", FILE_ATTRIBUTE_DIRECTORY, &shfi, sizeof(SHFILEINFO),
-                                      flagIconSize | SHGFI_SYSICONINDEX | SHGFI_USEFILEATTRIBUTES),
+                              reinterpret_cast<HIMAGELIST>(SHGetFileInfoW(L"C:\\", FILE_ATTRIBUTE_DIRECTORY, &shfi, sizeof(SHFILEINFO),
+                                      flagIconSize | SHGFI_SYSICONINDEX | SHGFI_USEFILEATTRIBUTES)),
                               TVSIL_NORMAL);
 
         int const found = _GetLexerIndex(s_pLexCurrent);
@@ -5238,8 +5238,8 @@ INT_PTR CALLBACK Style_CustomizeSchemesDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
         SHFILEINFO shfi = { 0 };
         UINT const flagIconSize = (dpi >= LargeIconDPI()) ? SHGFI_LARGEICON : SHGFI_SMALLICON;
         TreeView_SetImageList(hwndTV,
-                              (HIMAGELIST)SHGetFileInfoW(L"C:\\", FILE_ATTRIBUTE_DIRECTORY, &shfi, sizeof(SHFILEINFO),
-                                      flagIconSize | SHGFI_SYSICONINDEX | SHGFI_USEFILEATTRIBUTES),
+                              reinterpret_cast<HIMAGELIST>(SHGetFileInfoW(L"C:\\", FILE_ATTRIBUTE_DIRECTORY, &shfi, sizeof(SHFILEINFO),
+                                      flagIconSize | SHGFI_SYSICONINDEX | SHGFI_USEFILEATTRIBUTES)),
                               TVSIL_NORMAL);
 
         // Set title font
@@ -5839,13 +5839,13 @@ INT_PTR CALLBACK Style_SelectLexerDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPAR
 
         UINT const flagIconSize = (dpi >= LargeIconDPI()) ? SHGFI_LARGEICON : SHGFI_SMALLICON;
         ListView_SetImageList(hwndLV,
-                              (HIMAGELIST)SHGetFileInfo(L"C:\\",FILE_ATTRIBUTE_DIRECTORY,
-                                      &shfi, sizeof(SHFILEINFO), flagIconSize | SHGFI_SYSICONINDEX | SHGFI_USEFILEATTRIBUTES),
+                              reinterpret_cast<HIMAGELIST>(SHGetFileInfo(L"C:\\",FILE_ATTRIBUTE_DIRECTORY,
+                                      &shfi, sizeof(SHFILEINFO), flagIconSize | SHGFI_SYSICONINDEX | SHGFI_USEFILEATTRIBUTES)),
                               LVSIL_SMALL);
 
         ListView_SetImageList(hwndLV,
-                              (HIMAGELIST)SHGetFileInfo(L"C:\\",FILE_ATTRIBUTE_DIRECTORY,
-                                      &shfi,sizeof(SHFILEINFO), SHGFI_LARGEICON | SHGFI_SYSICONINDEX | SHGFI_USEFILEATTRIBUTES),
+                              reinterpret_cast<HIMAGELIST>(SHGetFileInfo(L"C:\\",FILE_ATTRIBUTE_DIRECTORY,
+                                      &shfi,sizeof(SHFILEINFO), SHGFI_LARGEICON | SHGFI_SYSICONINDEX | SHGFI_USEFILEATTRIBUTES)),
                               LVSIL_NORMAL);
 
         WCHAR emptyColumnText[] = L"";
@@ -5900,8 +5900,8 @@ INT_PTR CALLBACK Style_SelectLexerDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPAR
         SHFILEINFO shfi = { 0 };
         UINT const flagIconSize = (dpi >= LargeIconDPI()) ? SHGFI_LARGEICON : SHGFI_SMALLICON;
         ListView_SetImageList(hwndLV,
-            (HIMAGELIST)SHGetFileInfo(L"C:\\", FILE_ATTRIBUTE_DIRECTORY,
-                &shfi, sizeof(SHFILEINFO), flagIconSize | SHGFI_SYSICONINDEX | SHGFI_USEFILEATTRIBUTES),
+            reinterpret_cast<HIMAGELIST>(SHGetFileInfo(L"C:\\", FILE_ATTRIBUTE_DIRECTORY,
+                &shfi, sizeof(SHFILEINFO), flagIconSize | SHGFI_SYSICONINDEX | SHGFI_USEFILEATTRIBUTES)),
             LVSIL_SMALL);
     }
         return TRUE;

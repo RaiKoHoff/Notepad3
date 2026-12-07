@@ -67,7 +67,7 @@ BOOL GetDirectory(HWND hwndParent,int iTitle,LPWSTR pszFolder,LPCWSTR pszBase,BO
     IFileOpenDialog *pfd = nullptr;
     HRESULT hr = CoCreateInstance(
         CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER,
-        IID_IFileOpenDialog, (void **)&pfd);
+        IID_IFileOpenDialog, reinterpret_cast<void **>(&pfd));
     if (FAILED(hr)) {
         return FALSE;
     }
@@ -80,7 +80,7 @@ BOOL GetDirectory(HWND hwndParent,int iTitle,LPWSTR pszFolder,LPCWSTR pszBase,BO
 
     IShellItem *psiDir = nullptr;
     if (SUCCEEDED(SHCreateItemFromParsingName(szBase, nullptr,
-            IID_IShellItem, (void **)&psiDir))) {
+            IID_IShellItem, reinterpret_cast<void **>(&psiDir)))) {
         pfd->SetFolder(psiDir);
         psiDir->Release();
     }
@@ -128,7 +128,7 @@ BOOL GetDirectory2(HWND hwndParent,int iTitle,LPWSTR pszFolder,const KNOWNFOLDER
     IFileOpenDialog *pfd = nullptr;
     HRESULT hr = CoCreateInstance(
         CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER,
-        IID_IFileOpenDialog, (void **)&pfd);
+        IID_IFileOpenDialog, reinterpret_cast<void **>(&pfd));
     if (FAILED(hr)) {
         return FALSE;
     }
@@ -141,7 +141,7 @@ BOOL GetDirectory2(HWND hwndParent,int iTitle,LPWSTR pszFolder,const KNOWNFOLDER
 
     IShellItem *psiDir = nullptr;
     if (SUCCEEDED(SHCreateItemFromParsingName(szBasePath, nullptr,
-            IID_IShellItem, (void **)&psiDir))) {
+            IID_IShellItem, reinterpret_cast<void **>(&psiDir)))) {
         pfd->SetFolder(psiDir);
         psiDir->Release();
     }
@@ -182,7 +182,7 @@ INT_PTR CALLBACK RunDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) noe
 
     case WM_INITDIALOG: {
         if (g_hDlgIconSmall) {
-            SendMessage(hwnd, WM_SETICON, ICON_SMALL, (LPARAM)g_hDlgIconSmall);
+            SendMessage(hwnd, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(g_hDlgIconSmall));
         }
 
         MakeBitmapButton(hwnd,IDC_SEARCHEXE,g_hInstance,IDB_OPEN);
@@ -231,7 +231,7 @@ INT_PTR CALLBACK RunDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) noe
             IFileOpenDialog *pfd = nullptr;
             HRESULT hr = CoCreateInstance(
                 CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER,
-                IID_IFileOpenDialog, (void **)&pfd);
+                IID_IFileOpenDialog, reinterpret_cast<void **>(&pfd));
             if (SUCCEEDED(hr)) {
                 DWORD dwOptions = 0;
                 pfd->GetOptions(&dwOptions);
@@ -255,7 +255,7 @@ INT_PTR CALLBACK RunDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) noe
                     ++filterCount;
                 }
                 if (filterCount > 0) {
-                    pfd->SetFileTypes((UINT)filterCount, filterSpec);
+                    pfd->SetFileTypes(static_cast<UINT>(filterCount), filterSpec);
                 }
 
                 if (szFile[0]) {
@@ -339,7 +339,7 @@ INT_PTR CALLBACK RunDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) noe
 
                     else
                         PostMessage(hwnd,WM_NEXTDLGCTL,
-                                    (WPARAM)(GetDlgItem(hwnd,IDC_COMMANDLINE)),1);
+                                    reinterpret_cast<WPARAM>(GetDlgItem(hwnd,IDC_COMMANDLINE)),1);
                 }
             }
         }
@@ -414,7 +414,7 @@ INT_PTR CALLBACK GotoDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) no
         SetWindowPos(hwnd,nullptr,0,0,Settings.cxGotoDlg,mmiPtMaxY,SWP_NOZORDER|SWP_NOMOVE);
 
         if (g_hDlgIconSmall) {
-            SendMessage(hwnd, WM_SETICON, ICON_SMALL, (LPARAM)g_hDlgIconSmall);
+            SendMessage(hwnd, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(g_hDlgIconSmall));
         }
 
         GetMenuString(GetSystemMenu(GetParent(hwnd),FALSE),SC_SIZE,tch,COUNTOF(tch),MF_BYCOMMAND);
@@ -433,13 +433,13 @@ INT_PTR CALLBACK GotoDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) no
 
         for (int i = 0; i < HISTORY_ITEMS; i++) {
             if (g_mHistory.psz[i]) {
-                int iItem = (int)SendDlgItemMessage(hwnd,IDC_GOTO,
-                                                    CB_FINDSTRINGEXACT,(WPARAM)-1,(LPARAM)g_mHistory.psz[i]);
+                int iItem = static_cast<int>(SendDlgItemMessage(hwnd,IDC_GOTO,
+                                                    CB_FINDSTRINGEXACT,static_cast<WPARAM>(-1),reinterpret_cast<LPARAM>(g_mHistory.psz[i])));
                 if (iItem != LB_ERR) {
                     SendDlgItemMessage(hwnd,IDC_GOTO,CB_DELETESTRING,iItem,0);
                 }
                 SendDlgItemMessage(hwnd,IDC_GOTO,CB_INSERTSTRING,0,
-                                   (LPARAM)g_mHistory.psz[i]);
+                                   reinterpret_cast<LPARAM>(g_mHistory.psz[i]));
             }
         }
 
@@ -471,22 +471,22 @@ INT_PTR CALLBACK GotoDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) no
         cyClient = HIWORD(lParam);
 
         GetWindowRect(GetDlgItem(hwnd,IDC_RESIZEGRIP),&rc);
-        MapWindowPoints(nullptr,hwnd,(LPPOINT)&rc,2);
+        MapWindowPoints(nullptr,hwnd,reinterpret_cast<LPPOINT>(&rc),2);
         SetWindowPos(GetDlgItem(hwnd,IDC_RESIZEGRIP),nullptr,rc.left+dxClient,rc.top+dyClient,0,0,SWP_NOZORDER|SWP_NOSIZE);
         InvalidateRect(GetDlgItem(hwnd,IDC_RESIZEGRIP),nullptr,TRUE);
 
         GetWindowRect(GetDlgItem(hwnd,IDOK),&rc);
-        MapWindowPoints(nullptr,hwnd,(LPPOINT)&rc,2);
+        MapWindowPoints(nullptr,hwnd,reinterpret_cast<LPPOINT>(&rc),2);
         SetWindowPos(GetDlgItem(hwnd,IDOK),nullptr,rc.left+dxClient,rc.top+dyClient,0,0,SWP_NOZORDER|SWP_NOSIZE);
         InvalidateRect(GetDlgItem(hwnd,IDOK),nullptr,TRUE);
 
         GetWindowRect(GetDlgItem(hwnd,IDCANCEL),&rc);
-        MapWindowPoints(nullptr,hwnd,(LPPOINT)&rc,2);
+        MapWindowPoints(nullptr,hwnd,reinterpret_cast<LPPOINT>(&rc),2);
         SetWindowPos(GetDlgItem(hwnd,IDCANCEL),nullptr,rc.left+dxClient,rc.top+dyClient,0,0,SWP_NOZORDER|SWP_NOSIZE);
         InvalidateRect(GetDlgItem(hwnd,IDCANCEL),nullptr,TRUE);
 
         GetWindowRect(GetDlgItem(hwnd,IDC_GOTO),&rc);
-        MapWindowPoints(nullptr,hwnd,(LPPOINT)&rc,2);
+        MapWindowPoints(nullptr,hwnd,reinterpret_cast<LPPOINT>(&rc),2);
         SetWindowPos(GetDlgItem(hwnd,IDC_GOTO),nullptr,0,0,rc.right-rc.left+dxClient,rc.bottom-rc.top,SWP_NOZORDER|SWP_NOMOVE);
         InvalidateRect(GetDlgItem(hwnd,IDC_GOTO),nullptr,TRUE);
     }
@@ -494,7 +494,7 @@ INT_PTR CALLBACK GotoDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) no
 
 
     case WM_DPICHANGED: {
-        const RECT* rect = (RECT*)lParam;
+        const RECT* rect = reinterpret_cast<RECT*>(lParam);
         SetWindowPos(hwnd, nullptr, rect->left, rect->top, rect->right - rect->left, rect->bottom - rect->top, SWP_NOZORDER | SWP_NOACTIVATE);
         RedrawWindow(hwnd, nullptr, nullptr, RDW_FRAME | RDW_INVALIDATE | RDW_ERASE | RDW_INTERNALPAINT | RDW_ALLCHILDREN | RDW_UPDATENOW);
     }
@@ -502,7 +502,7 @@ INT_PTR CALLBACK GotoDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) no
 
 
     case WM_GETMINMAXINFO: {
-        LPMINMAXINFO lpmmi = (LPMINMAXINFO)lParam;
+        LPMINMAXINFO lpmmi = reinterpret_cast<LPMINMAXINFO>(lParam);
         lpmmi->ptMinTrackSize.x = mmiPtMinX;
         lpmmi->ptMinTrackSize.y = mmiPtMaxY;
         lpmmi->ptMaxTrackSize.y = mmiPtMaxY;
@@ -521,7 +521,7 @@ INT_PTR CALLBACK GotoDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) no
 
             if (HIWORD(wParam) == CBN_CLOSEUP) {
                 LONG lSelEnd = 0;
-                SendDlgItemMessage(hwnd,IDC_GOTO,CB_GETEDITSEL,0,(LPARAM)&lSelEnd);
+                SendDlgItemMessage(hwnd,IDC_GOTO,CB_GETEDITSEL,0,reinterpret_cast<LPARAM>(&lSelEnd));
                 SendDlgItemMessage(hwnd,IDC_GOTO,CB_SETEDITSEL,0,MAKELPARAM(lSelEnd,lSelEnd));
             }
             break;
@@ -583,7 +583,7 @@ INT_PTR CALLBACK AboutDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) n
         LOGFONT lf;
 
         if (g_hDlgIconSmall) {
-            SendMessage(hwnd, WM_SETICON, ICON_SMALL, (LPARAM)g_hDlgIconSmall);
+            SendMessage(hwnd, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(g_hDlgIconSmall));
         }
 
         SetDlgItemText(hwnd,IDC_VERSION,VERSION_FILEVERSION_LONG);
@@ -594,15 +594,15 @@ INT_PTR CALLBACK AboutDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) n
             DeleteObject(hFontTitle);
         }
 
-        if (nullptr == (hFontTitle = (HFONT)SendDlgItemMessage(hwnd, IDC_VERSION, WM_GETFONT, 0, 0))) {
-            hFontTitle = (HFONT)GetStockObject(DEFAULT_GUI_FONT);
+        if (nullptr == (hFontTitle = reinterpret_cast<HFONT>(SendDlgItemMessage(hwnd, IDC_VERSION, WM_GETFONT, 0, 0)))) {
+            hFontTitle = static_cast<HFONT>(GetStockObject(DEFAULT_GUI_FONT));
         }
         GetObject(hFontTitle,sizeof(LOGFONT),&lf);
         lf.lfWeight = FW_BOLD;
         lf.lfWidth = 8;
         lf.lfHeight = 22;
         hFontTitle = CreateFontIndirect(&lf);
-        SendDlgItemMessage(hwnd,IDC_VERSION,WM_SETFONT,(WPARAM)hFontTitle,TRUE);
+        SendDlgItemMessage(hwnd,IDC_VERSION,WM_SETFONT,reinterpret_cast<WPARAM>(hFontTitle),TRUE);
 
         WCHAR wch[256];
         if (GetDlgItem(hwnd,IDC_WEBPAGE) == nullptr) {
@@ -631,7 +631,7 @@ INT_PTR CALLBACK AboutDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) n
 
 
     case WM_NOTIFY: {
-        LPNMHDR pnmhdr = (LPNMHDR)lParam;
+        LPNMHDR pnmhdr = reinterpret_cast<LPNMHDR>(lParam);
         switch (pnmhdr->code) {
 
         case NM_CLICK:
@@ -676,7 +676,7 @@ INT_PTR CALLBACK GeneralPageProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam
     case WM_INITDIALOG:
 
         if (g_hDlgIconSmall) {
-            SendMessage(hwnd, WM_SETICON, ICON_SMALL, (LPARAM)g_hDlgIconSmall);
+            SendMessage(hwnd, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(g_hDlgIconSmall));
         }
 
         if (StrIsNotEmpty(g_wchIniFile)) {
@@ -719,7 +719,7 @@ INT_PTR CALLBACK GeneralPageProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam
 
     case WM_NOTIFY:
 
-        switch (((LPNMHDR)lParam)->code) {
+        switch ((reinterpret_cast<LPNMHDR>(lParam))->code) {
 
         case PSN_APPLY:
 
@@ -797,7 +797,7 @@ INT_PTR CALLBACK AdvancedPageProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lPara
     case WM_INITDIALOG:
 
         if (g_hDlgIconSmall) {
-            SendMessage(hwnd, WM_SETICON, ICON_SMALL, (LPARAM)g_hDlgIconSmall);
+            SendMessage(hwnd, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(g_hDlgIconSmall));
         }
 
         if (Settings.bClearReadOnly) {
@@ -872,7 +872,7 @@ INT_PTR CALLBACK AdvancedPageProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lPara
 
     case WM_NOTIFY:
 
-        switch (((LPNMHDR)lParam)->code) {
+        switch ((reinterpret_cast<LPNMHDR>(lParam))->code) {
 
         case PSN_APPLY:
 
@@ -958,7 +958,7 @@ INT_PTR CALLBACK ItemsPageProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) 
     case WM_INITDIALOG:
 
         if (g_hDlgIconSmall) {
-            SendMessage(hwnd, WM_SETICON, ICON_SMALL, (LPARAM)g_hDlgIconSmall);
+            SendMessage(hwnd, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(g_hDlgIconSmall));
         }
 
         m_bDefCrNoFilt = Settings.bDefCrNoFilt;
@@ -1070,7 +1070,7 @@ INT_PTR CALLBACK ItemsPageProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) 
 
     case WM_NOTIFY:
 
-        switch (((LPNMHDR)lParam)->code) {
+        switch ((reinterpret_cast<LPNMHDR>(lParam))->code) {
 
         case PSN_APPLY:
 
@@ -1088,12 +1088,12 @@ INT_PTR CALLBACK ItemsPageProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) 
 
     case WM_CTLCOLORSTATIC:
 
-        if (!m_bDefCrNoFilt && GetDlgCtrlID((HWND)lParam) == IDC_COLOR_SAMP1) {
-            return(LRESULT)m_hbrNoFilt;
+        if (!m_bDefCrNoFilt && GetDlgCtrlID(reinterpret_cast<HWND>(lParam)) == IDC_COLOR_SAMP1) {
+            return reinterpret_cast<LRESULT>(m_hbrNoFilt);
         }
 
-        else if (!m_bDefCrFilter && GetDlgCtrlID((HWND)lParam) == IDC_COLOR_SAMP2) {
-            return(LRESULT)m_hbrFilter;
+        else if (!m_bDefCrFilter && GetDlgCtrlID(reinterpret_cast<HWND>(lParam)) == IDC_COLOR_SAMP2) {
+            return reinterpret_cast<LRESULT>(m_hbrFilter);
         }
 
         else {
@@ -1122,7 +1122,7 @@ INT_PTR CALLBACK ProgPageProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) n
         WCHAR tch[MAX_PATH];
 
         if (g_hDlgIconSmall) {
-            SendMessage(hwnd, WM_SETICON, ICON_SMALL, (LPARAM)g_hDlgIconSmall);
+            SendMessage(hwnd, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(g_hDlgIconSmall));
         }
 
         MakeBitmapButton(hwnd,IDC_BROWSE_Q,g_hInstance,IDB_OPEN);
@@ -1172,7 +1172,7 @@ INT_PTR CALLBACK ProgPageProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) n
             IFileOpenDialog *pfd = nullptr;
             HRESULT hr = CoCreateInstance(
                 CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER,
-                IID_IFileOpenDialog, (void **)&pfd);
+                IID_IFileOpenDialog, reinterpret_cast<void **>(&pfd));
             if (SUCCEEDED(hr)) {
                 DWORD dwOptions = 0;
                 pfd->GetOptions(&dwOptions);
@@ -1196,7 +1196,7 @@ INT_PTR CALLBACK ProgPageProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) n
                     ++filterCount;
                 }
                 if (filterCount > 0) {
-                    pfd->SetFileTypes((UINT)filterCount, filterSpec);
+                    pfd->SetFileTypes(static_cast<UINT>(filterCount), filterSpec);
                 }
 
                 if (szFile[0]) {
@@ -1250,7 +1250,7 @@ INT_PTR CALLBACK ProgPageProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) n
 
     case WM_NOTIFY:
 
-        switch (((LPNMHDR)lParam)->code) {
+        switch ((reinterpret_cast<LPNMHDR>(lParam))->code) {
 
         case PSN_APPLY: {
 
@@ -1340,16 +1340,16 @@ INT_PTR OptionsPropSheet(HWND hwnd,HINSTANCE hInstance)
     INT_PTR nResult = PropertySheet(&psh);
 
     if (psp[0].pResource) {
-        LocalFree((HLOCAL)psp[0].pResource);
+        LocalFree(const_cast<DLGTEMPLATE*>(psp[0].pResource));
     }
     if (psp[1].pResource) {
-        LocalFree((HLOCAL)psp[1].pResource);
+        LocalFree(const_cast<DLGTEMPLATE*>(psp[1].pResource));
     }
     if (psp[2].pResource) {
-        LocalFree((HLOCAL)psp[2].pResource);
+        LocalFree(const_cast<DLGTEMPLATE*>(psp[2].pResource));
     }
     if (psp[3].pResource) {
-        LocalFree((HLOCAL)psp[3].pResource);
+        LocalFree(const_cast<DLGTEMPLATE*>(psp[3].pResource));
     }
 
     // Apply the results
@@ -1426,7 +1426,7 @@ INT_PTR CALLBACK GetFilterDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lPara
 
     case WM_INITDIALOG: {
         if (g_hDlgIconSmall) {
-            SendMessage(hwnd, WM_SETICON, ICON_SMALL, (LPARAM)g_hDlgIconSmall);
+            SendMessage(hwnd, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(g_hDlgIconSmall));
         }
 
         MakeBitmapButton(hwnd,IDC_BROWSEFILTER,nullptr,OBM_COMBO);
@@ -1499,7 +1499,7 @@ INT_PTR CALLBACK GetFilterDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lPara
             DestroyMenu(s_hMenu);
             s_hMenu = nullptr;
 
-            PostMessage(hwnd,WM_NEXTDLGCTL,(WPARAM)(GetDlgItem(hwnd,IDC_FILTER)),1);
+            PostMessage(hwnd,WM_NEXTDLGCTL,reinterpret_cast<WPARAM>(GetDlgItem(hwnd,IDC_FILTER)),1);
         }
         break;
 
@@ -1580,11 +1580,11 @@ INT_PTR CALLBACK RenameFileDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lPar
         LPFILEOPDLGDATA lpfod;
 
     case WM_INITDIALOG:
-        lpfod = (LPFILEOPDLGDATA)lParam;
-        SetWindowLongPtr(hwnd,DWLP_USER,(LONG_PTR)lpfod);
+        lpfod = reinterpret_cast<LPFILEOPDLGDATA>(lParam);
+        SetWindowLongPtr(hwnd,DWLP_USER,reinterpret_cast<LONG_PTR>(lpfod));
 
         if (g_hDlgIconSmall) {
-            SendMessage(hwnd, WM_SETICON, ICON_SMALL, (LPARAM)g_hDlgIconSmall);
+            SendMessage(hwnd, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(g_hDlgIconSmall));
         }
 
         SetDlgItemText(hwnd,IDC_OLDNAME,lpfod->szSource);
@@ -1610,7 +1610,7 @@ INT_PTR CALLBACK RenameFileDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lPar
             if (!SendDlgItemMessage(hwnd,IDC_NEWNAME,EM_GETMODIFY,0,0)) {
                 EndDialog(hwnd,IDCANCEL);
             } else {
-                lpfod = (LPFILEOPDLGDATA)(LONG_PTR)GetWindowLongPtr(hwnd,DWLP_USER);
+                lpfod = reinterpret_cast<LPFILEOPDLGDATA>(static_cast<LONG_PTR>(GetWindowLongPtr(hwnd,DWLP_USER)));
                 GetDlgItemText(hwnd,IDC_NEWNAME,lpfod->szDestination,
                                COUNTOF(lpfod->szDestination)-1);
                 EndDialog(hwnd,IDOK);
@@ -1657,7 +1657,7 @@ BOOL RenameFileDlg(HWND hwnd)
         return FALSE;
     }
 
-    if (IDOK == ThemedDialogBoxParam(g_hLngResContainer,MAKEINTRESOURCE(IDD_RENAME),hwnd,RenameFileDlgProc,(LPARAM)&fod)) {
+    if (IDOK == ThemedDialogBoxParam(g_hLngResContainer,MAKEINTRESOURCE(IDD_RENAME),hwnd,RenameFileDlgProc,reinterpret_cast<LPARAM>(&fod))) {
         ZeroMemory(&shfos,sizeof(SHFILEOPSTRUCT));
         shfos.hwnd = hwnd;
         shfos.wFunc = FO_RENAME;
@@ -1739,7 +1739,7 @@ INT_PTR CALLBACK CopyMoveDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam
         SetWindowPos(hwnd,nullptr,0,0,Settings.cxCopyMoveDlg,mmiPtMaxY,SWP_NOZORDER|SWP_NOMOVE);
 
         if (g_hDlgIconSmall) {
-            SendMessage(hwnd, WM_SETICON, ICON_SMALL, (LPARAM)g_hDlgIconSmall);
+            SendMessage(hwnd, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(g_hDlgIconSmall));
         }
 
         GetMenuString(GetSystemMenu(GetParent(hwnd),FALSE),SC_SIZE,tch,COUNTOF(tch),MF_BYCOMMAND);
@@ -1755,8 +1755,8 @@ INT_PTR CALLBACK CopyMoveDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam
 
         MakeBitmapButton(hwnd,IDC_BROWSEDESTINATION,g_hInstance,IDB_OPEN);
 
-        lpfod = (LPFILEOPDLGDATA)lParam;
-        SetWindowLongPtr(hwnd,DWLP_USER,(LONG_PTR)lpfod);
+        lpfod = reinterpret_cast<LPFILEOPDLGDATA>(lParam);
+        SetWindowLongPtr(hwnd,DWLP_USER,reinterpret_cast<LONG_PTR>(lpfod));
 
         MRU_LoadToCombobox(GetDlgItem(hwnd,IDC_DESTINATION),L"Copy/Move MRU");
         SendDlgItemMessage(hwnd,IDC_DESTINATION,CB_SETCURSEL,0,0);
@@ -1801,46 +1801,46 @@ INT_PTR CALLBACK CopyMoveDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam
         cyClient = HIWORD(lParam);
 
         GetWindowRect(GetDlgItem(hwnd,IDC_RESIZEGRIP2),&rc);
-        MapWindowPoints(nullptr,hwnd,(LPPOINT)&rc,2);
+        MapWindowPoints(nullptr,hwnd,reinterpret_cast<LPPOINT>(&rc),2);
         SetWindowPos(GetDlgItem(hwnd,IDC_RESIZEGRIP2),nullptr,rc.left+dxClient,rc.top+dyClient,0,0,SWP_NOZORDER|SWP_NOSIZE);
         InvalidateRect(GetDlgItem(hwnd,IDC_RESIZEGRIP2),nullptr,TRUE);
 
         GetWindowRect(GetDlgItem(hwnd,IDOK),&rc);
-        MapWindowPoints(nullptr,hwnd,(LPPOINT)&rc,2);
+        MapWindowPoints(nullptr,hwnd,reinterpret_cast<LPPOINT>(&rc),2);
         SetWindowPos(GetDlgItem(hwnd,IDOK),nullptr,rc.left+dxClient,rc.top+dyClient,0,0,SWP_NOZORDER|SWP_NOSIZE);
         InvalidateRect(GetDlgItem(hwnd,IDOK),nullptr,TRUE);
 
         GetWindowRect(GetDlgItem(hwnd,IDCANCEL),&rc);
-        MapWindowPoints(nullptr,hwnd,(LPPOINT)&rc,2);
+        MapWindowPoints(nullptr,hwnd,reinterpret_cast<LPPOINT>(&rc),2);
         SetWindowPos(GetDlgItem(hwnd,IDCANCEL),nullptr,rc.left+dxClient,rc.top+dyClient,0,0,SWP_NOZORDER|SWP_NOSIZE);
         InvalidateRect(GetDlgItem(hwnd,IDCANCEL),nullptr,TRUE);
 
         GetWindowRect(GetDlgItem(hwnd,IDC_SOURCE),&rc);
-        MapWindowPoints(nullptr,hwnd,(LPPOINT)&rc,2);
+        MapWindowPoints(nullptr,hwnd,reinterpret_cast<LPPOINT>(&rc),2);
         SetWindowPos(GetDlgItem(hwnd,IDC_SOURCE),nullptr,0,0,rc.right-rc.left+dxClient,rc.bottom-rc.top,SWP_NOZORDER|SWP_NOMOVE);
         InvalidateRect(GetDlgItem(hwnd,IDC_SOURCE),nullptr,TRUE);
 
         GetWindowRect(GetDlgItem(hwnd,IDC_DESTINATION),&rc);
-        MapWindowPoints(nullptr,hwnd,(LPPOINT)&rc,2);
+        MapWindowPoints(nullptr,hwnd,reinterpret_cast<LPPOINT>(&rc),2);
         SetWindowPos(GetDlgItem(hwnd,IDC_DESTINATION),nullptr,0,0,rc.right-rc.left+dxClient,rc.bottom-rc.top,SWP_NOZORDER|SWP_NOMOVE);
         InvalidateRect(GetDlgItem(hwnd,IDC_DESTINATION),nullptr,TRUE);
 
         GetWindowRect(GetDlgItem(hwnd,IDC_BROWSEDESTINATION),&rc);
-        MapWindowPoints(nullptr,hwnd,(LPPOINT)&rc,2);
+        MapWindowPoints(nullptr,hwnd,reinterpret_cast<LPPOINT>(&rc),2);
         SetWindowPos(GetDlgItem(hwnd,IDC_BROWSEDESTINATION),nullptr,rc.left+dxClient,rc.top,0,0,SWP_NOZORDER|SWP_NOSIZE);
         InvalidateRect(GetDlgItem(hwnd,IDC_BROWSEDESTINATION),nullptr,TRUE);
     }
     return TRUE;
 
     case WM_DPICHANGED: {
-        const RECT* rect = (RECT*)lParam;
+        const RECT* rect = reinterpret_cast<RECT*>(lParam);
         SetWindowPos(hwnd, nullptr, rect->left, rect->top, rect->right - rect->left, rect->bottom - rect->top, SWP_NOZORDER | SWP_NOACTIVATE);
         RedrawWindow(hwnd, nullptr, nullptr, RDW_FRAME | RDW_INVALIDATE | RDW_ERASE | RDW_INTERNALPAINT | RDW_ALLCHILDREN | RDW_UPDATENOW);
     }
     return TRUE;
 
     case WM_GETMINMAXINFO: {
-        LPMINMAXINFO lpmmi = (LPMINMAXINFO)lParam;
+        LPMINMAXINFO lpmmi = reinterpret_cast<LPMINMAXINFO>(lParam);
         lpmmi->ptMinTrackSize.x = mmiPtMinX;
         lpmmi->ptMinTrackSize.y = mmiPtMaxY;
         lpmmi->ptMaxTrackSize.y = mmiPtMaxY;
@@ -1874,7 +1874,7 @@ INT_PTR CALLBACK CopyMoveDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam
         case IDOK:
 
             /*text*/
-            lpfod = (LPFILEOPDLGDATA)GetWindowLongPtr(hwnd,DWLP_USER);
+            lpfod = reinterpret_cast<LPFILEOPDLGDATA>(GetWindowLongPtr(hwnd,DWLP_USER));
             if (GetDlgItemText(hwnd,IDC_DESTINATION,lpfod->szDestination,
                                COUNTOF(lpfod->szDestination)-1)) {
 
@@ -1934,7 +1934,7 @@ BOOL CopyMoveDlg(HWND hwnd,UINT *wFunc)
         return FALSE;
     }
 
-    if (IDOK == ThemedDialogBoxParam(g_hLngResContainer,MAKEINTRESOURCE(IDD_COPYMOVE),hwnd,CopyMoveDlgProc,(LPARAM)&fod)) {
+    if (IDOK == ThemedDialogBoxParam(g_hLngResContainer,MAKEINTRESOURCE(IDD_COPYMOVE),hwnd,CopyMoveDlgProc,reinterpret_cast<LPARAM>(&fod))) {
         ZeroMemory(&shfos,sizeof(SHFILEOPSTRUCT));
         shfos.hwnd = hwnd;
         shfos.wFunc = fod.wFunc;
@@ -2006,7 +2006,7 @@ INT_PTR CALLBACK OpenWithDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam
         RECT rc;
         WCHAR tch[MAX_PATH];
         int cGrip;
-        LVCOLUMN lvc = { LVCF_FMT|LVCF_TEXT, LVCFMT_LEFT, 0, (LPWSTR)L"", -1, 0, 0, 0 };
+        LVCOLUMN lvc = { LVCF_FMT|LVCF_TEXT, LVCFMT_LEFT, 0, const_cast<LPWSTR>(L""), -1, 0, 0, 0 };
 
         GetClientRect(hwnd,&rc);
         cxClient = rc.right - rc.left;
@@ -2030,7 +2030,7 @@ INT_PTR CALLBACK OpenWithDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam
         SetWindowPos(hwnd,nullptr,0,0,Settings.cxOpenWithDlg,Settings.cyOpenWithDlg,SWP_NOZORDER|SWP_NOMOVE);
 
         if (g_hDlgIconSmall) {
-            SendMessage(hwnd, WM_SETICON, ICON_SMALL, (LPARAM)g_hDlgIconSmall);
+            SendMessage(hwnd, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(g_hDlgIconSmall));
         }
 
         GetMenuString(GetSystemMenu(GetParent(hwnd),FALSE),SC_SIZE,tch,COUNTOF(tch),MF_BYCOMMAND);
@@ -2044,7 +2044,7 @@ INT_PTR CALLBACK OpenWithDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam
         SetWindowPos(GetDlgItem(hwnd,IDC_RESIZEGRIP3),nullptr,cxClient-cGrip,
                      cyClient-cGrip,cGrip,cGrip,SWP_NOZORDER);
 
-        SetWindowLongPtr(hwnd,DWLP_USER,(LONG_PTR)lParam);
+        SetWindowLongPtr(hwnd,DWLP_USER,static_cast<LONG_PTR>(lParam));
 
         //SetExplorerTheme(GetDlgItem(hwnd,IDC_OPENWITHDIR));
         ListView_SetExtendedListViewStyle(GetDlgItem(hwnd,IDC_OPENWITHDIR),/*LVS_EX_FULLROWSELECT|*/LVS_EX_DOUBLEBUFFER|LVS_EX_LABELTIP);
@@ -2083,47 +2083,47 @@ INT_PTR CALLBACK OpenWithDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam
         cyClient = HIWORD(lParam);
 
         GetWindowRect(GetDlgItem(hwnd,IDC_RESIZEGRIP3),&rc);
-        MapWindowPoints(nullptr,hwnd,(LPPOINT)&rc,2);
+        MapWindowPoints(nullptr,hwnd,reinterpret_cast<LPPOINT>(&rc),2);
         SetWindowPos(GetDlgItem(hwnd,IDC_RESIZEGRIP3),nullptr,rc.left+dxClient,rc.top+dyClient,0,0,SWP_NOZORDER|SWP_NOSIZE);
         InvalidateRect(GetDlgItem(hwnd,IDC_RESIZEGRIP3),nullptr,TRUE);
 
         GetWindowRect(GetDlgItem(hwnd,IDOK),&rc);
-        MapWindowPoints(nullptr,hwnd,(LPPOINT)&rc,2);
+        MapWindowPoints(nullptr,hwnd,reinterpret_cast<LPPOINT>(&rc),2);
         SetWindowPos(GetDlgItem(hwnd,IDOK),nullptr,rc.left+dxClient,rc.top+dyClient,0,0,SWP_NOZORDER|SWP_NOSIZE);
         InvalidateRect(GetDlgItem(hwnd,IDOK),nullptr,TRUE);
 
         GetWindowRect(GetDlgItem(hwnd,IDCANCEL),&rc);
-        MapWindowPoints(nullptr,hwnd,(LPPOINT)&rc,2);
+        MapWindowPoints(nullptr,hwnd,reinterpret_cast<LPPOINT>(&rc),2);
         SetWindowPos(GetDlgItem(hwnd,IDCANCEL),nullptr,rc.left+dxClient,rc.top+dyClient,0,0,SWP_NOZORDER|SWP_NOSIZE);
         InvalidateRect(GetDlgItem(hwnd,IDCANCEL),nullptr,TRUE);
 
         GetWindowRect(GetDlgItem(hwnd,IDC_OPENWITHDIR),&rc);
-        MapWindowPoints(nullptr,hwnd,(LPPOINT)&rc,2);
+        MapWindowPoints(nullptr,hwnd,reinterpret_cast<LPPOINT>(&rc),2);
         SetWindowPos(GetDlgItem(hwnd,IDC_OPENWITHDIR),nullptr,0,0,rc.right-rc.left+dxClient,rc.bottom-rc.top+dyClient,SWP_NOZORDER|SWP_NOMOVE);
         InvalidateRect(GetDlgItem(hwnd,IDC_OPENWITHDIR),nullptr,TRUE);
 
         GetWindowRect(GetDlgItem(hwnd,IDC_GETOPENWITHDIR),&rc);
-        MapWindowPoints(nullptr,hwnd,(LPPOINT)&rc,2);
+        MapWindowPoints(nullptr,hwnd,reinterpret_cast<LPPOINT>(&rc),2);
         SetWindowPos(GetDlgItem(hwnd,IDC_GETOPENWITHDIR),nullptr,rc.left,rc.top+dyClient,0,0,SWP_NOZORDER|SWP_NOSIZE);
         ListView_SetColumnWidth(GetDlgItem(hwnd,IDC_OPENWITHDIR),0,LVSCW_AUTOSIZE_USEHEADER);
         InvalidateRect(GetDlgItem(hwnd,IDC_OPENWITHDIR),nullptr,TRUE);
 
         GetWindowRect(GetDlgItem(hwnd,IDC_OPENWITHDESCR),&rc);
-        MapWindowPoints(nullptr,hwnd,(LPPOINT)&rc,2);
+        MapWindowPoints(nullptr,hwnd,reinterpret_cast<LPPOINT>(&rc),2);
         SetWindowPos(GetDlgItem(hwnd,IDC_OPENWITHDESCR),nullptr,rc.left,rc.top+dyClient,0,0,SWP_NOZORDER|SWP_NOSIZE);
         InvalidateRect(GetDlgItem(hwnd,IDC_OPENWITHDESCR),nullptr,TRUE);
     }
     return TRUE;
 
     case WM_DPICHANGED: {
-        const RECT* rect = (RECT*)lParam;
+        const RECT* rect = reinterpret_cast<RECT*>(lParam);
         SetWindowPos(hwnd, nullptr, rect->left, rect->top, rect->right - rect->left, rect->bottom - rect->top, SWP_NOZORDER | SWP_NOACTIVATE);
         RedrawWindow(hwnd, nullptr, nullptr, RDW_FRAME | RDW_INVALIDATE | RDW_ERASE | RDW_INTERNALPAINT | RDW_ALLCHILDREN | RDW_UPDATENOW);
     }
     return TRUE;
 
     case WM_GETMINMAXINFO: {
-        LPMINMAXINFO lpmmi = (LPMINMAXINFO)lParam;
+        LPMINMAXINFO lpmmi = reinterpret_cast<LPMINMAXINFO>(lParam);
         lpmmi->ptMinTrackSize.x = mmiPtMinX;
         lpmmi->ptMinTrackSize.y = mmiPtMaxY;
         //lpmmi->ptMaxTrackSize.y = mmiPtMaxY;
@@ -2132,7 +2132,7 @@ INT_PTR CALLBACK OpenWithDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam
 
 
     case WM_NOTIFY: {
-        LPNMHDR pnmh = (LPNMHDR)lParam;
+        LPNMHDR pnmh = reinterpret_cast<LPNMHDR>(lParam);
 
         if (pnmh->idFrom == IDC_OPENWITHDIR) {
             switch(pnmh->code) {
@@ -2145,7 +2145,7 @@ INT_PTR CALLBACK OpenWithDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam
                 break;
 
             case LVN_ITEMCHANGED: {
-                NM_LISTVIEW *pnmlv = (NM_LISTVIEW*)lParam;
+                NM_LISTVIEW *pnmlv = reinterpret_cast<NM_LISTVIEW*>(lParam);
                 EnableWindow(GetDlgItem(hwnd,IDOK),(pnmlv->uNewState & LVIS_SELECTED));
             }
             break;
@@ -2172,13 +2172,13 @@ INT_PTR CALLBACK OpenWithDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam
                 ListView_EnsureVisible(GetDlgItem(hwnd,IDC_OPENWITHDIR),0,FALSE);
                 ListView_SetItemState(GetDlgItem(hwnd,IDC_OPENWITHDIR),0,LVIS_FOCUSED,LVIS_FOCUSED);
             }
-            PostMessage(hwnd,WM_NEXTDLGCTL,(WPARAM)(GetDlgItem(hwnd,IDC_OPENWITHDIR)),1);
+            PostMessage(hwnd,WM_NEXTDLGCTL,reinterpret_cast<WPARAM>(GetDlgItem(hwnd,IDC_OPENWITHDIR)),1);
         }
         break;
 
 
         case IDOK: {
-            LPDLITEM lpdli = (LPDLITEM)GetWindowLongPtr(hwnd,DWLP_USER);
+            LPDLITEM lpdli = reinterpret_cast<LPDLITEM>(GetWindowLongPtr(hwnd,DWLP_USER));
             lpdli->mask = DLI_FILENAME | DLI_TYPE;
             lpdli->ntype = DLE_NONE;
             DirList_GetItem(GetDlgItem(hwnd,IDC_OPENWITHDIR),(-1),lpdli);
@@ -2218,7 +2218,7 @@ BOOL OpenWithDlg(HWND hwnd,LPDLITEM lpdliParam)
     DLITEM dliOpenWith;
     dliOpenWith.mask = DLI_FILENAME;
 
-    if (IDOK == ThemedDialogBoxParam(g_hLngResContainer,MAKEINTRESOURCE(IDD_OPENWITH),hwnd,OpenWithDlgProc,(LPARAM)&dliOpenWith)) {
+    if (IDOK == ThemedDialogBoxParam(g_hLngResContainer,MAKEINTRESOURCE(IDD_OPENWITH),hwnd,OpenWithDlgProc,reinterpret_cast<LPARAM>(&dliOpenWith))) {
 
         WCHAR szDestination[MAX_PATH+4];
         ZeroMemory(szDestination,sizeof(WCHAR)*COUNTOF(szDestination));
@@ -2299,11 +2299,11 @@ INT_PTR CALLBACK NewDirDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) 
         LPFILEOPDLGDATA lpfod;
 
     case WM_INITDIALOG:
-        lpfod = (LPFILEOPDLGDATA)lParam;
-        SetWindowLongPtr(hwnd,DWLP_USER,(LONG_PTR)lpfod);
+        lpfod = reinterpret_cast<LPFILEOPDLGDATA>(lParam);
+        SetWindowLongPtr(hwnd,DWLP_USER,reinterpret_cast<LONG_PTR>(lpfod));
 
         if (g_hDlgIconSmall) {
-            SendMessage(hwnd, WM_SETICON, ICON_SMALL, (LPARAM)g_hDlgIconSmall);
+            SendMessage(hwnd, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(g_hDlgIconSmall));
         }
 
         SendDlgItemMessage(hwnd,IDC_NEWDIR,EM_LIMITTEXT,MAX_PATH-1,0);
@@ -2323,7 +2323,7 @@ INT_PTR CALLBACK NewDirDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) 
 
 
         case IDOK:
-            lpfod = (LPFILEOPDLGDATA)GetWindowLongPtr(hwnd,DWLP_USER);
+            lpfod = reinterpret_cast<LPFILEOPDLGDATA>(GetWindowLongPtr(hwnd,DWLP_USER));
             GetDlgItemText(hwnd,IDC_NEWDIR,lpfod->szDestination,
                            COUNTOF(lpfod->szDestination)-1);
             EndDialog(hwnd,IDOK);
@@ -2355,7 +2355,7 @@ BOOL NewDirDlg(HWND hwnd,LPWSTR pszNewDir)
 
     FILEOPDLGDATA fod;
 
-    if (IDOK == ThemedDialogBoxParam(g_hLngResContainer,MAKEINTRESOURCE(IDD_NEWDIR),hwnd,NewDirDlgProc,(LPARAM)&fod)) {
+    if (IDOK == ThemedDialogBoxParam(g_hLngResContainer,MAKEINTRESOURCE(IDD_NEWDIR),hwnd,NewDirDlgProc,reinterpret_cast<LPARAM>(&fod))) {
         StringCchCopy(pszNewDir, MAX_PATH, fod.szDestination);
 
         return TRUE;
@@ -2387,13 +2387,13 @@ INT_PTR CALLBACK FindWinDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
     switch(umsg) {
 
     case WM_INITDIALOG:
-        pTargetWndClassBuf = (WCHAR*)lParam;
+        pTargetWndClassBuf = reinterpret_cast<WCHAR*>(lParam);
         hIconCross1 = LoadIcon(g_hInstance,MAKEINTRESOURCE(IDI_CROSS1));
         hIconCross2 = LoadIcon(g_hInstance,MAKEINTRESOURCE(IDI_CROSS2));
         hCursorCross = LoadCursor(g_hInstance,MAKEINTRESOURCE(IDC_CROSSHAIR));
 
         if (g_hDlgIconSmall) {
-            SendMessage(hwnd, WM_SETICON, ICON_SMALL, (LPARAM)g_hDlgIconSmall);
+            SendMessage(hwnd, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(g_hDlgIconSmall));
         }
 
         CenterDlgInParent(hwnd);
@@ -2413,7 +2413,7 @@ INT_PTR CALLBACK FindWinDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
             SetCapture(hwnd);
             bHasCapture = TRUE;
             SetCursor(hCursorCross);
-            SendDlgItemMessage(hwnd,IDC_CROSSCURSOR,STM_SETICON,(WPARAM)hIconCross2,0);
+            SendDlgItemMessage(hwnd,IDC_CROSSCURSOR,STM_SETICON,reinterpret_cast<WPARAM>(hIconCross2),0);
         }
     }
     break;
@@ -2422,13 +2422,13 @@ INT_PTR CALLBACK FindWinDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
         WCHAR tch[256];
 
         SetCursor(LoadCursor(nullptr,IDC_ARROW));
-        SendDlgItemMessage(hwnd,IDC_CROSSCURSOR,STM_SETICON,(WPARAM)hIconCross1,0);
+        SendDlgItemMessage(hwnd,IDC_CROSSCURSOR,STM_SETICON,reinterpret_cast<WPARAM>(hIconCross1),0);
         ReleaseCapture();
         bHasCapture = FALSE;
 
         EnableWindow(GetDlgItem(hwnd,IDOK),GetDlgItemText(hwnd,IDC_WINCLASS,tch,COUNTOF(tch)));
         if (IsWindowEnabled(GetDlgItem(hwnd,IDOK))) {
-            PostMessage(hwnd,WM_NEXTDLGCTL,(WPARAM)(GetDlgItem(hwnd,IDOK)),1);
+            PostMessage(hwnd,WM_NEXTDLGCTL,reinterpret_cast<WPARAM>(GetDlgItem(hwnd,IDOK)),1);
         }
 
         //if (GetDlgItemText(hwnd,IDC_WINMODULE,tch,COUNTOF(tch)))
@@ -2551,11 +2551,11 @@ INT_PTR CALLBACK FindTargetDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lPar
         ti.cbSize   = sizeof(TOOLINFO);
         ti.uFlags   = TTF_IDISHWND | TTF_SUBCLASS;
         ti.hwnd     = hwnd;
-        ti.uId      = (UINT_PTR)GetDlgItem(hwnd,IDC_BROWSE);
+        ti.uId      = reinterpret_cast<UINT_PTR>(GetDlgItem(hwnd,IDC_BROWSE));
         ti.hinst    = g_hInstance;
-        ti.lpszText = (LPWSTR)IDS_SEARCHEXE;
+        ti.lpszText = reinterpret_cast<LPWSTR>(IDS_SEARCHEXE);
 
-        if (!SendMessage(hwndToolTip,TTM_ADDTOOL,0,(LPARAM)&ti)) {
+        if (!SendMessage(hwndToolTip,TTM_ADDTOOL,0,reinterpret_cast<LPARAM>(&ti))) {
             DestroyWindow(hwndToolTip);
         }
 
@@ -2575,7 +2575,7 @@ INT_PTR CALLBACK FindTargetDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lPar
         //  DestroyWindow(hwndToolTip);
 
         if (g_hDlgIconSmall) {
-            SendMessage(hwnd, WM_SETICON, ICON_SMALL, (LPARAM)g_hDlgIconSmall);
+            SendMessage(hwnd, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(g_hDlgIconSmall));
         }
 
         // Bitmap für den Browse-Button
@@ -2651,7 +2651,7 @@ INT_PTR CALLBACK FindTargetDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lPar
             IFileOpenDialog *pfd = nullptr;
             HRESULT hr = CoCreateInstance(
                 CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER,
-                IID_IFileOpenDialog, (void **)&pfd);
+                IID_IFileOpenDialog, reinterpret_cast<void **>(&pfd));
             if (SUCCEEDED(hr)) {
                 DWORD dwOptions = 0;
                 pfd->GetOptions(&dwOptions);
@@ -2675,7 +2675,7 @@ INT_PTR CALLBACK FindTargetDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lPar
                     ++filterCount;
                 }
                 if (filterCount > 0) {
-                    pfd->SetFileTypes((UINT)filterCount, filterSpec);
+                    pfd->SetFileTypes(static_cast<UINT>(filterCount), filterSpec);
                 }
 
                 if (szFile[0]) {
@@ -2769,7 +2769,7 @@ INT_PTR CALLBACK FindTargetDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lPar
             ShowWindow(hwnd, SW_HIDE);
             ShowWindow(hwndMain, SW_HIDE);
 
-            ThemedDialogBoxParam(g_hLngResContainer, MAKEINTRESOURCE(IDD_FINDWIN), hwnd, FindWinDlgProc, (LPARAM)szTargetWndClass);
+            ThemedDialogBoxParam(g_hLngResContainer, MAKEINTRESOURCE(IDD_FINDWIN), hwnd, FindWinDlgProc, reinterpret_cast<LPARAM>(szTargetWndClass));
 
             ShowWindow(hwndMain, SW_SHOWNORMAL);
             ShowWindow(hwnd, SW_SHOWNORMAL);
@@ -2951,18 +2951,18 @@ DWORD MsgBoxLastError(LPCWSTR lpszMessage, DWORD dwErrID)
         nullptr,
         dwErrID,
         langID,
-        (LPTSTR)&lpMsgBuf,
+        reinterpret_cast<LPTSTR>(&lpMsgBuf),
         0, nullptr);
 
     if (lpMsgBuf) {
         // Display the error message and exit the process
-        size_t const len = wcslen((LPCWSTR)lpMsgBuf) + wcslen(lpszMessage) + 80;
+        size_t const len = wcslen(static_cast<LPCWSTR>(lpMsgBuf)) + wcslen(lpszMessage) + 80;
 
-        LPWSTR lpDisplayBuf = (LPWSTR)LocalAlloc(LPTR, len * sizeof(WCHAR));
+        LPWSTR lpDisplayBuf = static_cast<LPWSTR>(LocalAlloc(LPTR, len * sizeof(WCHAR)));
 
         if (lpDisplayBuf) {
             StringCchPrintf(lpDisplayBuf, len, L"Error: '%s' failed with error id %d:\n%s.\n",
-                            lpszMessage, dwErrID, (LPCWSTR)lpMsgBuf);
+                            lpszMessage, dwErrID, static_cast<LPCWSTR>(lpMsgBuf));
 
             // center message box to main
             HWND focus = GetFocus();

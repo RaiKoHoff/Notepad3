@@ -468,7 +468,7 @@ static inline void popCheckStackHead(LPCSTR fctname)
         return;
     }
     --s_iOpenStackDepth;
-    assert((s_iOpenStackDepth >= (int)COUNTOF(s_OpenStackNames)) || (StrCmpA(fctname, s_OpenStackNames[s_iOpenStackDepth]) == 0));
+    assert((s_iOpenStackDepth >= static_cast<int>(COUNTOF(s_OpenStackNames))) || (StrCmpA(fctname, s_OpenStackNames[s_iOpenStackDepth]) == 0));
 }
 
 bool CloseSettingsFile(LPCSTR fctname, bool bSaveSettings)

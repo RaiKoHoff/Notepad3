@@ -251,12 +251,12 @@ inline int SetModeBtnFaceColor(const HDC hdc, const BOOL bDarkMode)
 
 inline COLORREF GetModeBkColor(const BOOL bDarkMode)
 {
-    return bDarkMode ? rgbDarkBkgColorRef : (COLORREF)GetSysColor(COLOR_WINDOW);
+    return bDarkMode ? rgbDarkBkgColorRef : static_cast<COLORREF>(GetSysColor(COLOR_WINDOW));
 }
 
 inline COLORREF GetModeBtnfaceColor(const BOOL bDarkMode)
 {
-    return bDarkMode ? rgbDarkBtnFcColorRef : (COLORREF)GetSysColor(COLOR_BTNFACE);
+    return bDarkMode ? rgbDarkBtnFcColorRef : static_cast<COLORREF>(GetSysColor(COLOR_BTNFACE));
 }
 
 
@@ -267,7 +267,7 @@ inline int SetModeTextColor(const HDC hdc, const BOOL bDarkMode)
 
 inline COLORREF GetModeTextColor(const BOOL bDarkMode)
 {
-    return bDarkMode ? rgbDarkTxtColorRef : (COLORREF)GetSysColor(COLOR_BTNTEXT);
+    return bDarkMode ? rgbDarkTxtColorRef : static_cast<COLORREF>(GetSysColor(COLOR_BTNTEXT));
 }
 
 extern HBRUSH  g_hbrDarkModeBkgBrush;
@@ -282,7 +282,7 @@ inline INT_PTR SetDarkModeCtlColors(const HDC hdc)
     //~RECT rc;
     //~GetWindowRect(WindowFromDC(hdc), &rc);
     //~DrawEdge(hdc, &rc, EDGE_RAISED, BF_FLAT | BF_MONO);
-    return (INT_PTR)g_hbrDarkModeBkgBrush;
+    return reinterpret_cast<INT_PTR>(g_hbrDarkModeBkgBrush);
 }
 
 #endif

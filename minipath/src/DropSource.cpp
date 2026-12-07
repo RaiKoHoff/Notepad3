@@ -87,7 +87,7 @@ STDMETHODIMP CDropSource::GiveFeedback(DWORD dwEffect) noexcept
 
 LPDROPSOURCE CreateDropSource(void)
 {
-    return ((LPDROPSOURCE) new CDropSource);
+    return (static_cast<LPDROPSOURCE>(new CDropSource));
 }
 
 // End of DropSource.cpp

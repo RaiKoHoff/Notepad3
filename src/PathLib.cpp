@@ -1529,10 +1529,10 @@ bool Path_GetLnkPathText(LPCWSTR link, std::wstring* target)
     IShellLink* psl = nullptr;
     if (SUCCEEDED(CoCreateInstance(CLSID_ShellLink, nullptr,
             CLSCTX_INPROC_SERVER,
-            IID_IShellLink, (void**)&psl))) {
+            IID_IShellLink, reinterpret_cast<void**>(&psl)))) {
 
         IPersistFile* ppf = nullptr;
-        if (SUCCEEDED(psl->QueryInterface(IID_IPersistFile, (void**)&ppf))) {
+        if (SUCCEEDED(psl->QueryInterface(IID_IPersistFile, reinterpret_cast<void**>(&ppf)))) {
 
             if (SUCCEEDED(ppf->Load(link, STGM_READ))) {
                 std::wstring result(PATHLONG_MAX_CCH, L'\0');
@@ -1634,10 +1634,10 @@ bool Path_CreateFavLnkPath(LPCWSTR lpszLinkName, LPCWSTR target, LPCWSTR directo
         IShellLink* psl = nullptr;
         if (SUCCEEDED(CoCreateInstance(CLSID_ShellLink, nullptr,
                 CLSCTX_INPROC_SERVER,
-                IID_IShellLink, (void**)&psl)))
+                IID_IShellLink, reinterpret_cast<void**>(&psl))))
         {
             IPersistFile* ppf = nullptr;
-            if (SUCCEEDED(psl->QueryInterface(IID_IPersistFile, (void**)&ppf)))
+            if (SUCCEEDED(psl->QueryInterface(IID_IPersistFile, reinterpret_cast<void**>(&ppf))))
             {
                 /*MultiByteToWideChar(CP_ACP,MB_PRECOMPOSED,tchLnkFileName,-1,wsz,MAX_PATH_EXPLICIT);*/
 
@@ -1681,7 +1681,7 @@ bool PTHAPI Path_CreateDeskLnk(LPCWSTR pszDocumentPath, LPCWSTR pszDescription)
         IShellLink* psl = nullptr;
         if (SUCCEEDED(CoCreateInstance(CLSID_ShellLink, nullptr,
                 CLSCTX_INPROC_SERVER,
-                IID_IShellLink, (void**)&psl))) {
+                IID_IShellLink, reinterpret_cast<void**>(&psl)))) {
 
             LPCWSTR const document = pszDocumentPath;
             std::wstring args = L"-n ";
@@ -1693,7 +1693,7 @@ bool PTHAPI Path_CreateDeskLnk(LPCWSTR pszDocumentPath, LPCWSTR pszDescription)
             std::wstring executable;
             IPersistFile* ppf = nullptr;
             if (Path_GetModuleFilePathText(executable) &&
-                SUCCEEDED(psl->QueryInterface(IID_IPersistFile, (void**)&ppf))) {
+                SUCCEEDED(psl->QueryInterface(IID_IPersistFile, reinterpret_cast<void**>(&ppf)))) {
                 if (SUCCEEDED(psl->SetPath(executable.c_str())) &&
                     SUCCEEDED(psl->SetArguments(args.c_str())) &&
                     SUCCEEDED(psl->SetDescription(pszDescription)) &&
@@ -1750,7 +1750,7 @@ static DWORD _PathBrowseDirectory(HWND hwndParent, LPCWSTR lpszTitle, LPCWSTR ba
     IShellItem *psiDir = nullptr;
     if (!initial.empty()) {
         if (SUCCEEDED(SHCreateItemFromParsingName(initial.c_str(), nullptr,
-                IID_IShellItem, (void **)&psiDir)) && psiDir) {
+                IID_IShellItem, reinterpret_cast<void **>(&psiDir))) && psiDir) {
             pfd->SetFolder(psiDir);
             psiDir->Release();
         }

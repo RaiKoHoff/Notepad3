@@ -692,21 +692,21 @@ void RedirectIOToConsole()
     SetConsoleScreenBufferSize(GetStdHandle(STD_OUTPUT_HANDLE), coninfo.dwSize);
 
     // redirect unbuffered STDOUT to the console
-    lStdHandle = (intptr_t)GetStdHandle(STD_OUTPUT_HANDLE);
+    lStdHandle = static_cast<intptr_t>(GetStdHandle(STD_OUTPUT_HANDLE));
     hConHandle = _open_osfhandle(lStdHandle, _O_TEXT);
     fp = _fdopen(hConHandle, "w");
     *stdout = *fp;
     setvbuf(stdout, nullptr, _IONBF, 0);
 
     // redirect unbuffered STDIN to the console
-    lStdHandle = (intptr_t)GetStdHandle(STD_INPUT_HANDLE);
+    lStdHandle = static_cast<intptr_t>(GetStdHandle(STD_INPUT_HANDLE));
     hConHandle = _open_osfhandle(lStdHandle, _O_TEXT);
     fp = _fdopen(hConHandle, "r");
     *stdin = *fp;
     setvbuf(stdin, nullptr, _IONBF, 0);
 
     // redirect unbuffered STDERR to the console
-    lStdHandle = (intptr_t)GetStdHandle(STD_ERROR_HANDLE);
+    lStdHandle = static_cast<intptr_t>(GetStdHandle(STD_ERROR_HANDLE));
     hConHandle = _open_osfhandle(lStdHandle, _O_TEXT);
     fp = _fdopen(hConHandle, "w");
     *stderr = *fp;

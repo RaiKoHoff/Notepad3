@@ -687,7 +687,7 @@ DWORD InfoBoxLastError(LPCWSTR lpszMessage, DWORD dwErrID)
         0, nullptr);
 
     if (lpMsgBuf) {
-        size_t const len = StringCchLen((LPCWSTR)lpMsgBuf, 0) + StringCchLen(lpszMessage, 0) + 160;
+        size_t const len = StringCchLen(static_cast<LPCWSTR>(lpMsgBuf), 0) + StringCchLen(lpszMessage, 0) + 160;
         LPWSTR const lpDisplayBuf = static_cast<LPWSTR>(AllocMem(len * sizeof(WCHAR), HEAP_ZERO_MEMORY));
 
         if (lpDisplayBuf) {
@@ -1623,7 +1623,7 @@ CASE_WM_CTLCOLOR_SET:
                 ExtractFirstArgument(command.c_str(), command.data(), args.data(), static_cast<int>(capacity));
                 command.resize(wcslen(command.c_str()));
                 std::wstring filter(EXTENSIONS_FILTER_BUFFER, L'\0');
-                int const filterLength = GetLngString(IDS_MUI_FILTER_EXE, filter.data(), (int)filter.size());
+                int const filterLength = GetLngString(IDS_MUI_FILTER_EXE, filter.data(), static_cast<int>(filter.size()));
                 if (!filterLength || filterLength >= static_cast<int>(filter.size()) - 1) {
                     return ERROR_INSUFFICIENT_BUFFER;
                 }
@@ -2914,13 +2914,13 @@ static INT_PTR CALLBACK FileMRUDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, LPAR
         LVCOLUMN lvc = { LVCF_FMT | LVCF_TEXT, LVCFMT_LEFT, 0, emptyColumn, -1, 0, 0, 0 };
 
         ListView_SetImageList(hwndLV,
-                              (HIMAGELIST)SHGetFileInfo(L"C:\\", FILE_ATTRIBUTE_DIRECTORY,
-                                      &shfi, sizeof(SHFILEINFO), SHGFI_SMALLICON | SHGFI_SYSICONINDEX | SHGFI_USEFILEATTRIBUTES),
+                              reinterpret_cast<HIMAGELIST>(SHGetFileInfo(L"C:\\", FILE_ATTRIBUTE_DIRECTORY,
+                                      &shfi, sizeof(SHFILEINFO), SHGFI_SMALLICON | SHGFI_SYSICONINDEX | SHGFI_USEFILEATTRIBUTES)),
                               LVSIL_SMALL);
 
         ListView_SetImageList(hwndLV,
-                              (HIMAGELIST)SHGetFileInfo(L"C:\\", FILE_ATTRIBUTE_DIRECTORY,
-                                      &shfi, sizeof(SHFILEINFO), SHGFI_LARGEICON | SHGFI_SYSICONINDEX | SHGFI_USEFILEATTRIBUTES),
+                              reinterpret_cast<HIMAGELIST>(SHGetFileInfo(L"C:\\", FILE_ATTRIBUTE_DIRECTORY,
+                                      &shfi, sizeof(SHFILEINFO), SHGFI_LARGEICON | SHGFI_SYSICONINDEX | SHGFI_USEFILEATTRIBUTES)),
                               LVSIL_NORMAL);
 
         ListView_SetExtendedListViewStyle(hwndLV, /*LVS_EX_FULLROWSELECT|*/ LVS_EX_DOUBLEBUFFER | LVS_EX_LABELTIP);
@@ -6778,7 +6778,7 @@ int Toolbar_SetButtons(HANDLE hwnd, int cmdBase, LPCWSTR lpszButtons, LPCTBBUTTO
     TrimSpcW(tchButtons);
     WCHAR *p = StrStr(tchButtons, L"  ");
     while (p) {
-        MoveMemory((WCHAR*)p, (WCHAR*)p + 1, (StringCchLen(p,0) + 1) * sizeof(WCHAR));
+        MoveMemory(static_cast<WCHAR*>(p), static_cast<WCHAR*>(p) + 1, (StringCchLen(p,0) + 1) * sizeof(WCHAR));
         p = StrStr(tchButtons, L"  ");  // next
     }
     int const c = static_cast<int>(SendMessage(static_cast<HWND>(hwnd), TB_BUTTONCOUNT, 0, 0));
@@ -6984,7 +6984,7 @@ DLGTEMPLATE* LoadThemedDialogTemplate(LPCTSTR lpDialogTemplateID, HINSTANCE hIns
         return nullptr;
     }
 
-    CopyMemory((BYTE*)pTemplate, pRsrcMem, dwTemplateSize);
+    CopyMemory(reinterpret_cast<BYTE*>(pTemplate), pRsrcMem, dwTemplateSize);
     UnlockResource(hRsrcMem);
     FreeResource(hRsrcMem);
 
@@ -7008,7 +7008,7 @@ DLGTEMPLATE* LoadThemedDialogTemplate(LPCTSTR lpDialogTemplateID, HINSTANCE hIns
     BYTE* const pbNew = reinterpret_cast<BYTE*>(wchFaceName);
 
     BYTE* pb = DialogTemplate_GetFontSizeField(pTemplate);
-    size_t const cbOld = (bHasFont ? cbFontAttr + 2 * (StringCchLen((WCHAR*)(pb + cbFontAttr), 0) + 1) : 0);
+    size_t const cbOld = (bHasFont ? cbFontAttr + 2 * (StringCchLen(reinterpret_cast<WCHAR*>(pb + cbFontAttr), 0) + 1) : 0);
 
     BYTE* const pOldControls = reinterpret_cast<BYTE*>((reinterpret_cast<DWORD_PTR>(pb) + cbOld + 3) & ~static_cast<DWORD_PTR>(3));
     BYTE* const pNewControls = reinterpret_cast<BYTE*>((reinterpret_cast<DWORD_PTR>(pb) + cbNew + 3) & ~static_cast<DWORD_PTR>(3));
@@ -7016,11 +7016,11 @@ DLGTEMPLATE* LoadThemedDialogTemplate(LPCTSTR lpDialogTemplateID, HINSTANCE hIns
     WORD const nCtrl = (bDialogEx ? (reinterpret_cast<DLGTEMPLATEEX*>(pTemplate))->cDlgItems : pTemplate->cdit);
 
     if (cbNew != cbOld && nCtrl > 0) {
-        MoveMemory(pNewControls, pOldControls, (dwTemplateSize - (pOldControls - (BYTE*)pTemplate)));
+        MoveMemory(pNewControls, pOldControls, (dwTemplateSize - (pOldControls - reinterpret_cast<BYTE*>(pTemplate))));
     }
 
     *reinterpret_cast<WORD*>(pb) = wFontSize;
-    MoveMemory(pb + cbFontAttr, pbNew, (size_t)(cbNew - cbFontAttr));
+    MoveMemory(pb + cbFontAttr, pbNew, static_cast<size_t>(cbNew - cbFontAttr));
 
     return pTemplate;
 }
@@ -7694,7 +7694,7 @@ static bool _ShowFileOpenDialog(
     if (lpInitialDir && *lpInitialDir) {
         IShellItem *psiDir = nullptr;
         if (SUCCEEDED(SHCreateItemFromParsingName(lpInitialDir, nullptr,
-                IID_IShellItem, (void **)&psiDir))) {
+                IID_IShellItem, reinterpret_cast<void **>(&psiDir)))) {
             pfd->SetFolder(psiDir);
             psiDir->Release();
         }
@@ -7780,7 +7780,7 @@ static bool _ShowFileSaveDialog(
     if (lpInitialDir && *lpInitialDir) {
         IShellItem *psiDir = nullptr;
         if (SUCCEEDED(SHCreateItemFromParsingName(lpInitialDir, nullptr,
-                IID_IShellItem, (void **)&psiDir))) {
+                IID_IShellItem, reinterpret_cast<void **>(&psiDir)))) {
             pfd->SetFolder(psiDir);
             psiDir->Release();
         }
@@ -7938,7 +7938,7 @@ HFONT CreateAndSetFontDlgItemDPI(HWND hdlg, const int idDlgItem, int fontSize, b
         ncm.lfMessageFont.lfWeight = bold ? FW_BOLD : FW_REGULAR;
         HFONT const hFont = CreateFontIndirectW(&ncm.lfMessageFont);
         if (idDlgItem > 0) {
-            SendDlgItemMessageW(hdlg, idDlgItem, WM_SETFONT, (WPARAM)hFont, true);
+            SendDlgItemMessageW(hdlg, idDlgItem, WM_SETFONT, static_cast<WPARAM>(hFont), true);
         }
         ReleaseDC(hdlg, hdcSys);
         return hFont;
@@ -7981,7 +7981,7 @@ void Handle_WM_PAINT(HWND hwnd)
 
     // Selecting GDI scaled compatible bitmap in the
     // GDI scaled compatible DC.
-    HBITMAP oldBitmap = (HBITMAP)SelectObject(memDC, memBitmap);
+    HBITMAP oldBitmap = static_cast<HBITMAP>(SelectObject(memDC, memBitmap));
 
     // Setting some properties in the compatible GDI scaled DC.
     if (hVersionFont) {

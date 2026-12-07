@@ -387,7 +387,7 @@ extern "C" LRESULT OwnerDrawTextItem(HWND hwnd, WPARAM wParam, LPARAM lParam)
     (void)(hwnd);
     (void)(wParam); // sender control
 
-    const DRAWITEMSTRUCT *const pDIS = (const DRAWITEMSTRUCT *const)lParam;
+    const DRAWITEMSTRUCT *const pDIS = static_cast<const DRAWITEMSTRUCT *const>(lParam);
 
     //UINT const ctlId = pDIS->CtlID;
     //int const partId = (int)pDIS->itemID;
@@ -415,7 +415,7 @@ extern "C" LRESULT OwnerDrawTextItem(HWND hwnd, WPARAM wParam, LPARAM lParam)
 
     WCHAR text[256] = { L'\0' };
     HWND const hWndItem = pDIS->hwndItem;
-    int const len = (int)SendMessage(hWndItem, WM_GETTEXT, ARRAYSIZE(text), (LPARAM)text);
+    int const len = static_cast<int>(SendMessage(hWndItem, WM_GETTEXT, ARRAYSIZE(text), static_cast<LPARAM>(text)));
 
     RECT rc = pDIS->rcItem;
     ExtTextOut(hdc, rc.left + 2, rc.top + 2, ETO_OPAQUE | ETO_NUMERICSLOCAL, &rc, text, len, nullptr);
@@ -437,7 +437,7 @@ extern "C" LRESULT OwnerDrawTextItem(HWND hwnd, WPARAM wParam, LPARAM lParam)
     (void)(hwnd);
     (void)(wParam); // sender control
 
-    const DRAWITEMSTRUCT *const pDIS = (const DRAWITEMSTRUCT *const)lParam;
+    const DRAWITEMSTRUCT *const pDIS = static_cast<const DRAWITEMSTRUCT *const>(lParam);
 
     //UINT const ctlId = pDIS->CtlID;
     //LPCWSTR const data = (LPCWSTR)(pDIS->itemData);

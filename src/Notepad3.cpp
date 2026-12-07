@@ -372,7 +372,7 @@ static DWORD _WriteRecoveryCopy(LPWSTR path) noexcept
     }
     LPCWSTR const name = Paths.CurrentFile.empty() ? L"Untitled" : Path_FindFileNamePath(Paths.CurrentFile.c_str());
     if (FAILED(StringCchPrintfW(path, FATAL_RECOVERY_PATH_CCH, L"%s\\%.64s.recovered-%lu-%llu.txt", s_recoveryDirectory, name,
-                                (unsigned long)GetCurrentProcessId(), (unsigned long long)GetTickCount64()))) {
+                                static_cast<unsigned long>(GetCurrentProcessId()), static_cast<unsigned long long>(GetTickCount64())))) {
         return ERROR_FILENAME_EXCED_RANGE;
     }
     SciCall_SetStatus(SC_STATUS_OK);
@@ -2070,7 +2070,7 @@ bool InitApplication(const HINSTANCE hInstance)
 #ifdef D_NP3_WIN10_DARK_MODE
     wc.hbrBackground = UseDarkMode() ? Globals.hbrDarkModeBkgBrush : reinterpret_cast<HBRUSH>(COLOR_WINDOW + 1);
 #else
-    wc.hbrBackground = (HBRUSH)(COLOR_WINDOW + 1);
+    wc.hbrBackground = static_cast<HBRUSH>(COLOR_WINDOW + 1);
 #endif
     wc.lpszMenuName = MAKEINTRESOURCE(IDR_MUI_MAINMENU);
     wc.lpszClassName = s_wchWndClass;
@@ -2095,7 +2095,7 @@ bool InitWndClass(const HINSTANCE hInstance, LPCWSTR lpszWndClassName, LPCWSTR l
     //wcx.lpfnWndProc = (WNDPROC)TBWndProc; ~ don't do that
     wcx.hInstance = hInstance; // done already
     wcx.hCursor = LoadCursor(nullptr, IDC_HAND);
-    wcx.hbrBackground = UseDarkMode() ? Globals.hbrDarkModeBkgBrush : (HBRUSH)(COLOR_WINDOW + 1);
+    wcx.hbrBackground = UseDarkMode() ? Globals.hbrDarkModeBkgBrush : static_cast<HBRUSH>(COLOR_WINDOW + 1);
     wcx.lpszClassName = lpszWndClassName;
 
     return RegisterClassEx(&wcx);
@@ -4687,7 +4687,7 @@ static DWORD DropFilesProc(CLIPFORMAT cf, HGLOBAL hData, HWND hWnd, DWORD dwKeyS
 
     if (cf == CF_HDROP) {
         WCHAR szBuf[MAX_PATH_EXPLICIT + 40];
-        HDROP hDrop = (HDROP)hData;
+        HDROP hDrop = static_cast<HDROP>(hData);
 
         if (IsIconic(hWnd)) {
             ShowWindow(hWnd, SW_RESTORE);
@@ -4708,7 +4708,7 @@ static DWORD DropFilesProc(CLIPFORMAT cf, HGLOBAL hData, HWND hWnd, DWORD dwKeyS
             FileLoad(szBuf, fLoadFlags, 0, 0);
         }
 
-        if (DragQueryFile(hDrop, (UINT)(-1), nullptr, 0) > 1) {
+        if (DragQueryFile(hDrop, static_cast<UINT>(-1), nullptr, 0) > 1) {
             InfoBoxLng(MB_ICONWARNING, nullptr, IDS_MUI_ERR_DROP);
         }
         dwEffect = DROPEFFECT_COPY;
@@ -6124,7 +6124,7 @@ static bool _HandleFileCommands(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lPar
         if (hasSelection && !isDir) {
             FileLoadFlags const fLoad = fLoadFlags & ~FLF_New;
             if (FileLoad(selected.c_str(), fLoad, 0, 0) && lineNum > 0) {
-                SciCall_PostMsg(SCI_GOTOLINE, (WPARAM)clampi(lineNum - 1, 0, INT_MAX), 0);
+                SciCall_PostMsg(SCI_GOTOLINE, static_cast<WPARAM>(clampi(lineNum - 1, 0, INT_MAX)), 0);
             }
         }
         else if (hasSelection && isDir) {
@@ -6973,7 +6973,7 @@ void EditOpenFileFromSelection(HWND hwnd)
             success = FileLoad(path.c_str(), fLoadFlags, 0, 0);
             if (success && lineNum > 0) {
                 int const ln = clampi(lineNum - 1, 0, INT_MAX);
-                SciCall_PostMsg(SCI_GOTOLINE, (WPARAM)ln, 0);
+                SciCall_PostMsg(SCI_GOTOLINE, static_cast<WPARAM>(ln), 0);
             }
         }
         else {
@@ -9611,23 +9611,23 @@ void HandleDWellStartEnd(const DocPos position, const UINT uid)
                     bool found = true;
                     DWORD const attributes = Path_GetFileAttributesPath(urlPath.c_str());
                     if (IsExistingFile(attributes)) {
-                        GetLngStringW2MB(IDS_MUI_URL_FILE_EXISTS, chCallTip, (int)(COUNTOF(chCallTip) >> 1));
+                        GetLngStringW2MB(IDS_MUI_URL_FILE_EXISTS, chCallTip, static_cast<int>(COUNTOF(chCallTip) >> 1));
                     } else if (IsExistingDirectory(attributes)) {
-                        GetLngStringW2MB(IDS_MUI_URL_DIR_EXISTS, chCallTip, (int)(COUNTOF(chCallTip) >> 1));
+                        GetLngStringW2MB(IDS_MUI_URL_DIR_EXISTS, chCallTip, static_cast<int>(COUNTOF(chCallTip) >> 1));
                     } else {
                         found = false;
-                        GetLngStringW2MB(IDS_MUI_URL_PATH_NOT_FOUND, chCallTip, (int)(COUNTOF(chCallTip) >> 1));
+                        GetLngStringW2MB(IDS_MUI_URL_PATH_NOT_FOUND, chCallTip, static_cast<int>(COUNTOF(chCallTip) >> 1));
                     }
                     if (found) {
                         cch = StringCchLenA(chCallTip, COUNTOF(chCallTip));
-                        GetLngStringW2MB(IDS_MUI_URL_OPEN_FILE, &chCallTip[cch], (int)(COUNTOF(chCallTip) - cch));
+                        GetLngStringW2MB(IDS_MUI_URL_OPEN_FILE, &chCallTip[cch], static_cast<int>(COUNTOF(chCallTip) - cch));
                     }
 
                 } else { // Web URL
 
                     StringCchCopyNA(chCallTip, COUNTOF(chCallTip) >> 1, pUrlBegin, length);
                     cch = StringCchLenA(chCallTip, COUNTOF(chCallTip) >> 1);
-                    GetLngStringW2MB(IDS_MUI_URL_OPEN_BROWSER, &chCallTip[cch], (int)(COUNTOF(chCallTip) - cch));
+                    GetLngStringW2MB(IDS_MUI_URL_OPEN_BROWSER, &chCallTip[cch], static_cast<int>(COUNTOF(chCallTip) - cch));
 
                 }
 
@@ -9913,7 +9913,7 @@ bool HandleHotSpotURLClicked(const DocPos position, const HYPERLINK_OPS operatio
                 if (bReuseWindow && success && (lineNum >= 0)) {
                     lineNum = clampi(lineNum - 1, 0, INT_MAX);
                     //~SciCall_GotoLine((DocLn)lineNum);
-                    SciCall_PostMsg(SCI_GOTOLINE, (WPARAM)lineNum, 0);
+                    SciCall_PostMsg(SCI_GOTOLINE, static_cast<WPARAM>(lineNum), 0);
                 }
                 bHandled = true;
 
@@ -10901,9 +10901,9 @@ LRESULT MsgNotify(HWND hwnd, WPARAM wParam, LPARAM lParam)
         case TBN_GETBUTTONINFO: {
             if (static_cast<size_t>((reinterpret_cast<LPTBNOTIFY>(lParam))->iItem) < COUNTOF(s_tbbMainWnd)) {
                 WCHAR tch[SMALL_BUFFER] = { L'\0' };
-                GetLngString(s_tbbMainWnd[((LPTBNOTIFY)lParam)->iItem].idCommand, tch, COUNTOF(tch));
+                GetLngString(s_tbbMainWnd[(reinterpret_cast<LPTBNOTIFY>(lParam))->iItem].idCommand, tch, COUNTOF(tch));
                 StringCchCopyN((reinterpret_cast<LPTBNOTIFY>(lParam))->pszText, (reinterpret_cast<LPTBNOTIFY>(lParam))->cchText, tch, (reinterpret_cast<LPTBNOTIFY>(lParam))->cchText);
-                CopyMemory(&((LPTBNOTIFY)lParam)->tbButton, &s_tbbMainWnd[((LPTBNOTIFY)lParam)->iItem], sizeof(TBBUTTON));
+                CopyMemory(&(reinterpret_cast<LPTBNOTIFY>(lParam))->tbButton, &s_tbbMainWnd[(reinterpret_cast<LPTBNOTIFY>(lParam))->iItem], sizeof(TBBUTTON));
                 result = TRUE;
             }
         } 
@@ -11080,7 +11080,7 @@ LRESULT MsgNotify(HWND hwnd, WPARAM wParam, LPARAM lParam)
                 WCHAR tch[SMALL_BUFFER] = { L'\0' };
                 GetLngString((UINT)pnmh->idFrom,tch,COUNTOF(tch));
                 WCHAR* pttText = (reinterpret_cast<LPTOOLTIPTEXT>(lParam))->szText;
-                size_t const ttLen = COUNTOF(((LPTOOLTIPTEXT)lParam)->szText);
+                size_t const ttLen = COUNTOF((reinterpret_cast<LPTOOLTIPTEXT>(lParam))->szText);
                 StringCchCopyN(pttText, ttLen, tch,COUNTOF(tch));
                 result = TRUE;
             }
@@ -11637,7 +11637,7 @@ static void _DelayUpdateToolbar(const LONG64 delay)
 //
 static void _DelayUpdateTitlebar(const LONG64 delay, const HWND hwnd)
 {
-    CmdMessageQueue_t mqc = MQ_WM_CMD_INIT(Globals.hwndMain, IDT_TIMER_UPDATE_TITLEBAR, (LPARAM)hwnd);
+    CmdMessageQueue_t mqc = MQ_WM_CMD_INIT(Globals.hwndMain, IDT_TIMER_UPDATE_TITLEBAR, reinterpret_cast<LPARAM>(hwnd));
     _MQ_AppendCmd(&mqc, _MQ_ms2cycl(delay));
 }
 
@@ -13310,7 +13310,7 @@ bool DoElevatedRelaunch(EditFileIOStatus* pFioStatus, bool bAutoSaveOnRelaunch)
         Encoding_GetNameW(Encoding_GetCurrent(), encoding, COUNTOF(encoding));
         WCHAR position[160] = { L'\0' };
         if (FAILED(StringCchPrintfW(position, COUNTOF(position), L"/pos " WINDOWPOS_STRGFORMAT L" /g %i,%i ",
-                wi.x, wi.y, wi.cx, wi.cy, wi.dpi, (int)wi.max, iCurLn, iCurCol))) {
+                wi.x, wi.y, wi.cx, wi.cy, wi.dpi, static_cast<int>(wi.max), iCurLn, iCurCol))) {
             return ERROR_INSUFFICIENT_BUFFER;
         }
         std::wstring args(wchFlags);

@@ -358,7 +358,7 @@ inline COLORREF GetModeBkColor(const bool bDarkMode)
     return bDarkMode ? NP3_DARK_BKG_COLOR : static_cast<COLORREF>(GetSysColor(COLOR_WINDOW));
 #else
     UNREFERENCED_PARAMETER(bDarkMode);
-    return (COLORREF)GetSysColor(COLOR_WINDOW);
+    return static_cast<COLORREF>(GetSysColor(COLOR_WINDOW));
 #endif
 }
 
@@ -368,7 +368,7 @@ inline COLORREF GetModeBtnfaceColor(const bool bDarkMode)
     return bDarkMode ? NP3_DARK_BUTTON_COLOR : static_cast<COLORREF>(GetSysColor(COLOR_BTNFACE));
 #else
     UNREFERENCED_PARAMETER(bDarkMode);
-    return (COLORREF)GetSysColor(COLOR_BTNFACE);
+    return static_cast<COLORREF>(GetSysColor(COLOR_BTNFACE));
 #endif
 }
 
@@ -391,7 +391,7 @@ inline COLORREF GetModeTextColor(const bool bDarkMode)
     return bDarkMode ? ContrastColor(NP3_DARK_TEXT_COLOR, (static_cast<float>(NP3_DARK_CONTRAST) / 100.0f)) : static_cast<COLORREF>(GetSysColor(COLOR_WINDOWTEXT));
 #else
     UNREFERENCED_PARAMETER(bDarkMode);
-    return (COLORREF)GetSysColor(COLOR_WINDOWTEXT);
+    return static_cast<COLORREF>(GetSysColor(COLOR_WINDOWTEXT));
 #endif
 }
 
