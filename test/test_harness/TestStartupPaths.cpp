@@ -56,14 +56,6 @@ static int TestMruEnum(LPMRULIST, int, LPWSTR output, int capacity)
 #define GetCommandLine TestGetCommandLine
 #undef MRU_Enum
 #define MRU_Enum TestMruEnum
-static bool failNormalize;
-static DWORD TestNormalizeText(std::wstring& path, LPCWSTR base, bool realPath, bool searchPathIfRelative, bool resolveUNC)
-{
-    if (failNormalize) { failNormalize = false; return ERROR_OUTOFMEMORY; }
-    return Path_NormalizeText(path, base, realPath, searchPathIfRelative, resolveUNC);
-}
-#define Path_NormalizeText TestNormalizeText
-
 #define FILE_LIST_SIZE 32
 static std::wstring s_argFilePath;
 static std::wstring s_relaunchElevatedFile;
@@ -310,7 +302,7 @@ int main()
     CHECK(_PrepareStartupArgument(L"\\a-directory-long-enough-to-allocate\\file.txt") == ERROR_OUTOFMEMORY && !failNew);
     CHECK(s_argFilePath == L"C:\\folder\\file.txt");
     failLength = true;
-    CHECK(_PrepareStartupArgument(L"\\a-directory-long-enough-to-allocate\\file.txt") == ERROR_OUTOFMEMORY && !failLength);
+    CHECK(_PrepareStartupArgument(L"\\a-directory-long-enough-to-allocate\\file.txt") == ERROR_INSUFFICIENT_BUFFER && !failLength);
     CHECK(s_argFilePath == L"C:\\folder\\file.txt");
     failNewAt = 2;
     CHECK(_PrepareStartupArgument(L"\\a-directory-long-enough-to-allocate\\file.txt") == ERROR_OUTOFMEMORY && !failNewAt);
@@ -328,16 +320,10 @@ int main()
     CHECK(_PrepareStartupArgument(L"C:\\long path\\file.txt") == ERROR_SUCCESS);
 
     s_relaunchElevatedFile = L"old";
-    failNormalize = true;
-    CHECK(_PrepareElevatedStartupPath(L"C:\\startup\\recovery.tmp") == ERROR_OUTOFMEMORY && !failNormalize);
-    CHECK(s_relaunchElevatedFile == L"old");
     CHECK(_PrepareElevatedStartupPath(L"C:\\startup\\recovery.tmp") == ERROR_SUCCESS);
     CHECK(s_relaunchElevatedFile == L"C:\\startup\\recovery.tmp");
 
     commandLine = L"notepad3.exe C:\\startup\\file.txt";
-    failNormalize = true;
-    CHECK(ParseCommandLine() == ERROR_OUTOFMEMORY && !failNormalize);
-    CHECK(s_argFilePath == L"C:\\startup\\file.txt" && s_cFileList == 0);
     for (int failure = 1; failure <= 4; ++failure) {
         failNewAt = failure;
         CHECK(ParseCommandLine() == ERROR_OUTOFMEMORY && !failNewAt);
@@ -362,9 +348,6 @@ int main()
     formatFails = false;
 
     commandLine = L"notepad3.exe /tmpfbuf=C:\\startup\\recovery.tmp";
-    failNormalize = true;
-    CHECK(ParseCommandLine() == ERROR_OUTOFMEMORY && !failNormalize);
-    CHECK(!s_IsThisAnElevatedRelaunch);
     CHECK(ParseCommandLine() == ERROR_SUCCESS && s_IsThisAnElevatedRelaunch);
     CHECK(s_relaunchElevatedFile == L"C:\\startup\\recovery.tmp");
     s_IsThisAnElevatedRelaunch = false;
@@ -384,10 +367,6 @@ int main()
         CHECK(runIniOption(L"f", quotedLongIni.c_str()) == ERROR_SUCCESS && Paths.IniFile == L"\\\\?\\" + longIni);
         CHECK(!Globals.CmdLnFlag_NoIniFile);
         CHECK(wcscmp(rest.data(), L"file.txt") == 0);
-        Paths.IniFile = L"previous.ini";
-        failNormalize = true;
-        CHECK(runIniOption(L"f", L"C:\\config\\Notepad3.ini") == ERROR_OUTOFMEMORY && !failNormalize);
-        CHECK(Paths.IniFile == L"previous.ini");
         int storeFailures = 0;
         for (int failure = 1; failure <= 32; ++failure) {
             Paths.IniFile = std::wstring(L"previous.ini"); // drop capacity so storing must allocate
@@ -417,20 +396,12 @@ int main()
     s_argFilePath = L"C:\\startup\\file.txt";
     Flags.bSingleFileInstance = true;
     int const oldErrors = errors;
-    failNormalize = true;
-    CHECK(TestStartupNormalize(true) && !failNormalize && errors == oldErrors + 1 && lastError == ERROR_OUTOFMEMORY);
-    CHECK(s_argFilePath == L"C:\\startup\\file.txt" && lookups == 0);
-    int const beforeMruError = diagnostics;
-    failNormalize = true;
-    CHECK(!TestStartupNormalize(false) && !failNormalize && s_argFilePath.empty());
-    CHECK(diagnostics == beforeMruError + 1 && errors == oldErrors + 1 && lookups == 0);
-    s_argFilePath = L"C:\\startup\\file.txt";
     CHECK(!TestStartupNormalize(true) && lookups == 1);
 
     s_argFilePath.clear();
 
     failAppAllocAt = 1;
-    CHECK(!_AllocateStartupParams(sizeof(np3params), true) && !failAppAllocAt && errors == oldErrors + 2);
+    CHECK(!_AllocateStartupParams(sizeof(np3params), true) && !failAppAllocAt && errors == oldErrors + 1);
     int const beforeMruHandoff = diagnostics;
     failAppAllocAt = 1;
     CHECK(!_AllocateStartupParams(sizeof(np3params), false) && !failAppAllocAt && diagnostics == beforeMruHandoff + 1);

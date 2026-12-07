@@ -1482,7 +1482,7 @@ static bool _Style_ExportToFile(LPCWSTR path, bool bForceAll, bool* preparationF
     } else {
         // Normalization is best-effort: on failure the path stays as given.
         try {
-            (void)Path_NormalizeText(exportPath, Paths.WorkingDirectory.c_str(), true, false, Settings.ResolveToUNCPaths);
+            Path_NormalizeText(exportPath, Paths.WorkingDirectory.c_str(), true, false, Settings.ResolveToUNCPaths);
         }
         catch (const std::bad_alloc&) {}
         catch (const std::length_error&) {}

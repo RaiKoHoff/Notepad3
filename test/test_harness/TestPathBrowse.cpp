@@ -12,10 +12,6 @@ void TestSetShellMode(int);
 int TestShellSaves();
 int TestShellLoads();
 void TestShellSetResult(LPCWSTR);
-void TestFailNew(int);
-bool TestNewFailed();
-void TestFailLength();
-bool TestLengthFailed();
 void TestSetCacheMode(int);
 int TestCurrentCalls();
 LPCWSTR TestShellSavePath();
@@ -33,7 +29,7 @@ int main()
     CHECK(wcscmp(TestBrowseInitial(), original.c_str()) == 0);
     CHECK(TestBrowseShows() == 1 && TestBrowseDialogReleases() == 1 && TestBrowseItemReleases() == 2);
 
-    for (int mode = 2; mode <= 5; ++mode) {
+    for (int mode = 2; mode <= 4; ++mode) {
         directory = original;
         TestSetBrowseMode(mode);
         DWORD const error = Path_BrowseDirectoryText(nullptr, L"title", directory);
@@ -60,18 +56,9 @@ int main()
     CHECK(Path_BrowseDirectoryText(nullptr, L"title", directory) == ERROR_PATH_NOT_FOUND);
     CHECK(directory.empty() && TestCurrentCalls() == 1 && TestBrowseShows() == 0);
     TestSetCacheMode(1);
-    TestFailNew(1);
-    CHECK(Path_BrowseDirectoryText(nullptr, L"title", directory) == ERROR_PATH_NOT_FOUND);
-    CHECK(TestNewFailed() && directory.empty() && TestCurrentCalls() == 0 && TestBrowseShows() == 0);
     std::wstring current;
     CHECK(Path_GetCurrentDirectoryText(current) && TestCurrentCalls() == 1);
     TestSetCacheMode(2);
-    TestFailNew(1);
-    CHECK(Path_BrowseDirectoryText(nullptr, L"title", directory) == ERROR_OUTOFMEMORY);
-    CHECK(TestNewFailed() && directory.empty() && TestCurrentCalls() == 0 && TestBrowseShows() == 0);
-    TestFailLength();
-    CHECK(Path_BrowseDirectoryText(nullptr, L"title", directory) == ERROR_FILENAME_EXCED_RANGE);
-    CHECK(TestLengthFailed() && directory.empty() && TestCurrentCalls() == 0 && TestBrowseShows() == 0);
     CHECK(Path_BrowseDirectoryText(nullptr, L"title", directory) == ERROR_SUCCESS);
     CHECK(wcscmp(TestBrowseInitial(), L"D:\\first\\working") == 0 && TestCurrentCalls() == 0);
     Path_ReleaseCaches();
@@ -92,18 +79,11 @@ int main()
     shortcut = L"C:\\folder\\file.lnk";
     TestSetShellMode(2);
     CHECK(Path_ResolveShortcutText(shortcut) && shortcut == L"C:\\folder\\file.lnk");
-    TestSetShellMode(1);
-    TestFailNew(1);
-    CHECK(Path_ResolveShortcutText(shortcut) && TestNewFailed() && shortcut == L"C:\\folder\\file.lnk");
     TestSetShellMode(10);
     CHECK(!Path_ResolveShortcutText(shortcut) && shortcut == L"C:\\folder\\file.lnk" && TestShellLoads() == 2);
     TestSetShellMode(1);
     TestShellSetResult(L"");
     CHECK(!Path_ResolveShortcutText(shortcut) && shortcut == L"C:\\folder\\file.lnk");
-    TestSetShellMode(1);
-    // The first allocation validates the link; the second extracts its target.
-    TestFailNew(2);
-    CHECK(!Path_ResolveShortcutText(shortcut) && TestNewFailed() && shortcut == L"C:\\folder\\file.lnk");
     TestSetShellMode(0);
 
     WCHAR fromText[16] = L"unchanged";

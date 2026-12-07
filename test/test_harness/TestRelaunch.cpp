@@ -169,10 +169,6 @@ int main() {
     failLength = true;
     CHECK(!RelaunchElevated(L"/f x"));
     CHECK(!failLength && GetLastError() == ERROR_INSUFFICIENT_BUFFER && launches == beforeFailures);
-    Path_ReleaseCaches();
-    failNew = true;
-    CHECK(!RelaunchElevated(L"/f x"));
-    CHECK(!failNew && GetLastError() == ERROR_GEN_FAILURE && launches == beforeFailures);
     Paths.IniFile.clear();
     int const beforeEmpty = launches;
     CHECK(!RelaunchElevated(L"/u") && launches == beforeEmpty);

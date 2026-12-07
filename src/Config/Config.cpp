@@ -1239,7 +1239,7 @@ DWORD FindIniFile(bool* found)
             }
         }
 
-        (void)Path_NormalizeText(ini, Paths.ModuleDirectory.c_str(), true, false, Settings.ResolveToUNCPaths);
+        Path_NormalizeText(ini, Paths.ModuleDirectory.c_str(), true, false, Settings.ResolveToUNCPaths);
         Paths.IniFile.swap(ini);
     }
     catch (const std::bad_alloc&) { return ERROR_OUTOFMEMORY; }
@@ -1262,7 +1262,7 @@ DWORD TestIniFile(bool* present)
     }
     try {
         std::wstring ini(Paths.IniFile);
-        (void)Path_NormalizeText(ini, Paths.ModuleDirectory.c_str(), true, false, Settings.ResolveToUNCPaths);
+        Path_NormalizeText(ini, Paths.ModuleDirectory.c_str(), true, false, Settings.ResolveToUNCPaths);
 
         if (!_IniFileMayExist(ini.c_str())) {
             _SetIniFileFallback(ini.c_str());

@@ -8,10 +8,6 @@
 #include "PathLib.h"
 #include "TestDesktopLinkFakes.h"
 SETTINGS_T Settings{};
-void TestFailNew(int at);
-bool TestNewFailed();
-void TestFailLength();
-bool TestLengthFailed();
 
 static bool failModule;
 static bool failNewLink;
@@ -95,24 +91,6 @@ int main() {
     CHECK(!Path_CreateDeskLnk(quoted, L"description"));
     CHECK(saves == before && linkReleases == beforeModuleLinks + 1 && persistReleases == beforeModulePersist);
     failModule = false;
-    // Every allocation failure releases what was created and saves nothing.
-    bool reachedEnd = false;
-    for (int failure = 0; failure <= 16 && !reachedEnd; ++failure) {
-        int const beforeCreates = linkCreates;
-        int const beforeLinks = linkReleases;
-        int const beforePersist = persistReleases;
-        if (failure == 0) { TestFailLength(); }
-        else { TestFailNew(failure); }
-        bool const created = Path_CreateDeskLnk(quoted, L"description");
-        bool const consumed = failure == 0 ? TestLengthFailed() : TestNewFailed();
-        TestFailNew(0);
-        CHECK(failure > 0 || consumed);
-        CHECK(linkReleases - beforeLinks == linkCreates - beforeCreates);
-        CHECK(consumed ? !created && saves == before && persistReleases == beforePersist
-            : created && saves == before + 1 && persistReleases == beforePersist + 1);
-        reachedEnd = failure > 0 && !consumed;
-    }
-    CHECK(reachedEnd);
     mutateModuleDuringQuery = true;
     CHECK(Path_CreateDeskLnk(quoted, L"description"));
     mutateModuleDuringQuery = false;

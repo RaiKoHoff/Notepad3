@@ -27,7 +27,7 @@ Snapshot: `cpp_dev_master`, 2026-12-05, HEAD `cf7f2a43e`. The worktree holds an 
 TimSort, uthash and the C-style COM calls are done, and the runners have an ASan switch. Remaining candidates last proposed:
 
 - **Stage 8 assessment batches** ([assessment](cpp-migration-stage8-assessment.md)), done; done since: the `std::filesystem` review's S6, S1 and S2, root parsing, display-name surrogates, title retry and failure fallback, checked normalization, leading, component-bounded unexpansion, the unprefixed module-path cache, and the PathLib wrap-up (error-handling audit with the relative INI and MUI fixes; the shortcut race and combining characters closed as accepted). S3-S5 are on the triage list; no PathLib open point remains. The `NormalizedPath` type is not worth building on `std::filesystem::path`.
-- **Fatal out-of-memory plan:** the callbacks are `noexcept` and the always-false `max_size()` checks are gone; the plan is approved and its terminate handler is in place; next is its PathLib removal batch.
+- **Fatal out-of-memory plan:** the callbacks are `noexcept` and the always-false `max_size()` checks are gone; the plan is approved, its terminate handler is in place and PathLib's handlers are removed; next is its `Config` removal batch.
 - **C idioms:** `NULL` to `nullptr` first, then named casts and plain `struct`, one mechanical batch per idiom.
 
 `/EHs` stays; the plan's triage records that decision.
@@ -57,9 +57,9 @@ Harness patterns and traps:
 ## PathLib state
 
 - Failure tiers are in the plan's "Next" paragraph. `Path_QueryAttributesPath` returns `ERROR_SUCCESS` for an existing or missing path (missing sets `INVALID_FILE_ATTRIBUTES`) and any other error for a failed query; a failed query must not be read as "missing". The plan lists the 14 calls that stay unchecked on purpose.
-- `Path_ComparePathText(first, second, base, int* order)` is the checked normalized comparison; `Path_CopyFilePath(source, destination, failIfExists)` prefixes both paths.
+- `Path_StrgComparePathText(first, second, base, true, resolveUNC)` is the normalized comparison; `Path_CopyFilePath(source, destination, failIfExists)` prefixes both paths.
 - `Path_GetCurrentDirectoryText` caches the first captured process directory until `Path_ReleaseCaches()`. Open With falls back to the module directory, Favorites to the original working directory, selection canonicalization to the current file's directory; preserve these distinct bases.
-- Deferred quirks (do not change during an unrelated batch): `Path_IsValidUNCPath` rejects a bare `\\server\share`; `Path_GetDisplayNamePath` logs failure without returning status; `RelaunchMultiInst` ignores `CreateProcessW` results.
+- Deferred quirks (do not change during an unrelated batch): `Path_IsValidUNCPath` rejects a bare `\\server\share`; `RelaunchMultiInst` ignores `CreateProcessW` results.
 
 ## Commit-history notes
 

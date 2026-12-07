@@ -27,24 +27,21 @@ DWORD Path_ExpandEnvironment(std::wstring& text);
 bool Path_ExpandEnvStringsText(std::wstring& path);
 // Compares without normalizing, as the form below does with normalize false; allocation-free.
 int Path_StrgComparePathText(LPCWSTR first, LPCWSTR second);
+// With normalize, compares the paths as Path_NormalizeText leaves them.
 int Path_StrgComparePathText(LPCWSTR first, LPCWSTR second, LPCWSTR base, bool normalize, bool resolveUNC);
-// Normalizes both paths and compares them; reports allocation failures, which must not read as unequal.
-[[nodiscard]] DWORD Path_ComparePathText(LPCWSTR first, LPCWSTR second, LPCWSTR base, bool resolveUNC, int* order);
 // Path transforms return a Win32 error and leave their output unchanged on failure; base must remain valid
-// during the call. Path_NormalizeText is best-effort: a failed step logs and continues; it reports only
-// allocation and length failures, also a step's (not a shortcut's). With realPath, resolveUNC also resolves
-// drive-letter paths to their final (UNC) form.
+// during the call. Path_NormalizeText is best-effort: a failed step logs and continues. With realPath,
+// resolveUNC also resolves drive-letter paths to their final (UNC) form.
 [[nodiscard]] DWORD Path_CanonicalizeText(std::wstring& path, LPCWSTR base);
-[[nodiscard]] DWORD Path_NormalizeText(std::wstring& path, LPCWSTR base, bool realPath, bool searchPathIfRelative, bool resolveUNC);
+void Path_NormalizeText(std::wstring& path, LPCWSTR base, bool realPath, bool searchPathIfRelative, bool resolveUNC);
 [[nodiscard]] DWORD Path_AbsoluteFromAppText(std::wstring& path, bool expand);
 [[nodiscard]] DWORD Path_RelativeToAppText(std::wstring& path, bool sourceIsFile, bool unexpandEnv, bool unexpandMyDocs);
 // Steps of Path_RelativeToAppText, exported for tests.
 [[nodiscard]] DWORD Path_IsPrefixText(LPCWSTR prefix, LPCWSTR path, bool* result);
 // recv gets the relative path (*relative true) or, for different roots, the target (*relative false).
 [[nodiscard]] DWORD Path_RelativePathToText(std::wstring& recv, LPCWSTR from, DWORD attr_from, LPCWSTR to, DWORD attr_to, bool* relative);
-// For each known variable whose value starts path up to a separator (or equals it), replaces that value with %VAR%;
-// earlier replacements stay when a later one fails.
-bool Path_UnExpandEnvStringsText(std::wstring& path);
+// For each known variable whose value starts path up to a separator (or equals it), replaces that value with %VAR%.
+void Path_UnExpandEnvStringsText(std::wstring& path);
 // An out-of-memory lookup reports ERROR_OUTOFMEMORY.
 [[nodiscard]] DWORD Path_GetKnownFolderText(REFKNOWNFOLDERID folder, std::wstring& output);
 bool Path_IsDirectoryWritablePath(LPCWSTR path);
@@ -98,9 +95,7 @@ std::wstring_view Path_RootViewText(LPCWSTR path);
 void Path_AppendQuotedSpaces(std::wstring& output, std::wstring_view source, bool force);
 // Path without its leading and trailing spaces and quotes.
 std::wstring_view Path_UnQuoteSpacesView(std::wstring_view path);
-// Reports invalid output or allocation failure; truncation retains legacy behavior.
-bool Path_GetDisplayNamePathChecked(LPWSTR display, DWORD capacity, LPCWSTR path, LPCWSTR replacement, bool stripPath);
-// On failure writes the name (or path) truncated, without the abbreviation.
+// Abbreviates in the middle to fit, keeping surrogate pairs whole; replacement stands for an empty path.
 void Path_GetDisplayNamePath(LPWSTR display, DWORD capacity, LPCWSTR path, LPCWSTR replacement, bool stripPath);
 // Unvalidated links are left unchanged.
 bool Path_ResolveShortcutText(std::wstring& path);

@@ -39,7 +39,6 @@ static int finishCount, reports, missing, opened, launched, watcherOff, watcherO
 static int badRead = -1;
 static DWORD copyError;
 static bool copyFailIfExists;
-static bool failNormalizedCompare;
 static int failAfterFinish;
 static DWORD lastReport;
 static bool reportBeforeFinish;
@@ -103,12 +102,6 @@ static int TestCompare(LPCWSTR a, LPCWSTR b, LPCWSTR, bool, bool)
 {
     return CompareStringOrdinal(a, -1, b, -1, TRUE) - CSTR_EQUAL;
 }
-static DWORD TestComparePaths(LPCWSTR a, LPCWSTR b, LPCWSTR, bool, int* order)
-{
-    if (failNormalizedCompare) { return ERROR_OUTOFMEMORY; }
-    *order = CompareStringOrdinal(a, -1, b, -1, TRUE) - CSTR_EQUAL;
-    return ERROR_SUCCESS;
-}
 static std::vector<std::wstring> pruneFiles;
 static DWORD pruneListError;
 static DWORD TestListFiles(LPCWSTR, std::vector<std::wstring>& names)
@@ -149,7 +142,6 @@ static void UpdateToolbar_Now(HWND) {}
 #define Path_CopyFilePath TestCopyFile
 #define Path_DeleteFilePath TestDeleteFilePath
 #define Path_StrgComparePathText TestCompare
-#define Path_ComparePathText TestComparePaths
 #define Path_QueryAttributesPath TestQueryAttributes
 #define Path_ListFilesText TestListFiles
 #define InfoBoxLastError TestReport
@@ -209,37 +201,22 @@ int main()
 
     Paths.CurrentFile = snapshot.eff;
     CHECK(_RegisterDropSnapshot(snapshot.eff.c_str()) && _RegisterDropSnapshot(snapshot.eff.c_str()) && s_dropSnapshots.size() == 1);
-    failNormalizedCompare = true;
-    _CleanupDropSnapshots(false);
-    CHECK(deleted.empty() && s_dropSnapshots.size() == 1);
-    failNormalizedCompare = false;
     _CleanupDropSnapshots(false);
     CHECK(deleted.empty() && s_dropSnapshots.size() == 1);
     _CleanupDropSnapshots(true);
     CHECK(deleted.size() == 1 && s_dropSnapshots.empty());
 
-    // A failed comparison keeps a snapshot that may be the loaded document under another spelling.
     deleted.clear();
     CHECK(_RegisterDropSnapshot(snapshot.eff.c_str()));
     Paths.CurrentFile = L"C:\\Other\\alias.txt";
-    failNormalizedCompare = true;
-    _CleanupDropSnapshots(false);
-    CHECK(deleted.empty() && s_dropSnapshots.size() == 1);
-    SetLastError(ERROR_SUCCESS);
-    CHECK(!_RegisterDropSnapshot(snapshot.eff.c_str()) && GetLastError() == ERROR_OUTOFMEMORY && s_dropSnapshots.size() == 1);
-    failNormalizedCompare = false;
     _CleanupDropSnapshots(false);
     CHECK(deleted.size() == 1 && s_dropSnapshots.empty());
 
-    // Pruning likewise keeps a stale snapshot whose comparison fails; a future tick marks it stale.
+    // a future tick marks the snapshot stale
     std::wstring const stale = L"np3drop-" + std::to_wstring(GetCurrentProcessId()) + L"-18446744073709551000-0-a.txt";
     pruneFiles = { stale };
     dropsDirectoryExists = true;
     deleted.clear();
-    failNormalizedCompare = true;
-    TestRealPrune(0);
-    CHECK(deleted.empty());
-    failNormalizedCompare = false;
     TestRealPrune(0);
     CHECK(deleted.size() == 1 && deleted[0].ends_with(stale));
     deleted.clear();

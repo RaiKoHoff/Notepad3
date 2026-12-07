@@ -622,19 +622,6 @@ int main() {
     language = L"language.ini";
     CHECK(_PrepareGrepWinLanguagePath(language, L"C:\\grepWin", true) && language == L"C:\\grepWin\\App\\GrepWin\\language.ini");
     language = L"language.ini";
-    // After the base copy, PathLib catches every failure and leaves language unchanged.
-    for (int failure = 2;; ++failure) {
-        failNewAt = failure;
-        bool const prepared = _PrepareGrepWinLanguagePath(language, L"C:\\grepWin", true);
-        bool const reachedEnd = failNewAt != 0;
-        failNewAt = 0;
-        if (reachedEnd) {
-            CHECK(prepared);
-            language = L"language.ini";
-            break;
-        }
-        CHECK(!prepared && language == L"language.ini");
-    }
     failNewAt = 1;
     try {
         _PrepareGrepWinLanguagePath(language, L"C:\\a-directory-long-enough-to-allocate", true);

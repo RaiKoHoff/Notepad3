@@ -20,11 +20,7 @@ void TestSetCacheMode(int mode);
 int TestModuleCalls();
 int TestCurrentCalls();
 void TestFailNew(int at);
-void TestFailLargeNew();
 bool TestNewFailed();
-void TestFailLength();
-void TestFailLargeLength();
-bool TestLengthFailed();
 int TestDiagnosticCount();
 bool TestModulePathText();
 bool TestAppDirectoryText();
@@ -33,8 +29,6 @@ bool TestRelativePathText();
 bool TestAppendText();
 bool TestIniPathText();
 bool TestKnownFolderText();
-bool TestIsPrefixFaults();
-bool TestRelativePathToFaults();
 bool TestLongPathPrefix();
 void TestObservePath(LPCWSTR path, LPCWSTR expected);
 int TestObservedPathCalls();
@@ -62,18 +56,9 @@ static bool QuoteText(LPCWSTR input, bool force, LPCWSTR quoted, LPCWSTR unquote
     return result == quoted && Path_UnQuoteSpacesView(result) == unquoted;
 }
 
-static size_t LongPathName(std::wstring& path, int failNew, bool failLength)
+static size_t LongPathName(std::wstring& path)
 {
-    if (failNew) { TestFailNew(failNew); }
-    if (failLength) { TestFailLength(); }
     return Path_GetLongPathNameText(path) == ERROR_SUCCESS ? path.length() : 0;
-}
-
-static void UnExpandText(std::wstring& path, int failNew, bool failLength)
-{
-    if (failNew) { TestFailNew(failNew); }
-    if (failLength) { TestFailLength(); }
-    Path_UnExpandEnvStringsText(path);
 }
 
 int main()
@@ -161,21 +146,6 @@ int main()
         TestSetAttributeMode(2);
         CHECK(!Path_GetFileAttributesExPath(attributeInputs[input], GetFileExInfoStandard, &rawData));
         TestSetAttributeMode(1);
-        // Only a long-path prefix allocates; its failure skips the call.
-        WIN32_FILE_ATTRIBUTE_DATA faultData = {};
-        int const before = TestDiagnosticCount();
-        TestFailNew(1);
-        bool const faulted = Path_GetFileAttributesExPath(attributeInputs[input], GetFileExInfoStandard, &faultData);
-        bool const consumed = TestNewFailed();
-        TestFailNew(0);
-        bool const prefixed = wcscmp(expected, attributeInputs[input]) != 0;
-        CHECK(consumed == prefixed);
-        CHECK(consumed ? !faulted && GetLastError() == ERROR_NOT_ENOUGH_MEMORY && faultData.nFileSizeLow == 0 &&
-            TestDiagnosticCount() == before + 1 : faulted && faultData.nFileSizeLow == 17);
-        TestFailNew(1);
-        DWORD const queried = Path_QueryAttributesPath(attributeInputs[input], &faultData);
-        TestFailNew(0);
-        CHECK(prefixed ? queried == ERROR_OUTOFMEMORY : queried == ERROR_SUCCESS);
     }
     TestSetAttributeMode(0);
 
@@ -284,28 +254,6 @@ int main()
     CHECK(!Path_ExpandEnvStringsText(path));
     CHECK(path == L"\"%CSIDL:DESKTOP%\\item.txt\"");
     TestSetExpandMode(0);
-    for (int kind = 0; kind < 3; ++kind) {
-        LPCWSTR const source = kind == 0 ? L"%CSIDL:DESKTOP%\\long-fixture-item.txt"
-            : kind == 1 ? L"long-relative-directory\\item.txt" : L"D:\\users\\documents\\item.txt";
-        bool reachedEnd = false;
-        for (int failure = 1; failure <= 64; ++failure) {
-            path = source;
-            TestFailNew(failure);
-            bool const complete = kind == 0 ? Path_ExpandEnvStringsText(path)
-                : kind == 1 ? Path_AbsoluteFromAppText(path, true) == ERROR_SUCCESS
-                : Path_RelativeToAppText(path, true, true, true) == ERROR_SUCCESS;
-            bool const consumed = TestNewFailed();
-            TestFailNew(0);
-            if (!consumed) {
-                CHECK(complete);
-                reachedEnd = true;
-                break;
-            }
-            CHECK(!complete);
-            CHECK(path == source);
-        }
-        CHECK(reachedEnd);
-    }
     Path_ReleaseCaches();
     TestSetPersistenceMode(0);
 
@@ -331,7 +279,6 @@ int main()
         bool result = !c.result;
         CHECK(Path_IsPrefixText(c.prefix, c.target, &result) == ERROR_SUCCESS && result == c.result);
     }
-    CHECK(TestIsPrefixFaults());
     path = L"C:\\work\\folder";
     CHECK(Path_AppendText(path, L"..\\file name.txt"));
     CHECK(path == L"C:\\work\\file name.txt");
@@ -393,32 +340,6 @@ int main()
     CHECK(path == L"C:\\folder\\name.longextension");
     path.clear();
     CHECK(Path_AppendText(path, NULL) && path.empty());
-    for (int kind = 0; kind < 2; ++kind) {
-        LPCWSTR const source = L"C:\\long-fixture-directory\\long-fixture-name.oldextension";
-        bool reachedEnd = false;
-        for (int failure = 0; failure <= 32; ++failure) {
-            path = source;
-            if (failure == 0) { TestFailLength(); }
-            else { TestFailNew(failure); }
-            bool complete = false;
-            try {
-                if (kind == 0) { complete = Path_AppendText(path, L"long-appended-fixture-name"); }
-                else { Path_RenameExtensionText(path, L"long-replacement-extension"); complete = true; }
-            }
-            catch (const std::bad_alloc&) {}
-            catch (const std::length_error&) {}
-            bool const consumed = failure == 0 ? TestLengthFailed() : TestNewFailed();
-            TestFailNew(0);
-            if (!consumed) {
-                CHECK(failure > 0 && complete);
-                reachedEnd = true;
-                break;
-            }
-            CHECK(!complete);
-            CHECK(path == source);
-        }
-        CHECK(reachedEnd);
-    }
 
     path = L"..\\child\\..\\name";
     CHECK(Path_IsRelativePath(path.c_str()));
@@ -524,14 +445,6 @@ int main()
     CHECK(!Path_GetLnkPathText(path.c_str(), &other) && other == L"unchanged");
     TestSetShellMode(7);
     CHECK(!Path_GetLnkPathText(path.c_str(), &other) && other == L"unchanged");
-    TestSetShellMode(1);
-    TestFailNew(1);
-    CHECK(!Path_GetLnkPathText(path.c_str(), &path) && TestNewFailed());
-    CHECK(path == L"C:\\shortcut.lnk");
-    CHECK(TestShellLinkReleases() == 1 && TestShellPersistReleases() == 1);
-    TestFailLength();
-    CHECK(!Path_GetLnkPathText(path.c_str(), &other) && TestLengthFailed());
-    CHECK(other == L"unchanged");
     TestSetShellMode(8);
     CHECK(Path_GetLnkPathText(path.c_str(), NULL));
     TestSetShellMode(1);
@@ -551,21 +464,6 @@ int main()
     CHECK(!Path_CreateFavLnkPath(L"sample", path.c_str(), other.c_str()) && TestShellSaves() == 0);
     TestSetShellMode(6);
     CHECK(!Path_CreateFavLnkPath(L"sample", path.c_str(), other.c_str()) && TestShellSaves() == 1);
-    bool favoriteReachedEnd = false;
-    for (int failure = 1; failure <= 32; ++failure) {
-        TestSetShellMode(1);
-        TestFailNew(failure);
-        bool const complete = Path_CreateFavLnkPath(L"long-favorite-name", path.c_str(), other.c_str());
-        bool const consumed = TestNewFailed();
-        TestFailNew(0);
-        if (!consumed) {
-            CHECK(complete && TestShellSaves() == 1);
-            favoriteReachedEnd = true;
-            break;
-        }
-        CHECK(!complete && TestShellSaves() == 0);
-    }
-    CHECK(favoriteReachedEnd);
     TestSetShellMode(0);
 
     struct DisplayCase {
@@ -605,32 +503,6 @@ int main()
     WCHAR displayAlias[64] = L"C:\\folder\\abcdefghijklmnopqrst.txt";
     Path_GetDisplayNamePath(displayAlias, 16, displayAlias, NULL, true);
     CHECK(wcscmp(displayAlias, L"abc ... txt") == 0);
-    // a failure leaves the checked form's output unchanged; the void form writes the plain name instead
-    for (int failure = 0; failure < 4; ++failure) {
-        WCHAR display[64] = L"unchanged";
-        bool const checked = failure < 2;
-        int const before = TestDiagnosticCount();
-        if (failure % 2 == 0) TestFailNew(1);
-        else TestFailLength();
-        if (checked) {
-            CHECK(!Path_GetDisplayNamePathChecked(display, ARRAYSIZE(display), L"C:\\folder\\abcdefghijklmnopqrst.txt", NULL, true));
-        }
-        else {
-            Path_GetDisplayNamePath(display, ARRAYSIZE(display), L"C:\\folder\\abcdefghijklmnopqrst.txt", NULL, true);
-        }
-        CHECK((failure % 2 ? TestLengthFailed() : TestNewFailed()) && TestDiagnosticCount() == before + 1);
-        CHECK(wcscmp(display, checked ? L"unchanged" : L"abcdefghijklmnopqrst.txt") == 0);
-    }
-    WCHAR failedDisplayAlias[64] = L"C:\\folder\\abcdefghijklmnopqrst.txt";
-    int const displayBefore = TestDiagnosticCount();
-    TestFailNew(1);
-    Path_GetDisplayNamePath(failedDisplayAlias, 16, failedDisplayAlias, NULL, true);
-    CHECK(TestNewFailed() && TestDiagnosticCount() == displayBefore + 1);
-    CHECK(wcscmp(failedDisplayAlias, L"abcdefghijklmno") == 0);
-    WCHAR failedSurrogate[12] = {};
-    TestFailNew(1);
-    Path_GetDisplayNamePath(failedSurrogate, ARRAYSIZE(failedSurrogate), surrogateName, NULL, false);
-    CHECK(TestNewFailed() && wcscmp(failedSurrogate, L"0123456789") == 0);
 
     WCHAR temp[MAX_PATH];
     WCHAR base[MAX_PATH];
@@ -648,42 +520,13 @@ int main()
     other = path;
     CHECK(Path_CanonicalizeText(path, path.c_str()) == Path_CanonicalizeText(other, L"relative\\item.txt"));
     CHECK(path == other);
-    bool canonicalizeReachedEnd = false;
-    for (int failure = 1; failure <= 32; ++failure) {
-        path = L"one\\..\\two.txt";
-        TestFailNew(failure);
-        DWORD const error = Path_CanonicalizeText(path, base);
-        bool const consumed = TestNewFailed();
-        TestFailNew(0);
-        if (!consumed) {
-            CHECK(error == ERROR_SUCCESS && path == expected);
-            canonicalizeReachedEnd = true;
-            break;
-        }
-        CHECK(error == ERROR_OUTOFMEMORY && path == L"one\\..\\two.txt");
-    }
-    CHECK(canonicalizeReachedEnd);
     path = L"one\\..\\two.txt";
-    CHECK(Path_NormalizeText(path, base, false, false, false) == ERROR_SUCCESS);
+    Path_NormalizeText(path, base, false, false, false);
     CHECK(path == expected);
-    // every allocation failure, also inside a step, is reported and leaves the path unchanged
-    bool normalizeReachedEnd = false;
-    for (int failure = 1; failure <= 64; ++failure) {
-        path = L"one\\..\\two.txt";
-        TestFailNew(failure);
-        DWORD const error = Path_NormalizeText(path, base, false, false, false);
-        bool const consumed = TestNewFailed();
-        TestFailNew(0);
-        if (!consumed) {
-            CHECK(error == ERROR_SUCCESS && path == expected);
-            normalizeReachedEnd = true;
-            break;
-        }
-        CHECK(error == ERROR_OUTOFMEMORY && path == L"one\\..\\two.txt");
-    }
-    CHECK(normalizeReachedEnd);
     path = L"one\\..\\two.txt";
     CHECK(Path_StrgComparePathText(path.c_str(), expected, base, true, false) == 0);
+    CHECK(Path_StrgComparePathText(path.c_str(), L"C:\\Work\\Other.txt", base, true, false) != 0);
+    CHECK(Path_StrgComparePathText(L"", L"C:\\Work\\File.txt", base, true, false) < 0);
     CHECK(Path_StrgComparePathText(L"C:\\Work\\File.txt", L"c:\\work\\file.TXT", NULL, false, false) == 0);
     CHECK(Path_StrgComparePathText(L"C:\\Work\\File.txt", L"C:\\Work\\Other.txt", NULL, false, false) < 0);
     CHECK(Path_StrgComparePathText(L"C:\\Work\\File.txt", L"", NULL, false, false) > 0);
@@ -694,24 +537,11 @@ int main()
     CHECK(Path_StrgComparePathText(L"C:\\Work\\File.txt", L"c:\\work\\file.TXT", NULL, false, false) == 0);
     CHECK(!TestNewFailed());
     TestFailNew(0);
-    int order = 1;
-    path = L"one\\..\\two.txt";
-    CHECK(Path_ComparePathText(path.c_str(), expected, base, false, &order) == ERROR_SUCCESS && order == 0);
-    CHECK(Path_ComparePathText(path.c_str(), L"C:\\Work\\Other.txt", base, false, &order) == ERROR_SUCCESS && order != 0);
-    CHECK(Path_ComparePathText(L"", L"C:\\Work\\File.txt", base, false, &order) == ERROR_SUCCESS && order < 0);
-    // A failed normalization must not read as unequal; the unchecked form then compares as given.
-    order = 7;
-    TestFailNew(1);
-    CHECK(Path_ComparePathText(path.c_str(), expected, base, false, &order) == ERROR_OUTOFMEMORY && order == 7);
-    CHECK(TestNewFailed());
-    TestFailNew(1);
-    CHECK(Path_StrgComparePathText(path.c_str(), expected, base, true, false) != 0);
-    TestFailNew(0);
     path = L"%TEMP%\\subdir\\..\\item.txt";
     other = path;
-    CHECK(Path_NormalizeText(path, path.c_str(), false, false, false) == ERROR_SUCCESS && !path.empty());
-    CHECK(Path_NormalizeText(other, L"%TEMP%\\subdir\\..\\item.txt", false, false, false) == ERROR_SUCCESS && !other.empty());
-    CHECK(path == other);
+    Path_NormalizeText(path, path.c_str(), false, false, false);
+    Path_NormalizeText(other, L"%TEMP%\\subdir\\..\\item.txt", false, false, false);
+    CHECK(!path.empty() && path == other);
 
     struct RelativeCase {
         LPCWSTR from;
@@ -768,7 +598,6 @@ int main()
     CHECK(Path_RelativePathToText(relative, path.c_str(), FILE_ATTRIBUTE_NORMAL, other.c_str(), FILE_ATTRIBUTE_NORMAL, &sameRoot) == ERROR_INVALID_PARAMETER);
     CHECK(Path_RelativePathToText(relative, other.c_str(), FILE_ATTRIBUTE_NORMAL, path.c_str(), FILE_ATTRIBUTE_NORMAL, &sameRoot) == ERROR_INVALID_PARAMETER);
     CHECK(relative == L"previous");
-    CHECK(TestRelativePathToFaults());
     CHECK(TestLongPathPrefix());
     other = base;
 
@@ -781,67 +610,50 @@ int main()
 
     std::wstring shortPath = L"C:\\fixture\\name";
     TestSetLongPathMode(1);
-    CHECK(LongPathName(shortPath, 0, false) == wcslen(L"C:\\fixture folder\\long-file-name.txt"));
+    CHECK(LongPathName(shortPath) == wcslen(L"C:\\fixture folder\\long-file-name.txt"));
     CHECK(TestLongPathCalls() == 2 && shortPath == L"C:\\fixture folder\\long-file-name.txt");
     TestSetLongPathMode(8);
-    CHECK(LongPathName(shortPath, 0, false) == wcslen(L"\\\\server\\share\\very-long-name.txt"));
+    CHECK(LongPathName(shortPath) == wcslen(L"\\\\server\\share\\very-long-name.txt"));
     CHECK(shortPath == L"\\\\server\\share\\very-long-name.txt");
     TestSetLongPathMode(9);
-    CHECK(LongPathName(shortPath, 0, false) == 2);
+    CHECK(LongPathName(shortPath) == 2);
     CHECK(shortPath == L"A:");
     shortPath = L"C:\\fixture\\name";
     TestSetLongPathMode(2);
     int const beforeQuery = TestDiagnosticCount();
-    CHECK(LongPathName(shortPath, 0, false) == 0);
+    CHECK(LongPathName(shortPath) == 0);
     CHECK(TestLongPathCalls() == 1 && shortPath == L"C:\\fixture\\name");
     CHECK(TestDiagnosticCount() == beforeQuery);
-    int const longFailureModes[] = { 3, 4, 7, 1, 1 };
-    for (int failure = 0; failure < 5; ++failure) {
+    for (int const mode : { 3, 4, 7 }) {
         shortPath = L"C:\\fixture\\name";
-        TestSetLongPathMode(longFailureModes[failure]);
+        TestSetLongPathMode(mode);
         int const before = TestDiagnosticCount();
-        CHECK(LongPathName(shortPath, failure == 3 ? 1 : 0, failure == 4) == 0);
+        CHECK(LongPathName(shortPath) == 0);
         CHECK(TestDiagnosticCount() == before + 1);
-        CHECK(TestLongPathCalls() == (failure >= 3 ? 1 : 2));
-        CHECK(failure != 3 || TestNewFailed());
-        CHECK(failure != 4 || TestLengthFailed());
+        CHECK(TestLongPathCalls() == 2);
         CHECK(shortPath == L"C:\\fixture\\name");
     }
     std::wstring const prefixInput = L"C:\\" + std::wstring(297, L'a');
     shortPath = prefixInput;
     TestSetLongPathMode(2);
-    CHECK(LongPathName(shortPath, 0, false) == 0);
-    std::wstring const postPrefix = shortPath;
-    CHECK(postPrefix == prefixInput || postPrefix == L"\\\\?\\" + prefixInput);
-    std::wstring exactPath(prefixInput);
-    TestSetLongPathMode(1);
-    // A prefixed path allocates the resolved path and its prefixed copy before the result buffer.
-    CHECK(LongPathName(exactPath, postPrefix == prefixInput ? 1 : 3, false) == 0 && TestNewFailed());
-    CHECK(exactPath == postPrefix);
+    CHECK(LongPathName(shortPath) == 0);
+    CHECK(shortPath == prefixInput || shortPath == L"\\\\?\\" + prefixInput);
     TestSetLongPathMode(0);
 
     for (int mode = 1; mode <= 3; mode += 2) {
         TestSetSearchMode(mode);
         path = L"needle.txt";
-        CHECK(Path_NormalizeText(path, other.c_str(), false, true, false) == ERROR_SUCCESS && !path.empty());
+        Path_NormalizeText(path, other.c_str(), false, true, false);
         CHECK(TestSearchCalls() == 1);
         CHECK(path == (mode == 1 ? L"C:\\resolved\\needle.txt" : L"needle.txt"));
     }
-    for (int failure = 0; failure < 4; ++failure) {
-        TestSetSearchMode(failure == 0 ? 2 : failure == 3 ? 4 : 1);
-        path = L"needle.txt";
-        int const before = TestDiagnosticCount();
-        if (failure == 1) TestFailLargeNew();
-        if (failure == 2) TestFailLargeLength();
-        // a failed search allocation is reported; a search that finds nothing is not
-        DWORD const searchError = failure == 0 ? ERROR_SUCCESS : failure == 2 ? ERROR_INSUFFICIENT_BUFFER : ERROR_OUTOFMEMORY;
-        CHECK(Path_NormalizeText(path, other.c_str(), false, true, false) == searchError);
-        CHECK(TestDiagnosticCount() == before + 1);
-        CHECK(TestSearchCalls() == (failure == 1 || failure == 2 ? 0 : 1));
-        CHECK((failure != 1 || TestNewFailed()) && (failure != 2 || TestLengthFailed()));
-        CHECK(failure < 3 || TestNewFailed());
-        CHECK(path == L"needle.txt");
-    }
+    // a failed search logs and keeps the path
+    TestSetSearchMode(2);
+    path = L"needle.txt";
+    int const beforeSearch = TestDiagnosticCount();
+    Path_NormalizeText(path, other.c_str(), false, true, false);
+    CHECK(TestDiagnosticCount() == beforeSearch + 1);
+    CHECK(TestSearchCalls() == 1 && path == L"needle.txt");
     TestSetSearchMode(0);
 
     {
@@ -928,7 +740,7 @@ int main()
                 LPWSTR const colon = wcschr(longExpected, L':');
                 if (longLength > 2 && colon && colon > longExpected) CharUpperBuffW(colon - 1, 1);
                 path = shortExpected;
-                CHECK(LongPathName(path, 0, false) == longLength);
+                CHECK(LongPathName(path) == longLength);
                 CHECK(path == longExpected);
             }
         }
@@ -941,49 +753,45 @@ int main()
             if (file != INVALID_HANDLE_VALUE) CloseHandle(file);
         }
         path = tempFile;
-        CHECK(Path_NormalizeText(path, other.c_str(), false, false, true) == ERROR_SUCCESS && !path.empty());
+        Path_NormalizeText(path, other.c_str(), false, false, true);
+        CHECK(!path.empty());
         std::wstring const normalized = path;
         TestSetFinalMode(1);
-        CHECK(Path_NormalizeText(path, other.c_str(), true, false, true) == ERROR_SUCCESS && !path.empty());
+        Path_NormalizeText(path, other.c_str(), true, false, true);
         CHECK(TestFinalCalls() == 1 && path == L"C:\\resolved\\final.txt");
         for (int mode = 6; mode <= 7; ++mode) {
             path = tempFile;
             TestSetFinalMode(mode);
-            CHECK(Path_NormalizeText(path, other.c_str(), true, false, true) == ERROR_SUCCESS && !path.empty());
+            Path_NormalizeText(path, other.c_str(), true, false, true);
             CHECK(TestFinalCalls() == 1 && path == L"\\\\server\\share\\file.txt");
         }
-        for (int failure = 0; failure < 4; ++failure) {
+        // an unavailable final path logs and keeps the normalized path
+        for (int mode = 2; mode <= 3; ++mode) {
             path = tempFile;
-            TestSetFinalMode(failure == 0 ? 2 : failure == 1 ? 3 : 1);
+            TestSetFinalMode(mode);
             int const before = TestDiagnosticCount();
-            if (failure == 2) TestFailLargeNew();
-            if (failure == 3) TestFailLargeLength();
-            // an unavailable final path keeps the normalized path; a failed buffer allocation is reported
-            DWORD const finalError = failure < 2 ? ERROR_SUCCESS : failure == 2 ? ERROR_OUTOFMEMORY : ERROR_INSUFFICIENT_BUFFER;
-            CHECK(Path_NormalizeText(path, other.c_str(), true, false, true) == finalError);
+            Path_NormalizeText(path, other.c_str(), true, false, true);
             CHECK(TestDiagnosticCount() == before + 1);
-            CHECK(TestFinalCalls() == (failure == 2 || failure == 3 ? 0 : 1));
-            CHECK((failure != 2 || TestNewFailed()) && (failure != 3 || TestLengthFailed()));
-            CHECK(path == (failure < 2 ? normalized : std::wstring(tempFile)));
+            CHECK(TestFinalCalls() == 1 && path == normalized);
         }
         path = tempFile;
         TestSetFinalMode(0);
-        CHECK(Path_NormalizeText(path, other.c_str(), true, false, true) == ERROR_SUCCESS && !path.empty());
+        Path_NormalizeText(path, other.c_str(), true, false, true);
         CHECK(TestFinalCalls() == 1 && GetFileAttributesW(path.c_str()) != INVALID_FILE_ATTRIBUTES);
         path = tempFile;
         TestSetFinalMode(1);
-        CHECK(Path_NormalizeText(path, other.c_str(), true, false, false) == ERROR_SUCCESS);
+        Path_NormalizeText(path, other.c_str(), true, false, false);
         CHECK(TestFinalCalls() == 0 && path == normalized);
         HANDLE const held = CreateFileW(tempFile, GENERIC_READ, 0, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
         CHECK(held != INVALID_HANDLE_VALUE);
         path = tempFile;
         TestSetFinalMode(1);
-        CHECK(Path_NormalizeText(path, other.c_str(), true, false, true) == ERROR_SUCCESS);
+        Path_NormalizeText(path, other.c_str(), true, false, true);
         CHECK(TestFinalCalls() == 1 && path == L"C:\\resolved\\final.txt");
         if (held != INVALID_HANDLE_VALUE) CloseHandle(held);
         path = normalized.substr(0, normalized.find_last_of(L'\\'));
         TestSetFinalMode(1);
-        CHECK(Path_NormalizeText(path, other.c_str(), true, false, true) == ERROR_SUCCESS);
+        Path_NormalizeText(path, other.c_str(), true, false, true);
         CHECK(TestFinalCalls() == 1 && path == L"C:\\resolved\\final.txt");
         TestSetFinalMode(0);
         std::wstring const copyFile = std::wstring(tempFile) + L".copy";
@@ -992,12 +800,6 @@ int main()
         CHECK(!Path_CopyFilePath(tempFile, copyFile.c_str(), true) && GetLastError() == ERROR_FILE_EXISTS);
         CHECK(Path_CopyFilePath(tempFile, copyFile.c_str(), false));
         CHECK(Path_DeleteFilePath(copyFile.c_str()));
-        // Only a long-path prefix allocates; its failure skips the copy.
-        std::wstring const longCopy = std::wstring(temp) + std::wstring(MAX_PATH, L'c');
-        TestFailNew(1);
-        CHECK(!Path_CopyFilePath(tempFile, longCopy.c_str(), true) && GetLastError() == ERROR_NOT_ENOUGH_MEMORY);
-        CHECK(TestNewFailed());
-        TestFailNew(0);
         CHECK(Path_DeleteFilePath(tempFile) && !Path_DeleteFilePath(tempFile));
     }
 
@@ -1014,59 +816,43 @@ int main()
 
     // only a leading value is replaced
     path = L"C:\\fixture\\dir\\C:\\fixture";
-    UnExpandText(path, 0, false);
+    Path_UnExpandEnvStringsText(path);
     CHECK(path == L"%ALLUSERSPROFILE%\\dir\\C:\\fixture");
     path = L"D:\\fixture\\file";
-    UnExpandText(path, 0, false);
+    Path_UnExpandEnvStringsText(path);
     CHECK(path == L"%APPDATA%\\file");
     path = L"c:\\fixture\\file";
-    UnExpandText(path, 0, false);
+    Path_UnExpandEnvStringsText(path);
     CHECK(path == L"%ALLUSERSPROFILE%\\file");
     path = L"c:\\FIXTURE\\dir\\C:\\Fixture";
-    UnExpandText(path, 0, false);
+    Path_UnExpandEnvStringsText(path);
     CHECK(path == L"%ALLUSERSPROFILE%\\dir\\C:\\Fixture");
     path = L"C:\\fixture";
-    UnExpandText(path, 0, false);
+    Path_UnExpandEnvStringsText(path);
     CHECK(path == L"%ALLUSERSPROFILE%");
     path = L"C:\\fixtureX\\C:\\fixture";
-    UnExpandText(path, 0, false);
+    Path_UnExpandEnvStringsText(path);
     CHECK(path == L"C:\\fixtureX\\C:\\fixture"); // the value must end a component
     path = L"C:\\fixture/file";
-    UnExpandText(path, 0, false);
+    Path_UnExpandEnvStringsText(path);
     CHECK(path == L"%ALLUSERSPROFILE%/file");
     path = L"prefix\\C:\\fixture";
-    UnExpandText(path, 0, false);
+    Path_UnExpandEnvStringsText(path);
     CHECK(path == L"prefix\\C:\\fixture");
 
     for (int mode = 1; mode <= 2; ++mode) {
         TestSetEnvMode(mode);
         path = L"C:\\fixture\\file";
-        UnExpandText(path, 0, false);
+        Path_UnExpandEnvStringsText(path);
         CHECK(path == L"C:\\fixture\\file");
         path = L"D:\\fixture\\file";
-        UnExpandText(path, 0, false);
+        Path_UnExpandEnvStringsText(path);
         CHECK(path == L"%APPDATA%\\file");
     }
     TestSetEnvMode(0);
-    path = L"C:\\fixture\\file";
-    int const previousDiagnostics = TestDiagnosticCount();
-    SetLastError(ERROR_ACCESS_DENIED);
-    UnExpandText(path, 1, false);
-    CHECK(TestNewFailed() && TestDiagnosticCount() == previousDiagnostics + 1);
-    CHECK(GetLastError() == ERROR_ACCESS_DENIED);
-    CHECK(path == L"C:\\fixture\\file");
-    UnExpandText(path, 2, false);
-    CHECK(TestNewFailed() && TestDiagnosticCount() == previousDiagnostics + 2);
-    CHECK(path == L"C:\\fixture\\file");
-    UnExpandText(path, 3, false); // the next variable's value, after the first replacement
-    CHECK(TestNewFailed() && TestDiagnosticCount() == previousDiagnostics + 3);
-    CHECK(path == L"%ALLUSERSPROFILE%\\file");
 
     std::wstring replacement = L"C:\\fixture\\C:\\fixture\\C:\\fixture\\C:\\fixture";
-    UnExpandText(replacement, 0, true);
-    CHECK(TestLengthFailed() && TestDiagnosticCount() == previousDiagnostics + 4);
-    CHECK(replacement == L"C:\\fixture\\C:\\fixture\\C:\\fixture\\C:\\fixture");
-    UnExpandText(replacement, 0, false);
+    Path_UnExpandEnvStringsText(replacement);
     CHECK(replacement == L"%ALLUSERSPROFILE%\\C:\\fixture\\C:\\fixture\\C:\\fixture");
 
     if (failures) return 1;

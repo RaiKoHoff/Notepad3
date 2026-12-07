@@ -179,13 +179,6 @@ static LPCWSTR openDialogChoice;
     return true;
 }
 DEFINE_ENUM_FLAG_OPERATORS(FileLoadFlags) // as in Notepad3.cpp
-static bool failNormalize;
-static DWORD TestNormalizeText(std::wstring& path, LPCWSTR base, bool realPath, bool searchPathIfRelative, bool resolveUNC)
-{
-    if (failNormalize) { failNormalize = false; return ERROR_OUTOFMEMORY; }
-    return Path_NormalizeText(path, base, realPath, searchPathIfRelative, resolveUNC);
-}
-#define Path_NormalizeText TestNormalizeText
 static DWORD queryError;
 static DWORD TestQueryAttributes(LPCWSTR path, WIN32_FILE_ATTRIBUTE_DATA* data)
 {
@@ -557,11 +550,6 @@ int main()
     failNewAfter = 2;
     CHECK(!FileLoad(L"C:\\work\\next.txt", FLF_DontSave, 0, 0));
     CHECK(!failNewAfter && errors == 1 && reportedError == ERROR_OUTOFMEMORY);
-    // Normalization is best-effort: a failed normalization loads the path as given.
-    errors = 0;
-    failNormalize = true;
-    CHECK(FileLoad(L"C:\\work\\next.txt", FLF_DontSave, 0, 0));
-    CHECK(!failNormalize && errors == 0 && testLoadedPath == L"C:\\work\\next.txt");
     CHECK(testReservedCapacity >= PATHLONG_MAX_CCH);
     {
         // A failed query reports its error instead of offering to create the file; a reload skips it.

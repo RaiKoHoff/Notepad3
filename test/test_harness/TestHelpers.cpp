@@ -202,10 +202,9 @@ static void CheckExtraction(const char* input, DocPos length, DocPos start, DocP
     CHECK(wcscmp(token, expected) == 0);
 }
 
-// Fails each operator new of run in turn: every failure reports once, and one fails inside PathLib canonicalization.
+// Fails each operator new of run in turn: every failure reports once.
 static bool NewFaultsReportOnce(bool (*run)(void))
 {
-    bool canonicalizationFailed = false;
     bool reportedOnce = true;
     allowPathDiagnostics = true;
     for (int at = 1; at < 100; ++at) {
@@ -215,11 +214,10 @@ static bool NewFaultsReportOnce(bool (*run)(void))
         if (!TestNewFailed()) {
             allowPathDiagnostics = false;
             reportedErrors = 0;
-            return ok && reportedOnce && canonicalizationFailed;
+            return ok && reportedOnce;
         }
         reportedOnce = reportedOnce && !ok && reportedErrors == 1 &&
                        (reportedError == ERROR_OUTOFMEMORY || reportedError == ERROR_INVALID_DATA);
-        canonicalizationFailed = canonicalizationFailed || reportedError == ERROR_INVALID_DATA;
     }
     allowPathDiagnostics = false;
     return false;

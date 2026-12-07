@@ -11,7 +11,6 @@
 static int envMode;
 static int failNewAt;
 static bool failLength;
-static size_t failNewMinimum;
 static int diagnostics;
 static int searchMode;
 static int finalMode;
@@ -79,7 +78,6 @@ static HRESULT STDMETHODCALLTYPE BrowseGetDisplayName(IShellItem*, SIGDN, LPWSTR
     *output = static_cast<LPWSTR>(CoTaskMemAlloc(bytes));
     if (!*output) { return E_OUTOFMEMORY; }
     memcpy(*output, browseResult, bytes);
-    if (browseMode == 5) { failNewAt = 1; failNewMinimum = 0; }
     return S_OK;
 }
 void TestSetBrowseMode(int mode) {
@@ -220,11 +218,9 @@ static void ObservePath() {
     }
 }
 BOOL WINAPI TestPathIsRelativeW(LPCWSTR path) { ObservePath(); return PathIsRelativeW(path); }
-void TestFailNew(int at) { failNewAt = at; failNewMinimum = 0; }
-void TestFailLargeNew() { failNewAt = 1; failNewMinimum = PATHLONG_MAX_CCH * sizeof(wchar_t); }
+void TestFailNew(int at) { failNewAt = at; }
 bool TestNewFailed() { return !failNewAt; }
-void TestFailLength() { failLength = true; failNewMinimum = 0; }
-void TestFailLargeLength() { failLength = true; failNewMinimum = PATHLONG_MAX_CCH * sizeof(wchar_t); }
+void TestFailLength() { failLength = true; }
 bool TestLengthFailed() { return !failLength; }
 int TestDiagnosticCount() { return diagnostics; }
 // Starts and ends with empty caches.
@@ -235,30 +231,9 @@ bool TestModulePathText() {
     TestSetCacheMode(4);
     if (Path_GetModuleFilePathText(output) || output != L"retained" || TestModuleCalls() != 1) { return false; }
     TestSetCacheMode(1);
-    bool reachedEnd = false;
-    for (int failure = 1; failure <= 16 && !reachedEnd; ++failure) {
-        TestFailNew(failure);
-        bool complete = false;
-        try { complete = Path_GetModuleFilePathText(output); }
-        catch (const std::bad_alloc&) {}
-        bool const consumed = TestNewFailed();
-        TestFailNew(0);
-        if (consumed ? complete || output != L"retained" : !complete || output != L"D:\\first\\Notepad3.exe") { return false; }
-        reachedEnd = !consumed;
-    }
-    if (!reachedEnd) { return false; }
+    if (!Path_GetModuleFilePathText(output) || output != L"D:\\first\\Notepad3.exe") { return false; }
     std::wstring snapshot(output);
     TestSetCacheMode(2);
-    TestFailNew(1);
-    bool threw = false;
-    try { Path_GetModuleFilePathText(output); }
-    catch (const std::bad_alloc&) { threw = true; }
-    if (!threw || !TestNewFailed() || output != snapshot || TestModuleCalls() != 0) { return false; }
-    TestFailLength();
-    threw = false;
-    try { Path_GetModuleFilePathText(output); }
-    catch (const std::length_error&) { threw = true; }
-    if (!threw || !TestLengthFailed() || output != snapshot || TestModuleCalls() != 0) { return false; }
     Path_ReleaseCaches();
     if (!Path_GetModuleFilePathText(output) || output != L"E:\\second\\Notepad3.exe" ||
         snapshot != L"D:\\first\\Notepad3.exe" || TestModuleCalls() != 1) { return false; }
@@ -274,21 +249,9 @@ bool TestAppDirectoryText() {
     TestSetCacheMode(1);
     std::wstring module;
     if (!Path_GetModuleFilePathText(module)) { return false; }
-    TestFailNew(1);
-    if (Path_GetAppDirectoryText(output) || !TestNewFailed() || output != L"retained" || TestModuleCalls() != 1) { return false; }
     if (!Path_GetAppDirectoryText(output) || output != L"D:\\first" || TestModuleCalls() != 1) { return false; }
     std::wstring snapshot(output);
     TestSetCacheMode(2);
-    TestFailNew(1);
-    bool threw = false;
-    try { Path_GetAppDirectoryText(output); }
-    catch (const std::bad_alloc&) { threw = true; }
-    if (!threw || !TestNewFailed() || output != snapshot || TestModuleCalls() != 0) { return false; }
-    TestFailLength();
-    threw = false;
-    try { Path_GetAppDirectoryText(output); }
-    catch (const std::length_error&) { threw = true; }
-    if (!threw || !TestLengthFailed() || output != snapshot || TestModuleCalls() != 0) { return false; }
     Path_ReleaseCaches();
     if (!Path_GetAppDirectoryText(output) || output != L"E:\\second" ||
         snapshot != L"D:\\first" || TestModuleCalls() != 1) { return false; }
@@ -307,25 +270,9 @@ bool TestCurrentDirectoryText() {
     if (Path_GetCurrentDirectoryText(output) || GetLastError() != ERROR_INSUFFICIENT_BUFFER ||
         output != L"retained" || TestCurrentCalls() != 1) { return false; }
     TestSetCacheMode(1);
-    TestFailNew(1);
-    if (Path_GetCurrentDirectoryText(output) || GetLastError() != ERROR_NOT_ENOUGH_MEMORY ||
-        !TestNewFailed() || output != L"retained") { return false; }
-    TestFailLength();
-    if (Path_GetCurrentDirectoryText(output) || GetLastError() != ERROR_INSUFFICIENT_BUFFER ||
-        !TestLengthFailed() || output != L"retained") { return false; }
     if (!Path_GetCurrentDirectoryText(output) || output != L"D:\\first\\working" || TestCurrentCalls() != 1) { return false; }
     std::wstring snapshot(output);
     TestSetCacheMode(2);
-    TestFailNew(1);
-    bool threw = false;
-    try { Path_GetCurrentDirectoryText(output); }
-    catch (const std::bad_alloc&) { threw = true; }
-    if (!threw || !TestNewFailed() || output != snapshot || TestCurrentCalls() != 0) { return false; }
-    TestFailLength();
-    threw = false;
-    try { Path_GetCurrentDirectoryText(output); }
-    catch (const std::length_error&) { threw = true; }
-    if (!threw || !TestLengthFailed() || output != snapshot || TestCurrentCalls() != 0) { return false; }
     Path_ReleaseCaches();
     if (!Path_GetCurrentDirectoryText(output) || output != L"E:\\second\\working" ||
         snapshot != L"D:\\first\\working" || TestCurrentCalls() != 1) { return false; }
@@ -379,20 +326,7 @@ bool TestAppendText() {
         std::wstring text(c.base);
         if (!Path_AppendText(text, c.more) || text != c.result) { return false; }
     }
-    std::wstring const source = L"C:\\long-fixture-directory\\long-fixture-name";
-    bool reachedEnd = false;
-    for (int failure = 1; failure <= 32 && !reachedEnd; ++failure) {
-        std::wstring text = source;
-        TestFailNew(failure);
-        bool complete = false;
-        try { complete = Path_AppendText(text, L"child"); }
-        catch (const std::bad_alloc&) {}
-        bool const consumed = TestNewFailed();
-        TestFailNew(0);
-        if (consumed ? (complete || text != source) : (!complete || text != source + L"\\child")) { return false; }
-        reachedEnd = !consumed;
-    }
-    return reachedEnd;
+    return true;
 }
 bool TestIniPathText() {
     struct { LPCWSTR input; LPCWSTR stem; } const renames[] = {
@@ -413,21 +347,7 @@ bool TestIniPathText() {
         std::wstring text(input);
         if (!Path_ExpandEnvStringsText(text) || text != input) { return false; }
     }
-    std::wstring const source = L"%SystemRoot%\\long-fixture-name.txt";
-    WCHAR expanded[MAX_PATH];
-    DWORD const length = ExpandEnvironmentStringsW(source.c_str(), expanded, ARRAYSIZE(expanded));
-    if (!length || length > ARRAYSIZE(expanded) || source == expanded) { return false; }
-    bool reachedEnd = false;
-    for (int failure = 1; failure <= 64 && !reachedEnd; ++failure) {
-        std::wstring text = source;
-        TestFailNew(failure);
-        bool const complete = Path_ExpandEnvStringsText(text);
-        bool const consumed = TestNewFailed();
-        TestFailNew(0);
-        if (consumed ? complete || text != source : !complete || text != expanded) { return false; }
-        reachedEnd = !consumed;
-    }
-    return reachedEnd;
+    return true;
 }
 void WINAPI TestPathOutputDebugStringW(LPCWSTR) { ++diagnostics; SetLastError(ERROR_INVALID_FUNCTION); }
 
@@ -511,7 +431,6 @@ DWORD WINAPI TestSearchPathW(LPCWSTR path, LPCWSTR file, LPCWSTR extension, DWOR
     if (searchMode == 3) { return 0; }
     LPCWSTR const value = L"C:\\resolved\\needle.txt";
     if (FAILED(StringCchCopyW(output, size, value))) { return size; }
-    if (searchMode == 4) { failNewAt = 1; }
     return static_cast<DWORD>(wcslen(value));
 }
 
@@ -572,52 +491,6 @@ bool TestKnownFolderText()
         folder == L"unchanged";
     TestSetPersistenceMode(1);
     return found && unavailable && outOfMemory && Path_GetKnownFolderText(FOLDERID_Documents, folder) == ERROR_SUCCESS;
-}
-bool TestIsPrefixFaults()
-{
-    std::wstring const path(L"C:\\long-prefix-directory\\one");
-    bool reachedEnd = false;
-    for (int failure = 1; failure <= 32 && !reachedEnd; ++failure) {
-        bool result = false;
-        int const before = diagnostics;
-        TestFailNew(failure);
-        DWORD const error = Path_IsPrefixText(path.c_str(), path.c_str(), &result);
-        bool const consumed = TestNewFailed();
-        TestFailNew(0);
-        if (consumed ? error != ERROR_OUTOFMEMORY || diagnostics != before + 1 : error != ERROR_SUCCESS || !result) { return false; }
-        reachedEnd = !consumed;
-    }
-    return reachedEnd;
-}
-// Each injected failure leaves the receiver unchanged and emits one diagnostic.
-bool TestRelativePathToFaults()
-{
-    struct { LPCWSTR from; DWORD fromAttributes; LPCWSTR to; DWORD toAttributes; } const cases[] = {
-        { L"C:\\source\\file.txt", FILE_ATTRIBUTE_NORMAL, L"C:\\target\\a-long-destination-name.txt", FILE_ATTRIBUTE_NORMAL },
-        { L"C:\\source\\file.txt", FILE_ATTRIBUTE_DIRECTORY, L"C:\\target\\a-long-destination-name.txt", FILE_ATTRIBUTE_DIRECTORY },
-        { L"C:\\source\\file.txt", FILE_ATTRIBUTE_NORMAL, L"D:\\target\\a-long-destination-name.txt", FILE_ATTRIBUTE_DIRECTORY },
-        { L"C:\\1234", FILE_ATTRIBUTE_DIRECTORY, L"D:\\5678", FILE_ATTRIBUTE_DIRECTORY }
-    };
-    for (const auto& c : cases) {
-        bool reachedEnd = false;
-        for (int failure = 0; failure <= 32 && !reachedEnd; ++failure) {
-            std::wstring recv(L"previous");
-            bool sameRoot = false;
-            int const before = diagnostics;
-            if (failure == 0) { TestFailLength(); }
-            else { TestFailNew(failure); }
-            DWORD const error = Path_RelativePathToText(recv, c.from, c.fromAttributes, c.to, c.toAttributes, &sameRoot);
-            bool const consumed = failure == 0 ? TestLengthFailed() : TestNewFailed();
-            failLength = false;
-            TestFailNew(0);
-            DWORD const injected = failure == 0 ? ERROR_INSUFFICIENT_BUFFER : ERROR_OUTOFMEMORY;
-            if (consumed && (error != injected || recv != L"previous" || diagnostics != before + 1)) { return false; }
-            if (!consumed && error != ERROR_SUCCESS) { return false; }
-            reachedEnd = failure > 0 && !consumed;
-        }
-        if (!reachedEnd) { return false; }
-    }
-    return true;
 }
 
 // 0: the system's long-path opt-in, 1: opted in, 2: not opted in.
@@ -682,8 +555,8 @@ bool TestLongPathPrefix()
 
 void* operator new(size_t size)
 {
-    if (failLength && size >= failNewMinimum) { failLength = false; failNewMinimum = 0; throw std::length_error("injected"); }
-    if (failNewAt && size >= failNewMinimum && --failNewAt == 0) { failNewMinimum = 0; throw std::bad_alloc(); }
+    if (failLength) { failLength = false; throw std::length_error("injected"); }
+    if (failNewAt && --failNewAt == 0) { throw std::bad_alloc(); }
     if (void* p = std::malloc(size ? size : 1)) { return p; }
     throw std::bad_alloc();
 }

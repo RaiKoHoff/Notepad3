@@ -96,7 +96,6 @@ static bool _LongPathPrefix(LPCWSTR path, std::wstring& prefixed, size_t = MAX_P
     prefixed.assign(L"\\\\?\\").append(path);
     return true;
 }
-static void _LogPathFailure(LPCWSTR) {}
 static bool StrIsEmptyW(LPCWSTR s) { return !s || !*s; }
 static bool _Path_IsRelativeText(LPCWSTR path, size_t) { return PathIsRelativeW(path) != FALSE; }
 static void InfoBoxLastError(LPCWSTR message, DWORD error) {

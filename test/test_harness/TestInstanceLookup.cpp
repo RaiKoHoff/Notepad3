@@ -28,13 +28,6 @@ void operator delete(void* memory) noexcept { std::free(memory); }
 void operator delete(void* memory, size_t) noexcept { std::free(memory); }
 
 static WCHAR const s_wchWndClass[] = L"Notepad3Test";
-static bool failNormalize;
-static DWORD TestNormalizeText(std::wstring& path, LPCWSTR base, bool realPath, bool searchPathIfRelative, bool resolveUNC)
-{
-    if (failNormalize) { failNormalize = false; return ERROR_OUTOFMEMORY; }
-    return Path_NormalizeText(path, base, realPath, searchPathIfRelative, resolveUNC);
-}
-#define Path_NormalizeText TestNormalizeText
 static std::wstring nestedPath;
 static bool triggerNested;
 static bool nestedFound;
@@ -168,21 +161,17 @@ int main()
     }
     CHECK(reachedEnd && failed > 0);
 
-    failNormalize = true;
+    firstWindowPath = tooLong.c_str();
     CHECK(!TestLoadLookup(outerPath.c_str()));
-    CHECK(!failNormalize);
-    failNormalize = true;
-    CHECK(TestStartupLookup(outerPath.c_str()) && !failNormalize);
+    CHECK(TestStartupLookup(outerPath.c_str()));
+    firstWindowPath = L"C:\\lookup\\inner.txt";
     Flags.bSingleFileInstance = true;
     DropEntry entry{ outerPath, outerPath };
-    failNormalize = true;
     TestDropLookup(entry, false);
-    CHECK(!failNormalize && registeredSnapshots == 1 && openedDrops == 0 && launchedDrops == 0 && focusedWindows == 0);
-    TestDropLookup(entry, false);
-    CHECK(focusedWindows == 1 && registeredSnapshots == 2 && openedDrops == 0 && launchedDrops == 0);
+    CHECK(focusedWindows == 1 && registeredSnapshots == 1 && openedDrops == 0 && launchedDrops == 0);
     entry.orig = missingPath;
     TestDropLookup(entry, false);
-    CHECK(openedDrops == 1 && registeredSnapshots == 3 && launchedDrops == 0);
+    CHECK(openedDrops == 1 && registeredSnapshots == 2 && launchedDrops == 0);
     TestDropLookup(entry, true);
     CHECK(launchedDrops == 1);
     std::printf("Instance lookup checks: %d failures\n", failures);

@@ -24,7 +24,7 @@ function Get-Function([string]$path, [string]$signature) {
 }
 
 try {
-    Set-Content (Join-Path $temp 'PathLibCallWithLongPath.inc') @('template <typename Call>', (Get-Function $PathLibSource 'static bool _CallWithLongPath(')) -Encoding ascii
+    Set-Content (Join-Path $temp 'PathLibCallWithLongPath.inc') @('template <typename Call>', (Get-Function $PathLibSource 'static void _CallWithLongPath(')) -Encoding ascii
     Set-Content (Join-Path $temp 'PathLibFilesystemPath.inc') (Get-Function $PathLibSource 'static fs::path _FilesystemPath(') -Encoding ascii
     Set-Content (Join-Path $temp 'PathLibCreateDirectory.inc') (Get-Function $PathLibSource 'HRESULT Path_CreateDirectoryExPath(') -Encoding ascii
     Set-Content (Join-Path $temp 'PathLibCreateFile.inc') (Get-Function $PathLibSource 'HANDLE Path_CreateFilePath(') -Encoding ascii
