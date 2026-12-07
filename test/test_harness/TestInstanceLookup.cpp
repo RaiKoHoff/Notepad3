@@ -98,6 +98,16 @@ int main()
     LPCWSTR const dottedPath = L"C:\\lookup\\folder\\..\\outer.txt";
     CHECK(Path_StrgComparePathText(dottedPath, outerPath.c_str(), Paths.WorkingDirectory.c_str(), true, false) == 0);
     CHECK(FindOtherInstance(&found, dottedPath) == InstanceLookupResult::Found && found == secondWindow);
+    WCHAR tempDirectory[MAX_PATH];
+    WCHAR tempFile[MAX_PATH];
+    CHECK(GetTempPathW(MAX_PATH, tempDirectory) && GetTempFileNameW(tempDirectory, L"np3", 0, tempFile));
+    std::wstring const linkFile = std::wstring(tempFile) + L".link";
+    CHECK(CreateHardLinkW(linkFile.c_str(), tempFile, nullptr));
+    secondWindowPath = linkFile.c_str(); // another instance holds the file under a hard link
+    CHECK(FindOtherInstance(&found, tempFile) == InstanceLookupResult::Found && found == secondWindow);
+    DeleteFileW(linkFile.c_str());
+    DeleteFileW(tempFile);
+    secondWindowPath = outerPath.c_str();
     failFirstWindow = true;
     CHECK(FindOtherInstance(&found, outerPath.c_str()) == InstanceLookupResult::Found && found == secondWindow);
     failFirstWindow = false;

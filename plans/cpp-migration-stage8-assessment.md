@@ -81,7 +81,7 @@ Read-only review of each PathLib function against MSVC's `<filesystem>`, with di
 - **`operator/`:** `C:\base / D:\x` = `D:\x`, `/ \x` = `C:\x`, `/ D:x` = `D:x`, `/ C:x` = `C:\base\x`, `/ \\server\share\f` replaces.
 - **`absolute`** matches `GetFullPathNameW` (`C:x` → `C:\x`, `\rooted` → current drive root).
 - **`weakly_canonical`** resolves an existing prefix and a missing tail; for a `\\?\` input it returns the path unprefixed even beyond 260 characters.
-- **`equivalent`** compares file identity: true for a hard link, a case variant and a file held without sharing; false without an error for a missing path.
+- **`equivalent`** compares file identity: true for a hard link, a case variant, a file held without sharing and a mapped drive against its UNC path; false with `ERROR_FILE_NOT_FOUND` for a missing path.
 - **`create_directories`** returns false without an error for an existing directory and error 183 both for an existing file and for a path below a file.
 
 ### Per function
@@ -89,14 +89,14 @@ Read-only review of each PathLib function against MSVC's `<filesystem>`, with di
 | PathLib | `<filesystem>` candidate | Verdict |
 |---|---|---|
 | `Path_CanonicalizeText`, `_PathCanonicalizeBuffer` | `lexically_normal` | Keep: wrong root floor for UNC and `\\?\`, `a\..` → `.` |
-| `Path_StrgComparePathText`, `Path_ComparePathText` | `path::compare` | Keep: case-sensitive. `equivalent` fits same-file decisions (S3) |
+| `Path_StrgComparePathText`, `Path_ComparePathText` | `path::compare` | Keep: case-sensitive. `equivalent` decides same-file questions (S3, done) |
 | `Path_RelativePathToText`, `Path_IsPrefixText` | `lexically_relative`, iterator compare | Keep: case-sensitive |
-| `Path_AppendText` | `operator/` | Fits after S4 (root-relative and drive-relative joins); still canonicalized by PathLib |
-| `Path_IsRelativePath`, `Path_IsRootRelativePath` | `is_absolute`, `has_root_name` | Fits after S4 |
+| `Path_AppendText` | `operator/` | Same joins (S4, done), with PathLib's root parsing; still canonicalized by PathLib |
+| `Path_IsRelativePath`, `Path_IsRootRelativePath` | `is_absolute`, `has_root_name` | Same model (S4, done) |
 | `Path_FindFileNamePath`, `Path_FindExtensionPath`, `Path_DirectoryViewText`, `Path_RootViewText` | `filename`, `extension`, `parent_path`, `root_name` | Keep: return copies, not views into the input; `.hidden` extension and the UNC share differ, and the extension feeds lexer detection |
 | `Path_CreateDirectoryExPath` | `create_directories` | Done (S1) |
 | `Path_FindFirstFilePath` callers (theme scan, drop-snapshot pruning) | `directory_iterator` | Done (S2): `Path_ListFilesText` |
-| `Path_NormalizeText` real-path step | `weakly_canonical` | Possible (S5) |
+| `Path_NormalizeText` real-path step | `weakly_canonical` | Rejected (S5) |
 | `Path_GetLongPathNameText` | `canonical` | Keep: `canonical` resolves links and junctions, `GetLongPathNameW` only short names |
 | `Path_CreateFilePath`, `Path_DeleteFilePath`, `Path_MoveFileExPath`, `Path_CopyFilePath`, `Path_ReplaceFilePath`, attribute wrappers | `remove`, `rename`, `copy_file`, `status` | Keep: callers depend on the Win32 last-error contracts (`ERROR_ALREADY_EXISTS` on success, `MOVEFILE_*` flags); `ReplaceFileW` has no equivalent |
 | `Path_GetCurrentDirectoryText` | `current_path` | Keep: cached by design |
@@ -106,11 +106,11 @@ A `NormalizedPath` built on `std::filesystem::path` is ruled out by the case-sen
 
 ### Suggested behavior changes
 
-Each needs approval; S6 is the prerequisite of S1, S2 and S5. S6, S1 and S2 are done; S3, S4 and S5 are on the plan's triage list.
+Each needs approval; S6 is the prerequisite of S1, S2 and S5. S6, S1, S2, S3 and S4 are done; S5 is rejected.
 
 - **S6, `\\?\` for every `<filesystem>` call (done):** `_FilesystemPath` passes paths through `_LongPathPrefix` from 248 characters (`MAX_PATH - 12`, the directory limit), so `<filesystem>` works with the system setting off. No behavior change by itself.
 - **S1, directory creation (done):** `Path_CreateDirectoryExPath` calls `create_directories` on the prefixed path instead of its walk. Change: a path below a file reports `HRESULT_FROM_WIN32(ERROR_FILE_EXISTS)` instead of the walk's path-not-found error; the other results stay. MSVC's `create_directories` creates a path with a trailing separator but returns `false` with no error, so the trailing separator is dropped first.
 - **S2, enumeration (done):** the theme scan (`src\Styles.cpp`) and drop-snapshot pruning (`src\Notepad3.cpp`) use `directory_iterator` through `Path_ListFilesText`. Change: an enumeration failure is logged and keeps the entries listed before it instead of reading as the end of the list, and the theme scan matches the `.ini` extension exactly (the `*.ini` pattern also matched short-name aliases).
-- **S3, same-file identity:** the reload check, single-instance lookup, drop-snapshot comparison and settings soft-lock decide "same file" with `equivalent` when both paths exist, falling back to `Path_ComparePathText` otherwise. Change: hard links, short names, case variants and junction or mapped-drive aliases are the same file whatever `ResolveToUNCPaths` says.
-- **S4, the `<filesystem>` root model:** `Path_IsRelativePath` is true for drive-relative (`C:x`) and root-relative (`\x`) paths, and `Path_AppendText` joins like `operator/` (a root-relative fragment takes the base's root; a drive-relative fragment on another drive replaces the base). Change: those rare forms resolve correctly instead of giving `C:\base\x` for `\x` or staying unresolved for `C:x`; the manual root join in `_PrepareStartupArgument` becomes the generic one.
-- **S5, real path:** `Path_NormalizeText` resolves with `weakly_canonical` instead of opening the file for `GetFinalPathNameByHandleW`. Change: a file that does not exist yet resolves its existing directories (today it stays unresolved). The result must be re-prefixed beyond 260 characters, the `resolveUNC` skip stays, and whether a mapped drive resolves to UNC is unverified.
+- **S3, same-file identity (done):** the reload check, single-instance lookup, drop-snapshot comparison and settings soft-lock decide "same file" with `equivalent` when both paths exist, falling back to `Path_ComparePathText` otherwise. Change: hard links, short names, case variants and junction or mapped-drive aliases are the same file whatever `ResolveToUNCPaths` says.
+- **S4, the `<filesystem>` root model (done):** `Path_IsRelativePath` is true for drive-relative (`C:x`) and root-relative (`\x`) paths, and `Path_AppendText` joins like `operator/` (a root-relative fragment takes the base's root; a drive-relative fragment on another drive replaces the base). Change: those rare forms resolve correctly instead of giving `C:\base\x` for `\x` or staying unresolved for `C:x`; the manual root join in `_PrepareStartupArgument` becomes the generic one.
+- **S5, real path (rejected):** `Path_NormalizeText` resolves with `weakly_canonical` instead of opening the file for `GetFinalPathNameByHandleW`. Change: a file that does not exist yet resolves its existing directories (today it stays unresolved). The result must be re-prefixed beyond 260 characters, the `resolveUNC` skip stays, and whether a mapped drive resolves to UNC is unverified. Rejected because MSVC's `weakly_canonical` (`FILE_NAME_NORMALIZED`) resolves a DFS-mapped drive to the physical file server (`\\<server>-cifs...\<volume>\...`) instead of the namespace path `FILE_NAME_OPENED` gives, and does not resolve the drive root of a missing file, so `T:\x.txt` stays `T:\x.txt`.

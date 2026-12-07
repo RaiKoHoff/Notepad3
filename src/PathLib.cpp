@@ -399,26 +399,52 @@ static void _PathCanonicalizeText(std::wstring& path);
 
 static bool _PathIsSeparator(wchar_t ch) { return ch == L'\\' || ch == L'/'; }
 
+// Starts with a drive letter and a colon.
+static bool _PathHasDriveText(LPCWSTR text)
+{
+    bool const letter = (text[0] >= L'A' && text[0] <= L'Z') || (text[0] >= L'a' && text[0] <= L'z');
+    return letter && text[1] == L':';
+}
+
 // A drive root (C:\...), UNC or \\?\ path; drive-relative (C:x) and root-relative (\x) paths are not.
 static bool _PathIsFullyQualifiedText(LPCWSTR text)
 {
     if (_PathIsSeparator(text[0]) && _PathIsSeparator(text[1])) { return true; }
-    bool const drive = (text[0] >= L'A' && text[0] <= L'Z') || (text[0] >= L'a' && text[0] <= L'z');
-    return drive && text[1] == L':' && _PathIsSeparator(text[2]);
+    return _PathHasDriveText(text) && _PathIsSeparator(text[2]);
 }
 
-// A fully qualified more replaces path, as in PathCchCombine.
+static LPCWSTR _Path_SkipLPPrefixText(LPCWSTR start);
+
+// Joins like std::filesystem's operator/: a fully qualified more replaces path, a root-relative more
+// takes path's root, and a drive-relative more replaces path unless it names path's drive.
 static void _PathAppendText(std::wstring& path, LPCWSTR more)
 {
     if (!*more) { return; }
     std::wstring joined;
-    if (!_PathIsFullyQualifiedText(more)) {
-        joined.assign(path);
-        if (!joined.empty() && !_PathIsSeparator(joined.back()) && !_PathIsSeparator(more[0])) {
-            joined.push_back(L'\\');
+    LPCWSTR tail = more;
+    if (_PathIsFullyQualifiedText(more)) {
+        // replaces path
+    }
+    else if (_PathIsSeparator(more[0])) {
+        joined.assign(_PathHasDriveText(path.c_str()) ? std::wstring_view(path).substr(0, 2) : Path_RootViewText(path.c_str()));
+    }
+    else if (_PathHasDriveText(more)) {
+        LPCWSTR const base = _Path_SkipLPPrefixText(path.c_str());
+        if (_PathHasDriveText(base) && towupper(base[0]) == towupper(more[0])) {
+            joined.assign(path);
+            tail = more + 2;
         }
     }
-    joined.append(more);
+    else {
+        joined.assign(path);
+    }
+    if (!joined.empty() && _PathIsSeparator(joined.back()) && _PathIsSeparator(tail[0])) {
+        ++tail; // a root with its separator, such as \\?\C:\, takes a root-relative more
+    }
+    else if (!joined.empty() && !_PathIsSeparator(joined.back()) && !_PathIsSeparator(tail[0])) {
+        joined.push_back(L'\\');
+    }
+    joined.append(tail);
     _PathCanonicalizeText(joined);
     path.swap(joined);
 }
@@ -743,27 +769,10 @@ static LPCWSTR _Path_SkipRootText(LPCWSTR path, size_t length)
 
 
 
-//=============================================================================
-//
-//  _Path_IsRelative()
-//  PathIsRelativeW inspects only the start, so a MAX_PATH slice decides a longer path.
-//
-static bool _Path_IsRelativeText(LPCWSTR path, size_t length)
+// Drive-relative (C:x) and root-relative (\x) paths are relative, as in std::filesystem.
+static bool _Path_IsRelativeText(LPCWSTR path)
 {
-    if (!path)
-        return true; // empty is relative
-
-    if (_Path_SkipLPPrefixText(path) != path) {
-        return false; // a \\?\ path is fully qualified, also with a volume GUID instead of a drive
-    }
-
-    if (length >= MAX_PATH_EXPLICIT) {
-        WCHAR prefix[MAX_PATH_EXPLICIT + 1];
-        wmemcpy(prefix, path, MAX_PATH_EXPLICIT);
-        prefix[MAX_PATH_EXPLICIT] = L'\0';
-        return PathIsRelativeW(prefix) != FALSE;
-    }
-    return PathIsRelativeW(path) != FALSE;
+    return !path || !_PathIsFullyQualifiedText(path);
 }
 
 // ----------------------------------------------------------------------------
@@ -814,8 +823,9 @@ int Path_StrgComparePathText(LPCWSTR first, LPCWSTR second, LPCWSTR base, bool n
     std::wstring secondText(second);
     Path_NormalizeText(firstText, base, true, false, resolveUNC);
     Path_NormalizeText(secondText, base, true, false, resolveUNC);
-    return _ComparePathTextOrdinal(firstText.c_str(), static_cast<int>(firstText.length()),
-                                   secondText.c_str(), static_cast<int>(secondText.length()));
+    int const order = _ComparePathTextOrdinal(firstText.c_str(), static_cast<int>(firstText.length()),
+                                              secondText.c_str(), static_cast<int>(secondText.length()));
+    return (order != 0 && Path_IsSameFileText(firstText.c_str(), secondText.c_str())) ? 0 : order;
 }
 // ----------------------------------------------------------------------------
 
@@ -1118,7 +1128,7 @@ bool Path_GetAppDirectoryText(std::wstring& output)
 
 bool Path_IsRelativePath(LPCWSTR path)
 {
-    return _Path_IsRelativeText(path, path ? wcslen(path) : 0);
+    return _Path_IsRelativeText(path);
 }
 // ----------------------------------------------------------------------------
 
@@ -1360,13 +1370,21 @@ DWORD Path_ListFilesText(LPCWSTR directory, std::vector<std::wstring>& names)
     return ec ? static_cast<DWORD>(ec.value()) : ERROR_SUCCESS;
 }
 
+bool Path_IsSameFileText(LPCWSTR first, LPCWSTR second)
+{
+    assert(first && second);
+    if (_ComparePathTextOrdinal(first, -1, second, -1) == 0) { return true; }
+    std::error_code ec; // a missing path is an error: equivalent returns false
+    return fs::equivalent(_FilesystemPath(first), _FilesystemPath(second), ec);
+}
+
 // ----------------------------------------------------------------------------
 
 
 // Creates path and its missing parents.
 HRESULT Path_CreateDirectoryExPath(LPCWSTR path)
 {
-    if (StrIsEmptyW(path) || _Path_IsRelativeText(path, wcslen(path))) {
+    if (StrIsEmptyW(path) || _Path_IsRelativeText(path)) {
         return HRESULT_FROM_WIN32(ERROR_BAD_PATHNAME);
     }
     std::error_code ec;
@@ -1836,7 +1854,7 @@ void Path_NormalizeText(std::wstring& path, LPCWSTR base, bool realPath, bool se
     _PathTrimText(candidate, L'\'');
     (void)_ExpandEnvironmentText(candidate);
 
-    if (_Path_IsRelativeText(candidate.c_str(), candidate.length())) {
+    if (_Path_IsRelativeText(candidate.c_str())) {
         std::wstring search(candidate);
         (void)_PathCanonicalizeExText(search, base);
 

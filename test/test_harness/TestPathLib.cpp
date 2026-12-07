@@ -30,9 +30,6 @@ bool TestAppendText();
 bool TestIniPathText();
 bool TestKnownFolderText();
 bool TestLongPathPrefix();
-void TestObservePath(LPCWSTR path, LPCWSTR expected);
-int TestObservedPathCalls();
-int TestObservedPathChanges();
 void TestSetShellMode(int mode);
 int TestShellSaves();
 int TestShellLoads();
@@ -390,30 +387,6 @@ int main()
         CHECK(Path_RootViewText(c.input) == (c.stripped ? c.result : L""));
     }
 
-    struct LongRootCase { LPCWSTR prefix; size_t skip; } const longRootCases[] = {
-        { L"C:\\", 0 }, { L"relative\\", 0 }, { L"\\\\?\\C:\\", 4 },
-        { L"\\\\?\\UNC\\server\\share\\", 7 }
-    };
-    for (const auto& c : longRootCases) {
-        WCHAR longRootPath[280];
-        WCHAR truncatedPath[261];
-        for (size_t length = 259; length <= 261; ++length) {
-            size_t const prefixLength = wcslen(c.prefix);
-            wmemcpy(longRootPath, c.prefix, prefixLength);
-            for (size_t i = prefixLength; i < length; ++i) { longRootPath[i] = L'a'; }
-            longRootPath[length] = L'\0';
-            size_t const truncatedLength = length < 260 ? length : 260;
-            wmemcpy(truncatedPath, longRootPath, truncatedLength);
-            truncatedPath[truncatedLength] = L'\0';
-            path = longRootPath;
-            TestObservePath(path.c_str(), longRootPath);
-            CHECK(Path_IsRelativePath(path.c_str()) == (PathIsRelativeW(truncatedPath + c.skip) != FALSE));
-            CHECK(TestObservedPathCalls() == (c.skip ? 0 : 1) && TestObservedPathChanges() == 0); // a \\?\ path is absolute without asking
-            TestObservePath(NULL, NULL);
-            CHECK(path == longRootPath);
-        }
-    }
-
     TestSetShellMode(1);
     path = L"C:\\shortcut.lnk";
     other = L"unchanged";
@@ -523,6 +496,9 @@ int main()
     path = L"one\\..\\two.txt";
     Path_NormalizeText(path, base, false, false, false);
     CHECK(path == expected);
+    path = L"\\rooted\\two.txt";
+    CHECK(Path_CanonicalizeText(path, L"D:\\Work\\Folder") == ERROR_SUCCESS);
+    CHECK(path == L"D:\\rooted\\two.txt");
     path = L"one\\..\\two.txt";
     CHECK(Path_StrgComparePathText(path.c_str(), expected, base, true, false) == 0);
     CHECK(Path_StrgComparePathText(path.c_str(), L"C:\\Work\\Other.txt", base, true, false) != 0);
@@ -799,6 +775,16 @@ int main()
         SetLastError(ERROR_SUCCESS);
         CHECK(!Path_CopyFilePath(tempFile, copyFile.c_str(), true) && GetLastError() == ERROR_FILE_EXISTS);
         CHECK(Path_CopyFilePath(tempFile, copyFile.c_str(), false));
+        // same file: a hard link is, a copy or a missing path is not
+        std::wstring const linkFile = std::wstring(tempFile) + L".link";
+        CHECK(CreateHardLinkW(linkFile.c_str(), tempFile, NULL));
+        CHECK(Path_IsSameFileText(linkFile.c_str(), tempFile));
+        CHECK(Path_StrgComparePathText(linkFile.c_str(), tempFile, NULL, true, false) == 0);
+        CHECK(!Path_IsSameFileText(copyFile.c_str(), tempFile));
+        CHECK(Path_StrgComparePathText(copyFile.c_str(), tempFile, NULL, true, false) != 0);
+        CHECK(!Path_IsSameFileText((std::wstring(tempFile) + L".missing").c_str(), tempFile));
+        CHECK(!Path_IsSameFileText(L"", L""));
+        CHECK(Path_DeleteFilePath(linkFile.c_str()));
         CHECK(Path_DeleteFilePath(copyFile.c_str()));
         CHECK(Path_DeleteFilePath(tempFile) && !Path_DeleteFilePath(tempFile));
     }

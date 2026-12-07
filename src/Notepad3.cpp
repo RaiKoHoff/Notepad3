@@ -967,9 +967,8 @@ static DWORD _PrepareStartupArgument(LPCWSTR text)
     assert(text);
     std::wstring value;
     if (Path_IsRootRelativePath(text)) {
-        std::wstring_view const root = Path_RootViewText(Paths.WorkingDirectory.c_str());
-        if (root.empty()) { return ERROR_PATH_NOT_FOUND; }
-        value.assign(root);
+        if (Path_RootViewText(Paths.WorkingDirectory.c_str()).empty()) { return ERROR_PATH_NOT_FOUND; }
+        value.assign(Paths.WorkingDirectory);
         Path_AppendText(value, text);
     }
     else {
@@ -1999,7 +1998,7 @@ static BOOL CALLBACK _EnumWndProc2(HWND hwnd, LPARAM lParam) noexcept
             }
             std::wstring candidate(wchFileName);
             Path_NormalizeText(candidate, Paths.WorkingDirectory.c_str(), true, false, Settings.ResolveToUNCPaths);
-            if (Path_StrgComparePathText(candidate.c_str(), lookup->path.c_str()) == 0) {
+            if (Path_IsSameFileText(candidate.c_str(), lookup->path.c_str())) {
                 lookup->hwnd = hwnd;
                 bContinue = FALSE;
             }

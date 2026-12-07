@@ -12,7 +12,6 @@ extern DWORD WINAPI TestExpandEnvironmentStringsW(LPCWSTR, LPWSTR, DWORD);
 extern DWORD WINAPI TestPathGetModuleFileNameW(HMODULE, LPWSTR, DWORD);
 extern DWORD WINAPI TestPathGetCurrentDirectoryW(DWORD, LPWSTR);
 extern HRESULT WINAPI TestPathGetKnownFolderPath(REFKNOWNFOLDERID, DWORD, HANDLE, PWSTR*);
-extern BOOL WINAPI TestPathIsRelativeW(LPCWSTR);
 extern HRESULT WINAPI TestPathCoCreateInstance(REFCLSID, LPUNKNOWN, DWORD, REFIID, LPVOID*);
 extern DWORD WINAPI TestPathGetFileAttributesW(LPCWSTR);
 extern BOOL WINAPI TestPathGetFileAttributesExW(LPCWSTR, GET_FILEEX_INFO_LEVELS, LPVOID);
@@ -28,7 +27,6 @@ extern DWORD WINAPI TestPathGetFullPathNameW(LPCWSTR, DWORD, LPWSTR, LPWSTR*);
 #define GetModuleFileNameW TestPathGetModuleFileNameW
 #define GetCurrentDirectoryW TestPathGetCurrentDirectoryW
 #define SHGetKnownFolderPath TestPathGetKnownFolderPath
-#define PathIsRelativeW TestPathIsRelativeW
 #define CoCreateInstance TestPathCoCreateInstance
 #define GetFileAttributesW TestPathGetFileAttributesW
 #define GetFileAttributesExW TestPathGetFileAttributesExW

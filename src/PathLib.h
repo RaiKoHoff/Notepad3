@@ -27,8 +27,10 @@ DWORD Path_ExpandEnvironment(std::wstring& text);
 bool Path_ExpandEnvStringsText(std::wstring& path);
 // Compares without normalizing, as the form below does with normalize false; allocation-free.
 int Path_StrgComparePathText(LPCWSTR first, LPCWSTR second);
-// With normalize, compares the paths as Path_NormalizeText leaves them.
+// With normalize, compares the paths as Path_NormalizeText leaves them; 0 also when Path_IsSameFileText.
 int Path_StrgComparePathText(LPCWSTR first, LPCWSTR second, LPCWSTR base, bool normalize, bool resolveUNC);
+// Equal text, or two names of one existing file (hard link, short name, mapped drive and its UNC path).
+bool Path_IsSameFileText(LPCWSTR first, LPCWSTR second);
 // Path transforms return a Win32 error and leave their output unchanged on failure; base must remain valid
 // during the call. Path_NormalizeText is best-effort: a failed step logs and continues. With realPath,
 // resolveUNC also resolves drive-letter paths to their final (UNC) form.
@@ -55,8 +57,9 @@ bool Path_GetCurrentDirectoryText(std::wstring& output);
 void Path_ReleaseCaches();
 bool Path_CreateFavLnkPath(LPCWSTR linkName, LPCWSTR target, LPCWSTR directory);
 DWORD Path_BrowseDirectoryText(HWND owner, LPCWSTR title, std::wstring& directory);
-// Joins with a backslash where needed and canonicalizes; a fully qualified more (drive root, UNC, \\?\)
-// replaces path.
+// Joins with a backslash where needed and canonicalizes, like std::filesystem's operator/: a fully qualified
+// more (drive root, UNC, \\?\) replaces path, a root-relative more (\x) takes path's root, and a drive-relative
+// more (D:x) replaces path unless path is on that drive.
 void Path_AppendText(std::wstring& path, LPCWSTR more);
 // Replaces the extension with ext, adding the dot when missing; an empty ext removes it. Assignment can throw.
 void Path_RenameExtensionText(std::wstring& path, LPCWSTR ext);
@@ -81,6 +84,7 @@ bool Path_SetFileAttributesPath(LPCWSTR path, DWORD attributes);
 HANDLE Path_CreateFilePath(LPCWSTR path, DWORD access, DWORD share, LPSECURITY_ATTRIBUTES sa,
                            DWORD creation, DWORD flagsAndAttributes, HANDLE templateFile);
 bool Path_IsValidUNCPath(LPCWSTR path);
+// True unless fully qualified: drive-relative (C:x) and root-relative (\x) paths are relative.
 bool Path_IsRelativePath(LPCWSTR path);
 // Uses the legacy startup drive-root predicate, not general Windows path validation.
 bool Path_IsRootRelativePath(LPCWSTR path);

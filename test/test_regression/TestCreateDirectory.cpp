@@ -75,7 +75,8 @@ static bool _LongPathPrefix(LPCWSTR path, std::wstring& prefixed, size_t = MAX_P
     return true;
 }
 static bool StrIsEmptyW(LPCWSTR s) { return !s || !*s; }
-static bool _Path_IsRelativeText(LPCWSTR path, size_t) { return PathIsRelativeW(path) != FALSE; }
+static bool _PathIsSeparator(wchar_t ch) { return ch == L'\\' || ch == L'/'; }
+#include "PathLibIsRelative.inc"
 static void InfoBoxLastError(LPCWSTR message, DWORD error) {
     ++g_infoBoxCalls;
     g_reportedError = error ? error : GetLastError();
@@ -185,6 +186,8 @@ int wmain()
     check("conflicting file: ERROR_FILE_EXISTS, failure", create(conflictFile.wstring()) == hrFileExists && FAILED(hrFileExists));
     check("path below a file: ERROR_FILE_EXISTS", create((conflictFile / L"sub").wstring()) == hrFileExists);
     check("relative path: failure", create(L"relative\\path") == HRESULT_FROM_WIN32(ERROR_BAD_PATHNAME));
+    check("root-relative path: failure", create(L"\\relative\\path") == HRESULT_FROM_WIN32(ERROR_BAD_PATHNAME));
+    check("drive-relative path: failure", create(L"C:relative\\path") == HRESULT_FROM_WIN32(ERROR_BAD_PATHNAME));
     check("illegal characters: failure", FAILED(create((root / L"a?b").wstring())));
     check("injected access denied", create(existingDir.wstring(), ERROR_ACCESS_DENIED) == HRESULT_FROM_WIN32(ERROR_ACCESS_DENIED));
     check("injected path not found", create(existingDir.wstring(), ERROR_PATH_NOT_FOUND) == HRESULT_FROM_WIN32(ERROR_PATH_NOT_FOUND));

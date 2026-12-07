@@ -24,10 +24,6 @@ static int persistenceMode;
 static int cacheMode;
 static int moduleCalls;
 static int currentCalls;
-static LPCWSTR observedPath;
-static LPCWSTR expectedPath;
-static int observedPathCalls;
-static int observedPathChanges;
 static int shellMode;
 static int shellSaves;
 static int shellLoads;
@@ -206,18 +202,6 @@ void TestSetPersistenceMode(int mode) { persistenceMode = mode; }
 void TestSetCacheMode(int mode) { cacheMode = mode; moduleCalls = currentCalls = 0; }
 int TestModuleCalls() { return moduleCalls; }
 int TestCurrentCalls() { return currentCalls; }
-void TestObservePath(LPCWSTR path, LPCWSTR expected) {
-    observedPath = path; expectedPath = expected; observedPathCalls = observedPathChanges = 0;
-}
-int TestObservedPathCalls() { return observedPathCalls; }
-int TestObservedPathChanges() { return observedPathChanges; }
-static void ObservePath() {
-    if (observedPath) {
-        ++observedPathCalls;
-        if (wcscmp(observedPath, expectedPath) != 0) { ++observedPathChanges; }
-    }
-}
-BOOL WINAPI TestPathIsRelativeW(LPCWSTR path) { ObservePath(); return PathIsRelativeW(path); }
 void TestFailNew(int at) { failNewAt = at; }
 bool TestNewFailed() { return !failNewAt; }
 void TestFailLength() { failLength = true; }
@@ -286,7 +270,7 @@ bool TestRelativePathText() {
     struct Case { LPCWSTR input; bool relative; bool rootRelative; };
     for (Case const& c : std::initializer_list<Case>{
             { L"", true, false }, { L"file.exe", true, false }, { L"..\\file.exe", true, false },
-            { L"C:file.exe", false, false }, { L"C:\\file.exe", false, false }, { L"\\rooted", false, true },
+            { L"C:file.exe", true, false }, { L"C:\\file.exe", false, false }, { L"\\rooted", true, true },
             { L"\\\\server\\share", false, false }, { L"\\\\server\\share\\file", false, false },
             { L"\\\\?\\C:\\file", false, false }, { L"\\\\?\\UNC\\server\\share\\file", false, false },
             { L"\\\\.\\UNC\\server\\share\\file", false, false }, { L"\\\\.\\device\\file", false, false },
@@ -312,7 +296,9 @@ bool TestAppendText() {
     struct { LPCWSTR base; LPCWSTR more; LPCWSTR result; } const cases[] = {
         { L"C:\\base", L"child\\..\\file", L"C:\\base\\file" },
         { L"C:\\base\\", L"child", L"C:\\base\\child" },
-        { L"C:\\base", L"\\child", L"C:\\base\\child" },
+        { L"C:\\base", L"\\child", L"C:\\child" },
+        { L"\\\\?\\C:\\base", L"\\child", L"\\\\?\\C:\\child" },
+        { L"\\\\server\\share\\folder", L"/child", L"\\\\server\\share\\child" },
         { L"", L"child", L"child" },
         { L"C:\\base\\..", L"", L"C:\\base\\.." },
         { L"C:\\base", nullptr, L"C:\\base" },
@@ -320,7 +306,8 @@ bool TestAppendText() {
         { L"C:\\base", L"D:\\other\\file", L"D:\\other\\file" },
         { L"C:\\base", L"\\\\server\\share\\file", L"\\\\server\\share\\file" },
         { L"C:\\base", L"\\\\?\\D:\\file", L"\\\\?\\D:\\file" },
-        { L"C:\\base", L"D:file", L"C:\\base\\D:file" }
+        { L"C:\\base", L"D:file", L"D:file" },
+        { L"c:\\base", L"C:file", L"c:\\base\\file" }
     };
     for (const auto& c : cases) {
         std::wstring text(c.base);
