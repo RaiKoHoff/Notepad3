@@ -3232,7 +3232,7 @@ static void  _InitializeSciEditCtrl(HWND hwndEditCtrl)
     SciCall_AutoCSetOptions(SC_AUTOCOMPLETE_FIXED_SIZE);
     SciCall_AutoCSetIgnoreCase(true);
     //~SciCall_AutoCSetCaseInsensitiveBehaviour(SC_CASEINSENSITIVEBEHAVIOUR_IGNORECASE);
-    SciCall_AutoCSetOrder(SC_ORDER_PRESORTED); // already sorted ~ SC_ORDER_PERFORMSORT
+    SciCall_AutoCSetOrder(SC_ORDER_PERFORMSORT); // Scintilla sorts with the comparison its list search uses
 
     // Middle-click auto-scroll subclass
     SetWindowSubclass(hwndEditCtrl, _EditSubclassProc, 0, 0);

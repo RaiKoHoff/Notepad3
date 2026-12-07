@@ -222,31 +222,31 @@ static int TestSortLineOrder(void)
     return 0;
 }
 
-static bool AutoCWords(const std::vector<const char*>& input, bool ignoreCase, const std::vector<std::string>& expected)
+static bool AutoCWords(const std::vector<const char*>& input, const std::vector<std::string>& expected)
 {
     std::vector<std::string> words;
     for (const char* word : input) {
-        TestInsertAutoCWord(words, word, strlen(word), ignoreCase);
+        TestInsertAutoCWord(words, word, strlen(word));
     }
     return words == expected;
 }
 
 static int TestAutoCompleteWords(void)
 {
-    // ignore-case order (SC_ORDER_PRESORTED): case variants stay, the latest first; exact repeats are dropped
-    CHECK(AutoCWords({ "apple", "Apple", "apple", "Apple" }, true, { "Apple", "apple" }));
-    CHECK(AutoCWords({ "beta", "Alpha", "alpha", "gamma", "Beta", "beta", "alpha" }, true, { "alpha", "Alpha", "Beta", "beta", "gamma" }));
-    // case-sensitive order without repeats
-    CHECK(AutoCWords({ "beta", "Alpha", "alpha", "beta" }, false, { "alpha", "Alpha", "beta" }));
+    // byte order: case variants stay, exact repeats are dropped
+    CHECK(AutoCWords({ "apple", "Apple", "apple", "Apple" }, { "Apple", "apple" }));
+    CHECK(AutoCWords({ "beta", "Alpha", "alpha", "gamma", "Beta", "beta", "alpha" }, { "Alpha", "Beta", "alpha", "beta", "gamma" }));
+    // punctuation and UTF-8 words are told apart by their bytes
+    CHECK(AutoCWords({ "ab", "a_b", "a-b", "z\xC3\xA4hler", "zahl", "a_b", "z\xC3\xA4hler" }, { "a-b", "a_b", "ab", "zahl", "z\xC3\xA4hler" }));
 
     std::vector<std::string> words;
-    CHECK(TestInsertAutoCWord(words, "word", 4, true) && !TestInsertAutoCWord(words, "word", 4, true));
-    CHECK(!TestInsertAutoCWord(words, "", 0, true) && words.size() == 1);
+    CHECK(TestInsertAutoCWord(words, "word", 4) && !TestInsertAutoCWord(words, "word", 4));
+    CHECK(!TestInsertAutoCWord(words, "", 0) && words.size() == 1);
     // the length bounds the word, and an embedded NUL ends it
-    CHECK(TestInsertAutoCWord(words, "wordy", 3, true) && words[0] == "wor");
-    CHECK(!TestInsertAutoCWord(words, "wor\0d", 5, true));
+    CHECK(TestInsertAutoCWord(words, "wordy", 3) && words[0] == "wor");
+    CHECK(!TestInsertAutoCWord(words, "wor\0d", 5));
     std::string const longWord(300, 'x');
-    CHECK(TestInsertAutoCWord(words, longWord.c_str(), longWord.size(), true) && words.back().size() == 239);
+    CHECK(TestInsertAutoCWord(words, longWord.c_str(), longWord.size()) && words.back().size() == 239);
     return 0;
 }
 

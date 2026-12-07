@@ -6196,29 +6196,16 @@ bool EditCheckNewLineInACFillUps()
 
 constexpr int _MAX_AUTOC_WORD_LEN = 240;
 
-// Keeps words sorted by StrCmpIA (SC_ORDER_PRESORTED with ignore-case) or by StrCmpA, without duplicates.
-static bool _InsertAutoCWord(std::vector<std::string>& words, const char* word, size_t length, bool bSortIgnoreCase)
+// Keeps words in byte order to drop exact duplicates; Scintilla sorts the list for display (SC_ORDER_PERFORMSORT).
+static bool _InsertAutoCWord(std::vector<std::string>& words, const char* word, size_t length)
 {
     std::string const entry(word, strnlen(word, (std::min)(length, static_cast<size_t>(_MAX_AUTOC_WORD_LEN - 1))));
     if (entry.empty()) {
         return false;
     }
-    auto pos = words.begin();
-    if (bSortIgnoreCase) {
-        pos = std::lower_bound(words.begin(), words.end(), entry,
-                               [](const std::string& a, const std::string& b) { return StrCmpIA(a.c_str(), b.c_str()) < 0; });
-        // case variants form one run: only an exact match within it is a duplicate
-        for (auto it = pos; (it != words.end()) && (StrCmpIA(it->c_str(), entry.c_str()) == 0); ++it) {
-            if (StrCmpA(it->c_str(), entry.c_str()) == 0) {
-                return false;
-            }
-        }
-    } else {
-        pos = std::lower_bound(words.begin(), words.end(), entry,
-                               [](const std::string& a, const std::string& b) { return StrCmpA(a.c_str(), b.c_str()) < 0; });
-        if ((pos != words.end()) && (StrCmpA(pos->c_str(), entry.c_str()) == 0)) {
-            return false;
-        }
+    auto const pos = std::lower_bound(words.begin(), words.end(), entry);
+    if ((pos != words.end()) && (*pos == entry)) {
+        return false;
     }
     words.insert(pos, entry);
     return true;
@@ -6300,8 +6287,6 @@ bool EditAutoCompleteWord(HWND hwnd, bool autoInsert)
         return true;    // nothing to find
     }
 
-    bool const bDoSortOrder = (SciCall_AutoCGetOrder() == SC_ORDER_PRESORTED);
-
     std::vector<std::string> words;
 
     // --------------------------------------------------------------------------
@@ -6320,7 +6305,7 @@ bool EditAutoCompleteWord(HWND hwnd, bool autoInsert)
             if (iPosFind != (iCurrentPos - iRootLen)) {
                 DocPos const wordLength = (iWordEndPos - iPosFind);
                 if (wordLength > iRootLen) {
-                    _InsertAutoCWord(words, SciCall_GetRangePointer(iPosFind, wordLength), static_cast<size_t>(wordLength), bDoSortOrder);
+                    _InsertAutoCWord(words, SciCall_GetRangePointer(iPosFind, wordLength), static_cast<size_t>(wordLength));
                 }
             }
 
@@ -6342,7 +6327,7 @@ bool EditAutoCompleteWord(HWND hwnd, bool autoInsert)
                 word = _strNextLexKeyWord(word, pRoot, &wlen);
                 if (word) {
                     if (wlen > iRootLen) {
-                        _InsertAutoCWord(words, word, static_cast<size_t>(wlen), bDoSortOrder);
+                        _InsertAutoCWord(words, word, static_cast<size_t>(wlen));
                     }
                     word += (wlen ? wlen : 1);
                 }

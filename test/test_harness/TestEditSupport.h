@@ -39,7 +39,7 @@ int TestLogicalCompare(wchar_t* line1, wchar_t* key1, wchar_t* line2, wchar_t* k
 enum TestSortMode { TEST_SORT_STD, TEST_SORT_NOCASE, TEST_SORT_LOGICAL, TEST_SORT_LEXICOGRAPH, TEST_SORT_SHUFFLE };
 // keyOffsets (or NULL) gives each line's sort-column start; sorts lines in place
 void TestSortLines(wchar_t** lines, const int* keyOffsets, int count, int mode, bool descending);
-bool TestInsertAutoCWord(std::vector<std::string>& words, const char* word, size_t length, bool ignoreCase);
+bool TestInsertAutoCWord(std::vector<std::string>& words, const char* word, size_t length);
 bool Sci_IsMultiOrRectangleSelection(void);
 LONG InfoBoxLng(UINT type, LPCWSTR setting, UINT id, ...);
 bool TestCReplacement(LPCWSTR find, LPCWSTR replacement);

@@ -45,7 +45,7 @@ try {
         'bool TestModifyHex(const char* s, bool inc, char* out, size_t size) { return _ModifyHex(s, inc, out, size); }',
         'bool TestModifyBin(const char* s, bool inc, char* out, size_t size) { return _ModifyBin(s, inc, out, size); }',
         'int TestLogicalCompare(wchar_t* a, wchar_t* ka, wchar_t* b, wchar_t* kb, bool reverse) { SORTLINE x = { a, ka }, y = { b, kb }; return reverse ? CmpStdLogical(&y, &x) : CmpStdLogical(&x, &y); }',
-        'bool TestInsertAutoCWord(std::vector<std::string>& words, const char* word, size_t length, bool ignoreCase) { return _InsertAutoCWord(words, word, length, ignoreCase); }',
+        'bool TestInsertAutoCWord(std::vector<std::string>& words, const char* word, size_t length) { return _InsertAutoCWord(words, word, length); }',
         'void TestSortLines(wchar_t** lines, const int* keyOffsets, int count, int mode, bool descending) { static const int modes[] = { 0, SORT_NOCASE, SORT_LOGICAL, SORT_LEXICOGRAPH }; int const flags = (mode == TEST_SORT_SHUFFLE) ? SORT_SHUFFLE : (modes[mode] | (descending ? SORT_DESCENDING : SORT_ASCENDING)); SORTLINE sorted[16] = {}; if (count > (int)COUNTOF(sorted)) abort(); for (int i = 0; i < count; ++i) { sorted[i].pwszLine = lines[i]; sorted[i].pwszSortEntry = (lines[i] && keyOffsets) ? lines[i] + keyOffsets[i] : lines[i]; } _SortLines(sorted, count, flags); for (int i = 0; i < count; ++i) { lines[i] = sorted[i].pwszLine; } }'
     )
     Set-Content -LiteralPath $selection -Value $selectionSource -Encoding utf8
