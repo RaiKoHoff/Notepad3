@@ -26,9 +26,9 @@ Top rule: vendored third-party code is outside the migration; the [plan's scope]
 
 ## Next candidates
 
-Stage 8 has no open code item. Candidates last offered, to propose with `AskUserQuestion`:
+Stage 8 is closed. Stage 9's ARM64 audit and completion gate checklist are in the plan; the linked builds and GUI tests are the user's. Candidates to propose with `AskUserQuestion`:
 
-- **Close stage 8 and prepare stage 9** (recommended): a checklist for the user's linked Release builds (Win32, x64, x64_AVX2, ARM64) and Debug Win32/x64 builds, including stage 7's open linked builds, plus a read-only ARM64 audit of architecture guards and project settings.
+- **Build metadata fixes** (the plan's open point: CI's TinyExpr version path, MiniPath's ARM64 label, the AVX2 script comment).
 - **`inline`/`constexpr` review** of first-party macros and constants.
 - **Custom `StringCch*` helper review:** which wrappers `std::wstring` callers no longer need.
 - **Text-parameter review:** `LPCWSTR` parameters that could take `std::wstring_view` (mind the NUL-termination rule in item 4 below).
