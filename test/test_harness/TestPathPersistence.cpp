@@ -15,8 +15,6 @@ FLAGS_T Flags = {};
 PATHS_T Paths = {};
 extern void TestSetPersistenceMode(int);
 extern void TestSetExpandMode(int);
-extern void TestFailNew(int);
-extern bool TestNewFailed();
 
 static int failures;
 #define CHECK(expr) do { if (!(expr)) { std::fprintf(stderr, "line %d: %s\n", __LINE__, #expr); ++failures; } } while (0)
@@ -166,26 +164,10 @@ int main()
     CHECK(setting == L"previous" && defaultSetting == L"old-default");
     TestSetPersistenceMode(1);
     settingValue = L"relative\\folder";
-    for (int fault = 1; fault <= 32; ++fault) {
-        TestFailNew(fault);
-        bool const loaded = _LoadDirectorySetting(setting, defaultSetting, FOLDERID_Desktop, Paths.ModuleDirectory.c_str(), L"test", L"OpenWithDir");
-        bool const consumed = TestNewFailed();
-        TestFailNew(0);
-        if (!consumed) {
-            CHECK(loaded);
-            setting = L"previous";
-            defaultSetting = L"old-default";
-            break;
-        }
-        CHECK(!loaded && setting == L"previous" && defaultSetting == L"old-default");
-    }
     TestSetExpandMode(1);
     CHECK(!_LoadDirectorySetting(setting, defaultSetting, FOLDERID_Desktop, Paths.ModuleDirectory.c_str(), L"test", L"OpenWithDir"));
     CHECK(setting == L"previous" && defaultSetting == L"old-default");
     TestSetExpandMode(0);
-    TestFailNew(1);
-    CHECK(!_LoadDirectorySetting(setting, defaultSetting, FOLDERID_Desktop, Paths.ModuleDirectory.c_str(), L"test", L"OpenWithDir"));
-    CHECK(TestNewFailed() && setting == L"previous" && defaultSetting == L"old-default");
     std::wstring oversized(PATHLONG_MAX_CCH, L'x');
     settingValue = oversized.c_str();
     CHECK(!_LoadDirectorySetting(setting, defaultSetting, FOLDERID_Desktop, Paths.ModuleDirectory.c_str(), L"test", L"OpenWithDir"));
@@ -218,8 +200,6 @@ int main()
     settingValue = oversized.c_str();
     CHECK(!_LoadToolSetting(setting, L"test", L"filebrowser.exe") && setting == L"previous");
     settingValue = L"long enough to require allocation for the tool setting";
-    TestFailNew(1);
-    CHECK(!_LoadToolSetting(setting, L"test", L"filebrowser.exe") && TestNewFailed() && setting == L"previous");
     TestSetExpandMode(1);
     CHECK(!_LoadToolSetting(setting, L"test", L"filebrowser.exe") && setting == L"previous");
     TestSetExpandMode(0);
@@ -242,27 +222,12 @@ int main()
     int const logsBeforeOversized = diagnostics;
     CHECK(!_PrepareDefaultDirectory(directorySetting, oversized.c_str(), L"DefaultDirectory", true, false, true));
     CHECK(directorySetting == L"previous" && diagnostics == logsBeforeOversized + 1);
-    for (int fault = 1; fault <= 32; ++fault) {
-        TestFailNew(fault);
-        bool const prepared = _PrepareDefaultDirectory(directorySetting, L"child\\folder", L"DefaultDirectoryOverride", true, true, false);
-        bool const consumed = TestNewFailed();
-        TestFailNew(0);
-        if (!consumed) {
-            CHECK(prepared);
-            directorySetting = L"previous";
-            break;
-        }
-        CHECK(!prepared && directorySetting == L"previous");
-    }
     TestSetExpandMode(1);
     CHECK(!_PrepareDefaultDirectory(directorySetting, L"child\\folder", L"DefaultDirectoryOverride", true, true, false));
     CHECK(directorySetting == L"previous");
     CHECK(!_PrepareDefaultDirectory(directorySetting, L"%UNKNOWN%\\folder", L"DefaultDirectory", true, false, true));
     CHECK(directorySetting == L"previous");
     TestSetExpandMode(0);
-    TestFailNew(1);
-    CHECK(!_PrepareDefaultDirectory(directorySetting, L"a sufficiently long directory setting to require allocation", L"DefaultDirectory", true, false, true));
-    CHECK(TestNewFailed() && directorySetting == L"previous");
     Settings2.DefaultDirectory = L"previous";
     redirectValue = L"\"first\\directory\"";
     _LoadRedirectDefaultDirectory(path.c_str());
@@ -292,9 +257,6 @@ int main()
     redirectValue = oversized.c_str();
     _LoadRedirectDefaultDirectory(path.c_str());
     CHECK(Settings2.DefaultDirectory == L"second\\directory");
-    TestFailNew(1);
-    _LoadRedirectDefaultDirectory(path.c_str());
-    CHECK(TestNewFailed() && Settings2.DefaultDirectory == L"second\\directory");
     redirectValue = nullptr;
     Settings.OpenWithDir = L"D:\\app\\other";
     Defaults.OpenWithDir = L"D:\\users\\desktop";
@@ -352,9 +314,6 @@ int main()
         CHECK(list.pszItems[0] == oldItem && list.pszBookMarks[0] == oldMarks);
         CHECK(list.iCaretPos[0] == 30 && wcscmp(list.pszItems[1], L"D:\\app\\second.txt") == 0);
     }
-    TestFailNew(1);
-    CHECK(!MRU_AddPathChecked(&list, path.c_str(), false, false, 4, 40, 41, list.pszBookMarks[0], &already));
-    CHECK(TestNewFailed());
     CHECK(list.iCaretPos[0] == 30 && wcscmp(list.pszBookMarks[0], L"first") == 0);
     int index = -1;
     CHECK(!MRU_AddPathChecked(&list, NULL, false, false, 5, 50, 51, NULL, &already));
@@ -371,19 +330,6 @@ int main()
     AddFilePathToRecentDocs(L"");
     AddFilePathToRecentDocs(NULL);
     CHECK(recentDocs == 1);
-    // A null path would clear the user's whole recent-documents list.
-    for (int fault = 1; fault <= 32; ++fault) {
-        int const logs = diagnostics;
-        TestFailNew(fault);
-        AddFilePathToRecentDocs(L"D:\\app\\first.txt");
-        bool const consumed = TestNewFailed();
-        TestFailNew(0);
-        if (!consumed) {
-            CHECK(recentDocs == 2);
-            break;
-        }
-        CHECK(recentDocs == 1 && diagnostics == logs + 1);
-    }
     Flags.ShellUseSystemMRU = false;
 
     CopyList(diskList, list);

@@ -1030,20 +1030,12 @@ INT_PTR DisplayHelpDlgLng(HWND hwnd, UINT uidContent)
     }
     // EDIT controls (ES_MULTILINE) need CRLF; resource strings use bare \n.
     std::wstring body;
-    try {
-        for (size_t i = 0; pszBodyRaw[i]; ++i) {
-            WCHAR const c = pszBodyRaw[i];
-            if (c == L'\n' && (i == 0 || pszBodyRaw[i - 1] != L'\r')) {
-                body.push_back(L'\r');
-            }
-            body.push_back(c);
+    for (size_t i = 0; pszBodyRaw[i]; ++i) {
+        WCHAR const c = pszBodyRaw[i];
+        if (c == L'\n' && (i == 0 || pszBodyRaw[i - 1] != L'\r')) {
+            body.push_back(L'\r');
         }
-    }
-    catch (const std::bad_alloc&) {
-        return 0;
-    }
-    catch (const std::length_error&) {
-        return 0;
+        body.push_back(c);
     }
     HELPDLG_PARAM param = { pszCaption, body.c_str() };
     return ThemedDialogBoxParam(Globals.hLngResContainer, MAKEINTRESOURCE(IDD_MUI_CMDLINEHELP), hwnd, _HelpDlgProc, (LPARAM)&param);
@@ -1610,62 +1602,53 @@ CASE_WM_CTLCOLOR_SET:
         switch (LOWORD(wParam)) {
 
         case IDC_SEARCHEXE: {
-            DWORD error = ERROR_SUCCESS;
-            try {
-                error = [&]() -> DWORD {
-                    int const length = GetWindowTextLength(GetDlgItem(hwnd, IDC_COMMANDLINE));
-                    if (length > CMDLN_LENGTH_LIMIT) {
-                        return ERROR_INSUFFICIENT_BUFFER;
-                    }
-                    std::wstring command(length + 1, L'\0');
-                    command.resize(GetDlgItemText(hwnd, IDC_COMMANDLINE, command.data(), (int)command.size()));
-                    DWORD const expansionError = Path_ExpandEnvironment(command);
-                    if (expansionError != ERROR_SUCCESS) {
-                        return expansionError;
-                    }
-                    if (command.size() >= INT_MAX) {
-                        return ERROR_INSUFFICIENT_BUFFER;
-                    }
-                    size_t const capacity = command.size() + 1;
-                    std::wstring args(capacity, L'\0');
-                    ExtractFirstArgument(command.c_str(), command.data(), args.data(), (int)capacity);
-                    command.resize(wcslen(command.c_str()));
-                    std::wstring filter(EXTENSIONS_FILTER_BUFFER, L'\0');
-                    int const filterLength = GetLngString(IDS_MUI_FILTER_EXE, filter.data(), (int)filter.size());
-                    if (!filterLength || filterLength >= (int)filter.size() - 1) {
-                        return ERROR_INSUFFICIENT_BUFFER;
-                    }
-                    PrepareFilterStr(filter.data());
+            DWORD const error = [&]() -> DWORD {
+                int const length = GetWindowTextLength(GetDlgItem(hwnd, IDC_COMMANDLINE));
+                if (length > CMDLN_LENGTH_LIMIT) {
+                    return ERROR_INSUFFICIENT_BUFFER;
+                }
+                std::wstring command(length + 1, L'\0');
+                command.resize(GetDlgItemText(hwnd, IDC_COMMANDLINE, command.data(), (int)command.size()));
+                DWORD const expansionError = Path_ExpandEnvironment(command);
+                if (expansionError != ERROR_SUCCESS) {
+                    return expansionError;
+                }
+                if (command.size() >= INT_MAX) {
+                    return ERROR_INSUFFICIENT_BUFFER;
+                }
+                size_t const capacity = command.size() + 1;
+                std::wstring args(capacity, L'\0');
+                ExtractFirstArgument(command.c_str(), command.data(), args.data(), (int)capacity);
+                command.resize(wcslen(command.c_str()));
+                std::wstring filter(EXTENSIONS_FILTER_BUFFER, L'\0');
+                int const filterLength = GetLngString(IDS_MUI_FILTER_EXE, filter.data(), (int)filter.size());
+                if (!filterLength || filterLength >= (int)filter.size() - 1) {
+                    return ERROR_INSUFFICIENT_BUFFER;
+                }
+                PrepareFilterStr(filter.data());
 
-                    if (FileOpenDlg(hwnd, command, L"", filter.c_str(), NULL,
-                            FOS_FILEMUSTEXIST | FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR |
-                            FOS_DONTADDTORECENT | FOS_SHAREAWARE | FOS_NODEREFERENCELINKS)) {
-                        if (command.empty()) {
-                            return ERROR_INVALID_NAME;
-                        }
-                        std::wstring result = L"\"";
-                        result += command;
-                        result += L"\"";
-                        if (args[0]) {
-                            result += L" ";
-                            result += args.c_str();
-                        }
-                        if (result.size() > CMDLN_LENGTH_LIMIT) {
-                            return ERROR_INSUFFICIENT_BUFFER;
-                        }
-                        if (!SetDlgItemText(hwnd, IDC_COMMANDLINE, result.c_str())) {
-                            return ERROR_INVALID_WINDOW_HANDLE;
-                        }
+                if (FileOpenDlg(hwnd, command, L"", filter.c_str(), NULL,
+                        FOS_FILEMUSTEXIST | FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR |
+                        FOS_DONTADDTORECENT | FOS_SHAREAWARE | FOS_NODEREFERENCELINKS)) {
+                    if (command.empty()) {
+                        return ERROR_INVALID_NAME;
                     }
-                    return ERROR_SUCCESS;
-                }();
-            }
-            catch (const std::bad_alloc&) {
-                error = ERROR_OUTOFMEMORY;
-            }
-            catch (const std::length_error&) {
-                error = ERROR_INSUFFICIENT_BUFFER;
-            }
+                    std::wstring result = L"\"";
+                    result += command;
+                    result += L"\"";
+                    if (args[0]) {
+                        result += L" ";
+                        result += args.c_str();
+                    }
+                    if (result.size() > CMDLN_LENGTH_LIMIT) {
+                        return ERROR_INSUFFICIENT_BUFFER;
+                    }
+                    if (!SetDlgItemText(hwnd, IDC_COMMANDLINE, result.c_str())) {
+                        return ERROR_INVALID_WINDOW_HANDLE;
+                    }
+                }
+                return ERROR_SUCCESS;
+            }();
             if (error != ERROR_SUCCESS) {
                 DiagLog(L"Run dialog browse preparation failed: %lu\n", error);
             }
@@ -1676,20 +1659,12 @@ CASE_WM_CTLCOLOR_SET:
 
         case IDC_COMMANDLINE: {
             bool bEnableOK = false;
-            try {
-                int const length = GetWindowTextLength(GetDlgItem(hwnd, IDC_COMMANDLINE));
-                if (length > 0 && length <= CMDLN_LENGTH_LIMIT) {
-                    std::wstring command(length + 1, L'\0');
-                    GetDlgItemText(hwnd, IDC_COMMANDLINE, command.data(), (int)command.size());
-                    ExtractFirstArgument(command.c_str(), command.data(), NULL, (int)command.size());
-                    bEnableOK = command[0] != L'\0';
-                }
-            }
-            catch (const std::bad_alloc&) {
-                DiagLog(L"Run dialog command-line validation: out of memory\n");
-            }
-            catch (const std::length_error&) {
-                DiagLog(L"Run dialog command-line validation: length limit exceeded\n");
+            int const length = GetWindowTextLength(GetDlgItem(hwnd, IDC_COMMANDLINE));
+            if (length > 0 && length <= CMDLN_LENGTH_LIMIT) {
+                std::wstring command(length + 1, L'\0');
+                GetDlgItemText(hwnd, IDC_COMMANDLINE, command.data(), (int)command.size());
+                ExtractFirstArgument(command.c_str(), command.data(), NULL, (int)command.size());
+                bEnableOK = command[0] != L'\0';
             }
             DialogEnableControl(hwnd, IDOK, bEnableOK);
         }
@@ -1697,77 +1672,68 @@ CASE_WM_CTLCOLOR_SET:
 
 
         case IDOK: {
-            DWORD error = ERROR_SUCCESS;
-            try {
-                error = [&]() -> DWORD {
-                    HWND const commandEdit = GetDlgItem(hwnd, IDC_COMMANDLINE);
-                    int const textLength = GetWindowTextLength(commandEdit);
-                    if (textLength > CMDLN_LENGTH_LIMIT) {
-                        return ERROR_INSUFFICIENT_BUFFER;
-                    }
-                    if (!textLength) {
-                        return ERROR_SUCCESS;
-                    }
-                    std::wstring command(textLength + 1, L'\0');
-                    command.resize(GetDlgItemText(hwnd, IDC_COMMANDLINE, command.data(), (int)command.size()));
-                    DWORD const expansionError = Path_ExpandCommandLine(command);
-                    if (expansionError != ERROR_SUCCESS) {
-                        return expansionError;
-                    }
-                    if (command.size() >= INT_MAX) {
-                        return ERROR_INSUFFICIENT_BUFFER;
-                    }
-                    size_t const capacity = command.size() + 1;
-                    std::wstring args(capacity, L'\0');
-                    ExtractFirstArgument(command.c_str(), command.data(), args.data(), (int)capacity);
-                    if (command[0] == L'\0') {
-                        return ERROR_INVALID_NAME;
-                    }
-
-                    LPCWSTR executable = command.c_str();
-                    std::wstring modulePath;
-                    bool const bQuickExit = StringCchCompareXI(executable, _W(SAPPNAME)) == 0 ||
-                                            StringCchCompareXI(executable, _W(SAPPNAME) L".exe") == 0;
-                    if (bQuickExit) {
-                        if (!Path_GetModuleFilePathText(modulePath)) {
-                            return ERROR_FILE_NOT_FOUND;
-                        }
-                        executable = modulePath.c_str();
-                    }
-                    bool const hasDirectory = !Paths.CurrentFile.empty();
-                    std::wstring directory;
-                    if (hasDirectory) {
-                        directory.assign(Path_DirectoryViewText(Paths.CurrentFile.c_str()));
-                        if (directory.size() == 2 && directory[1] == L':') {
-                            directory.push_back(L'\\');
-                        }
-                    }
-
-                    SHELLEXECUTEINFO sei = { sizeof(SHELLEXECUTEINFO) };
-                    sei.fMask = SEE_MASK_DEFAULT;
-                    sei.hwnd = hwnd;
-                    sei.lpVerb = NULL;
-                    sei.lpFile = executable;
-                    sei.lpParameters = args.c_str();
-                    sei.lpDirectory = hasDirectory ? directory.c_str() : NULL;
-                    sei.nShow = SW_SHOWNORMAL;
-                    if (bQuickExit) {
-                        sei.fMask |= SEE_MASK_NOZONECHECKS;
-                    }
-                    if (ShellExecuteExW(&sei)) {
-                        EndDialog(hwnd, IDOK);
-                    } else {
-                        PostMessage(hwnd, WM_NEXTDLGCTL, (WPARAM)commandEdit, 1);
-                    }
+            DWORD const error = [&]() -> DWORD {
+                HWND const commandEdit = GetDlgItem(hwnd, IDC_COMMANDLINE);
+                int const textLength = GetWindowTextLength(commandEdit);
+                if (textLength > CMDLN_LENGTH_LIMIT) {
+                    return ERROR_INSUFFICIENT_BUFFER;
+                }
+                if (!textLength) {
                     return ERROR_SUCCESS;
-                }();
-            }
-            catch (const std::bad_alloc&) {
-                error = ERROR_OUTOFMEMORY;
-            }
-            catch (const std::length_error&) {
-                error = ERROR_INSUFFICIENT_BUFFER;
-            }
+                }
+                std::wstring command(textLength + 1, L'\0');
+                command.resize(GetDlgItemText(hwnd, IDC_COMMANDLINE, command.data(), (int)command.size()));
+                DWORD const expansionError = Path_ExpandCommandLine(command);
+                if (expansionError != ERROR_SUCCESS) {
+                    return expansionError;
+                }
+                if (command.size() >= INT_MAX) {
+                    return ERROR_INSUFFICIENT_BUFFER;
+                }
+                size_t const capacity = command.size() + 1;
+                std::wstring args(capacity, L'\0');
+                ExtractFirstArgument(command.c_str(), command.data(), args.data(), (int)capacity);
+                if (command[0] == L'\0') {
+                    return ERROR_INVALID_NAME;
+                }
+
+                LPCWSTR executable = command.c_str();
+                std::wstring modulePath;
+                bool const bQuickExit = StringCchCompareXI(executable, _W(SAPPNAME)) == 0 ||
+                                        StringCchCompareXI(executable, _W(SAPPNAME) L".exe") == 0;
+                if (bQuickExit) {
+                    if (!Path_GetModuleFilePathText(modulePath)) {
+                        return ERROR_FILE_NOT_FOUND;
+                    }
+                    executable = modulePath.c_str();
+                }
+                bool const hasDirectory = !Paths.CurrentFile.empty();
+                std::wstring directory;
+                if (hasDirectory) {
+                    directory.assign(Path_DirectoryViewText(Paths.CurrentFile.c_str()));
+                    if (directory.size() == 2 && directory[1] == L':') {
+                        directory.push_back(L'\\');
+                    }
+                }
+
+                SHELLEXECUTEINFO sei = { sizeof(SHELLEXECUTEINFO) };
+                sei.fMask = SEE_MASK_DEFAULT;
+                sei.hwnd = hwnd;
+                sei.lpVerb = NULL;
+                sei.lpFile = executable;
+                sei.lpParameters = args.c_str();
+                sei.lpDirectory = hasDirectory ? directory.c_str() : NULL;
+                sei.nShow = SW_SHOWNORMAL;
+                if (bQuickExit) {
+                    sei.fMask |= SEE_MASK_NOZONECHECKS;
+                }
+                if (ShellExecuteExW(&sei)) {
+                    EndDialog(hwnd, IDOK);
+                } else {
+                    PostMessage(hwnd, WM_NEXTDLGCTL, (WPARAM)commandEdit, 1);
+                }
+                return ERROR_SUCCESS;
+            }();
             if (error != ERROR_SUCCESS) {
                 DiagLog(L"Run dialog command preparation failed: %lu\n", error);
             }
@@ -2018,47 +1984,38 @@ CASE_WM_CTLCOLOR_SET:
 //
 bool OpenWithDlg(HWND hwnd, LPCWSTR lpstrFile)
 {
-    try {
-        std::wstring params(lpstrFile ? lpstrFile : L"");
-        std::wstring const currentFile(!Paths.CurrentFile.empty() ? Paths.CurrentFile.c_str() : L"");
-        std::wstring filename(PATHLONG_MAX_CCH, L'\0');
-        DLITEM dliOpenWith = { 0 };
-        dliOpenWith.mask = DLI_FILENAME;
-        dliOpenWith.pthFileName = filename.data();
-        WCHAR chDispayName[MAX_PATH_EXPLICIT] = { L'\0' };
-        Path_GetDisplayNamePath(chDispayName, COUNTOF(chDispayName), params.c_str(), NULL, true);
-        dliOpenWith.strDisplayName = chDispayName;
+    std::wstring params(lpstrFile ? lpstrFile : L"");
+    std::wstring const currentFile(!Paths.CurrentFile.empty() ? Paths.CurrentFile.c_str() : L"");
+    std::wstring filename(PATHLONG_MAX_CCH, L'\0');
+    DLITEM dliOpenWith = { 0 };
+    dliOpenWith.mask = DLI_FILENAME;
+    dliOpenWith.pthFileName = filename.data();
+    WCHAR chDispayName[MAX_PATH_EXPLICIT] = { L'\0' };
+    Path_GetDisplayNamePath(chDispayName, COUNTOF(chDispayName), params.c_str(), NULL, true);
+    dliOpenWith.strDisplayName = chDispayName;
 
-        if (!IsYesOkay(ThemedDialogBoxParam(Globals.hLngResContainer,MAKEINTRESOURCE(IDD_MUI_OPENWITH),
-                                           hwnd,OpenWithDlgProc,(LPARAM)&dliOpenWith))) {
-            return false;
-        }
-        filename.resize(wcslen(filename.c_str()));
-        if (!Path_ResolveShortcutText(filename) || !Path_ResolveShortcutText(params)) {
-            InfoBoxLastError(L"OpenWithDlg", ERROR_GEN_FAILURE);
-            return false;
-        }
-        if (params.empty() || params.front() != L'"') {
-            params.insert(params.begin(), L'"');
-            params.push_back(L'"');
-        }
-        std::wstring const directory(Path_DirectoryViewText(currentFile.c_str()));
-        SHELLEXECUTEINFO sei = { sizeof(SHELLEXECUTEINFO) };
-        sei.fMask = SEE_MASK_DEFAULT;
-        sei.hwnd = hwnd;
-        sei.lpFile = filename.c_str();
-        sei.lpParameters = params.c_str();
-        sei.lpDirectory = currentFile.empty() ? NULL : directory.c_str();
-        sei.nShow = SW_SHOWNORMAL;
-        return ShellExecuteExW(&sei);
+    if (!IsYesOkay(ThemedDialogBoxParam(Globals.hLngResContainer,MAKEINTRESOURCE(IDD_MUI_OPENWITH),
+                                       hwnd,OpenWithDlgProc,(LPARAM)&dliOpenWith))) {
+        return false;
     }
-    catch (const std::bad_alloc&) {
-        InfoBoxLastError(L"OpenWithDlg", ERROR_OUTOFMEMORY);
+    filename.resize(wcslen(filename.c_str()));
+    if (!Path_ResolveShortcutText(filename) || !Path_ResolveShortcutText(params)) {
+        InfoBoxLastError(L"OpenWithDlg", ERROR_GEN_FAILURE);
+        return false;
     }
-    catch (const std::length_error&) {
-        InfoBoxLastError(L"OpenWithDlg", ERROR_OUTOFMEMORY);
+    if (params.empty() || params.front() != L'"') {
+        params.insert(params.begin(), L'"');
+        params.push_back(L'"');
     }
-    return false;
+    std::wstring const directory(Path_DirectoryViewText(currentFile.c_str()));
+    SHELLEXECUTEINFO sei = { sizeof(SHELLEXECUTEINFO) };
+    sei.fMask = SEE_MASK_DEFAULT;
+    sei.hwnd = hwnd;
+    sei.lpFile = filename.c_str();
+    sei.lpParameters = params.c_str();
+    sei.lpDirectory = currentFile.empty() ? NULL : directory.c_str();
+    sei.nShow = SW_SHOWNORMAL;
+    return ShellExecuteExW(&sei);
 }
 
 
@@ -2274,23 +2231,15 @@ CASE_WM_CTLCOLOR_SET:
 //
 bool FavoritesDlg(HWND hwnd, std::wstring& path)
 {
-    try {
-        std::wstring filename(PATHLONG_MAX_CCH, L'\0');
-        DLITEM dliFavorite = { 0 };
-        dliFavorite.mask = DLI_FILENAME;
-        dliFavorite.pthFileName = filename.data();
-        if (IsYesOkay(ThemedDialogBoxParam(Globals.hLngResContainer,MAKEINTRESOURCE(IDD_MUI_FAVORITES),
-                                           hwnd,FavoritesDlgProc,(LPARAM)&dliFavorite))) {
-            filename.resize(wcslen(filename.c_str()));
-            path.swap(filename);
-            return true;
-        }
-    }
-    catch (const std::bad_alloc&) {
-        InfoBoxLastError(L"FavoritesDlg", ERROR_OUTOFMEMORY);
-    }
-    catch (const std::length_error&) {
-        InfoBoxLastError(L"FavoritesDlg", ERROR_OUTOFMEMORY);
+    std::wstring filename(PATHLONG_MAX_CCH, L'\0');
+    DLITEM dliFavorite = { 0 };
+    dliFavorite.mask = DLI_FILENAME;
+    dliFavorite.pthFileName = filename.data();
+    if (IsYesOkay(ThemedDialogBoxParam(Globals.hLngResContainer,MAKEINTRESOURCE(IDD_MUI_FAVORITES),
+                                       hwnd,FavoritesDlgProc,(LPARAM)&dliFavorite))) {
+        filename.resize(wcslen(filename.c_str()));
+        path.swap(filename);
+        return true;
     }
     return false;
 }
@@ -2429,18 +2378,7 @@ CASE_WM_CTLCOLOR_SET:
 bool AddToFavDlg(HWND hwnd, LPCWSTR targetPath)
 {
     // The modal dialog can dispatch messages that replace the caller's buffer.
-    std::wstring target;
-    try {
-        target.assign(targetPath ? targetPath : L"");
-    }
-    catch (const std::bad_alloc&) {
-        InfoBoxLastError(L"AddToFavDlg", ERROR_OUTOFMEMORY);
-        return false;
-    }
-    catch (const std::length_error&) {
-        InfoBoxLastError(L"AddToFavDlg", ERROR_INSUFFICIENT_BUFFER);
-        return false;
-    }
+    std::wstring const target(targetPath ? targetPath : L"");
     WCHAR szDisplayName[INTERNET_MAX_URL_LENGTH] = { L'\0' };
     Path_GetDisplayNamePath(szDisplayName, COUNTOF(szDisplayName), target.c_str(), NULL, true);
 
@@ -2471,16 +2409,7 @@ bool AddToFavDlg(HWND hwnd, LPCWSTR targetPath)
 static void* FileMRUCreateIconInput(LPCWSTR path)
 {
     if (!path) { return NULL; }
-    try {
-        return new std::wstring(path);
-    }
-    catch (const std::bad_alloc&) {
-        DiagLog(L"MRU icon path unavailable: out of memory\n");
-    }
-    catch (const std::length_error&) {
-        DiagLog(L"MRU icon path unavailable: length limit exceeded\n");
-    }
-    return NULL;
+    return new std::wstring(path);
 }
 
 static void FileMRULookupIcon(void* input, bool noFadeHidden, LVITEMW* result)
@@ -2531,20 +2460,16 @@ static void FileMRUFreeIconInput(void* input) { delete static_cast<std::wstring*
 static DWORD _PathForShell(LPCWSTR path, std::wstring& result)
 {
     if (!path) { return ERROR_INVALID_PARAMETER; }
-    try {
-        std::wstring prepared(path);
-        if (StrCmpNW(prepared.c_str(), L"\\\\?\\", 4) == 0) {
-            if (StrCmpNIW(prepared.c_str() + 4, L"UNC\\", 4) == 0) {
-                prepared.replace(0, 8, L"\\\\");
-            } else {
-                prepared.erase(0, 4);
-            }
+    std::wstring prepared(path);
+    if (StrCmpNW(prepared.c_str(), L"\\\\?\\", 4) == 0) {
+        if (StrCmpNIW(prepared.c_str() + 4, L"UNC\\", 4) == 0) {
+            prepared.replace(0, 8, L"\\\\");
+        } else {
+            prepared.erase(0, 4);
         }
-        result.swap(prepared);
-        return ERROR_SUCCESS;
     }
-    catch (const std::bad_alloc&) { return ERROR_OUTOFMEMORY; }
-    catch (const std::length_error&) { return ERROR_INSUFFICIENT_BUFFER; }
+    result.swap(prepared);
+    return ERROR_SUCCESS;
 }
 
 // Opens Explorer with the given file or folder selected (in its parent folder).
@@ -2637,30 +2562,22 @@ static DWORD _FileMRU_GetSelectedPath(HWND hwndLV, std::wstring& output, int* se
 {
     int const item = ListView_GetNextItem(hwndLV, -1, LVNI_ALL | LVNI_SELECTED);
     if (item < 0) { return ERROR_NOT_FOUND; }
-    try {
-        std::wstring buffer(PATHLONG_MAX_CCH + 2, L'\0');
-        LV_ITEM lvi = { 0 };
-        lvi.mask = LVIF_TEXT;
-        lvi.pszText = buffer.data();
-        lvi.cchTextMax = static_cast<int>(buffer.size());
-        lvi.iItem = item;
-        if (!ListView_GetItem(hwndLV, &lvi) || !lvi.pszText) { return ERROR_GEN_FAILURE; }
-        size_t const length = wcsnlen_s(lvi.pszText, buffer.size());
-        if (length >= buffer.size() - 1) { return ERROR_INSUFFICIENT_BUFFER; }
-        std::wstring path(Path_UnQuoteSpacesView(std::wstring_view(lvi.pszText, length)));
-        if (path.empty() || Path_AbsoluteFromAppText(path, true) != ERROR_SUCCESS) {
-            return ERROR_GEN_FAILURE;
-        }
-        output.swap(path);
-        if (selected) { *selected = item; }
-        return ERROR_SUCCESS;
+    std::wstring buffer(PATHLONG_MAX_CCH + 2, L'\0');
+    LV_ITEM lvi = { 0 };
+    lvi.mask = LVIF_TEXT;
+    lvi.pszText = buffer.data();
+    lvi.cchTextMax = static_cast<int>(buffer.size());
+    lvi.iItem = item;
+    if (!ListView_GetItem(hwndLV, &lvi) || !lvi.pszText) { return ERROR_GEN_FAILURE; }
+    size_t const length = wcsnlen_s(lvi.pszText, buffer.size());
+    if (length >= buffer.size() - 1) { return ERROR_INSUFFICIENT_BUFFER; }
+    std::wstring path(Path_UnQuoteSpacesView(std::wstring_view(lvi.pszText, length)));
+    if (path.empty() || Path_AbsoluteFromAppText(path, true) != ERROR_SUCCESS) {
+        return ERROR_GEN_FAILURE;
     }
-    catch (const std::bad_alloc&) {
-        return ERROR_OUTOFMEMORY;
-    }
-    catch (const std::length_error&) {
-        return ERROR_OUTOFMEMORY;
-    }
+    output.swap(path);
+    if (selected) { *selected = item; }
+    return ERROR_SUCCESS;
 }
 
 static void _FileMRU_ContextMenu(HWND hwnd, HWND hwndLV, LPARAM lParam)
@@ -2828,73 +2745,65 @@ static void _FileMRU_UpdateView(HWND hwnd, HWND hwndLV)
         return;
     }
     DWORD error = ERROR_SUCCESS;
-    try {
-        std::vector<std::wstring> entries;
-        int const mruCount = MRU_Count(Globals.pFileMRU);
-        for (int i = 0; i < mruCount; ++i) {
-            std::wstring text;
-            error = _FileMRU_ReadEntry(i, text);
-            if (error != ERROR_SUCCESS) { break; }
-            entries.push_back(std::move(text));
-        }
+    std::vector<std::wstring> entries;
+    int const mruCount = MRU_Count(Globals.pFileMRU);
+    for (int i = 0; i < mruCount; ++i) {
+        std::wstring text;
+        error = _FileMRU_ReadEntry(i, text);
+        if (error != ERROR_SUCCESS) { break; }
+        entries.push_back(std::move(text));
+    }
 
-        if (error == ERROR_SUCCESS) {
-            SHFILEINFO shfi = { 0 };
-            SHGetFileInfo(L"Icon", FILE_ATTRIBUTE_NORMAL, &shfi, sizeof(SHFILEINFO),
-                          SHGFI_SMALLICON | SHGFI_SYSICONINDEX | SHGFI_USEFILEATTRIBUTES);
+    if (error == ERROR_SUCCESS) {
+        SHFILEINFO shfi = { 0 };
+        SHGetFileInfo(L"Icon", FILE_ATTRIBUTE_NORMAL, &shfi, sizeof(SHFILEINFO),
+                      SHGFI_SMALLICON | SHGFI_SYSICONINDEX | SHGFI_USEFILEATTRIBUTES);
+        if (data->closed || data->generation != generation) { return; }
+        for (int i = 0; i < static_cast<int>(entries.size()); ++i) {
+            LV_ITEM lvi = { 0 };
+            lvi.mask = LVIF_TEXT | LVIF_IMAGE;
+            lvi.iItem = i;
+            lvi.iImage = shfi.iIcon;
+            lvi.pszText = entries[i].data();
+            int const inserted = ListView_InsertItem(hwndLV, &lvi);
             if (data->closed || data->generation != generation) { return; }
-            for (int i = 0; i < static_cast<int>(entries.size()); ++i) {
-                LV_ITEM lvi = { 0 };
-                lvi.mask = LVIF_TEXT | LVIF_IMAGE;
-                lvi.iItem = i;
-                lvi.iImage = shfi.iIcon;
-                lvi.pszText = entries[i].data();
-                int const inserted = ListView_InsertItem(hwndLV, &lvi);
-                if (data->closed || data->generation != generation) { return; }
-                if (inserted != i) {
-                    error = ERROR_GEN_FAILURE;
-                    break;
-                }
-            }
-        }
-        if (error == ERROR_SUCCESS) {
-            UINT const count = ListView_GetItemCount(hwndLV);
-            if (data->closed || data->generation != generation) { return; }
-            if (count != entries.size()) {
+            if (inserted != i) {
                 error = ERROR_GEN_FAILURE;
-            } else {
-                if (count > 0) {
-                    UINT const idx = ListView_GetTopIndex(hwndLV);
-                    if (data->closed || data->generation != generation) { return; }
-                    ListView_SetColumnWidth(hwndLV, idx, LVSCW_AUTOSIZE_USEHEADER);
-                    if (data->closed || data->generation != generation) { return; }
-                    ListView_SetItemState(hwndLV, ((count > 1) ? idx + 1 : idx),
-                                          LVIS_FOCUSED | LVIS_SELECTED, LVIS_FOCUSED | LVIS_SELECTED);
-                    if (data->closed || data->generation != generation) { return; }
-                }
-                DialogEnableControl(hwnd, IDOK, (count > 0));
-                if (data->closed || data->generation != generation) { return; }
-                DialogEnableControl(hwnd, IDC_REMOVE, (count > 0));
-                if (data->closed || data->generation != generation) { return; }
-
-                ListIconTask* const task = ListIconTask_Create(hwndLV, Flags.NoFadeHidden, FileMRULookupIcon, FileMRUFreeIconInput);
-                if (task) {
-                    for (int i = 0; i < static_cast<int>(count); ++i) {
-                        ListIconTask_SetInput(task, i, FileMRUCreateIconInput(entries[i].c_str()));
-                    }
-                    ListIconTask_Start(task);
-                } else if (count > 0) {
-                    DiagLog(L"File MRU icon task unavailable\n");
-                }
-                data->ready = true;
+                break;
             }
         }
     }
-    catch (const std::bad_alloc&) {
-        error = ERROR_OUTOFMEMORY;
-    }
-    catch (const std::length_error&) {
-        error = ERROR_OUTOFMEMORY;
+    if (error == ERROR_SUCCESS) {
+        UINT const count = ListView_GetItemCount(hwndLV);
+        if (data->closed || data->generation != generation) { return; }
+        if (count != entries.size()) {
+            error = ERROR_GEN_FAILURE;
+        } else {
+            if (count > 0) {
+                UINT const idx = ListView_GetTopIndex(hwndLV);
+                if (data->closed || data->generation != generation) { return; }
+                ListView_SetColumnWidth(hwndLV, idx, LVSCW_AUTOSIZE_USEHEADER);
+                if (data->closed || data->generation != generation) { return; }
+                ListView_SetItemState(hwndLV, ((count > 1) ? idx + 1 : idx),
+                                      LVIS_FOCUSED | LVIS_SELECTED, LVIS_FOCUSED | LVIS_SELECTED);
+                if (data->closed || data->generation != generation) { return; }
+            }
+            DialogEnableControl(hwnd, IDOK, (count > 0));
+            if (data->closed || data->generation != generation) { return; }
+            DialogEnableControl(hwnd, IDC_REMOVE, (count > 0));
+            if (data->closed || data->generation != generation) { return; }
+
+            ListIconTask* const task = ListIconTask_Create(hwndLV, Flags.NoFadeHidden, FileMRULookupIcon, FileMRUFreeIconInput);
+            if (task) {
+                for (int i = 0; i < static_cast<int>(count); ++i) {
+                    ListIconTask_SetInput(task, i, FileMRUCreateIconInput(entries[i].c_str()));
+                }
+                ListIconTask_Start(task);
+            } else if (count > 0) {
+                DiagLog(L"File MRU icon task unavailable\n");
+            }
+            data->ready = true;
+        }
     }
     if (error != ERROR_SUCCESS) {
         ListView_DeleteAllItems(hwndLV);
@@ -5028,22 +4937,14 @@ static INT_PTR CALLBACK AutoSaveBackupSettingsDlgProc(HWND hwnd, UINT umsg, WPAR
         case IDC_AS_BACKUP_OPENFOLDER: {
             WCHAR szTitle[SMALL_BUFFER] = { L'\0' };
             GetLngString(IDS_MUI_FAVORITES, szTitle, COUNTOF(szTitle));
-            try {
-                std::wstring directory(Paths.WorkingDirectory);
-                DWORD const error = Path_BrowseDirectoryText(hwnd, szTitle, directory);
-                if (error == ERROR_SUCCESS) {
-                    InfoBoxLng(MB_ICONINFORMATION, NULL, IDS_MUI_LOADFILE, directory.c_str());
-                    // change dir
-                }
-                else if (error != ERROR_CANCELLED) {
-                    InfoBoxLastError(L"Path_BrowseDirectoryText", error);
-                }
+            std::wstring directory(Paths.WorkingDirectory);
+            DWORD const error = Path_BrowseDirectoryText(hwnd, szTitle, directory);
+            if (error == ERROR_SUCCESS) {
+                InfoBoxLng(MB_ICONINFORMATION, NULL, IDS_MUI_LOADFILE, directory.c_str());
+                // change dir
             }
-            catch (const std::bad_alloc&) {
-                InfoBoxLastError(L"Path_BrowseDirectoryText", ERROR_OUTOFMEMORY);
-            }
-            catch (const std::length_error&) {
-                InfoBoxLastError(L"Path_BrowseDirectoryText", ERROR_INSUFFICIENT_BUFFER);
+            else if (error != ERROR_CANCELLED) {
+                InfoBoxLastError(L"Path_BrowseDirectoryText", error);
             }
         } break;
 
@@ -5472,50 +5373,39 @@ void RestorePrevScreenPos(HWND hwnd)
 //
 //  DialogNewWindow()
 //
-static bool _PrepareNewWindowArguments(HWND hwnd, LPCWSTR filePath, WININFO* wi, std::wstring& result)
+static void _PrepareNewWindowArguments(HWND hwnd, LPCWSTR filePath, WININFO* wi, std::wstring& result)
 {
-    try {
-        WCHAR wch[SMALL_BUFFER + 32] = { L'\0' }; // fits -appid="<AppUserModelID>"
-        StringCchPrintf(wch, COUNTOF(wch), L"-appid=\"%s\"", Settings2.AppUserModelID);
-        std::wstring parameters = wch;
-        auto const appendQuotedPath = [&parameters](LPCWSTR text) {
-            bool const needsQuotes = text[0] != L'"';
-            if (needsQuotes) { parameters += L'"'; }
-            parameters += text;
-            if (needsQuotes) { parameters += L'"'; }
-        };
+    WCHAR wch[SMALL_BUFFER + 32] = { L'\0' }; // fits -appid="<AppUserModelID>"
+    StringCchPrintf(wch, COUNTOF(wch), L"-appid=\"%s\"", Settings2.AppUserModelID);
+    std::wstring parameters = wch;
+    auto const appendQuotedPath = [&parameters](LPCWSTR text) {
+        bool const needsQuotes = text[0] != L'"';
+        if (needsQuotes) { parameters += L'"'; }
+        parameters += text;
+        if (needsQuotes) { parameters += L'"'; }
+    };
 
-        StringCchPrintf(wch, COUNTOF(wch), L" -sysmru=\"%i\"", (Flags.ShellUseSystemMRU ? 1 : 0));
+    StringCchPrintf(wch, COUNTOF(wch), L" -sysmru=\"%i\"", (Flags.ShellUseSystemMRU ? 1 : 0));
+    parameters += wch;
+    if (!Paths.IniFile.empty()) {
+        parameters += L" -f ";
+        appendQuotedPath(Paths.IniFile.c_str());
+    } else {
+        parameters += L" -f0";
+    }
+    parameters += Flags.bSingleFileInstance ? L" -ns" : L" -n";
+
+    if (!Flags.bStickyWindowPosition) { // sticky: new instance takes the frozen INI placement
+        WININFO const _wi = wi ? *wi : GetMyWindowPlacement(hwnd, NULL, Settings2.LaunchInstanceWndPosOffset, Settings2.LaunchInstanceFullVisible);
+        StringCchPrintf(wch, COUNTOF(wch), L" -pos " WINDOWPOS_STRGFORMAT L",%i", _wi.x, _wi.y, _wi.cx, _wi.cy, _wi.dpi, (int)_wi.max, _wi.zoom);
         parameters += wch;
-        if (!Paths.IniFile.empty()) {
-            parameters += L" -f ";
-            appendQuotedPath(Paths.IniFile.c_str());
-        } else {
-            parameters += L" -f0";
-        }
-        parameters += Flags.bSingleFileInstance ? L" -ns" : L" -n";
+    }
 
-        if (!Flags.bStickyWindowPosition) { // sticky: new instance takes the frozen INI placement
-            WININFO const _wi = wi ? *wi : GetMyWindowPlacement(hwnd, NULL, Settings2.LaunchInstanceWndPosOffset, Settings2.LaunchInstanceFullVisible);
-            StringCchPrintf(wch, COUNTOF(wch), L" -pos " WINDOWPOS_STRGFORMAT L",%i", _wi.x, _wi.y, _wi.cx, _wi.cy, _wi.dpi, (int)_wi.max, _wi.zoom);
-            parameters += wch;
-        }
-
-        if (StrIsNotEmpty(filePath)) {
-            parameters += L" ";
-            appendQuotedPath(filePath);
-        }
-        result.swap(parameters);
-        return true;
+    if (StrIsNotEmpty(filePath)) {
+        parameters += L" ";
+        appendQuotedPath(filePath);
     }
-    catch (const std::bad_alloc&) {
-        InfoBoxLastError(L"DialogNewWindow", ERROR_OUTOFMEMORY);
-        return false;
-    }
-    catch (const std::length_error&) {
-        InfoBoxLastError(L"DialogNewWindow", ERROR_OUTOFMEMORY);
-        return false;
-    }
+    result.swap(parameters);
 }
 
 bool DialogNewWindow(HWND hwnd, bool bSaveBeforeOpen, LPCWSTR filePath, WININFO* wi)
@@ -5523,33 +5413,22 @@ bool DialogNewWindow(HWND hwnd, bool bSaveBeforeOpen, LPCWSTR filePath, WININFO*
     if (bSaveBeforeOpen && !FileSave(FSF_Ask)) {
         return false;
     }
-    bool launched = false;
-    try {
-        std::wstring executable;
-        if (!Path_GetModuleFilePathText(executable)) {
-            InfoBoxLastError(L"DialogNewWindow", ERROR_FILE_NOT_FOUND);
-            return false;
-        }
-        std::wstring parameters;
-        if (_PrepareNewWindowArguments(hwnd, filePath, wi, parameters)) {
-            SHELLEXECUTEINFO sei = { sizeof(SHELLEXECUTEINFO) };
-            sei.fMask = SEE_MASK_NOASYNC | SEE_MASK_NOZONECHECKS;
-            sei.hwnd = hwnd;
-            sei.lpVerb = NULL;
-            sei.lpFile = executable.c_str();
-            sei.lpParameters = parameters.c_str();
-            sei.lpDirectory = Paths.WorkingDirectory.c_str();
-            sei.nShow = SW_SHOWNORMAL;
-            launched = ShellExecuteExW(&sei);
-        }
+    std::wstring executable;
+    if (!Path_GetModuleFilePathText(executable)) {
+        InfoBoxLastError(L"DialogNewWindow", ERROR_FILE_NOT_FOUND);
+        return false;
     }
-    catch (const std::bad_alloc&) {
-        InfoBoxLastError(L"DialogNewWindow", ERROR_OUTOFMEMORY);
-    }
-    catch (const std::length_error&) {
-        InfoBoxLastError(L"DialogNewWindow", ERROR_OUTOFMEMORY);
-    }
-    return launched;
+    std::wstring parameters;
+    _PrepareNewWindowArguments(hwnd, filePath, wi, parameters);
+    SHELLEXECUTEINFO sei = { sizeof(SHELLEXECUTEINFO) };
+    sei.fMask = SEE_MASK_NOASYNC | SEE_MASK_NOZONECHECKS;
+    sei.hwnd = hwnd;
+    sei.lpVerb = NULL;
+    sei.lpFile = executable.c_str();
+    sei.lpParameters = parameters.c_str();
+    sei.lpDirectory = Paths.WorkingDirectory.c_str();
+    sei.nShow = SW_SHOWNORMAL;
+    return ShellExecuteExW(&sei);
 }
 
 
@@ -5560,61 +5439,52 @@ bool DialogNewWindow(HWND hwnd, bool bSaveBeforeOpen, LPCWSTR filePath, WININFO*
 //
 void DialogFileBrowse(HWND hwnd)
 {
-    DWORD error = ERROR_SUCCESS;
-    try {
-        error = [&]() -> DWORD {
-            std::wstring params(PATHLONG_MAX_CCH, L'\0');
-            std::wstring exe(PATHLONG_MAX_CCH, L'\0');
-            if (!Settings2.FileBrowserPath.empty()) {
-                if (Settings2.FileBrowserPath.size() >= PATHLONG_MAX_CCH) {
-                    return ERROR_INSUFFICIENT_BUFFER;
-                }
-                ExtractFirstArgument(Settings2.FileBrowserPath.c_str(), exe.data(), params.data(), PATHLONG_MAX_CCH);
-                exe.resize(wcslen(exe.c_str()));
-                if (Path_ExpandToolSetting(exe) != ERROR_SUCCESS) {
-                    return ERROR_INVALID_DATA;
-                }
+    DWORD const error = [&]() -> DWORD {
+        std::wstring params(PATHLONG_MAX_CCH, L'\0');
+        std::wstring exe(PATHLONG_MAX_CCH, L'\0');
+        if (!Settings2.FileBrowserPath.empty()) {
+            if (Settings2.FileBrowserPath.size() >= PATHLONG_MAX_CCH) {
+                return ERROR_INSUFFICIENT_BUFFER;
             }
-            else {
-                exe.clear();
+            ExtractFirstArgument(Settings2.FileBrowserPath.c_str(), exe.data(), params.data(), PATHLONG_MAX_CCH);
+            exe.resize(wcslen(exe.c_str()));
+            if (Path_ExpandToolSetting(exe) != ERROR_SUCCESS) {
+                return ERROR_INVALID_DATA;
             }
-            params.resize(wcslen(params.c_str()));
-            if (StrStrIW(exe.c_str(), L"explorer.exe") && params.empty()) {
-                SendWMCommand(hwnd, IDM_FILE_EXPLORE_DIR);
-                return ERROR_SUCCESS;
-            }
-            if (exe.empty()) { exe.assign(Constants.FileBrowserMiniPath); }
-            if (Path_IsRelativePath(exe.c_str())) {
-                std::wstring browser(Paths.ModuleDirectory);
-                if (!Path_AppendText(browser, exe.c_str())) {
-                    return ERROR_OUTOFMEMORY;
-                }
-                if (IsExistingFile(Path_GetFileAttributesPath(browser.c_str()))) { exe.swap(browser); }
-            }
-            if (!Paths.CurrentFile.empty()) {
-                if (!params.empty()) { params.push_back(L' '); }
-                Path_AppendQuotedSpaces(params, Paths.CurrentFile.c_str(), true);
-                if (params.size() >= PATHLONG_MAX_CCH) { return ERROR_INSUFFICIENT_BUFFER; }
-            }
-            SHELLEXECUTEINFO sei = { sizeof(SHELLEXECUTEINFO) };
-            sei.fMask = SEE_MASK_FLAG_NO_UI | SEE_MASK_NOZONECHECKS;
-            sei.hwnd = hwnd;
-            sei.lpFile = exe.c_str();
-            sei.lpParameters = params.c_str();
-            sei.nShow = SW_SHOWNORMAL;
-            ShellExecuteExW(&sei);
-            if ((INT_PTR)sei.hInstApp < 32) {
-                InfoBoxLng(MB_ICONWARNING, NULL, IDS_MUI_ERR_BROWSE);
-            }
+        }
+        else {
+            exe.clear();
+        }
+        params.resize(wcslen(params.c_str()));
+        if (StrStrIW(exe.c_str(), L"explorer.exe") && params.empty()) {
+            SendWMCommand(hwnd, IDM_FILE_EXPLORE_DIR);
             return ERROR_SUCCESS;
-        }();
-    }
-    catch (const std::bad_alloc&) {
-        error = ERROR_OUTOFMEMORY;
-    }
-    catch (const std::length_error&) {
-        error = ERROR_INSUFFICIENT_BUFFER;
-    }
+        }
+        if (exe.empty()) { exe.assign(Constants.FileBrowserMiniPath); }
+        if (Path_IsRelativePath(exe.c_str())) {
+            std::wstring browser(Paths.ModuleDirectory);
+            if (!Path_AppendText(browser, exe.c_str())) {
+                return ERROR_OUTOFMEMORY;
+            }
+            if (IsExistingFile(Path_GetFileAttributesPath(browser.c_str()))) { exe.swap(browser); }
+        }
+        if (!Paths.CurrentFile.empty()) {
+            if (!params.empty()) { params.push_back(L' '); }
+            Path_AppendQuotedSpaces(params, Paths.CurrentFile.c_str(), true);
+            if (params.size() >= PATHLONG_MAX_CCH) { return ERROR_INSUFFICIENT_BUFFER; }
+        }
+        SHELLEXECUTEINFO sei = { sizeof(SHELLEXECUTEINFO) };
+        sei.fMask = SEE_MASK_FLAG_NO_UI | SEE_MASK_NOZONECHECKS;
+        sei.hwnd = hwnd;
+        sei.lpFile = exe.c_str();
+        sei.lpParameters = params.c_str();
+        sei.nShow = SW_SHOWNORMAL;
+        ShellExecuteExW(&sei);
+        if ((INT_PTR)sei.hInstApp < 32) {
+            InfoBoxLng(MB_ICONWARNING, NULL, IDS_MUI_ERR_BROWSE);
+        }
+        return ERROR_SUCCESS;
+    }();
     if (error != ERROR_SUCCESS) { InfoBoxLastError(L"DialogFileBrowse", error); }
 }
 
@@ -5647,54 +5517,45 @@ static grepWin_t grepWinIniSettings[] = {
     { L"UTF8",              L"1" }
 };
 
-static bool _PrepareGrepWinArguments(bool portableApps, bool iniExists, LPCWSTR options,
+static void _PrepareGrepWinArguments(bool portableApps, bool iniExists, LPCWSTR options,
     LPCWSTR searchPattern, LPCWSTR iniPath, std::wstring_view searchDir, std::wstring& result)
 {
-    try {
-        std::wstring args = portableApps ? L"/content " : L"/portable /content ";
-        args += options;
-        if (!portableApps && iniExists) {
-            args += L" /searchini:\"";
-            args += iniPath;
-            args += L"\" /name:\"np3cmds\"";
-        }
-        else {
-            args += L" /searchfor:\"";
-            LPCWSTR p = searchPattern ? searchPattern : L"";
-            while (*p) {
-                size_t slashes = 0;
-                while (*p == L'\\') {
-                    ++slashes;
-                    ++p;
-                }
-                if (*p == L'"' || !*p) {
-                    args.append(slashes, L'\\');
-                }
-                args.append(slashes, L'\\');
-                if (*p == L'"') {
-                    args += L'\\';
-                }
-                if (*p) {
-                    args += *p++;
-                }
+    std::wstring args = portableApps ? L"/content " : L"/portable /content ";
+    args += options;
+    if (!portableApps && iniExists) {
+        args += L" /searchini:\"";
+        args += iniPath;
+        args += L"\" /name:\"np3cmds\"";
+    }
+    else {
+        args += L" /searchfor:\"";
+        LPCWSTR p = searchPattern ? searchPattern : L"";
+        while (*p) {
+            size_t slashes = 0;
+            while (*p == L'\\') {
+                ++slashes;
+                ++p;
             }
-            args += L'"';
+            if (*p == L'"' || !*p) {
+                args.append(slashes, L'\\');
+            }
+            args.append(slashes, L'\\');
+            if (*p == L'"') {
+                args += L'\\';
+            }
+            if (*p) {
+                args += *p++;
+            }
         }
-        args += L" /searchpath:\"";
-        args += searchDir;
         args += L'"';
-        result.swap(args);
-        return true;
     }
-    catch (const std::bad_alloc&) {
-        return false;
-    }
-    catch (const std::length_error&) {
-        return false;
-    }
+    args += L" /searchpath:\"";
+    args += searchDir;
+    args += L'"';
+    result.swap(args);
 }
 
-// Leaves language unchanged on failure; copying the directory can throw.
+// Leaves language unchanged on failure.
 static bool _PrepareGrepWinLanguagePath(std::wstring& language, LPCWSTR directory, bool portableApps)
 {
     if (!directory) { return false; }
@@ -5706,65 +5567,39 @@ static bool _PrepareGrepWinLanguagePath(std::wstring& language, LPCWSTR director
 
 static DWORD _UpdateGrepWinLanguage(LPCWSTR section, LPCWSTR defaultLanguage, LPCWSTR directory, bool portableApps)
 {
-    try {
-        std::wstring text(PATHLONG_MAX_CCH + 1, L'\0');
-        size_t const length = IniSectionGetString(section, L"languagefile", defaultLanguage ? defaultLanguage : L"",
-                                                  text.data(), text.size());
-        // The INI reader can omit a trailing high surrogate, hiding one code unit.
-        if (length >= PATHLONG_MAX_CCH - 1) { return ERROR_INSUFFICIENT_BUFFER; }
-        text.resize(length);
-        if (text.empty()) {
-            IniSectionDelete(section, L"languagefile", false);
+    std::wstring text(PATHLONG_MAX_CCH + 1, L'\0');
+    size_t const length = IniSectionGetString(section, L"languagefile", defaultLanguage ? defaultLanguage : L"",
+                                              text.data(), text.size());
+    // The INI reader can omit a trailing high surrogate, hiding one code unit.
+    if (length >= PATHLONG_MAX_CCH - 1) { return ERROR_INSUFFICIENT_BUFFER; }
+    text.resize(length);
+    if (text.empty()) {
+        IniSectionDelete(section, L"languagefile", false);
+    }
+    else if (defaultLanguage) {
+        if (!_PrepareGrepWinLanguagePath(text, directory, portableApps)) {
+            return ERROR_OUTOFMEMORY;
         }
-        else if (defaultLanguage) {
-            if (!_PrepareGrepWinLanguagePath(text, directory, portableApps)) {
-                return ERROR_OUTOFMEMORY;
-            }
-            IniSectionSetString(section, L"languagefile", text.c_str());
-        }
-        return ERROR_SUCCESS;
+        IniSectionSetString(section, L"languagefile", text.c_str());
     }
-    catch (const std::bad_alloc&) {
-        return ERROR_OUTOFMEMORY;
-    }
-    catch (const std::length_error&) {
-        return ERROR_OUTOFMEMORY;
-    }
+    return ERROR_SUCCESS;
 }
 
 static bool _PrepareGrepWinEditorCommand(std::wstring& command)
 {
-    try {
-        std::wstring result;
-        if (!Path_GetModuleFilePathText(result)) { return false; }
-        result += L" /g %line% - %path%";
-        command.swap(result);
-        return true;
-    }
-    catch (const std::bad_alloc&) {
-        return false;
-    }
-    catch (const std::length_error&) {
-        return false;
-    }
+    std::wstring result;
+    if (!Path_GetModuleFilePathText(result)) { return false; }
+    result += L" /g %line% - %path%";
+    command.swap(result);
+    return true;
 }
 
 void DialogGrepWin(HWND hwnd, LPCWSTR searchPattern)
 {
     std::wstring exe;
     std::wstring options;
-    try {
-        exe.resize(PATHLONG_MAX_CCH);
-        options.resize(PATHLONG_MAX_CCH);
-    }
-    catch (const std::bad_alloc&) {
-        InfoBoxLastError(L"DialogGrepWin", ERROR_OUTOFMEMORY);
-        return;
-    }
-    catch (const std::length_error&) {
-        InfoBoxLastError(L"DialogGrepWin", ERROR_INSUFFICIENT_BUFFER);
-        return;
-    }
+    exe.resize(PATHLONG_MAX_CCH);
+    options.resize(PATHLONG_MAX_CCH);
     // find grepWin executable
     if (!Settings2.GrepWinPath.empty()) {
         if (Settings2.GrepWinPath.size() >= PATHLONG_MAX_CCH) {
@@ -5777,14 +5612,9 @@ void DialogGrepWin(HWND hwnd, LPCWSTR searchPattern)
     options.resize(wcslen(options.c_str()));
     if (exe.empty()) {
         // 1st: side-by-side in module directory
-        bool ready = false;
-        try {
-            std::wstring candidate(Paths.ModuleDirectory);
-            ready = Path_AppendText(candidate, L"grepWin") && Path_AppendText(candidate, Constants.FileSearchGrepWin);
-            if (ready) { exe.swap(candidate); }
-        }
-        catch (const std::bad_alloc&) {}
-        catch (const std::length_error&) {}
+        std::wstring candidate(Paths.ModuleDirectory);
+        bool const ready = Path_AppendText(candidate, L"grepWin") && Path_AppendText(candidate, Constants.FileSearchGrepWin);
+        if (ready) { exe.swap(candidate); }
         if (!ready) {
             InfoBoxLastError(L"DialogGrepWin", ERROR_OUTOFMEMORY);
             return;
@@ -5800,23 +5630,19 @@ void DialogGrepWin(HWND hwnd, LPCWSTR searchPattern)
     if (!IsExistingFile(attributes.dwFileAttributes)) {
         // 2nd: %APPDATA%\Rizonesoft\Notepad3\grepWin\<exe>
         bool folderFailed = false;
-        try {
-            std::wstring appdata;
-            DWORD const error = Path_GetKnownFolderText(FOLDERID_RoamingAppData, appdata);
-            folderFailed = error == ERROR_OUTOFMEMORY || error == ERROR_INSUFFICIENT_BUFFER;
-            if (error == ERROR_SUCCESS) {
-                folderFailed = !Path_AppendText(appdata, L"Rizonesoft") || !Path_AppendText(appdata, L"Notepad3") ||
-                    !Path_AppendText(appdata, L"grepWin") || !Path_AppendText(appdata, Constants.FileSearchGrepWin);
-                if (!folderFailed) {
-                    queried = Path_QueryAttributesPath(appdata.c_str(), &attributes);
-                    if (queried == ERROR_SUCCESS && IsExistingFile(attributes.dwFileAttributes)) {
-                        exe.swap(appdata);
-                    }
+        std::wstring appdata;
+        DWORD const error = Path_GetKnownFolderText(FOLDERID_RoamingAppData, appdata);
+        folderFailed = error == ERROR_OUTOFMEMORY || error == ERROR_INSUFFICIENT_BUFFER;
+        if (error == ERROR_SUCCESS) {
+            folderFailed = !Path_AppendText(appdata, L"Rizonesoft") || !Path_AppendText(appdata, L"Notepad3") ||
+                !Path_AppendText(appdata, L"grepWin") || !Path_AppendText(appdata, Constants.FileSearchGrepWin);
+            if (!folderFailed) {
+                queried = Path_QueryAttributesPath(appdata.c_str(), &attributes);
+                if (queried == ERROR_SUCCESS && IsExistingFile(attributes.dwFileAttributes)) {
+                    exe.swap(appdata);
                 }
             }
         }
-        catch (const std::bad_alloc&) { folderFailed = true; }
-        catch (const std::length_error&) { folderFailed = true; }
         if (folderFailed) {
             InfoBoxLastError(L"DialogGrepWin", ERROR_OUTOFMEMORY);
             return;
@@ -5828,18 +5654,7 @@ void DialogGrepWin(HWND hwnd, LPCWSTR searchPattern)
     }
 
     // working (grepwin.ini) directory
-    std::wstring grepWinDir;
-    try {
-        grepWinDir.assign(Path_DirectoryViewText(exe.c_str()));
-    }
-    catch (const std::bad_alloc&) {
-        InfoBoxLastError(L"DialogGrepWin", ERROR_OUTOFMEMORY);
-        return;
-    }
-    catch (const std::length_error&) {
-        InfoBoxLastError(L"DialogGrepWin", ERROR_OUTOFMEMORY);
-        return;
-    }
+    std::wstring const grepWinDir(Path_DirectoryViewText(exe.c_str()));
 
     // detect PortableApps installation (grepWinPortable.exe launcher)
     LPCWSTR const wchExeFileName = Path_FindFileNamePath(exe.c_str());
@@ -5860,19 +5675,13 @@ void DialogGrepWin(HWND hwnd, LPCWSTR searchPattern)
     else {
 
         // path to grepWin INI-File, based in the executable's directory
-        std::wstring grepWinIniPath;
-        bool iniPathReady = false;
-        try {
-            grepWinIniPath.assign(grepWinDir);
-            iniPathReady = true;
-            if (bIsPortableApps) {
-                // PortableApps layout: <app-root>\Data\settings\grepwin.ini
-                iniPathReady = Path_AppendText(grepWinIniPath, L"Data") && Path_AppendText(grepWinIniPath, L"settings");
-            }
-            iniPathReady = iniPathReady && Path_AppendText(grepWinIniPath, L"grepwin.ini");
+        std::wstring grepWinIniPath(grepWinDir);
+        bool iniPathReady = true;
+        if (bIsPortableApps) {
+            // PortableApps layout: <app-root>\Data\settings\grepwin.ini
+            iniPathReady = Path_AppendText(grepWinIniPath, L"Data") && Path_AppendText(grepWinIniPath, L"settings");
         }
-        catch (const std::bad_alloc&) { iniPathReady = false; }
-        catch (const std::length_error&) { iniPathReady = false; }
+        iniPathReady = iniPathReady && Path_AppendText(grepWinIniPath, L"grepwin.ini");
         if (!iniPathReady) {
             InfoBoxLastError(L"DialogGrepWin", ERROR_OUTOFMEMORY);
             return;
@@ -5885,7 +5694,6 @@ void DialogGrepWin(HWND hwnd, LPCWSTR searchPattern)
         // create/modify grepWin INI-File
         ResetIniFileCache();
 
-        bool optionsReady = true;
         if (CreateIniFile(grepWinIniPath.c_str(), NULL) && LoadIniFileCache(grepWinIniPath.c_str())) {
 
             // =================================================================
@@ -5962,20 +5770,10 @@ void DialogGrepWin(HWND hwnd, LPCWSTR searchPattern)
                 IniSectionSetString(np3cmdSection, L"replacewith", Settings.EFR_Data.chReplaceTemplate.c_str());
             }
 
-            try {
-                options += ((Settings.EFR_Data.fuFlags & SCFIND_MATCHCASE) != 0) ? L" /i:no " : L" /i:yes";
-                options += ((Settings.EFR_Data.fuFlags & SCFIND_DOT_MATCH_ALL) != 0) ? L" /n:yes" : L" /n:no";
-                options += ((Settings.EFR_Data.fuFlags & SCFIND_WHOLEWORD) != 0) ? L" /wholewords:yes" : L" /wholewords:no";
-                options += Settings.EFR_Data.bRegExprSearch ? L" /regex:yes" : L" /regex:no";
-            }
-            catch (const std::bad_alloc&) {
-                options.clear();
-                optionsReady = false;
-            }
-            catch (const std::length_error&) {
-                options.clear();
-                optionsReady = false;
-            }
+            options += ((Settings.EFR_Data.fuFlags & SCFIND_MATCHCASE) != 0) ? L" /i:no " : L" /i:yes";
+            options += ((Settings.EFR_Data.fuFlags & SCFIND_DOT_MATCH_ALL) != 0) ? L" /n:yes" : L" /n:no";
+            options += ((Settings.EFR_Data.fuFlags & SCFIND_WHOLEWORD) != 0) ? L" /wholewords:yes" : L" /wholewords:no";
+            options += Settings.EFR_Data.bRegExprSearch ? L" /regex:yes" : L" /regex:no";
 
 
             // =================================================================
@@ -6005,37 +5803,29 @@ void DialogGrepWin(HWND hwnd, LPCWSTR searchPattern)
         }
 
         // search directory
+        WIN32_FILE_ATTRIBUTE_DATA iniAttributes;
+        DWORD const iniQueried = Path_QueryAttributesPath(grepWinIniPath.c_str(), &iniAttributes);
+        if (iniQueried != ERROR_SUCCESS) {
+            InfoBoxLastError(L"DialogGrepWin", iniQueried);
+            return;
+        }
+        bool const iniExists = IsExistingFile(iniAttributes.dwFileAttributes);
+        std::wstring_view const searchDir = !Paths.CurrentFile.empty()
+            ? Path_DirectoryViewText(Paths.CurrentFile.c_str()) : std::wstring_view(Paths.WorkingDirectory.c_str());
         std::wstring params;
-        bool prepared = false;
-        if (optionsReady) {
-            WIN32_FILE_ATTRIBUTE_DATA iniAttributes;
-            DWORD const iniQueried = Path_QueryAttributesPath(grepWinIniPath.c_str(), &iniAttributes);
-            if (iniQueried != ERROR_SUCCESS) {
-                InfoBoxLastError(L"DialogGrepWin", iniQueried);
-                return;
-            }
-            bool const iniExists = IsExistingFile(iniAttributes.dwFileAttributes);
-            std::wstring_view const searchDir = !Paths.CurrentFile.empty()
-                ? Path_DirectoryViewText(Paths.CurrentFile.c_str()) : std::wstring_view(Paths.WorkingDirectory.c_str());
-            prepared = _PrepareGrepWinArguments(bIsPortableApps, iniExists, options.c_str(),
-                searchPattern, grepWinIniPath.c_str(), searchDir, params);
-        }
+        _PrepareGrepWinArguments(bIsPortableApps, iniExists, options.c_str(),
+            searchPattern, grepWinIniPath.c_str(), searchDir, params);
 
-        if (prepared) {
-            SHELLEXECUTEINFO sei = { sizeof(SHELLEXECUTEINFO) };
-            sei.fMask = SEE_MASK_FLAG_NO_UI | SEE_MASK_NOZONECHECKS;
-            sei.hwnd = hwnd;
-            sei.lpVerb = NULL;
-            sei.lpFile = exe.c_str();
-            sei.lpParameters = params.c_str();
-            sei.lpDirectory = grepWinDir.c_str();
-            sei.nShow = SW_SHOWNORMAL;
-            if (!ShellExecuteExW(&sei) || (INT_PTR)sei.hInstApp < 32) {
-                InfoBoxLng(MB_ICONWARNING, NULL, bIsPortableApps ? IDS_MUI_ERR_GREPWIN_PORTAPPS : IDS_MUI_ERR_GREPWIN);
-            }
-        }
-        else {
-            InfoBoxLastError(L"DialogGrepWin", ERROR_OUTOFMEMORY);
+        SHELLEXECUTEINFO sei = { sizeof(SHELLEXECUTEINFO) };
+        sei.fMask = SEE_MASK_FLAG_NO_UI | SEE_MASK_NOZONECHECKS;
+        sei.hwnd = hwnd;
+        sei.lpVerb = NULL;
+        sei.lpFile = exe.c_str();
+        sei.lpParameters = params.c_str();
+        sei.lpDirectory = grepWinDir.c_str();
+        sei.nShow = SW_SHOWNORMAL;
+        if (!ShellExecuteExW(&sei) || (INT_PTR)sei.hInstApp < 32) {
+            InfoBoxLng(MB_ICONWARNING, NULL, bIsPortableApps ? IDS_MUI_ERR_GREPWIN_PORTAPPS : IDS_MUI_ERR_GREPWIN);
         }
     }
 }
@@ -6061,34 +5851,26 @@ void DialogAdminExe(HWND hwnd, bool bExecInstaller)
     if (Settings2.AdministrationTool.empty()) { return; }
 
     DWORD error = ERROR_SUCCESS;
-    try {
-        std::wstring const tool = Settings2.AdministrationTool;
-        std::wstring exe(PATHLONG_MAX_CCH, L'\0');
-        DWORD const length = SearchPathW(NULL, tool.c_str(), L".exe",
-                                         PATHLONG_MAX_CCH, exe.data(), NULL);
-        if (length >= PATHLONG_MAX_CCH) {
-            error = ERROR_INSUFFICIENT_BUFFER;
-        }
-        else if (length) {
-            exe.resize(length);
-        }
-        else if (!Path_GetAppDirectoryText(exe) || exe.empty() || !Path_AppendText(exe, tool.c_str())) {
-            error = ERROR_OUTOFMEMORY;
-        }
-        if (error == ERROR_SUCCESS) {
-            sei.lpFile = exe.c_str();
-            ShellExecuteExW(&sei);
-            if (IsYesOkay(InfoBoxLng(MB_OKCANCEL, Constants.SuppressKey.NoAdminTool, IDS_MUI_ERR_ADMINEXE))) {
-                sei.lpFile = VERSION_UPDATE_CHECK;
-                ShellExecuteExW(&sei);
-            }
-        }
+    std::wstring const tool = Settings2.AdministrationTool;
+    std::wstring exe(PATHLONG_MAX_CCH, L'\0');
+    DWORD const length = SearchPathW(NULL, tool.c_str(), L".exe",
+                                     PATHLONG_MAX_CCH, exe.data(), NULL);
+    if (length >= PATHLONG_MAX_CCH) {
+        error = ERROR_INSUFFICIENT_BUFFER;
     }
-    catch (const std::bad_alloc&) {
+    else if (length) {
+        exe.resize(length);
+    }
+    else if (!Path_GetAppDirectoryText(exe) || exe.empty() || !Path_AppendText(exe, tool.c_str())) {
         error = ERROR_OUTOFMEMORY;
     }
-    catch (const std::length_error&) {
-        error = ERROR_INSUFFICIENT_BUFFER;
+    if (error == ERROR_SUCCESS) {
+        sei.lpFile = exe.c_str();
+        ShellExecuteExW(&sei);
+        if (IsYesOkay(InfoBoxLng(MB_OKCANCEL, Constants.SuppressKey.NoAdminTool, IDS_MUI_ERR_ADMINEXE))) {
+            sei.lpFile = VERSION_UPDATE_CHECK;
+            ShellExecuteExW(&sei);
+        }
     }
     if (error != ERROR_SUCCESS) { InfoBoxLastError(L"DialogAdminExe", error); }
 }
@@ -6105,42 +5887,16 @@ void DialogAdminExe(HWND hwnd, bool bExecInstaller)
 bool s_bFreezeAppTitle = false; // extern visible
 
 static std::wstring s_wchAdditionalTitleInfo;
-static bool s_bAdditionalTitleInfoValid = true;
-
-static void _InvalidateAdditionalTitleInfo(LPCWSTR reason)
-{
-    s_wchAdditionalTitleInfo.clear();
-    s_bAdditionalTitleInfoValid = false;
-    DiagLog(L"Additional title information unavailable: %s.\n", reason);
-}
 
 void SetAdditionalTitleInfo(LPCWSTR lpszAddTitleInfo)
 {
-    try {
-        s_wchAdditionalTitleInfo.assign(lpszAddTitleInfo ? lpszAddTitleInfo : L"");
-        s_bAdditionalTitleInfoValid = true;
-    }
-    catch (const std::bad_alloc&) {
-        _InvalidateAdditionalTitleInfo(L"out of memory");
-    }
-    catch (const std::length_error&) {
-        _InvalidateAdditionalTitleInfo(L"length limit exceeded");
-    }
+    s_wchAdditionalTitleInfo.assign(lpszAddTitleInfo ? lpszAddTitleInfo : L"");
 }
 
 void AppendAdditionalTitleInfo(LPCWSTR lpszAddTitleInfo)
 {
-    if (!s_bAdditionalTitleInfoValid || !lpszAddTitleInfo) {
-        return;
-    }
-    try {
+    if (lpszAddTitleInfo) {
         s_wchAdditionalTitleInfo.append(lpszAddTitleInfo);
-    }
-    catch (const std::bad_alloc&) {
-        _InvalidateAdditionalTitleInfo(L"out of memory");
-    }
-    catch (const std::length_error&) {
-        _InvalidateAdditionalTitleInfo(L"length limit exceeded");
     }
 }
 
@@ -6220,21 +5976,11 @@ void SetWindowTitle(HWND hwnd, LPCWSTR filePath, const TITLEPROPS_T properties, 
         StringCchCopy(s_compTitleExcerpt, COUNTOF(s_compTitleExcerpt), lpszExcerpt);
     }
     if (bFilePathChanged) {
-        try {
-            if (filePathLength > 0) {
-                s_wchCachedFilePath.assign(filePath, filePathLength);
-            }
-            else {
-                s_wchCachedFilePath.clear();
-            }
+        if (filePathLength > 0) {
+            s_wchCachedFilePath.assign(filePath, filePathLength);
         }
-        catch (const std::bad_alloc&) {
+        else {
             s_wchCachedFilePath.clear();
-            DiagLog(L"Window title path cache unavailable: out of memory.\n");
-        }
-        catch (const std::length_error&) {
-            s_wchCachedFilePath.clear();
-            DiagLog(L"Window title path cache unavailable: length limit exceeded.\n");
         }
     }
 
@@ -7783,7 +7529,6 @@ INT_PTR CALLBACK ColorDialogHookProc(
 void CleanupDlgResources()
 {
     std::wstring().swap(s_wchAdditionalTitleInfo);
-    s_bAdditionalTitleInfoValid = true;
     std::wstring().swap(s_wchCachedFilePath);
 }
 
@@ -7797,56 +7542,48 @@ void CleanupDlgResources()
 static DWORD _CanonicalizeInitialDir(LPCWSTR initialDir, std::wstring& directory, bool bMustBeWritable)
 {
     assert(initialDir);
-    try {
-        if (!*initialDir) {
-            if (!Paths.CurrentFile.empty()) {
-                directory.assign(Path_DirectoryViewText(Paths.CurrentFile.c_str()));
-            }
-            else if (!Settings.DefaultDirectoryOverride.empty()) {
-                directory.assign(Settings.DefaultDirectoryOverride);
-            }
-            else if (!Settings2.DefaultDirectory.empty()) {
-                directory.assign(Settings2.DefaultDirectory);
-            }
-            else {
-                directory.assign(Paths.WorkingDirectory);
-            }
-            (void)Path_CanonicalizeText(directory, Paths.ModuleDirectory.c_str());
+    if (!*initialDir) {
+        if (!Paths.CurrentFile.empty()) {
+            directory.assign(Path_DirectoryViewText(Paths.CurrentFile.c_str()));
+        }
+        else if (!Settings.DefaultDirectoryOverride.empty()) {
+            directory.assign(Settings.DefaultDirectoryOverride);
+        }
+        else if (!Settings2.DefaultDirectory.empty()) {
+            directory.assign(Settings2.DefaultDirectory);
         }
         else {
-            directory.assign(initialDir);
-            if (Path_IsRelativePath(initialDir)) {
-                (void)Path_AbsoluteFromAppText(directory, true);
-            }
-            else {
-                (void)Path_CanonicalizeText(directory, Paths.ModuleDirectory.c_str());
-            }
-            WIN32_FILE_ATTRIBUTE_DATA attributes;
-            DWORD const queried = Path_QueryAttributesPath(directory.c_str(), &attributes);
-            if (queried == ERROR_OUTOFMEMORY) { return queried; }
-            if (queried == ERROR_SUCCESS && IsExistingFile(attributes.dwFileAttributes)) {
-                directory.resize(Path_DirectoryViewText(directory.c_str()).size());
-            }
+            directory.assign(Paths.WorkingDirectory);
         }
-        // A failed query or an unavailable Documents folder falls back; an allocation failure is reported.
+        (void)Path_CanonicalizeText(directory, Paths.ModuleDirectory.c_str());
+    }
+    else {
+        directory.assign(initialDir);
+        if (Path_IsRelativePath(initialDir)) {
+            (void)Path_AbsoluteFromAppText(directory, true);
+        }
+        else {
+            (void)Path_CanonicalizeText(directory, Paths.ModuleDirectory.c_str());
+        }
         WIN32_FILE_ATTRIBUTE_DATA attributes;
-        DWORD error = Path_QueryAttributesPath(directory.c_str(), &attributes);
-        if (error == ERROR_OUTOFMEMORY) { return error; }
-        if (error != ERROR_SUCCESS || !IsExistingDirectory(attributes.dwFileAttributes)) {
-            error = Path_GetKnownFolderText(FOLDERID_Documents, directory);
+        DWORD const queried = Path_QueryAttributesPath(directory.c_str(), &attributes);
+        if (queried == ERROR_OUTOFMEMORY) { return queried; }
+        if (queried == ERROR_SUCCESS && IsExistingFile(attributes.dwFileAttributes)) {
+            directory.resize(Path_DirectoryViewText(directory.c_str()).size());
         }
-        if (bMustBeWritable && !Path_IsDirectoryWritablePath(directory.c_str())) {
-            error = Path_GetKnownFolderText(FOLDERID_Documents, directory);
-        }
-        if (error == ERROR_OUTOFMEMORY || error == ERROR_INSUFFICIENT_BUFFER) { return error; }
-        return ERROR_SUCCESS;
     }
-    catch (const std::bad_alloc&) {
-        return ERROR_OUTOFMEMORY;
+    // A failed query or an unavailable Documents folder falls back; an allocation failure is reported.
+    WIN32_FILE_ATTRIBUTE_DATA attributes;
+    DWORD error = Path_QueryAttributesPath(directory.c_str(), &attributes);
+    if (error == ERROR_OUTOFMEMORY) { return error; }
+    if (error != ERROR_SUCCESS || !IsExistingDirectory(attributes.dwFileAttributes)) {
+        error = Path_GetKnownFolderText(FOLDERID_Documents, directory);
     }
-    catch (const std::length_error&) {
-        return ERROR_INSUFFICIENT_BUFFER;
+    if (bMustBeWritable && !Path_IsDirectoryWritablePath(directory.c_str())) {
+        error = Path_GetKnownFolderText(FOLDERID_Documents, directory);
     }
+    if (error == ERROR_OUTOFMEMORY || error == ERROR_INSUFFICIENT_BUFFER) { return error; }
+    return ERROR_SUCCESS;
 }
 
 // Without other defaults, the Open dialog starts in the most recent file's existing directory.
@@ -7856,27 +7593,19 @@ static DWORD _ResolveOpenInitialDir(LPCWSTR initialDir, std::wstring& directory)
     if (!*initialDir && Paths.CurrentFile.empty() &&
         Settings.DefaultDirectoryOverride.empty() && Settings2.DefaultDirectory.empty() &&
         Settings.SaveRecentFiles && MRU_Count(Globals.pFileMRU) > 0) {
-        try {
-            std::wstring file;
-            DWORD const error = _FileMRU_ReadEntry(0, file);
-            if (error != ERROR_SUCCESS) { return error; }
-            std::wstring recent(Path_UnQuoteSpacesView(file));
-            if (!file.empty()) {
-                (void)Path_AbsoluteFromAppText(recent, true);
-                _GetParentDirText(recent);
-            }
-            WIN32_FILE_ATTRIBUTE_DATA attributes;
-            DWORD const queried = Path_QueryAttributesPath(recent.c_str(), &attributes);
-            if (queried == ERROR_OUTOFMEMORY) { return queried; }
-            if (queried == ERROR_SUCCESS && IsExistingDirectory(attributes.dwFileAttributes)) {
-                return _CanonicalizeInitialDir(recent.c_str(), directory, false);
-            }
+        std::wstring file;
+        DWORD const error = _FileMRU_ReadEntry(0, file);
+        if (error != ERROR_SUCCESS) { return error; }
+        std::wstring recent(Path_UnQuoteSpacesView(file));
+        if (!file.empty()) {
+            (void)Path_AbsoluteFromAppText(recent, true);
+            _GetParentDirText(recent);
         }
-        catch (const std::bad_alloc&) {
-            return ERROR_OUTOFMEMORY;
-        }
-        catch (const std::length_error&) {
-            return ERROR_INSUFFICIENT_BUFFER;
+        WIN32_FILE_ATTRIBUTE_DATA attributes;
+        DWORD const queried = Path_QueryAttributesPath(recent.c_str(), &attributes);
+        if (queried == ERROR_OUTOFMEMORY) { return queried; }
+        if (queried == ERROR_SUCCESS && IsExistingDirectory(attributes.dwFileAttributes)) {
+            return _CanonicalizeInitialDir(recent.c_str(), directory, false);
         }
     }
     return _CanonicalizeInitialDir(initialDir, directory, false);
@@ -7993,17 +7722,9 @@ static bool _ShowFileOpenDialog(
             LPWSTR pszPath = NULL;
             hr = psiResult->GetDisplayName(SIGDN_FILESYSPATH, &pszPath);
             if (SUCCEEDED(hr) && pszPath) {
-                try {
-                    std::wstring selectedPath(pszPath);
-                    filePath.swap(selectedPath);
-                    result = true;
-                }
-                catch (const std::bad_alloc&) {
-                    error = ERROR_OUTOFMEMORY;
-                }
-                catch (const std::length_error&) {
-                    error = ERROR_OUTOFMEMORY;
-                }
+                std::wstring selectedPath(pszPath);
+                filePath.swap(selectedPath);
+                result = true;
             } else {
                 error = hr == E_OUTOFMEMORY ? ERROR_OUTOFMEMORY : ERROR_GEN_FAILURE;
             }
@@ -8087,17 +7808,9 @@ static bool _ShowFileSaveDialog(
             LPWSTR pszPath = NULL;
             hr = psiResult->GetDisplayName(SIGDN_FILESYSPATH, &pszPath);
             if (SUCCEEDED(hr) && pszPath) {
-                try {
-                    std::wstring selectedPath(pszPath);
-                    filePath.swap(selectedPath);
-                    result = true;
-                }
-                catch (const std::bad_alloc&) {
-                    error = ERROR_OUTOFMEMORY;
-                }
-                catch (const std::length_error&) {
-                    error = ERROR_OUTOFMEMORY;
-                }
+                std::wstring selectedPath(pszPath);
+                filePath.swap(selectedPath);
+                result = true;
             } else {
                 error = hr == E_OUTOFMEMORY ? ERROR_OUTOFMEMORY : ERROR_GEN_FAILURE;
             }

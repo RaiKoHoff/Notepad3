@@ -180,21 +180,12 @@ bool CanAccessPath(LPCWSTR path, DWORD genericAccessRights)
 // ----------------------------------------------------------------------------
 static void _ReportIniFileError(LPCWSTR operation, LPCWSTR path, LPCWSTR detail, DWORD error)
 {
-    std::wstring message;
-    try {
-        message = operation;
-        message += L'(';
-        message += path;
-        message += L"): ";
-        message += detail;
-    }
-    catch (const std::bad_alloc&) {
-        message.clear();
-    }
-    catch (const std::length_error&) {
-        message.clear();
-    }
-    InfoBoxLastError(message.empty() ? operation : message.c_str(), error);
+    std::wstring message(operation);
+    message += L'(';
+    message += path;
+    message += L"): ";
+    message += detail;
+    InfoBoxLastError(message.c_str(), error);
 }
 
 // ----------------------------------------------------------------------------
@@ -930,15 +921,8 @@ void AddFilePathToRecentDocs(LPCWSTR path)
     if (StrIsEmpty(path)) {
         return;
     }
-    std::wstring canonical;
-    bool prepared = false;
-    try {
-        canonical.assign(path);
-        prepared = Path_CanonicalizeText(canonical, NULL) == ERROR_SUCCESS;
-    }
-    catch (const std::bad_alloc&) {}
-    catch (const std::length_error&) {}
-    if (!prepared) {
+    std::wstring canonical(path);
+    if (Path_CanonicalizeText(canonical, NULL) != ERROR_SUCCESS) {
         DiagLog(L"Recent documents: path preparation failed\n");
         return;
     }
@@ -1011,51 +995,45 @@ static bool _IniFileMayExist(LPCWSTR path)
 // when none exists or preparing a candidate fails.
 static bool _CheckAndSetIniFile(std::wstring& path)
 {
-    try {
-        std::wstring candidate(path);
-        Path_ExpandEnvStringsText(candidate);
+    std::wstring candidate(path);
+    Path_ExpandEnvStringsText(candidate);
 
-        bool result = true;
-        if (Path_IsRelativePath(candidate.c_str())) {
-            // A failed conversion reads as missing: the current directory is not the base.
-            result = Path_AbsoluteFromAppText(candidate, false) == ERROR_SUCCESS;
-        }
-        result = result && _IniFileMayExist(candidate.c_str());
-
-        // ---  Alternate Search Paths  ---
-
-        LPCWSTR const wchMore = !path.empty() ? Path_FindFileNamePath(path.c_str()) : SAPPNAME L".ini";
-
-        if (!result) {
-            // Application Data (%APPDATA%)
-            std::wstring appdata;
-            if (Path_GetKnownFolderText(FOLDERID_RoamingAppData, appdata) == ERROR_SUCCESS &&
-                Path_AppendText(appdata, L"Rizonesoft") && Path_AppendText(appdata, L"Notepad3") &&
-                Path_AppendText(appdata, wchMore) && _IniFileMayExist(appdata.c_str())) {
-                candidate.swap(appdata);
-                result = true;
-            }
-        }
-
-        if (!result) {
-            // Home (%HOMEPATH%) user's profile dir
-            std::wstring profile;
-            if (Path_GetKnownFolderText(FOLDERID_Profile, profile) == ERROR_SUCCESS &&
-                Path_AppendText(profile, wchMore) && _IniFileMayExist(profile.c_str())) {
-                candidate.swap(profile);
-                result = true;
-            }
-        }
-
-        if (result) {
-            path.swap(candidate);
-        }
-        return result;
+    bool result = true;
+    if (Path_IsRelativePath(candidate.c_str())) {
+        // A failed conversion reads as missing: the current directory is not the base.
+        result = Path_AbsoluteFromAppText(candidate, false) == ERROR_SUCCESS;
     }
-    catch (const std::bad_alloc&) {}
-    catch (const std::length_error&) {}
-    DiagLog(L"Settings: unable to prepare INI search\n");
-    return false;
+    result = result && _IniFileMayExist(candidate.c_str());
+
+    // ---  Alternate Search Paths  ---
+
+    LPCWSTR const wchMore = !path.empty() ? Path_FindFileNamePath(path.c_str()) : SAPPNAME L".ini";
+
+    if (!result) {
+        // Application Data (%APPDATA%)
+        std::wstring appdata;
+        if (Path_GetKnownFolderText(FOLDERID_RoamingAppData, appdata) == ERROR_SUCCESS &&
+            Path_AppendText(appdata, L"Rizonesoft") && Path_AppendText(appdata, L"Notepad3") &&
+            Path_AppendText(appdata, wchMore) && _IniFileMayExist(appdata.c_str())) {
+            candidate.swap(appdata);
+            result = true;
+        }
+    }
+
+    if (!result) {
+        // Home (%HOMEPATH%) user's profile dir
+        std::wstring profile;
+        if (Path_GetKnownFolderText(FOLDERID_Profile, profile) == ERROR_SUCCESS &&
+            Path_AppendText(profile, wchMore) && _IniFileMayExist(profile.c_str())) {
+            candidate.swap(profile);
+            result = true;
+        }
+    }
+
+    if (result) {
+        path.swap(candidate);
+    }
+    return result;
 }
 // ============================================================================
 
@@ -1064,218 +1042,169 @@ static bool _PrepareDefaultDirectory(std::wstring& target, LPCWSTR source, LPCWS
                                      bool trimQuotes, bool canonicalize, bool keepEmpty)
 {
     bool prepared = false;
-    try {
-        size_t length = 0;
-        if (source && SUCCEEDED(StringCchLengthW(source, PATHLONG_MAX_CCH, &length))) {
-            std::wstring value(source, length);
-            if (trimQuotes && !value.empty()) {
-                StrTrimW(value.data(), L"\"'");
-                value.resize(wcslen(value.c_str()));
-            }
-            if (value.empty()) {
-                if (!keepEmpty) { target.clear(); }
-                prepared = true;
-            }
-            else if (canonicalize) {
-                if (Path_CanonicalizeText(value, Paths.ModuleDirectory.c_str()) == ERROR_SUCCESS && value.size() < PATHLONG_MAX_CCH) {
-                    target.swap(value);
-                    prepared = true;
-                }
-            }
-            else if (Path_ExpandToolSetting(value) == ERROR_SUCCESS && value.size() < PATHLONG_MAX_CCH) {
+    size_t length = 0;
+    if (source && SUCCEEDED(StringCchLengthW(source, PATHLONG_MAX_CCH, &length))) {
+        std::wstring value(source, length);
+        if (trimQuotes && !value.empty()) {
+            StrTrimW(value.data(), L"\"'");
+            value.resize(wcslen(value.c_str()));
+        }
+        if (value.empty()) {
+            if (!keepEmpty) { target.clear(); }
+            prepared = true;
+        }
+        else if (canonicalize) {
+            if (Path_CanonicalizeText(value, Paths.ModuleDirectory.c_str()) == ERROR_SUCCESS && value.size() < PATHLONG_MAX_CCH) {
                 target.swap(value);
                 prepared = true;
             }
         }
+        else if (Path_ExpandToolSetting(value) == ERROR_SUCCESS && value.size() < PATHLONG_MAX_CCH) {
+            target.swap(value);
+            prepared = true;
+        }
     }
-    catch (const std::bad_alloc&) {}
-    catch (const std::length_error&) {}
     if (!prepared) { DiagLog(L"Settings: unable to prepare %s\n", key); }
     return prepared;
 }
 
 static void _LoadRedirectDefaultDirectory(LPCWSTR ini)
 {
-    try {
-        std::wstring buffer(PATHLONG_MAX_CCH + 1, L'\0');
-        size_t const length = IniFileGetString(ini, Constants.Settings2_Section, L"DefaultDirectory",
-                                               L"", buffer.data(), buffer.size());
-        if (length >= PATHLONG_MAX_CCH) {
-            DiagLog(L"Settings: unable to prepare DefaultDirectory\n");
-        }
-        else if (length) {
-            _PrepareDefaultDirectory(Settings2.DefaultDirectory, buffer.c_str(), L"DefaultDirectory", false, false, true);
-        }
-    }
-    catch (const std::bad_alloc&) {
+    std::wstring buffer(PATHLONG_MAX_CCH + 1, L'\0');
+    size_t const length = IniFileGetString(ini, Constants.Settings2_Section, L"DefaultDirectory",
+                                           L"", buffer.data(), buffer.size());
+    if (length >= PATHLONG_MAX_CCH) {
         DiagLog(L"Settings: unable to prepare DefaultDirectory\n");
     }
-    catch (const std::length_error&) {
-        DiagLog(L"Settings: unable to prepare DefaultDirectory\n");
+    else if (length) {
+        _PrepareDefaultDirectory(Settings2.DefaultDirectory, buffer.c_str(), L"DefaultDirectory", false, false, true);
     }
 }
 
 static void _SetIniFileFallback(LPCWSTR path)
 {
-    try {
-        if (*path) {
-            std::wstring value(path);
-            Paths.IniFileDefault.swap(value);
-            return;
-        }
-    }
-    catch (const std::bad_alloc&) {}
-    catch (const std::length_error&) {}
-    Paths.IniFileDefault.clear();
-    DiagLog(L"Settings: unable to retain fallback INI path\n");
+    Paths.IniFileDefault.assign(path);
 }
 
 static DWORD _ReadIniRedirect(LPCWSTR ini, LPCWSTR section, LPCWSTR key, std::wstring& value)
 {
-    try {
-        std::wstring buffer(PATHLONG_MAX_CCH + 1, L'\0');
-        size_t const length = IniFileGetString(ini, section, key, L"", buffer.data(), buffer.size());
-        if (length >= PATHLONG_MAX_CCH) { return ERROR_INSUFFICIENT_BUFFER; }
-        buffer.resize(length);
-        value.swap(buffer);
-        return ERROR_SUCCESS;
-    }
-    catch (const std::bad_alloc&) { return ERROR_OUTOFMEMORY; }
-    catch (const std::length_error&) { return ERROR_INSUFFICIENT_BUFFER; }
+    std::wstring buffer(PATHLONG_MAX_CCH + 1, L'\0');
+    size_t const length = IniFileGetString(ini, section, key, L"", buffer.data(), buffer.size());
+    if (length >= PATHLONG_MAX_CCH) { return ERROR_INSUFFICIENT_BUFFER; }
+    buffer.resize(length);
+    value.swap(buffer);
+    return ERROR_SUCCESS;
 }
 
 static bool _HandleIniFileRedirect(LPCWSTR lpszSecName, LPCWSTR lpszKeyName, std::wstring& path, int maxDepth)
 {
     bool result = false;
-    try {
-        for (int depth = 0; depth < maxDepth; ++depth) {
-            if (!_IniFileMayExist(path.c_str())) {
-                break;
-            }
+    for (int depth = 0; depth < maxDepth; ++depth) {
+        if (!_IniFileMayExist(path.c_str())) {
+            break;
+        }
 
-            // pick up DefaultDirectory from each redirecting INI (later files override earlier ones)
-            _LoadRedirectDefaultDirectory(path.c_str());
+        // pick up DefaultDirectory from each redirecting INI (later files override earlier ones)
+        _LoadRedirectDefaultDirectory(path.c_str());
 
-            std::wstring redirect;
-            if (_ReadIniRedirect(path.c_str(), lpszSecName, lpszKeyName, redirect) != ERROR_SUCCESS) {
+        std::wstring redirect;
+        if (_ReadIniRedirect(path.c_str(), lpszSecName, lpszKeyName, redirect) != ERROR_SUCCESS) {
+            DiagLog(L"Settings: unable to prepare INI redirect\n");
+            break;
+        }
+        if (redirect.empty()) {
+            break;  // no redirect entry found, stop chaining
+        }
+        if (_CheckAndSetIniFile(redirect)) {
+            // Redirect target exists — use it
+            path.swap(redirect);
+        }
+        else {
+            // Redirect target doesn't exist — try to create it
+            // (admin explicitly configured this redirect)
+            if (!Path_ExpandEnvStringsText(redirect) ||
+                (Path_IsRelativePath(redirect.c_str()) && Path_AbsoluteFromAppText(redirect, false) != ERROR_SUCCESS)) {
                 DiagLog(L"Settings: unable to prepare INI redirect\n");
                 break;
             }
-            if (redirect.empty()) {
-                break;  // no redirect entry found, stop chaining
-            }
-            if (_CheckAndSetIniFile(redirect)) {
-                // Redirect target exists — use it
+            if (CreateIniFile(redirect.c_str(), NULL)) {
                 path.swap(redirect);
+            } else {
+                // Creation failed — retain the target as a fallback.
+                _SetIniFileFallback(redirect.c_str());
+                (void)Path_CanonicalizeText(path, Paths.ModuleDirectory.c_str());
             }
-            else {
-                // Redirect target doesn't exist — try to create it
-                // (admin explicitly configured this redirect)
-                if (!Path_ExpandEnvStringsText(redirect) ||
-                    (Path_IsRelativePath(redirect.c_str()) && Path_AbsoluteFromAppText(redirect, false) != ERROR_SUCCESS)) {
-                    DiagLog(L"Settings: unable to prepare INI redirect\n");
-                    break;
-                }
-                if (CreateIniFile(redirect.c_str(), NULL)) {
-                    path.swap(redirect);
-                } else {
-                    // Creation failed — retain the target as a fallback.
-                    _SetIniFileFallback(redirect.c_str());
-                    (void)Path_CanonicalizeText(path, Paths.ModuleDirectory.c_str());
-                }
-            }
-            result = true;
         }
-    }
-    catch (const std::bad_alloc&) {
-        DiagLog(L"Settings: unable to prepare INI redirect\n");
-    }
-    catch (const std::length_error&) {
-        DiagLog(L"Settings: unable to prepare INI redirect\n");
+        result = true;
     }
     return result;
 }
 // =============================================================================
 
 
-DWORD FindIniFile(bool* found)
+bool FindIniFile()
 {
     bool bFound = false;
-    if (found) { *found = false; }
 
     SetEnvironmentVariableW(NOTEPAD3_MODULE_DIR_ENV_VAR, Paths.ModuleDirectory.c_str());
 
     if (Globals.CmdLnFlag_NoIniFile) {
-        return ERROR_SUCCESS;
+        return false;
     }
-    try {
-        std::wstring ini(Paths.IniFile);
-        if (!ini.empty()) {
-            (void)Path_CanonicalizeText(ini, Paths.ModuleDirectory.c_str());
-            bFound = _CheckAndSetIniFile(ini);
-        } else {
-            // Notepad3.ini
-            Path_GetModuleFilePathText(ini);
-            Path_RenameExtensionText(ini, L".ini");
-            bFound = _CheckAndSetIniFile(ini);
+    std::wstring ini(Paths.IniFile);
+    if (!ini.empty()) {
+        (void)Path_CanonicalizeText(ini, Paths.ModuleDirectory.c_str());
+        bFound = _CheckAndSetIniFile(ini);
+    } else {
+        // Notepad3.ini
+        Path_GetModuleFilePathText(ini);
+        Path_RenameExtensionText(ini, L".ini");
+        bFound = _CheckAndSetIniFile(ini);
 
-            if (!bFound) {
-                Path_GetAppDirectoryText(ini);
-                Path_AppendText(ini, _W(SAPPNAME) L".ini");
+        if (!bFound) {
+            Path_GetAppDirectoryText(ini);
+            Path_AppendText(ini, _W(SAPPNAME) L".ini");
+            bFound = _CheckAndSetIniFile(ini);
+        }
+
+        if (bFound) {
+            // allow up to two redirections: administrator -> user -> custom
+            if (_HandleIniFileRedirect(_W(SAPPNAME), _W(SAPPNAME) L".ini", ini, 2)) {
                 bFound = _CheckAndSetIniFile(ini);
             }
 
-            if (bFound) {
-                // allow up to two redirections: administrator -> user -> custom
-                if (_HandleIniFileRedirect(_W(SAPPNAME), _W(SAPPNAME) L".ini", ini, 2)) {
-                    bFound = _CheckAndSetIniFile(ini);
-                }
+        } else { // force default name
 
-            } else { // force default name
-
-                ini.clear();
-                Path_GetModuleFilePathText(ini);
-                Path_RenameExtensionText(ini, L".ini");
-            }
+            ini.clear();
+            Path_GetModuleFilePathText(ini);
+            Path_RenameExtensionText(ini, L".ini");
         }
-
-        Path_NormalizeText(ini, Paths.ModuleDirectory.c_str(), true, false, Settings.ResolveToUNCPaths);
-        Paths.IniFile.swap(ini);
     }
-    catch (const std::bad_alloc&) { return ERROR_OUTOFMEMORY; }
-    catch (const std::length_error&) { return ERROR_INSUFFICIENT_BUFFER; }
 
-    if (found) { *found = bFound; }
-    return ERROR_SUCCESS;
+    Path_NormalizeText(ini, Paths.ModuleDirectory.c_str(), true, false, Settings.ResolveToUNCPaths);
+    Paths.IniFile.swap(ini);
+    return bFound;
 }
 // =============================================================================
 
 
-DWORD TestIniFile(bool* present)
+bool TestIniFile()
 {
-    if (present) { *present = false; }
-
     if (Globals.CmdLnFlag_NoIniFile) {
         Paths.IniFileDefault.clear();
         Paths.IniFile.clear();
-        return ERROR_SUCCESS;
+        return false;
     }
-    try {
-        std::wstring ini(Paths.IniFile);
-        Path_NormalizeText(ini, Paths.ModuleDirectory.c_str(), true, false, Settings.ResolveToUNCPaths);
+    std::wstring ini(Paths.IniFile);
+    Path_NormalizeText(ini, Paths.ModuleDirectory.c_str(), true, false, Settings.ResolveToUNCPaths);
 
-        if (!_IniFileMayExist(ini.c_str())) {
-            _SetIniFileFallback(ini.c_str());
-            Paths.IniFile.clear();
-        }
-        else {
-            Paths.IniFile.swap(ini);
-            if (present) { *present = true; }
-        }
+    if (!_IniFileMayExist(ini.c_str())) {
+        _SetIniFileFallback(ini.c_str());
+        Paths.IniFile.clear();
+        return false;
     }
-    catch (const std::bad_alloc&) { return ERROR_OUTOFMEMORY; }
-    catch (const std::length_error&) { return ERROR_INSUFFICIENT_BUFFER; }
-    return ERROR_SUCCESS;
+    Paths.IniFile.swap(ini);
+    return true;
 }
 // =============================================================================
 
@@ -1288,20 +1217,10 @@ bool CreateIniFile(LPCWSTR iniPath, DWORD* pdwFileSize_out)
     if (pdwFileSize_out) { *pdwFileSize_out = 0UL; }
 
     HRESULT hr = S_OK;
-    try {
-        std::wstring const directory(Path_DirectoryViewText(iniPath));
-        if (!directory.empty()) {
-            // create all intermediate directories - fixes #5075
-            hr = Path_CreateDirectoryExPath(directory.c_str());
-        }
-    }
-    catch (const std::bad_alloc&) {
-        DiagLog(L"Settings: unable to prepare INI path\n");
-        return false;
-    }
-    catch (const std::length_error&) {
-        DiagLog(L"Settings: unable to prepare INI path\n");
-        return false;
+    std::wstring const directory(Path_DirectoryViewText(iniPath));
+    if (!directory.empty()) {
+        // create all intermediate directories - fixes #5075
+        hr = Path_CreateDirectoryExPath(directory.c_str());
     }
     if (FAILED(hr) && (hr != HRESULT_FROM_WIN32(ERROR_ALREADY_EXISTS))) {
         return false;
@@ -1362,97 +1281,66 @@ bool CreateIniFile(LPCWSTR iniPath, DWORD* pdwFileSize_out)
 //
 //  LoadSettings()
 //
-static void _AssignAdvancedSetting(std::wstring& target, LPCWSTR value, LPCWSTR key)
-{
-    try {
-        target.assign(value);
-    }
-    catch (const std::bad_alloc&) {
-        DiagLog(L"Settings: unable to assign %s\n", key);
-    }
-    catch (const std::length_error&) {
-        DiagLog(L"Settings: unable to assign %s\n", key);
-    }
-}
-
 static bool _LoadToolSetting(std::wstring& target, LPCWSTR section, LPCWSTR key)
 {
-    try {
-        LPCWSTR const source = s_INI.GetValue(section, key, L"");
-        size_t length = 0;
-        if (!source || FAILED(StringCchLengthW(source, PATHLONG_MAX_CCH, &length))) {
-            DiagLog(L"Settings: unable to prepare %s\n", key);
-            return false;
-        }
-        std::wstring value(source, length);
-        std::wstring trimmed(value);
-        if (!trimmed.empty()) {
-            StrTrimW(trimmed.data(), L"\"'");
-            trimmed.resize(wcslen(trimmed.c_str()));
-        }
-        // a quoted program followed by switches keeps its quotes; its users split it with ExtractFirstArgument
-        bool const hasSwitches = trimmed.find(L'"') != std::wstring::npos;
-        if (!hasSwitches) { value.swap(trimmed); }
-        DWORD const error = hasSwitches ? Path_ExpandCommandLine(value) : Path_ExpandToolSetting(value);
-        if (error != ERROR_SUCCESS || value.size() >= PATHLONG_MAX_CCH) {
-            DiagLog(L"Settings: unable to prepare %s\n", key);
-            return false;
-        }
-        target.swap(value);
-        return true;
-    }
-    catch (const std::bad_alloc&) {
+    LPCWSTR const source = s_INI.GetValue(section, key, L"");
+    size_t length = 0;
+    if (!source || FAILED(StringCchLengthW(source, PATHLONG_MAX_CCH, &length))) {
         DiagLog(L"Settings: unable to prepare %s\n", key);
+        return false;
     }
-    catch (const std::length_error&) {
+    std::wstring value(source, length);
+    std::wstring trimmed(value);
+    if (!trimmed.empty()) {
+        StrTrimW(trimmed.data(), L"\"'");
+        trimmed.resize(wcslen(trimmed.c_str()));
+    }
+    // a quoted program followed by switches keeps its quotes; its users split it with ExtractFirstArgument
+    bool const hasSwitches = trimmed.find(L'"') != std::wstring::npos;
+    if (!hasSwitches) { value.swap(trimmed); }
+    DWORD const error = hasSwitches ? Path_ExpandCommandLine(value) : Path_ExpandToolSetting(value);
+    if (error != ERROR_SUCCESS || value.size() >= PATHLONG_MAX_CCH) {
         DiagLog(L"Settings: unable to prepare %s\n", key);
+        return false;
     }
-    return false;
+    target.swap(value);
+    return true;
 }
 
 static bool _LoadDirectorySetting(std::wstring& target, std::wstring& defaultTarget,
                                   REFKNOWNFOLDERID folder, LPCWSTR fallback,
                                   LPCWSTR section, LPCWSTR key)
 {
-    try {
-        std::wstring defaultValue;
-        DWORD const error = Path_GetKnownFolderText(folder, defaultValue);
-        if (error != ERROR_SUCCESS) {
-            if (error == ERROR_OUTOFMEMORY || error == ERROR_INSUFFICIENT_BUFFER || !fallback || !*fallback) {
-                DiagLog(L"Settings: unable to prepare %s\n", key);
-                return false;
-            }
-            std::wstring value(fallback);
-            target.swap(value);
-            return true;
-        }
-
-        LPCWSTR const source = s_INI.GetValue(section, key, defaultValue.c_str());
-        size_t length = 0;
-        if (!source || FAILED(StringCchLengthW(source, PATHLONG_MAX_CCH, &length))) {
+    std::wstring defaultValue;
+    DWORD const error = Path_GetKnownFolderText(folder, defaultValue);
+    if (error != ERROR_SUCCESS) {
+        if (error == ERROR_OUTOFMEMORY || error == ERROR_INSUFFICIENT_BUFFER || !fallback || !*fallback) {
             DiagLog(L"Settings: unable to prepare %s\n", key);
             return false;
         }
-        std::wstring value(source, length);
-        if (!value.empty()) {
-            StrTrimW(value.data(), L"\"'");
-            value.resize(wcslen(value.c_str()));
-        }
-        if (!value.empty() && Path_AbsoluteFromAppText(value, true) != ERROR_SUCCESS) {
-            DiagLog(L"Settings: unable to prepare %s\n", key);
-            return false;
-        }
-        defaultTarget.swap(defaultValue);
+        std::wstring value(fallback);
         target.swap(value);
         return true;
     }
-    catch (const std::bad_alloc&) {
+
+    LPCWSTR const source = s_INI.GetValue(section, key, defaultValue.c_str());
+    size_t length = 0;
+    if (!source || FAILED(StringCchLengthW(source, PATHLONG_MAX_CCH, &length))) {
         DiagLog(L"Settings: unable to prepare %s\n", key);
+        return false;
     }
-    catch (const std::length_error&) {
+    std::wstring value(source, length);
+    if (!value.empty()) {
+        StrTrimW(value.data(), L"\"'");
+        value.resize(wcslen(value.c_str()));
+    }
+    if (!value.empty() && Path_AbsoluteFromAppText(value, true) != ERROR_SUCCESS) {
         DiagLog(L"Settings: unable to prepare %s\n", key);
+        return false;
     }
-    return false;
+    defaultTarget.swap(defaultValue);
+    target.swap(value);
+    return true;
 }
 
 void LoadSettings()
@@ -1548,7 +1436,7 @@ void LoadSettings()
 
     IniSectionGetStringNoQuotes(IniSecSettings2, L"FileDlgFilters", L"", pPathBuffer, XHUGE_BUFFER);
     if (StrIsNotEmpty(pPathBuffer)) {
-        _AssignAdvancedSetting(Settings2.FileDlgFilters, pPathBuffer, L"FileDlgFilters");
+        Settings2.FileDlgFilters.assign(pPathBuffer);
     }
 
     // handle deprecated (typo) key 'FileCheckInverval'
@@ -1706,17 +1594,17 @@ void LoadSettings()
     IniSectionGetStringNoQuotes(IniSecSettings2, L"TimeStampFormat", L"$Date: %s $", Settings2.TimeStampFormat, COUNTOF(Settings2.TimeStampFormat));
 
     IniSectionGetStringNoQuotes(IniSecSettings2, L"WebTemplate1", L"https://google.com/search?q=%s", pPathBuffer, PATHLONG_MAX_CCH);
-    _AssignAdvancedSetting(Settings2.WebTemplate1, pPathBuffer, L"WebTemplate1");
+    Settings2.WebTemplate1.assign(pPathBuffer);
     //~GetMenuStringW(Globals.hCtxMenu, CMD_WEBACTION1, WebTmpl1MenuName, COUNTOF(WebTmpl1MenuName), MF_BYCOMMAND))
     IniSectionGetStringNoQuotes(IniSecSettings2, L"WebTmpl1MenuName", L"", Settings2.WebTmpl1MenuName, COUNTOF(Settings2.WebTmpl1MenuName));
 
     IniSectionGetStringNoQuotes(IniSecSettings2, L"WebTemplate2", L"https://en.wikipedia.org/w/index.php?search=%s", pPathBuffer, PATHLONG_MAX_CCH);
-    _AssignAdvancedSetting(Settings2.WebTemplate2, pPathBuffer, L"WebTemplate2");
+    Settings2.WebTemplate2.assign(pPathBuffer);
     //~GetMenuStringW(Globals.hMainMenu, CMD_WEBACTION2, WebTmpl2MenuName, COUNTOF(WebTmpl2MenuName), MF_BYCOMMAND))
     IniSectionGetStringNoQuotes(IniSecSettings2, L"WebTmpl2MenuName", L"", Settings2.WebTmpl2MenuName, COUNTOF(Settings2.WebTmpl2MenuName));
 
     IniSectionGetStringNoQuotes(IniSecSettings2, L"WebTemplate3", L"${FILE_URL}", pPathBuffer, PATHLONG_MAX_CCH);
-    _AssignAdvancedSetting(Settings2.WebTemplate3, pPathBuffer, L"WebTemplate3");
+    Settings2.WebTemplate3.assign(pPathBuffer);
     IniSectionGetStringNoQuotes(IniSecSettings2, L"WebTmpl3MenuName", L"", Settings2.WebTmpl3MenuName, COUNTOF(Settings2.WebTmpl3MenuName));
 
     Settings2.LexerSQLNumberSignAsComment = IniSectionGetBool(IniSecSettings2, L"LexerSQLNumberSignAsComment", true);
@@ -1737,9 +1625,9 @@ void LoadSettings()
     Settings2.LargeIconScalePrecent = clampi(IniSectionGetInt(IniSecSettings2, L"LargeIconScalePrecent", 150), 100, 1000);
 
     IniSectionGetStringNoQuotes(IniSecSettings2, L"HyperlinkShellExURLWithApp", L"", pPathBuffer, PATHLONG_MAX_CCH);
-    _AssignAdvancedSetting(Settings2.HyperlinkShellExURLWithApp, pPathBuffer, L"HyperlinkShellExURLWithApp");
+    Settings2.HyperlinkShellExURLWithApp.assign(pPathBuffer);
     IniSectionGetStringNoQuotes(IniSecSettings2, L"HyperlinkShellExURLCmdLnArgs", URLPLACEHLDR, pPathBuffer, PATHLONG_MAX_CCH);
-    _AssignAdvancedSetting(Settings2.HyperlinkShellExURLCmdLnArgs, pPathBuffer, L"HyperlinkShellExURLCmdLnArgs");
+    Settings2.HyperlinkShellExURLCmdLnArgs.assign(pPathBuffer);
 
     constexpr const WCHAR* const allowedVerbs[] = { L"edit", L"explore", L"find", L"open", L"print", L"properties", L"runas" };
     Settings2.HyperlinkFileProtocolVerb[0] = L'\0';
@@ -2163,11 +2051,11 @@ void LoadSettings()
     // --------------------------------------------------------------------------
 
     IniSectionGetStringNoQuotes(ToolbarImg_Section, L"BitmapDefault", L"", pPathBuffer, PATHLONG_MAX_CCH);
-    _AssignAdvancedSetting(g_tchToolbarBitmap, pPathBuffer, L"BitmapDefault");
+    g_tchToolbarBitmap.assign(pPathBuffer);
     IniSectionGetStringNoQuotes(ToolbarImg_Section, L"BitmapHot", L"", pPathBuffer, PATHLONG_MAX_CCH);
-    _AssignAdvancedSetting(g_tchToolbarBitmapHot, pPathBuffer, L"BitmapHot");
+    g_tchToolbarBitmapHot.assign(pPathBuffer);
     IniSectionGetStringNoQuotes(ToolbarImg_Section, L"BitmapDisabled", L"", pPathBuffer, PATHLONG_MAX_CCH);
-    _AssignAdvancedSetting(g_tchToolbarBitmapDisabled, pPathBuffer, L"BitmapDisabled");
+    g_tchToolbarBitmapDisabled.assign(pPathBuffer);
 
     // --------------------------------------------------------------------------
     const WCHAR * const IniSecWindow = Constants.Window_Section;
@@ -2318,17 +2206,10 @@ void LoadSettings()
 
 static bool _SavePathSettingText(LPCWSTR section, LPCWSTR key, LPCWSTR value, bool relative)
 {
-    std::wstring path;
-    bool prepared = false;
-    try {
-        path.assign(value ? value : L"");
-        DWORD const error = relative ? Path_RelativeToAppText(path, false, true, Flags.PortableMyDocs)
+    std::wstring path(value ? value : L"");
+    DWORD const error = relative ? Path_RelativeToAppText(path, false, true, Flags.PortableMyDocs)
                                  : Path_CanonicalizeText(path, Paths.ModuleDirectory.c_str());
-        prepared = error == ERROR_SUCCESS;
-    }
-    catch (const std::bad_alloc&) {}
-    catch (const std::length_error&) {}
-    bool const saved = prepared && IniSectionSetString(section, key, path.c_str());
+    bool const saved = error == ERROR_SUCCESS && IniSectionSetString(section, key, path.c_str());
     if (!saved) { DiagLog(L"Settings path: unable to prepare or store %s\n", key); }
     return saved;
 }
@@ -2802,17 +2683,7 @@ void CmdSaveSettingsNow()
     bool bCreateFailure = false;
     if (Paths.IniFile.empty()) {
         if (!Paths.IniFileDefault.empty()) {
-            try {
-                Paths.IniFile = Paths.IniFileDefault;
-            }
-            catch (const std::bad_alloc&) {
-                InfoBoxLastError(L"Save settings", ERROR_OUTOFMEMORY);
-                return;
-            }
-            catch (const std::length_error&) {
-                InfoBoxLastError(L"Save settings", ERROR_INSUFFICIENT_BUFFER);
-                return;
-            }
+            Paths.IniFile = Paths.IniFileDefault;
             DWORD dwFileSize        = 0UL;
             Globals.bCanSaveIniFile = CreateIniFile(Paths.IniFile.c_str(), &dwFileSize);
             if (Globals.bCanSaveIniFile) {
@@ -2968,31 +2839,26 @@ static bool _MRU_FindPathChecked(LPMRULIST pmru, LPCWSTR path, int* iIndex, bool
     *found = false;
     if (!pmru) { return true; }
     if (!path) { return false; }
-    bool complete = false;
-    try {
-        std::wstring target(path);
-        complete = Path_AbsoluteFromAppText(target, true) == ERROR_SUCCESS;
-        if (complete) {
-            std::wstring candidate;
-            int i = 0;
-            for (; i < pmru->iSize; ++i) {
-                LPCWSTR const item = pmru->pszItems[i];
-                if (!item) { break; }
-                candidate.assign(item);
-                if (Path_AbsoluteFromAppText(candidate, true) != ERROR_SUCCESS) {
-                    complete = false;
-                    break;
-                }
-                if (Path_StrgComparePathText(candidate.c_str(), target.c_str()) == 0) {
-                    *found = true;
-                    break;
-                }
+    std::wstring target(path);
+    bool complete = Path_AbsoluteFromAppText(target, true) == ERROR_SUCCESS;
+    if (complete) {
+        std::wstring candidate;
+        int i = 0;
+        for (; i < pmru->iSize; ++i) {
+            LPCWSTR const item = pmru->pszItems[i];
+            if (!item) { break; }
+            candidate.assign(item);
+            if (Path_AbsoluteFromAppText(candidate, true) != ERROR_SUCCESS) {
+                complete = false;
+                break;
             }
-            *iIndex = i;
+            if (Path_StrgComparePathText(candidate.c_str(), target.c_str()) == 0) {
+                *found = true;
+                break;
+            }
         }
+        *iIndex = i;
     }
-    catch (const std::bad_alloc&) { complete = false; }
-    catch (const std::length_error&) { complete = false; }
     if (!complete) { DiagLog(L"MRU path: lookup preparation failed\n"); }
     return complete;
 }
@@ -3009,14 +2875,10 @@ static bool _MRU_StorePath(LPMRULIST pmru, int i, LPCWSTR text, bool bRelativePa
 {
     LPWSTR newItem = NULL;
     if (bRelativePath) {
-        try {
-            std::wstring relativePath(text);
-            if (Path_RelativeToAppText(relativePath, true, true, bUnexpandMyDocs) == ERROR_SUCCESS) {
-                newItem = StrDupW(relativePath.c_str());
-            }
+        std::wstring relativePath(text);
+        if (Path_RelativeToAppText(relativePath, true, true, bUnexpandMyDocs) == ERROR_SUCCESS) {
+            newItem = StrDupW(relativePath.c_str());
         }
-        catch (const std::bad_alloc&) {}
-        catch (const std::length_error&) {}
     } else {
         newItem = StrDupW(text);
     }
@@ -3322,14 +3184,8 @@ bool MRU_MergeSave(LPMRULIST pmru, bool bAddFiles, bool bRelativePath, bool bUne
                 std::wstring item;
                 for (int i = pmru->iSize - 1; i >= 0; i--) {
                     if (pmru->pszItems[i]) {
-                        bool prepared = false;
-                        try {
-                            item.assign(pmru->pszItems[i]);
-                            prepared = Path_AbsoluteFromAppText(item, true) == ERROR_SUCCESS;
-                        }
-                        catch (const std::bad_alloc&) {}
-                        catch (const std::length_error&) {}
-                        if (!prepared) {
+                        item.assign(pmru->pszItems[i]);
+                        if (Path_AbsoluteFromAppText(item, true) != ERROR_SUCCESS) {
                             DiagLog(L"MRU path: merge preparation failed\n");
                             continue;
                         }

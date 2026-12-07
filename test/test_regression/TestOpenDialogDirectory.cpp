@@ -26,19 +26,7 @@ struct { std::wstring DefaultDirectory; } Settings2;
 struct { std::vector<std::wstring>* pFileMRU; } Globals;
 static int FOLDERID_Documents;
 static std::vector<std::wstring> directories;
-static bool failNew;
-static int failNewAt;
-static bool failLength;
 static bool failMru;
-void* operator new(size_t size) {
-    if (failNew) { failNew = false; throw std::bad_alloc(); }
-    if (failNewAt && --failNewAt == 0) { throw std::bad_alloc(); }
-    if (failLength) { failLength = false; throw std::length_error("injected"); }
-    if (void* memory = std::malloc(size ? size : 1)) { return memory; }
-    throw std::bad_alloc();
-}
-void operator delete(void* memory) noexcept { std::free(memory); }
-void operator delete(void* memory, size_t) noexcept { std::free(memory); }
 
 static std::wstring_view Path_DirectoryViewText(LPCWSTR path) {
     std::wstring_view view(path);
@@ -116,8 +104,7 @@ int wmain() {
         output.clear();
     };
     const auto checkError = [&](const char* name, DWORD expected) {
-        output.shrink_to_fit(); // empty, so storing a directory must allocate
-        if (_ResolveOpenInitialDir(L"", output) != expected || failNew || failNewAt || failLength || !output.empty()) {
+        if (_ResolveOpenInitialDir(L"", output) != expected || !output.empty()) {
             std::cerr << "FAIL: " << name << '\n';
             ++failures;
         }
@@ -155,23 +142,12 @@ int wmain() {
     Settings2.DefaultDirectory.clear();
     mru = { L"C:\\Recent\\" + std::wstring(PATHLONG_MAX_CCH - 10, L'x') };
     check("maximum-length history entry", L"C:\\Recent");
-    failNewAt = 2;
-    checkError("history growth failure", ERROR_OUTOFMEMORY);
     mru[0].push_back(L'x');
     checkError("oversized history entry", ERROR_INSUFFICIENT_BUFFER);
     mru = { L"C:\\Recent\\file.txt" };
     failMru = true;
     checkError("history read failure", ERROR_GEN_FAILURE);
     failMru = false;
-    failNew = true;
-    checkError("history allocation failure", ERROR_OUTOFMEMORY);
-    failLength = true;
-    checkError("history length failure", ERROR_INSUFFICIENT_BUFFER);
-    mru.clear();
-    failNew = true;
-    checkError("fallback directory allocation failure", ERROR_OUTOFMEMORY);
-    failLength = true;
-    checkError("fallback directory length failure", ERROR_INSUFFICIENT_BUFFER);
     // A failed query falls back like a missing directory; only an allocation failure is reported.
     mru = { L"C:\\Recent\\file.txt" };
     failQueryPath = L"C:\\Recent";

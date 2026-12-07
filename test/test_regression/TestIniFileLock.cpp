@@ -1,15 +1,11 @@
 #include <windows.h>
 #include <strsafe.h>
 #include <cstdio>
-#include <cstdlib>
-#include <new>
-#include <stdexcept>
 #include <string>
 
 static int failures;
 #define CHECK(expr) do { if (!(expr)) { std::fprintf(stderr, "line %d: %s\n", __LINE__, #expr); ++failures; } } while (0)
 
-static bool failNextNew;
 static DWORD openError;
 static DWORD lockError;
 static DWORD reportedError;
@@ -23,22 +19,6 @@ static bool handleOpen;
 static OVERLAPPED testOverlapped{};
 static HANDLE const file = reinterpret_cast<HANDLE>(1);
 static WCHAR const iniPath[] = L"C:\\settings with spaces\\Notepad3.ini";
-
-void* operator new(size_t size)
-{
-    if (failNextNew) {
-        failNextNew = false;
-        SetLastError(ERROR_NOT_ENOUGH_MEMORY);
-        throw std::bad_alloc();
-    }
-    if (void* memory = std::malloc(size ? size : 1)) {
-        return memory;
-    }
-    throw std::bad_alloc();
-}
-
-void operator delete(void* memory) noexcept { std::free(memory); }
-void operator delete(void* memory, size_t) noexcept { std::free(memory); }
 
 static HANDLE TestCreateFile(LPCWSTR path, DWORD access, DWORD share, LPSECURITY_ATTRIBUTES security,
                              DWORD disposition, DWORD flags, HANDLE templateFile)
@@ -127,12 +107,6 @@ static void CheckLock(bool write)
     CHECK(wcscmp(reportedMessage, write
           ? L"AcquireWriteFileLock(C:\\settings with spaces\\Notepad3.ini): NO EXCLUSIVE LOCK ACQUIRED!"
           : L"AcquireReadFileLock(C:\\settings with spaces\\Notepad3.ini): NO READER LOCK ACQUIRED!") == 0);
-
-    failNextNew = true;
-    CHECK(acquire(iniPath, testOverlapped) == INVALID_HANDLE_VALUE);
-    CHECK(!failNextNew && closeCalls == 3 && reports == 3 && !handleOpen);
-    CHECK(reportedError == ERROR_LOCK_VIOLATION);
-    CHECK(wcscmp(reportedMessage, write ? L"AcquireWriteFileLock" : L"AcquireReadFileLock") == 0);
 }
 
 int main()

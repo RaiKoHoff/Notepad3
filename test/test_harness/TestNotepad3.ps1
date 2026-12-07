@@ -133,9 +133,7 @@ try {
     $earlyEnd = $source.IndexOf('    // Adapt window class name', $earlyStart, [StringComparison]::Ordinal)
     $iniOptionStart = $source.IndexOf("        case L'F':", [StringComparison]::Ordinal)
     $iniOptionEnd = $source.IndexOf('            break;', $iniOptionStart, [StringComparison]::Ordinal)
-    $iniStartupStart = $source.IndexOf('    DWORD iniError = FindIniFile(NULL);', [StringComparison]::Ordinal)
-    $iniStartupEnd = $source.IndexOf('    DWORD dwFileSize = 0UL;', $iniStartupStart, [StringComparison]::Ordinal)
-    if ($iniOptionStart -lt 0 -or $iniOptionEnd -lt 0 -or $iniStartupStart -lt 0 -or $iniStartupEnd -lt 0) { throw 'Missing INI startup caller' }
+    if ($iniOptionStart -lt 0 -or $iniOptionEnd -lt 0) { throw 'Missing INI option caller' }
     $handoffFirst = $source.IndexOf('                LPnp3params params = _AllocateStartupParams(cb, bSetForground);', $lookupEnd, [StringComparison]::Ordinal)
     $handoffFirstEnd = $source.IndexOf('                params->flagChangeNotify', $handoffFirst, [StringComparison]::Ordinal)
     $handoffSecond = $source.IndexOf('                LPnp3params params = _AllocateStartupParams(cb, bSetForground);', $handoffFirstEnd, [StringComparison]::Ordinal)
@@ -155,9 +153,6 @@ try {
         'static DWORD TestIniFileOption(LPWSTR lp1, LPWSTR lp2, size_t len) { switch (*CharUpper(lp1)) {',
         $source.Substring($iniOptionStart, $iniOptionEnd - $iniOptionStart),
         'break; } return ERROR_SUCCESS; }',
-        'static int TestIniStartup() {',
-        $source.Substring($iniStartupStart, $iniStartupEnd - $iniStartupStart),
-        'return 0; }',
         'static bool TestStartupNormalize(bool bSetForground) { HWND hwnd = NULL;',
         $source.Substring($lookupStart, $lookupEnd - $lookupStart),
         '} return false; }',
@@ -442,12 +437,6 @@ try {
         $source.Substring($start, $body + $end.Index + 1 - $start)
     }
     $config = Get-Content -LiteralPath (Join-Path $root 'src\Config\Config.cpp') -Raw
-    $start = $config.IndexOf('static void _AssignAdvancedSetting(', [StringComparison]::Ordinal)
-    if ($start -lt 0) { throw 'Missing settings assignment helper' }
-    $body = $config.IndexOf('{', $start)
-    $end = [regex]::Match($config.Substring($body), '(?m)^}')
-    if (!$end.Success) { throw 'Missing settings assignment helper end' }
-    $assignment = $config.Substring($start, $body + $end.Index + 1 - $start)
     $start = $config.IndexOf('    IniSectionGetStringNoQuotes(ToolbarImg_Section, L"BitmapDefault"', [StringComparison]::Ordinal)
     $end = $config.IndexOf('    // --------------------------------------------------------------------------', $start, [StringComparison]::Ordinal)
     if ($start -lt 0 -or $end -lt 0) { throw 'Missing toolbar settings load' }
@@ -457,7 +446,7 @@ try {
     if ($start -lt 0 -or $end -lt 0) { throw 'Missing toolbar default rendering block' }
     $render = $source.Substring($start, $end - $start)
     Set-Content -LiteralPath (Join-Path $temp 'ToolbarPaths.inc') -Encoding utf8 -Value @(
-        $assignment, ($toolbarFunctions -join "`n"),
+        ($toolbarFunctions -join "`n"),
         'static void LoadToolbarSettings() { WCHAR buffer[32768] = {}; WCHAR* pPathBuffer = buffer; LPCWSTR ToolbarImg_Section = L"Toolbar Images";',
         $load, '}',
         'static void TestRenderToolbar() { bool bDirtyFlag = false; HINSTANCE hInstance = nullptr;',

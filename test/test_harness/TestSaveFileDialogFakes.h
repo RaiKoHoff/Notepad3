@@ -1,7 +1,6 @@
 #pragma once
 // Shared with TestSaveFileDialogFakes.cpp, whose C-vtable fakes need CINTERFACE and so their own translation unit.
 
-extern bool failNew;
 extern int dialogReleases;
 extern int itemReleases;
 extern int showMode;

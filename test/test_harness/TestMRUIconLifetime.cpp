@@ -4,8 +4,6 @@
 #include "Dlapi.h"
 GLOBALS_T Globals{};
 
-static int failNewAt;
-static bool failLength;
 static int diagnostics;
 static volatile LONG liveAllocations;
 static volatile LONG releases;
@@ -17,10 +15,6 @@ static bool lookupValid;
 static bool failCOM;
 
 void* operator new(size_t size) {
-    if (failNewAt && --failNewAt == 0) {
-        if (failLength) { throw std::length_error("injected"); }
-        throw std::bad_alloc();
-    }
     if (void* memory = std::malloc(size ? size : 1)) {
         InterlockedIncrement(&liveAllocations);
         return memory;
@@ -85,17 +79,6 @@ int main()
     WCHAR original[MAX_PATH]{};
     StringCchCopyW(original, ARRAYSIZE(original), executable);
     expectedPath = original;
-    for (int kind = 0; kind < 2; ++kind) {
-        for (int allocation = 1; allocation <= 2; ++allocation) {
-            failLength = kind != 0;
-            failNewAt = allocation;
-            int const before = diagnostics;
-            LONG const allocations = liveAllocations;
-            CHECK(FileMRUCreateIconInput(executable) == nullptr);
-            CHECK(failNewAt == 0 && diagnostics == before + 1);
-            CHECK(liveAllocations == allocations);
-        }
-    }
     CHECK(FileMRUCreateIconInput(nullptr) == nullptr);
     void* first = FileMRUCreateIconInput(executable);
     void* second = FileMRUCreateIconInput(L"C:\\another\\path.txt");

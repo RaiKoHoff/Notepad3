@@ -14,19 +14,11 @@
 GLOBALS_T Globals{};
 SETTINGS2_T Settings2{};
 
-bool failNew;
 static int errors;
 static DWORD reportedError;
 static DWORD resolveError;
 static WCHAR resolvedDirectory[512];
 
-void* operator new(size_t size) {
-    if (failNew) { failNew = false; throw std::bad_alloc(); }
-    if (void* p = std::malloc(size ? size : 1)) { return p; }
-    throw std::bad_alloc();
-}
-void operator delete(void* p) noexcept { std::free(p); }
-void operator delete(void* p, size_t) noexcept { std::free(p); }
 void DiagLog(const wchar_t*, ...) {}
 DWORD InfoBoxLastError(LPCWSTR, DWORD error) { ++errors; reportedError = error; return error; }
 static int _ConvertFilterStrToSpec(LPCWSTR, COMDLG_FILTERSPEC** spec) { *spec = nullptr; return 0; }
@@ -135,10 +127,10 @@ int main()
         CHECK(!(save ? FileSaveDlg(nullptr, selected, L"", nullptr, nullptr, 0)
                      : FileOpenDlg(nullptr, selected, L"", nullptr, nullptr, 0)));
         CHECK(selected == expectedPath && errors == 0);
-        for (showMode = 2; showMode <= 5; ++showMode) {
+        for (showMode = 3; showMode <= 5; ++showMode) {
             CHECK(!(save ? FileSaveDlg(nullptr, selected, L"", nullptr, nullptr, 0)
                          : FileOpenDlg(nullptr, selected, L"", nullptr, nullptr, 0)));
-            CHECK(selected == expectedPath && errors == showMode - 1);
+            CHECK(selected == expectedPath && errors == showMode - 2);
             CHECK(reportedError == static_cast<DWORD>(showMode == 4 ? ERROR_GEN_FAILURE : ERROR_OUTOFMEMORY));
         }
     }

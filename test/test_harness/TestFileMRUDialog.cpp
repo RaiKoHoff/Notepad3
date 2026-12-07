@@ -7,14 +7,6 @@ GLOBALS_T Globals{};
 PATHS_T Paths{};
 FLAGS_T Flags{};
 
-static int failNew;
-void* operator new(size_t size) {
-    if (failNew && --failNew == 0) { throw std::bad_alloc(); }
-    if (void* p = std::malloc(size ? size : 1)) { return p; }
-    throw std::bad_alloc();
-}
-void operator delete(void* p) noexcept { std::free(p); }
-void operator delete(void* p, size_t) noexcept { std::free(p); }
 
 static int diagnostics;
 void DiagLog(const wchar_t*, ...) { ++diagnostics; }
@@ -44,7 +36,6 @@ static bool failClear;
 static bool redirectGet;
 static bool failAbsolute;
 static bool failTask;
-static bool throwAbsolute;
 static int errors;
 static DWORD lastError;
 static int deleted = -1;
@@ -141,7 +132,6 @@ static BOOL TestSetItemState(HWND, int, UINT, UINT) {
 #define ListView_SetItemState TestSetItemState
 
 static DWORD TestPathAbsolute(std::wstring& path, bool expand) {
-    if (throwAbsolute) { throw std::bad_alloc(); }
     return failAbsolute ? ERROR_OUTOFMEMORY : Path_AbsoluteFromAppText(path, expand);
 }
 #define Path_AbsoluteFromAppText TestPathAbsolute
@@ -276,10 +266,6 @@ int main()
     CHECK(_PathForShell(L"\\\\?\\UNC\\server\\share\\file.txt", shellResult) == ERROR_SUCCESS && shellResult == L"\\\\server\\share\\file.txt");
     CHECK(_PathForShell(L"\\\\?\\C:\\long-directory\\file.txt", shellResult) == ERROR_SUCCESS && shellResult == L"C:\\long-directory\\file.txt");
     std::wstring shellInput = L"C:\\long-directory\\file.txt";
-    shellResult = L"previous";
-    failNew = 1;
-    CHECK(_PathForShell(shellInput.c_str(), shellResult) == ERROR_OUTOFMEMORY && !failNew);
-    CHECK(shellResult == L"previous");
     CHECK(_PathForShell(nullptr, shellResult) == ERROR_INVALID_PARAMETER);
     DWORD shellError = ERROR_SUCCESS;
     mutateOnParse = &shellInput;
@@ -291,16 +277,6 @@ int main()
     parseSuccess = true;
     CHECK(RealShellOpenFolder(nullptr, shellInput.c_str(), &shellError) && shellError == ERROR_SUCCESS);
     CHECK(shellCalls == 1 && shellArgument == L"changed");
-    shellInput = L"C:\\long-directory\\file.txt";
-    failNew = 1;
-    CHECK(!RealShellOpenFolder(nullptr, shellInput.c_str(), &shellError) && shellError == ERROR_OUTOFMEMORY && !failNew);
-    CHECK(shellCalls == 1);
-    failNew = 1;
-    CHECK(!RealShellReveal(shellInput.c_str(), &shellError) && shellError == ERROR_OUTOFMEMORY && !failNew);
-    CHECK(parseCalls == 2);
-    int const beforePublicError = errors;
-    failNew = 1;
-    CHECK(!RealShellRevealPublic(shellInput.c_str()) && errors == beforePublicError + 1 && lastError == ERROR_OUTOFMEMORY);
     std::wstring longShellPath = L"\\\\?\\C:\\";
     longShellPath.resize(PATHLONG_MAX_CCH + 10, L'x');
     CHECK(_PathForShell(longShellPath.c_str(), shellResult) == ERROR_SUCCESS);
@@ -348,9 +324,6 @@ int main()
     _FileMRU_UpdateView(nullptr, nullptr);
     CHECK(rows.empty() && !enabledOK && !enabledRemove && diagnostics == beforeLog + 1);
     failInsert = -1;
-    failNew = 1;
-    _FileMRU_UpdateView(nullptr, nullptr);
-    CHECK(failNew == 0 && rows.empty() && !enabledOK);
     _FileMRU_UpdateView(nullptr, nullptr);
 
     selectedRow = 0;
@@ -403,24 +376,7 @@ int main()
     failAbsolute = true;
     CHECK(_FileMRU_GetSelectedPath(nullptr, path, &item) == ERROR_GEN_FAILURE && path == L"unchanged");
     failAbsolute = false;
-    throwAbsolute = true;
-    CHECK(_FileMRU_GetSelectedPath(nullptr, path, &item) == ERROR_OUTOFMEMORY && path == L"unchanged");
-    throwAbsolute = false;
-    int outOfMemory = 0;
-    for (int failAt = 1;; ++failAt) {
-        path = L"unchanged";
-        failNew = failAt;
-        DWORD const result = _FileMRU_GetSelectedPath(nullptr, path, &item);
-        bool const reachedEnd = failNew != 0;
-        failNew = 0;
-        if (reachedEnd) {
-            CHECK(result == ERROR_SUCCESS && path == executable);
-            break;
-        }
-        CHECK((result == ERROR_OUTOFMEMORY || result == ERROR_GEN_FAILURE) && path == L"unchanged");
-        if (result == ERROR_OUTOFMEMORY) { ++outOfMemory; }
-    }
-    CHECK(outOfMemory > 0);
+    CHECK(_FileMRU_GetSelectedPath(nullptr, path, &item) == ERROR_SUCCESS && path == executable);
     rows[0].assign(PATHLONG_MAX_CCH + 1, L'x');
     CHECK(_FileMRU_GetSelectedPath(nullptr, path, &item) == ERROR_INSUFFICIENT_BUFFER && path == executable);
     _FileMRU_UpdateView(nullptr, nullptr);

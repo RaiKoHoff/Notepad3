@@ -63,7 +63,6 @@ static HRESULT STDMETHODCALLTYPE GetDisplayName(IShellItem*, SIGDN, LPWSTR* outp
     *output = static_cast<LPWSTR>(CoTaskMemAlloc(bytes));
     if (!*output) { return E_OUTOFMEMORY; }
     memcpy(*output, expectedPath, bytes);
-    if (showMode == 2) { failNew = true; }
     return S_OK;
 }
 HRESULT WINAPI TestCoCreateInstance(REFCLSID clsid, LPUNKNOWN, DWORD, REFIID, LPVOID* output) {

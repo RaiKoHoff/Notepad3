@@ -27,7 +27,7 @@ Snapshot: `cpp_dev_master`, 2026-12-05, HEAD `cf7f2a43e`. The worktree holds an 
 TimSort, uthash and the C-style COM calls are done, and the runners have an ASan switch. Remaining candidates last proposed:
 
 - **Stage 8 assessment batches** ([assessment](cpp-migration-stage8-assessment.md)), done; done since: the `std::filesystem` review's S6, S1 and S2, root parsing, display-name surrogates, title retry and failure fallback, checked normalization, leading, component-bounded unexpansion, the unprefixed module-path cache, and the PathLib wrap-up (error-handling audit with the relative INI and MUI fixes; the shortcut race and combining characters closed as accepted). S3-S5 are on the triage list; no PathLib open point remains. The `NormalizedPath` type is not worth building on `std::filesystem::path`.
-- **Fatal out-of-memory plan:** the callbacks are `noexcept` and the always-false `max_size()` checks are gone; the plan is approved, its terminate handler is in place and PathLib's handlers are removed; next is its `Config` removal batch.
+- **Fatal out-of-memory plan:** the callbacks are `noexcept` and the always-false `max_size()` checks are gone; the plan is approved, its terminate handler is in place and the PathLib, `Config` and `Dialogs.cpp` handlers are removed; next is its `Notepad3.cpp` removal batch. Follow-up: `DialogGrepWin`, `_UpdateGrepWinLanguage` and `DialogAdminExe` still report `ERROR_OUTOFMEMORY` for a failed `Path_AppendText`, canonicalization or module lookup, which is no longer an allocation failure.
 - **C idioms:** `NULL` to `nullptr` first, then named casts and plain `struct`, one mechanical batch per idiom.
 
 `/EHs` stays; the plan's triage records that decision.

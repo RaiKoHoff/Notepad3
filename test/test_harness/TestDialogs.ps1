@@ -164,7 +164,7 @@ try {
     if (!$titleWindowEnd.Success) { throw 'Missing SetWindowTitle' }
     Set-Content -LiteralPath (Join-Path $temp 'TitleWindow.inc') -Encoding utf8 -Value $source.Substring($titleEnd, $titleWindowEnd.Index + $titleWindowEnd.Length)
 
-    $newWindowFunctions = foreach ($signature in @('static bool _PrepareNewWindowArguments(', 'bool DialogNewWindow(')) {
+    $newWindowFunctions = foreach ($signature in @('static void _PrepareNewWindowArguments(', 'bool DialogNewWindow(')) {
         $start = $source.IndexOf($signature, [StringComparison]::Ordinal)
         if ($start -lt 0) { continue }
         $body = $source.IndexOf('{', $start)
@@ -231,7 +231,7 @@ try {
     $filterEnd = [regex]::Match($helpersSource.Substring($filterBody), '(?m)^}')
     if (!$filterEnd.Success) { throw 'Missing end of PrepareFilterStr' }
     Set-Content -LiteralPath (Join-Path $temp 'RunFilter.inc') -Encoding utf8 -Value $helpersSource.Substring($filterStart, $filterBody + $filterEnd.Index + 1 - $filterStart)
-    $grepStart = $source.IndexOf('static bool _PrepareGrepWinArguments(', [StringComparison]::Ordinal)
+    $grepStart = $source.IndexOf('static void _PrepareGrepWinArguments(', [StringComparison]::Ordinal)
     if ($grepStart -lt 0) { throw 'Missing grepWin argument construction' }
     $grepBody = $source.IndexOf('{', $grepStart)
     $grepEnd = [regex]::Match($source.Substring($grepBody), '(?m)^}')
@@ -260,7 +260,7 @@ try {
     $moduleEnd = $source.IndexOf('            if (!editorReady) {', $moduleStart, [StringComparison]::Ordinal)
     if ($moduleStart -lt 0 -or $moduleEnd -lt 0) { throw 'Missing grepWin editor module preparation' }
     Set-Content -LiteralPath (Join-Path $temp 'GrepWinEditorModule.inc') -Encoding utf8 -Value $source.Substring($moduleStart, $moduleEnd - $moduleStart)
-    $grepFlags = [regex]::Match($source, '(?ms)^\s*try \{\r?\n\s*options \+= \(\(Settings\.EFR_Data\.fuFlags.*?^\s*\}\r?\n\s*catch \(const std::length_error&\) \{\r?\n\s*options\.clear\(\);\r?\n\s*optionsReady = false;\r?\n\s*\}')
+    $grepFlags = [regex]::Match($source, '(?m)^\s*options \+= \(\(Settings\.EFR_Data\.fuFlags & SCFIND_MATCHCASE\)(?:.*\r?\n)+?\s*options \+= Settings\.EFR_Data\.bRegExprSearch.*$')
     if (!$grepFlags.Success) { throw 'Missing grepWin option construction' }
     Set-Content -LiteralPath (Join-Path $temp 'GrepWinOptions.inc') -Encoding utf8 -Value $grepFlags.Value
     $grepLaunchStart = $source.IndexOf('        // search directory', $grepStart, [StringComparison]::Ordinal)

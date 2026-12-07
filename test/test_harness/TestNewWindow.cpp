@@ -31,42 +31,20 @@ static std::wstring launchedArguments;
 static std::wstring launchedDirectory;
 static ULONG launchedMask;
 static int launchedShow;
-static bool injectArgumentFailure;
-static bool failNextNew;
-static bool failNextTitleLength;
 static bool failModuleLookup;
-static bool failModuleSnapshot;
 static bool changeModuleDuringPlacement;
 static std::wstring moduleText = L"C:\\Program Files\\Notepad3.exe";
-static LPCWSTR failOnText;
 static DWORD reportedError;
 static int reportedErrors;
 static LPCWSTR reportedContext;
 
-void* operator new(size_t size) {
-    if (failNextTitleLength) {
-        failNextTitleLength = false;
-        throw std::length_error("injected title length failure");
-    }
-    if (failNextNew) {
-        failNextNew = false;
-        throw std::bad_alloc();
-    }
-    if (void* memory = std::malloc(size ? size : 1)) { return memory; }
-    throw std::bad_alloc();
-}
-void operator delete(void* memory) noexcept { std::free(memory); }
-void operator delete(void* memory, size_t) noexcept { std::free(memory); }
 
 bool StrIsNotEmpty(LPCWSTR text) {
-    if (text && text == failOnText) { failNextNew = true; }
     return text && *text;
 }
 bool Path_GetModuleFilePathText(std::wstring& output) {
     if (failModuleLookup) { return false; }
-    if (failModuleSnapshot) { throw std::bad_alloc(); }
     output = moduleText;
-    if (injectArgumentFailure) { failNextNew = true; }
     return true;
 }
 bool FileSave(FileSaveFlags) { ++saves; return saveResult; }
@@ -75,7 +53,6 @@ WININFO GetMyWindowPlacement(HWND, MONITORINFO*, int, bool) {
     return { 10, 20, 800, 600, false, 110, 96 };
 }
 BOOL TestShellExecuteExW(SHELLEXECUTEINFOW* info) {
-    failNextNew = false;
     ++launches;
     launchedFile = info->lpFile;
     launchedArguments = info->lpParameters ? info->lpParameters : L"";
@@ -93,15 +70,6 @@ DWORD InfoBoxLastError(LPCWSTR context, DWORD error) {
 #define ShellExecuteExW TestShellExecuteExW
 #include "NewWindow.inc"
 
-static int titleDebugMessages;
-static WCHAR titleDiagnostic[256];
-static void DiagLog(const wchar_t* format, ...) {
-    va_list args;
-    va_start(args, format);
-    vswprintf_s(titleDiagnostic, _countof(titleDiagnostic), format, args);
-    va_end(args);
-    ++titleDebugMessages;
-}
 #include "TitleInfo.inc"
 static std::wstring s_wchCachedFilePath;
 #include "TitleInfoCleanup.inc"
@@ -124,7 +92,6 @@ static bool resolveFailure;
 static bool favoriteIsShortcut;
 static bool favoriteResolveResult;
 static bool favoriteResolveThrows;
-static bool injectQuoteFailure;
 static int resolveCalls;
 static std::wstring* mutateDuringDialog;
 static std::wstring* mutateCurrentDuringDialog;
@@ -138,7 +105,6 @@ static void Path_GetDisplayNamePath(LPWSTR display, DWORD capacity, LPCWSTR path
 }
 static bool Path_ResolveShortcutText(std::wstring& path) {
     ++resolveCalls;
-    if (injectQuoteFailure && resolveCalls == 2) { failNextNew = true; }
     if (favoriteResolveThrows) { throw std::bad_alloc(); }
     if (favoriteIsShortcut) {
         if (favoriteResolveResult) { path = L"C:\\target.txt"; }
@@ -304,28 +270,9 @@ int main()
     failModuleLookup = false;
     CHECK(launches == 0 && reportedErrors == 1 && reportedError == ERROR_FILE_NOT_FOUND);
 
-    launches = reportedErrors = 0;
-    failModuleSnapshot = true;
-    CHECK(!DialogNewWindow(nullptr, false, nullptr, nullptr));
-    failModuleSnapshot = false;
-    CHECK(launches == 0 && reportedErrors == 1 && reportedError == ERROR_OUTOFMEMORY);
-    reportedErrors = 0;
     launches = saves = 0;
     Flags.bStickyWindowPosition = true;
     Paths.IniFile.clear();
-    injectArgumentFailure = true;
-    CHECK(!DialogNewWindow(nullptr, false, nullptr, nullptr));
-    injectArgumentFailure = false;
-    CHECK(launches == 0 && !failNextNew && reportedErrors == 1 && reportedError == ERROR_OUTOFMEMORY);
-    CHECK(reportedContext && wcscmp(reportedContext, L"DialogNewWindow") == 0);
-
-
-    launches = reportedErrors = 0;
-    file = L"C:\\Notes\\a-long-filename-that-requires-reallocation.txt";
-    failOnText = file.c_str();
-    CHECK(!DialogNewWindow(nullptr, false, file.c_str(), nullptr));
-    failOnText = nullptr;
-    CHECK(launches == 0 && !failNextNew && reportedErrors == 1 && reportedError == ERROR_OUTOFMEMORY);
 
     launches = reportedErrors = 0;
     Paths.IniFile = L"\"already quoted.ini\"";
@@ -355,13 +302,7 @@ int main()
     CHECK(launches == 1 && launchedArguments ==
         L"-appid=\"NP3.Test\" -sysmru=\"1\" -f0 -ns -pos -1,-2,100,200,144,1,80");
 
-    launches = saves = closes = reportedErrors = 0;
-    saveResult = true;
     Flags.bStickyWindowPosition = true;
-    injectArgumentFailure = true;
-    RunNewWindowReload();
-    injectArgumentFailure = false;
-    CHECK(launches == 0 && closes == 0 && reportedErrors == 1 && reportedError == ERROR_OUTOFMEMORY);
 
     launches = saves = closes = 0;
     saveResult = false;
@@ -402,32 +343,6 @@ int main()
     SetAdditionalTitleInfo(nullptr);
     CHECK(RenderTitleInfo() == L"Notepad3");
     CleanupDlgResources();
-    failNextNew = true;
-    SetAdditionalTitleInfo(L"long encoding diagnostic that must allocate string storage");
-    CHECK(!failNextNew && titleDebugMessages == 1 && RenderTitleInfo() == L"Notepad3");
-    CHECK(wcsstr(titleDiagnostic, L"out of memory") != nullptr);
-    AppendAdditionalTitleInfo(L" - ignored after failure");
-    CHECK(titleDebugMessages == 1 && RenderTitleInfo() == L"Notepad3");
-    SetAdditionalTitleInfo(L"UTF-8");
-    CHECK(RenderTitleInfo() == L"Notepad3 - UTF-8");
-    failNextNew = true;
-    AppendAdditionalTitleInfo(L" - a long suffix that must allocate string storage");
-    CHECK(!failNextNew && titleDebugMessages == 2 && RenderTitleInfo() == L"Notepad3");
-    AppendAdditionalTitleInfo(L" - ignored after failure");
-    CHECK(titleDebugMessages == 2 && RenderTitleInfo() == L"Notepad3");
-    SetAdditionalTitleInfo(L"reset");
-    AppendAdditionalTitleInfo(L" +");
-    CHECK(RenderTitleInfo() == L"Notepad3 - reset +");
-    CleanupDlgResources();
-    failNextTitleLength = true;
-    SetAdditionalTitleInfo(L"long encoding diagnostic that must allocate string storage");
-    CHECK(!failNextTitleLength && titleDebugMessages == 3 && RenderTitleInfo() == L"Notepad3");
-    CHECK(wcsstr(titleDiagnostic, L"length limit exceeded") != nullptr);
-    AppendAdditionalTitleInfo(L" - ignored after failure");
-    CHECK(titleDebugMessages == 3 && RenderTitleInfo() == L"Notepad3");
-    SetAdditionalTitleInfo(L"recovered");
-    CHECK(RenderTitleInfo() == L"Notepad3 - recovered");
-    CleanupDlgResources();
 
     std::wstring favorite = L"C:\\original.txt";
     favoriteSelectionType = DLE_FILE;
@@ -444,15 +359,6 @@ int main()
 
     favoriteCancel = false;
     favoriteSelectionType = DLE_FILE;
-    favoriteDialogOpens = reportedErrors = 0;
-    failNextNew = true;
-    CHECK(!FavoritesDlg(nullptr, favorite));
-    CHECK(favoriteDialogOpens == 0 && reportedErrors == 1 && reportedError == ERROR_OUTOFMEMORY);
-    CHECK(reportedContext && wcscmp(reportedContext, L"FavoritesDlg") == 0);
-    CHECK(favorite == L"C:\\original.txt");
-    failNextTitleLength = true;
-    CHECK(!FavoritesDlg(nullptr, favorite));
-    CHECK(favorite == L"C:\\original.txt" && reportedErrors == 2);
 
     openWithMode = true;
     Paths.CurrentFile = L"C:\\Work\\document.txt";
@@ -480,18 +386,6 @@ int main()
     CHECK(OpenWithDlg(nullptr, L"\"quoted.txt\"") && launchedDirectory == L"C:\\a-directory-long-enough-to-allocate");
     Paths.CurrentFile.clear();
     CHECK(OpenWithDlg(nullptr, L"\"quoted.txt\"") && launchedDirectory.empty());
-    // A quoted argument needs no insertion, so the injected failure hits the directory copy.
-    Paths.CurrentFile = L"C:\\a-directory-long-enough-to-allocate\\document.txt";
-    injectQuoteFailure = true;
-    resolveCalls = 0;
-    launches = 0;
-    CHECK(!OpenWithDlg(nullptr, L"\"quoted.txt\"") && launches == 0 && reportedError == ERROR_OUTOFMEMORY);
-    injectQuoteFailure = false;
-    Paths.CurrentFile = L"C:\\Work\\document.txt";
-    injectQuoteFailure = true;
-    resolveCalls = 0;
-    CHECK(!OpenWithDlg(nullptr, L"C:\\a document requiring quoted argument allocation.txt") && launches == 0 && reportedError == ERROR_OUTOFMEMORY);
-    injectQuoteFailure = false;
     Paths.CurrentFile.clear();
     openWithMode = false;
 
@@ -550,18 +444,9 @@ int main()
     runText = longRunText.c_str();
     ValidateRunCommandLine(nullptr);
     CHECK(!runEnabled);
-    int const previousMessages = titleDebugMessages;
     runText = L"notepad.exe";
     ValidateRunCommandLine(nullptr);
     CHECK(runEnabled);
-    failNextNew = true;
-    ValidateRunCommandLine(nullptr);
-    CHECK(!failNextNew && !runEnabled && titleDebugMessages == previousMessages + 1
-        && wcsstr(titleDiagnostic, L"out of memory") != nullptr);
-    failNextTitleLength = true;
-    ValidateRunCommandLine(nullptr);
-    CHECK(!failNextTitleLength && !runEnabled && titleDebugMessages == previousMessages + 2
-        && wcsstr(titleDiagnostic, L"length limit exceeded") != nullptr);
     ValidateRunCommandLine(nullptr);
     CHECK(runEnabled);
 

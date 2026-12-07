@@ -1457,16 +1457,8 @@ int WINAPI wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance, 
     }
 
     // INI File Handling
-    DWORD iniError = FindIniFile(NULL);
-    if (iniError == ERROR_SUCCESS) {
-        iniError = TestIniFile(NULL);
-    }
-    if (iniError != ERROR_SUCCESS) {
-        _ReportEarlyStartupError(iniError);
-        OleUninitialize();
-        CoUninitialize();
-        return 1;
-    }
+    FindIniFile();
+    TestIniFile();
     DWORD dwFileSize = 0UL;
     Globals.bCanSaveIniFile = CreateIniFile(Paths.IniFile.c_str(), &dwFileSize);
     Globals.bIniFileFromScratch = (dwFileSize == 0UL);

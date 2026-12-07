@@ -118,13 +118,6 @@ int main()
     LoadToolbarSettings();
     CHECK(g_tchToolbarBitmap == iniDefault && g_tchToolbarBitmapHot == iniHot && g_tchToolbarBitmapDisabled == iniDisabled);
     std::wstring previous = g_tchToolbarBitmap;
-    failNew = true;
-    _AssignAdvancedSetting(g_tchToolbarBitmap, L"new-setting-that-needs-a-much-larger-allocation-than-before", L"BitmapDefault");
-    CHECK(g_tchToolbarBitmap == previous && logs == 1);
-    iniDefault.assign(200, L'n');
-    failNew = true;
-    LoadToolbarSettings();
-    CHECK(g_tchToolbarBitmap == previous && g_tchToolbarBitmapHot == iniHot && g_tchToolbarBitmapDisabled == iniDisabled);
 
     writes = deletes = logs = 0;
     CHECK(SelectExternalToolBar(nullptr));

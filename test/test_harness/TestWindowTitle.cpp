@@ -16,16 +16,10 @@ GLOBALS_T Globals{};
 PATHS_T Paths{};
 
 static bool failNew;
-static bool failLength;
-static int diagnostics;
 static int updates;
 static WCHAR title[MIDSZ_BUFFER];
 
 void* operator new(size_t size) {
-    if (failLength) {
-        failLength = false;
-        throw std::length_error("injected length failure");
-    }
     if (failNew) {
         failNew = false;
         throw std::bad_alloc();
@@ -36,7 +30,7 @@ void* operator new(size_t size) {
 void operator delete(void* memory) noexcept { std::free(memory); }
 void operator delete(void* memory, size_t) noexcept { std::free(memory); }
 
-void DiagLog(const wchar_t*, ...) { ++diagnostics; }
+void DiagLog(const wchar_t*, ...) {}
 static int GetLngString(UINT id, LPWSTR output, int size) {
     LPCWSTR value = id == 1 ? L"Untitled" : id == 2 ? L"\"%s\"" : L"Locked";
     return SUCCEEDED(StringCchCopyW(output, size, value)) ? static_cast<int>(wcslen(output)) : 0;
@@ -117,26 +111,20 @@ int main()
     props.iFormat = 1;
     LPCWSTR const shortPath = L"C:\\a";
     SetWindowTitle(nullptr, shortPath, props, excerpt, false);
-    const int beforeFailure = updates;
-    failNew = true;
+    const int beforeUpdates = updates;
     SetWindowTitle(nullptr, path, props, excerpt, false);
-    CHECK(!failNew && diagnostics == 1 && updates == beforeFailure + 1);
+    CHECK(updates == beforeUpdates + 1);
     CHECK(wcsstr(title, L"some file.txt [C:\\Notes]") != nullptr);
     SetWindowTitle(nullptr, shortPath, props, excerpt, false);
-    CHECK(updates == beforeFailure + 2 && wcsstr(title, L"a [C:\\]") != nullptr);
+    CHECK(updates == beforeUpdates + 2 && wcsstr(title, L"a [C:\\]") != nullptr);
     SetWindowTitle(nullptr, path, props, excerpt, false);
-    CHECK(updates == beforeFailure + 3);
+    CHECK(updates == beforeUpdates + 3);
     SetWindowTitle(nullptr, sameCase, props, excerpt, false);
-    CHECK(updates == beforeFailure + 3);
+    CHECK(updates == beforeUpdates + 3);
 
     CleanupDlgResources();
-    failLength = true;
     SetWindowTitle(nullptr, other, props, excerpt, false);
-    CHECK(!failLength && diagnostics == 2);
     CHECK(wcsstr(title, L"other.txt [C:\\Elsewhere]") != nullptr);
-    const int beforeRetry = updates;
-    SetWindowTitle(nullptr, other, props, excerpt, false);
-    CHECK(updates == beforeRetry + 1);
 
     struct DirectoryCase { LPCWSTR path; LPCWSTR directory; } const cases[] = {
         { L"C:\\file.txt", L"C:\\" },

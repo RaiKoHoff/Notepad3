@@ -5,8 +5,6 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstdarg>
-#include <new>
-#include <stdexcept>
 #include <climits>
 #include "..\..\src\Helpers.h"
 #include "..\..\src\PathLib.h"
@@ -38,10 +36,6 @@ static int launches;
 static int closed;
 static int refocused;
 static int diagnostics;
-static int failNewAt;
-// Armed by the grepWin wrappers around the extracted code only; their own copies must not fail.
-static int grepFailNewAt;
-static bool grepFailUnused;
 static int failExpansionAt;
 static bool failKnownFolder;
 static bool fallbackKnownFolder;
@@ -49,8 +43,6 @@ static bool browserKnownFolder;
 static bool growExpansion;
 static int failCurrentDirectory;
 static bool failModuleFileName;
-static bool failLength;
-static int failLengthAt;
 static int toolErrors;
 static DWORD toolError;
 static int browserWarnings;
@@ -72,20 +64,6 @@ static struct {
     struct { LPCWSTR NoAdminTool = L"NoAdminTool"; } SuppressKey;
 } testConstants;
 #define Constants testConstants
-
-void* operator new(size_t size) {
-    if (failLength || (failLengthAt && --failLengthAt == 0)) {
-        failLength = false;
-        throw std::length_error("injected length failure");
-    }
-    if (failNewAt && --failNewAt == 0) {
-        throw std::bad_alloc();
-    }
-    if (void* memory = std::malloc(size ? size : 1)) { return memory; }
-    throw std::bad_alloc();
-}
-void operator delete(void* memory) noexcept { std::free(memory); }
-void operator delete(void* memory, size_t) noexcept { std::free(memory); }
 
 DWORD WINAPI TestRunExpandEnvironmentStringsW(LPCWSTR input, LPWSTR output, DWORD size) {
     if (failExpansionAt && --failExpansionAt == 0) {
@@ -263,10 +241,8 @@ static bool TestGrepEditorModule(std::wstring& result) {
     return editorReady;
 }
 #undef Path_GetModuleFilePathText
-static bool TestGrepOptions(std::wstring& options) {
-    bool optionsReady = true;
+static void TestGrepOptions(std::wstring& options) {
 #include "GrepWinOptions.inc"
-    return optionsReady;
 }
 static bool grepIniExists;
 static DWORD grepIniQueryError;
@@ -281,7 +257,7 @@ static int TestGrepInfoBox(UINT, LPCWSTR, UINT) { return 0; }
 #define InfoBoxLng TestGrepInfoBox
 #define IDS_MUI_ERR_GREPWIN_PORTAPPS 4
 #define IDS_MUI_ERR_GREPWIN 5
-static void TestGrepLaunch(bool optionsReady) {
+static void TestGrepLaunch() {
     HWND hwnd = nullptr;
     bool bIsPortableApps = false;
     LPCWSTR searchPattern = L"pattern";
@@ -295,10 +271,8 @@ static void TestGrepLaunch(bool optionsReady) {
 #undef InfoBoxLng
 static std::wstring TestGrepArguments(bool bIsPortableApps, bool iniExists, LPCWSTR searchPattern) {
     std::wstring result;
-    if (!_PrepareGrepWinArguments(bIsPortableApps, iniExists, L"/custom", searchPattern,
-            L"C:\\grepWin\\grepwin.ini", L"C:\\Search Folder", result)) {
-        std::abort();
-    }
+    _PrepareGrepWinArguments(bIsPortableApps, iniExists, L"/custom", searchPattern,
+        L"C:\\grepWin\\grepwin.ini", L"C:\\Search Folder", result);
     return result;
 }
 
@@ -355,10 +329,7 @@ static DWORD TestGrepExecutableAttributes(LPCWSTR, WIN32_FILE_ATTRIBUTE_DATA* da
 #define Path_QueryAttributesPath TestGrepExecutableAttributes
 static void TestGrepPrepare() {
     grepExecutableChecks = 0;
-    bool const armed = grepFailNewAt != 0;
-    if (armed) { failNewAt = grepFailNewAt; grepFailNewAt = 0; }
 #include "GrepWinPrepare.inc"
-    if (armed) { grepFailUnused = failNewAt != 0; failNewAt = 0; }
     grepExecutable = exe;
     grepDirectory = grepWinDir;
     grepPreparedOptions = options;
@@ -372,10 +343,7 @@ static void TestGrepIni(LPCWSTR executable) {
     grepExecutableChecks = 0;
     grepIniPath.clear();
     grepPortable = false;
-    bool const armed = grepFailNewAt != 0;
-    if (armed) { failNewAt = grepFailNewAt; grepFailNewAt = 0; }
 #include "GrepWinIni.inc"
-        if (armed) { grepFailUnused = failNewAt != 0; failNewAt = 0; }
         grepIniPath = grepWinIniPath;
         grepPortable = bIsPortableApps;
     }
@@ -401,11 +369,6 @@ int main() {
     folderBrowseResult = ERROR_ACCESS_DENIED;
     TestBackupFolder(nullptr);
     CHECK(folderBrowseCalls == 3 && toolErrors == 1 && toolError == ERROR_ACCESS_DENIED);
-    Paths.WorkingDirectory = L"C:\\working-directory-long-enough-to-allocate";
-    failNewAt = 1;
-    TestBackupFolder(nullptr);
-    CHECK(!failNewAt && folderBrowseCalls == 3 && toolErrors == 2 && toolError == ERROR_OUTOFMEMORY);
-    Paths.WorkingDirectory = L"C:\\Work";
     browserWarnings = toolErrors = 0;
     shellSuccess = true;
     Settings2.FileBrowserPath = L"\"C:\\Tools\\browser.exe\" /flag";
@@ -436,23 +399,9 @@ int main() {
     CHECK(launches == 2 && toolError == ERROR_INSUFFICIENT_BUFFER);
     Settings2.FileBrowserPath = L"C:\\Tools\\browser.exe";
     Settings2.FileBrowserPath = L"browser.exe";
-    bool browserReachedEnd = false;
-    for (int failure = 1; failure <= 32 && !browserReachedEnd; ++failure) {
-        failNewAt = failure;
-        DialogFileBrowse(nullptr);
-        browserReachedEnd = failNewAt != 0;
-        failNewAt = 0;
-        CHECK(browserReachedEnd ? launches == 3 : launches == 2 && toolError == ERROR_OUTOFMEMORY);
-    }
-    CHECK(browserReachedEnd);
+    DialogFileBrowse(nullptr);
+    CHECK(launches == 3);
     launches = 2;
-    Settings2.FileBrowserPath = L"C:\\Tools\\browser.exe";
-    failNewAt = 1;
-    DialogFileBrowse(nullptr);
-    CHECK(launches == 2 && toolError == ERROR_OUTOFMEMORY && !failNewAt);
-    failLength = true;
-    DialogFileBrowse(nullptr);
-    CHECK(launches == 2 && toolError == ERROR_INSUFFICIENT_BUFFER && !failLength);
     Settings2.FileBrowserPath = L"C:\\Tools\\browser.exe " + std::wstring(PATHLONG_MAX_CCH - 26, L'x');
     DialogFileBrowse(nullptr);
     CHECK(launches == 2 && toolError == ERROR_INSUFFICIENT_BUFFER);
@@ -494,15 +443,8 @@ int main() {
     adminSearchMode = 1;
     DialogAdminExe(nullptr, true);
     CHECK(launches == 2 && launchedFile.find(L"admin.exe") != std::wstring::npos);
-    bool adminReachedEnd = false;
-    for (int failure = 1; failure <= 32 && !adminReachedEnd; ++failure) {
-        failNewAt = failure;
-        DialogAdminExe(nullptr, true);
-        adminReachedEnd = failNewAt != 0;
-        failNewAt = 0;
-        CHECK(adminReachedEnd ? launches == 3 : launches == 2 && toolError == ERROR_OUTOFMEMORY);
-    }
-    CHECK(adminReachedEnd);
+    DialogAdminExe(nullptr, true);
+    CHECK(launches == 3);
     launches = 2;
     int const searchesBefore = adminSearchCalls;
     DialogAdminExe(nullptr, false);
@@ -551,47 +493,13 @@ int main() {
     toolErrors = 0;
     TestGrepPrepare();
     CHECK(toolErrors == 1 && toolError == ERROR_INSUFFICIENT_BUFFER);
-    Settings2.GrepWinPath.clear();
-    bool grepDefaultReachedEnd = false;
-    for (int failure = 1; failure <= 32 && !grepDefaultReachedEnd; ++failure) {
-        toolErrors = 0;
-        grepFailNewAt = failure;
-        grepFailUnused = false;
-        TestGrepPrepare();
-        grepDefaultReachedEnd = grepFailUnused;
-        CHECK(grepDefaultReachedEnd ? toolErrors == 0 : toolErrors == 1 && toolError == ERROR_OUTOFMEMORY);
-    }
-    CHECK(grepDefaultReachedEnd);
     Settings2.GrepWinPath = L"C:\\a-directory-long-enough-to-allocate\\grepWin.exe";
-    for (int failure = 1; failure <= 3; ++failure) {
-        toolErrors = 0;
-        failNewAt = failure;
-        TestGrepPrepare();
-        CHECK(toolErrors == 1 && toolError == ERROR_OUTOFMEMORY && !failNewAt);
-    }
-    for (int failure = 1; failure <= 3; ++failure) {
-        toolErrors = 0;
-        failLengthAt = failure;
-        TestGrepPrepare();
-        CHECK(toolErrors == 1 && toolError == static_cast<DWORD>(failure <= 2 ? ERROR_INSUFFICIENT_BUFFER : ERROR_OUTOFMEMORY) && !failLengthAt);
-    }
     toolErrors = 0;
     grepExecutableExists = false;
     failKnownFolder = true;
     TestGrepPrepare();
     CHECK(toolErrors == 1 && toolError == ERROR_OUTOFMEMORY);
     failKnownFolder = false;
-    browserKnownFolder = true;
-    bool grepFolderReachedEnd = false;
-    for (int failure = 1; failure <= 32 && !grepFolderReachedEnd; ++failure) {
-        toolErrors = 0;
-        grepFailNewAt = failure;
-        grepFailUnused = false;
-        TestGrepPrepare();
-        grepFolderReachedEnd = grepFailUnused;
-        CHECK(grepFolderReachedEnd ? toolErrors == 0 : toolErrors == 1 && toolError == ERROR_OUTOFMEMORY);
-    }
-    CHECK(grepFolderReachedEnd);
     browserKnownFolder = false;
     grepExecutableExists = true;
     TestGrepIni(L"C:\\grepWin\\grepWin.exe");
@@ -605,16 +513,6 @@ int main() {
     TestGrepIni(L"C:\\grepWin\\grepWin.exe");
     CHECK(toolErrors == 1 && toolError == ERROR_ACCESS_DENIED && grepIniPath.empty());
     grepQueryFailAt = 0;
-    bool grepIniReachedEnd = false;
-    for (int failure = 1; failure <= 32 && !grepIniReachedEnd; ++failure) {
-        toolErrors = 0;
-        grepFailNewAt = failure;
-        grepFailUnused = false;
-        TestGrepIni(L"C:\\grepWin\\grepWin.exe");
-        grepIniReachedEnd = grepFailUnused;
-        CHECK(grepIniReachedEnd ? toolErrors == 0 : toolErrors == 1 && toolError == ERROR_OUTOFMEMORY);
-    }
-    CHECK(grepIniReachedEnd);
     Paths.CurrentFile.clear();
     launches = browserWarnings = toolErrors = 0;
     std::wstring language = L"language.ini";
@@ -622,14 +520,6 @@ int main() {
     language = L"language.ini";
     CHECK(_PrepareGrepWinLanguagePath(language, L"C:\\grepWin", true) && language == L"C:\\grepWin\\App\\GrepWin\\language.ini");
     language = L"language.ini";
-    failNewAt = 1;
-    try {
-        _PrepareGrepWinLanguagePath(language, L"C:\\a-directory-long-enough-to-allocate", true);
-        CHECK(false);
-    }
-    catch (const std::bad_alloc&) {
-        CHECK(!failNewAt && language == L"language.ini");
-    }
     CHECK(!_PrepareGrepWinLanguagePath(language, nullptr, false) && language == L"language.ini");
     languageSettingPresent = false;
     languageWrites = languageDeletes = 0;
@@ -660,21 +550,6 @@ int main() {
     CHECK(!TestGrepLanguageCaller(false, false));
     CHECK(toolErrors == 1 && toolError == ERROR_INSUFFICIENT_BUFFER && languageResets == 1);
     languageSetting = L"language.ini";
-    failLength = true;
-    CHECK(TestGrepLanguage(true, false) == ERROR_OUTOFMEMORY && !failLength);
-    CHECK(languageWrites == 0 && languageDeletes == 0);
-    // The last failure can land in the write fake, after it counted the write.
-    for (int failure = 1;; ++failure) {
-        failNewAt = failure;
-        DWORD const result = TestGrepLanguage(true, false);
-        bool const reachedEnd = failNewAt != 0;
-        failNewAt = 0;
-        if (reachedEnd) {
-            CHECK(result == ERROR_SUCCESS && failure > 2);
-            break;
-        }
-        CHECK(result == ERROR_OUTOFMEMORY);
-    }
     languageWrites = 0;
     CHECK(TestGrepLanguageCaller(true, false) && languageWrites == 1);
     toolErrors = 0;
@@ -683,13 +558,7 @@ int main() {
     grepModulePath = longModule;
     CHECK(_PrepareGrepWinEditorCommand(editorcmd));
     CHECK(editorcmd == longModule + L" /g %line% - %path%");
-    for (int failure = 1; failure <= 2; ++failure) {
-        editorcmd = L"previous";
-        failNewAt = failure;
-        CHECK(!_PrepareGrepWinEditorCommand(editorcmd) && !failNewAt && editorcmd == L"previous");
-    }
-    failLength = true;
-    CHECK(!_PrepareGrepWinEditorCommand(editorcmd) && !failLength && editorcmd == L"previous");
+    editorcmd = L"previous";
     grepModuleMissing = true;
     CHECK(!_PrepareGrepWinEditorCommand(editorcmd) && editorcmd == L"previous");
     grepModuleMissing = false;
@@ -718,28 +587,14 @@ int main() {
             LocalFree(argv);
         }
     }
-    std::wstring failedArgs = L"unchanged";
-    failNewAt = 1;
-    CHECK(!_PrepareGrepWinArguments(true, false, L"options", L"search", L"ini", L"directory", failedArgs));
-    CHECK(!failNewAt && failedArgs == L"unchanged");
-    failLength = true;
-    CHECK(!_PrepareGrepWinArguments(true, false, L"options", L"search", L"ini", L"directory", failedArgs));
-    CHECK(!failLength && failedArgs == L"unchanged");
     std::wstring grepOptions = L"/custom";
-    CHECK(TestGrepOptions(grepOptions));
+    TestGrepOptions(grepOptions);
     CHECK(grepOptions == L"/custom /i:yes /n:no /wholewords:no /regex:no");
-    grepOptions.assign(100, L'x');
-    grepOptions.shrink_to_fit();
-    failNewAt = 1;
-    CHECK(!TestGrepOptions(grepOptions) && !failNewAt && grepOptions.empty());
     Paths.WorkingDirectory = L"C:\\Search Folder";
-    launches = diagnostics = 0;
-    TestGrepLaunch(false);
-    CHECK(launches == 0 && toolErrors == 1);
     toolErrors = 0;
     launches = diagnostics = 0;
     shellSuccess = true;
-    TestGrepLaunch(true);
+    TestGrepLaunch();
     CHECK(launches == 1 && toolErrors == 0);
     CHECK(launchedFile == L"C:\\grepWin\\grepWin.exe");
     CHECK(!launchedDirectoryNull && launchedDirectory == L"C:\\grepWin");
@@ -747,16 +602,16 @@ int main() {
     // A failed INI query is reported instead of launching with the arguments for a missing INI file.
     launches = toolErrors = 0;
     grepIniQueryError = ERROR_ACCESS_DENIED;
-    TestGrepLaunch(true);
+    TestGrepLaunch();
     CHECK(launches == 0 && toolErrors == 1 && toolError == ERROR_ACCESS_DENIED);
     grepIniQueryError = 0;
     Paths.CurrentFile = L"D:\\current folder\\file.txt";
     launches = toolErrors = 0;
-    TestGrepLaunch(true);
+    TestGrepLaunch();
     CHECK(launches == 1 && toolErrors == 0);
     CHECK(launchedArguments.find(L"/searchpath:\"D:\\current folder\"") != std::wstring::npos);
     Paths.CurrentFile = L"D:\\file.txt";
-    TestGrepLaunch(true);
+    TestGrepLaunch();
     CHECK(launchedArguments.find(L"/searchpath:\"D:\\\"") != std::wstring::npos);
     {
         std::wstring const command = L"runner " + launchedArguments;
@@ -769,21 +624,17 @@ int main() {
         }
     }
     Paths.CurrentFile = L"file.txt";
-    TestGrepLaunch(true);
+    TestGrepLaunch();
     CHECK(launchedArguments.find(L"/searchpath:\"file.txt\"") != std::wstring::npos);
     Paths.CurrentFile.clear();
     Paths.WorkingDirectory.clear();
-    TestGrepLaunch(true);
+    TestGrepLaunch();
     CHECK(launchedArguments.find(L"/searchpath:\"\"") != std::wstring::npos);
     Paths.WorkingDirectory.assign(L"C:\\dir\0ignored", 14);
-    TestGrepLaunch(true);
+    TestGrepLaunch();
     CHECK(launchedArguments.find(L"/searchpath:\"C:\\dir\"") != std::wstring::npos);
     Paths.WorkingDirectory = L"C:\\Search Folder";
     launches = diagnostics = 0;
-    toolErrors = 0;
-    failNewAt = 1;
-    TestGrepLaunch(true);
-    CHECK(!failNewAt && launches == 0 && toolErrors == 1);
     browseSuccess = true;
     browseSelected = L"C:\\Program Files\\chosen.exe";
     runCommand = L"\"C:\\Old Folder\\old.exe\" /argument";
@@ -815,15 +666,6 @@ int main() {
     }
     int previousBrowses = browses;
     int previousDiagnostics = diagnostics;
-    failNewAt = 1;
-    BrowseRunCommand();
-    CHECK(!failNewAt && browses == previousBrowses && diagnostics == previousDiagnostics + 1);
-    CHECK(runCommand == L"notepad.exe /test");
-    previousDiagnostics = diagnostics;
-    failLength = true;
-    BrowseRunCommand();
-    CHECK(!failLength && browses == previousBrowses && diagnostics == previousDiagnostics + 1);
-    previousDiagnostics = diagnostics;
     failFilter = true;
     BrowseRunCommand();
     failFilter = false;
@@ -960,17 +802,6 @@ int main() {
 
     launches = closed = diagnostics = 0;
     runCommand = L"Notepad3 /test";
-    bool moduleReachedEnd = false;
-    for (int failure = 1; failure <= 32 && !moduleReachedEnd; ++failure) {
-        launches = closed = diagnostics = 0;
-        Path_ReleaseCaches();
-        failNewAt = failure;
-        ExecuteRunCommand();
-        moduleReachedEnd = failNewAt != 0;
-        failNewAt = 0;
-        CHECK(moduleReachedEnd ? launches == 1 && closed == 1 : launches == 0 && closed == 0 && diagnostics == 1);
-    }
-    CHECK(moduleReachedEnd);
     launches = closed = diagnostics = 0;
     Path_ReleaseCaches();
     failModuleFileName = true;
@@ -988,22 +819,8 @@ int main() {
     launches = closed = diagnostics = 0;
     ExecuteRunCommand();
     CHECK(launches == 1 && closed == 1);
-    launches = closed = diagnostics = 0;
-    failNewAt = 5;
-    ExecuteRunCommand();
-    CHECK(failNewAt == 0 && launches == 0 && closed == 0 && diagnostics == 1);
     Paths.CurrentFile = L"C:\\a-directory-long-enough-to-allocate\\document.txt";
     runCommand = L"notepad.exe /test";
-    for (int failure = 1; failure <= 5; ++failure) {
-        launches = closed = diagnostics = 0;
-        failNewAt = failure;
-        ExecuteRunCommand();
-        CHECK(failNewAt == 0 && launches == 0 && closed == 0 && diagnostics == 1);
-    }
-    launches = closed = diagnostics = 0;
-    failLength = true;
-    ExecuteRunCommand();
-    CHECK(!failLength && launches == 0 && closed == 0 && diagnostics == 1);
 
     for (int failure = 1; failure <= 2; ++failure) {
         launches = closed = diagnostics = 0;

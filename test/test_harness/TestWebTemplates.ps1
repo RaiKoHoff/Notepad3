@@ -68,12 +68,6 @@ try {
     }
     if ($iniReaders.Count -ne 4) { throw 'Missing INI string copy helper or readers' }
     Set-Content (Join-Path $temp 'IniStringReaders.inc') ($iniReaders -join "`n") -Encoding utf8
-    $assignment = $config.IndexOf('static void _AssignAdvancedSetting(', [StringComparison]::Ordinal)
-    if ($assignment -lt 0) { throw 'Missing advanced setting assignment' }
-    $body = $config.IndexOf('{', $assignment)
-    $assignmentEnd = [regex]::Match($config.Substring($body), '(?m)^}')
-    if (!$assignmentEnd.Success) { throw 'Missing advanced setting assignment end' }
-    Set-Content (Join-Path $temp 'AdvancedSettingAssignment.inc') $config.Substring($assignment, $body + $assignmentEnd.Index + 1 - $assignment) -Encoding utf8
     $filters = $config.IndexOf('    IniSectionGetStringNoQuotes(IniSecSettings2, L"FileDlgFilters"', [StringComparison]::Ordinal)
     if ($filters -lt 0) { throw 'Missing file filter settings block' }
     $filtersEnd = $config.IndexOf('    // handle deprecated', $filters, [StringComparison]::Ordinal)

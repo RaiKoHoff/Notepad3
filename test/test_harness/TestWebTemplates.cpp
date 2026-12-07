@@ -102,7 +102,6 @@ bool failUrlConversion = false;
 HRESULT urlConversionError = E_FAIL;
 bool enabled[CMD_WEBACTION3 + 1]{};
 std::map<std::wstring, std::wstring> iniValues;
-LPCWSTR failSettingKey = nullptr;
 struct Launch {
     std::wstring file;
     std::wstring arguments;
@@ -273,18 +272,11 @@ void EnableCmd(HMENU menu, int id, bool state) {
 struct TestIni {
     LPCWSTR GetValue(LPCWSTR, LPCWSTR key, LPCWSTR fallback, bool*) const {
         const auto value = iniValues.find(key);
-        if (failSettingKey && wcscmp(failSettingKey, key) == 0) {
-            failSettingKey = nullptr;
-            failNextNew = true;
-        }
         return value == iniValues.end() ? fallback : value->second.c_str();
     }
 };
 TestIni s_INI, s_TMPINI;
 #include "IniStringReaders.inc"
-int settingsDiagnostics = 0;
-void DiagLog(LPCWSTR, ...) { ++settingsDiagnostics; }
-#include "AdvancedSettingAssignment.inc"
 
 void LoadWebTemplateSettings() {
     LPCWSTR const IniSecSettings2 = L"Settings2";
@@ -437,7 +429,6 @@ int wmain() {
         reloadDuringLaunch = false;
         changePathDuringLaunch = false;
         directoryAllocationFails = false;
-        failSettingKey = nullptr;
         conversionError = S_OK;
         associationError = S_OK;
         associationFailureOnRead = false;
@@ -1492,27 +1483,6 @@ int wmain() {
     LoadFileFilterSettings();
     check("empty file filters on reload preserve the previous setting",
         Settings2.FileDlgFilters == L"Text|*.txt");
-    const std::wstring oversizedSetting(1024, L'x');
-    first = L"prior";
-    iniValues[L"WebTemplate1"] = oversizedSetting;
-    failSettingKey = L"WebTemplate1";
-    LoadWebTemplateSettings();
-    check("failed INI template assignment retains its previous value",
-        first == L"prior" && !failNextNew && !failSettingKey);
-    iniValues[L"FileDlgFilters"] = oversizedSetting;
-    failSettingKey = L"FileDlgFilters";
-    LoadFileFilterSettings();
-    check("failed INI filter assignment retains its previous value",
-        Settings2.FileDlgFilters == L"Text|*.txt" && !failNextNew && !failSettingKey);
-    for (std::wstring* value : { &first, &second, &third, &app, &arguments, &Settings2.FileDlgFilters }) {
-        std::wstring prior = L"prior";
-        value->swap(prior);
-        const int previousDiagnostics = settingsDiagnostics;
-        failNextNew = true;
-        _AssignAdvancedSetting(*value, oversizedSetting.c_str(), L"test");
-        check("failed setting assignment retains the previous value",
-            *value == L"prior" && !failNextNew && settingsDiagnostics == previousDiagnostics + 1);
-    }
     reset();
     app = L"C:\\Browser\\browser.exe";
     RunAction(CMD_WEBACTION3);

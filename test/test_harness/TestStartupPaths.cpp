@@ -99,22 +99,7 @@ static int WINAPI TestMessageBox(HWND, LPCWSTR message, LPCWSTR, UINT) {
 #define MessageBoxW TestMessageBox
 #define SAPPNAME "Notepad3"
 #define RELAUNCH_ELEVATED_BUF_ARG L"tmpfbuf="
-static DWORD findIniError;
-static DWORD testIniError;
-static int findIniCalls, testIniCalls, oleUninits, comUninits;
-static DWORD TestFindIniFile(bool*) { ++findIniCalls; return findIniError; }
-static DWORD TestTestIniFile(bool*) { ++testIniCalls; return testIniError; }
-static void TestOleUninitialize() { ++oleUninits; }
-static void TestCoUninitialize() { ++comUninits; }
-#define FindIniFile TestFindIniFile
-#define TestIniFile TestTestIniFile
-#define OleUninitialize TestOleUninitialize
-#define CoUninitialize TestCoUninitialize
 #include "StartupCallers.inc"
-#undef FindIniFile
-#undef TestIniFile
-#undef OleUninitialize
-#undef CoUninitialize
 static DWORD ParseCmdLnOption(LPWSTR option, LPWSTR, size_t) { return TestElevatedOption(option); }
 
 static bool failModuleLookup;
@@ -379,17 +364,6 @@ int main()
         CHECK(storeFailures > 0);
         CHECK(runIniOption(L"f", L"C:\\config\\Notepad3.ini") == ERROR_SUCCESS && Paths.IniFile == L"C:\\config\\Notepad3.ini");
 
-        int const beforeMessages = earlyMessages;
-        findIniError = ERROR_OUTOFMEMORY;
-        CHECK(TestIniStartup() == 1 && findIniCalls == 1 && testIniCalls == 0);
-        CHECK(earlyMessages == beforeMessages + 1 && oleUninits == 1 && comUninits == 1);
-        findIniError = ERROR_SUCCESS;
-        testIniError = ERROR_INSUFFICIENT_BUFFER;
-        CHECK(TestIniStartup() == 1 && findIniCalls == 2 && testIniCalls == 1);
-        CHECK(earlyMessages == beforeMessages + 2 && oleUninits == 2 && comUninits == 2);
-        testIniError = ERROR_SUCCESS;
-        CHECK(TestIniStartup() == 0 && findIniCalls == 3 && testIniCalls == 2);
-        CHECK(earlyMessages == beforeMessages + 2 && oleUninits == 2);
         Paths.IniFile.clear();
     }
 

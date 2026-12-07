@@ -124,9 +124,9 @@ extern const WCHAR* const g_TextFontPrioList[7];
 //==== Ini-File Handling ======================================================
 
 // An empty or null INI path means "no settings file".
-// Return a Win32 error only when Paths.IniFile cannot be copied or stored; a missing file is not an error.
-DWORD FindIniFile(bool* found);
-DWORD TestIniFile(bool* present);
+// Return whether the INI file was found or is present; a missing file is not an error.
+bool FindIniFile();
+bool TestIniFile();
 bool CanAccessPath(LPCWSTR path, DWORD genericAccessRights);
 bool CreateIniFile(LPCWSTR iniPath, DWORD* pdwFileSize_out);
 
