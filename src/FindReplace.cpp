@@ -885,7 +885,6 @@ static void _RestoreFindReplaceDlgPosition(HWND hwnd, const RECT* pPreviousRect)
 
 
 // TODO: §§§ get rid of this buffer
-static WCHAR s_wchBufIn[FNDRPL_BUFFER] = { L'\0' }; // tmp working buffer
 static WCHAR s_wchBufOut[FNDRPL_BUFFER] = { L'\0' }; // tmp working buffer
 
 
@@ -1725,13 +1724,18 @@ static INT_PTR CALLBACK EditFindReplaceDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
         case IDC_FINDESCCTRLCHR:
         case IDC_REPLESCCTRLCHR: {
             UINT const ctrl_id = (LOWORD(wParam) == IDC_FINDESCCTRLCHR) ? IDC_FINDTEXT : IDC_REPLACETEXT;
-            GetDlgItemTextW(hwnd, ctrl_id, s_wchBufIn, COUNTOF(s_wchBufIn));
-            size_t const inLen = StringCchLenW(s_wchBufIn, 0);
-            if (SlashCtrlW(s_wchBufOut, COUNTOF(s_wchBufOut), s_wchBufIn) == inLen) {
-                UnSlashCtrlW(s_wchBufOut);
+            std::wstring text;
+            if (!_ReadFindReplaceText(GetDlgItem(hwnd, ctrl_id), text)) {
+                break;
             }
-            SetDlgItemTextW(hwnd, ctrl_id, s_wchBufOut);
-            if ((ctrl_id == IDC_FINDTEXT) && (inLen != StringCchLenW(s_wchBufOut, 0))) {
+            // each control character becomes two characters
+            std::wstring converted(text.size() * 2 + 2, L'\0');
+            if (SlashCtrlW(converted.data(), converted.size(), text.c_str()) == text.size()) {
+                UnSlashCtrlW(converted.data());
+            }
+            converted.resize(wcslen(converted.c_str()));
+            SetDlgItemTextW(hwnd, ctrl_id, converted.c_str());
+            if ((ctrl_id == IDC_FINDTEXT) && (text.size() != converted.size())) {
                 Globals.FindReplaceMatchFoundState = FND_NOP;
                 _SetSearchFlags(hwnd, s_pEfrData);
                 _DelayMarkAll(_MQ_ASAP);
@@ -1740,11 +1744,15 @@ static INT_PTR CALLBACK EditFindReplaceDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
         break;
 
         case IDC_SWAPSTRG: {
-            GetDlgItemTextW(hwnd, IDC_FINDTEXT, s_wchBufOut, COUNTOF(s_wchBufOut));
-            GetDlgItemTextW(hwnd, IDC_REPLACETEXT, s_wchBufIn, COUNTOF(s_wchBufIn));
-            SetDlgItemTextW(hwnd, IDC_FINDTEXT, s_wchBufIn);
-            SetDlgItemTextW(hwnd, IDC_REPLACETEXT, s_wchBufOut);
-            if (wcscmp(s_wchBufIn, s_wchBufOut) != 0) {
+            std::wstring find;
+            std::wstring replace;
+            if (!_ReadFindReplaceText(GetDlgItem(hwnd, IDC_FINDTEXT), find) ||
+                !_ReadFindReplaceText(GetDlgItem(hwnd, IDC_REPLACETEXT), replace)) {
+                break;
+            }
+            SetDlgItemTextW(hwnd, IDC_FINDTEXT, replace.c_str());
+            SetDlgItemTextW(hwnd, IDC_REPLACETEXT, find.c_str());
+            if (find != replace) {
                 Globals.FindReplaceMatchFoundState = FND_NOP;
                 _SetSearchFlags(hwnd, s_pEfrData);
                 _DelayMarkAll(_MQ_ASAP);

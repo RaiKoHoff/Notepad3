@@ -2273,10 +2273,10 @@ static INT_PTR CALLBACK AddToFavDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, LPA
 
         ResizeDlg_InitX(hwnd, Settings.AddToFavDlgSizeX, IDC_RESIZEGRIP);
 
-        auto wchNamePth = reinterpret_cast<LPCWSTR>(GetWindowLongPtr(hwnd, DWLP_USER));
+        auto const name = reinterpret_cast<const std::wstring*>(GetWindowLongPtr(hwnd, DWLP_USER));
 
         SendDlgItemMessage(hwnd, IDC_ADDFAV_FILES, EM_LIMITTEXT, INTERNET_MAX_URL_LENGTH, 0); // max
-        SetDlgItemTextW(hwnd, IDC_ADDFAV_FILES, wchNamePth);
+        SetDlgItemTextW(hwnd, IDC_ADDFAV_FILES, name->c_str());
 
         CenterDlgInParent(hwnd, false);
     }
@@ -2355,8 +2355,10 @@ CASE_WM_CTLCOLOR_SET:
             break;
 
         case IDOK: {
-            auto wchNamePth = reinterpret_cast<LPWSTR>(GetWindowLongPtr(hwnd, DWLP_USER));
-            GetDlgItemText(hwnd, IDC_ADDFAV_FILES, wchNamePth, INTERNET_MAX_URL_LENGTH);
+            auto const name = reinterpret_cast<std::wstring*>(GetWindowLongPtr(hwnd, DWLP_USER));
+            HWND const hwndName = GetDlgItem(hwnd, IDC_ADDFAV_FILES);
+            name->resize(static_cast<size_t>(GetWindowTextLengthW(hwndName)) + 1);
+            name->resize(static_cast<size_t>(GetWindowTextW(hwndName, name->data(), static_cast<int>(name->size()))));
             EndDialog(hwnd, IDOK);
         }
         break;
@@ -2381,16 +2383,17 @@ bool AddToFavDlg(HWND hwnd, LPCWSTR targetPath)
     std::wstring const target(targetPath ? targetPath : L"");
     WCHAR szDisplayName[INTERNET_MAX_URL_LENGTH] = { L'\0' };
     Path_GetDisplayNamePath(szDisplayName, COUNTOF(szDisplayName), target.c_str(), nullptr, true);
+    std::wstring name(szDisplayName);
 
     INT_PTR const iResult = ThemedDialogBoxParam(
         Globals.hLngResContainer,
         MAKEINTRESOURCE(IDD_MUI_ADDTOFAV),
         hwnd,
-        AddToFavDlgProc, reinterpret_cast<LPARAM>(szDisplayName));
+        AddToFavDlgProc, reinterpret_cast<LPARAM>(&name));
 
     if (IsYesOkay(iResult)) {
-        StringCchCat(szDisplayName, COUNTOF(szDisplayName), L".lnk");
-        if (!Path_CreateFavLnkPath(szDisplayName, target.c_str(), Settings.FavoritesDir.c_str())) {
+        name.append(L".lnk");
+        if (!Path_CreateFavLnkPath(name.c_str(), target.c_str(), Settings.FavoritesDir.c_str())) {
             InfoBoxLng(MB_ICONWARNING,nullptr,IDS_MUI_FAV_FAILURE);
             return false;
         }
@@ -3683,7 +3686,7 @@ static INT_PTR CALLBACK LongLineSettingsDlgProc(HWND hwnd, UINT umsg, WPARAM wPa
 
         auto pszColumnList = reinterpret_cast<LPWSTR>(lParam);
         SetDlgItemText(hwnd, IDC_MULTIEDGELINE, pszColumnList);
-        SendDlgItemMessage(hwnd, IDC_MULTIEDGELINE, EM_LIMITTEXT, MIDSZ_BUFFER, 0);
+        SendDlgItemMessage(hwnd, IDC_MULTIEDGELINE, EM_LIMITTEXT, MIDSZ_BUFFER - 1, 0);
 
         BOOL fTranslated = FALSE;
         /*UINT const iCol = */ GetDlgItemInt(hwnd, IDC_MULTIEDGELINE, &fTranslated, FALSE);
