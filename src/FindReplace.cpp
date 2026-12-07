@@ -419,7 +419,7 @@ static bool _SetSearchFlags(HWND hwnd, LPEDITFINDREPLACE lpefr)
         bool const bRegExChecked = IsButtonChecked(hwnd, IDC_FINDREGEXP);
         if (bRegExChecked != lpefr->bRegExprSearch) {
             lpefr->bRegExprSearch = bRegExChecked;
-            lpefr->fuFlags = bRegExChecked ? (lpefr->fuFlags | SCFIND_REGEXP) : (lpefr->fuFlags & ~(UINT)SCFIND_REGEXP);
+            lpefr->fuFlags = bRegExChecked ? (lpefr->fuFlags | SCFIND_REGEXP) : (lpefr->fuFlags & ~static_cast<UINT>(SCFIND_REGEXP));
             lpefr->bStateChanged = true;
         }
 
@@ -442,7 +442,7 @@ static bool _SetSearchFlags(HWND hwnd, LPEDITFINDREPLACE lpefr)
                 lpefr->bStateChanged = true;
             }
         } else if ((lpefr->fuFlags & SCFIND_REGEXP) && !lpefr->bRegExprSearch) {
-            lpefr->fuFlags &= ~(UINT)SCFIND_REGEXP;
+            lpefr->fuFlags &= ~static_cast<UINT>(SCFIND_REGEXP);
             lpefr->bStateChanged = true;
         }
 
@@ -601,7 +601,7 @@ static char* _GetReplaceString(HWND hwnd, CLPCEDITFINDREPLACE lpefr, int* iRepla
             return nullptr;
         }
         int const cch = max_i(bytes, 256);
-        pszReplace = (char*)AllocMem(cch, HEAP_ZERO_MEMORY);
+        pszReplace = static_cast<char*>(AllocMem(cch, HEAP_ZERO_MEMORY));
         if (pszReplace) {
             if (!WideCharToMultiByte(CP_UTF8, 0, lpefr->chReplaceTemplate.c_str(), -1, pszReplace, cch, nullptr, nullptr)) {
                 FreeMem(pszReplace);
@@ -650,12 +650,12 @@ static DocPos  _FindInTarget(LPCWSTR wchFind, int sFlags,
     bool const bFindNext = (start <= stop); // else find previous
 
     DocPos len = 0;
-    if ((s_cpLastFind == (UINT)Encoding_SciCP) && (wcscmp(wchFind, s_wchLastFind) == 0)) { // exact (ordinal) comparison
-        len = (DocPos)strlen(chFind);
+    if ((s_cpLastFind == static_cast<UINT>(Encoding_SciCP)) && (wcscmp(wchFind, s_wchLastFind) == 0)) { // exact (ordinal) comparison
+        len = static_cast<DocPos>(strlen(chFind));
     } else {
-        len = (DocPos)(WideCharToMultiByte(Encoding_SciCP, 0, wchFind, -1, chFind, COUNTOF(chFind), nullptr, nullptr) - 1);
+        len = static_cast<DocPos>(WideCharToMultiByte(Encoding_SciCP, 0, wchFind, -1, chFind, COUNTOF(chFind), nullptr, nullptr) - 1);
         bool const bRemember = (len >= 0) && SUCCEEDED(StringCchCopyW(s_wchLastFind, COUNTOF(s_wchLastFind), wchFind));
-        s_cpLastFind = bRemember ? (UINT)Encoding_SciCP : 0;
+        s_cpLastFind = bRemember ? static_cast<UINT>(Encoding_SciCP) : 0;
     }
 
     // Clear any lingering regex-warning status so the post-call state reflects
@@ -730,7 +730,7 @@ static RegExResult_t _FindHasMatch(HWND hwnd, const LPEDITFINDREPLACE lpefr, Doc
     DocPos start = iStartPos;
     DocPos end = iTextEnd;
 
-    int const sFlags = (int)(lpefr->fuFlags);
+    int const sFlags = static_cast<int>(lpefr->fuFlags);
     LPCWSTR      wchFind = _EditGetFindStrg(hwnd, lpefr, false);
     DocPos const iPos = _FindInTarget(wchFind, sFlags, &start, &end, false, FRMOD_IGNORE);
     bool const   bRegexInvalid = StrIsNotEmpty(wchFind) && (sFlags & SCFIND_REGEXP) && Sci_ConsumeRegexWarnStatus();
@@ -786,7 +786,7 @@ static LRESULT CALLBACK EditBoxForPasteFixes(HWND hwnd, UINT uMsg, WPARAM wParam
         WCHAR wchBuffer[FNDRPL_BUFFER] = { L'\0' };
         EditGetClipboardW(wchBuffer, COUNTOF(wchBuffer));
         if (StrIsNotEmpty(wchBuffer)) {
-            SendMessage(hwnd, EM_REPLACESEL, (WPARAM)TRUE, (LPARAM)wchBuffer);
+            SendMessage(hwnd, EM_REPLACESEL, static_cast<WPARAM>(TRUE), reinterpret_cast<LPARAM>(wchBuffer));
             return 0;
         }
     } break;
@@ -845,11 +845,11 @@ static void _AddPatternToComboMRU(HWND hwnd, int nIDDlgItem, LPCWSTR pszItem)
 {
     if (StrIsEmpty(pszItem)) { return; }
     HWND const hwndCtl = GetDlgItem(hwnd, nIDDlgItem);
-    int const  idx     = (int)SendMessage(hwndCtl, CB_FINDSTRINGEXACT, (WPARAM)(-1), (LPARAM)pszItem);
+    int const  idx     = static_cast<int>(SendMessage(hwndCtl, CB_FINDSTRINGEXACT, static_cast<WPARAM>(-1), reinterpret_cast<LPARAM>(pszItem)));
     if (idx != CB_ERR) {
-        SendMessage(hwndCtl, CB_DELETESTRING, (WPARAM)idx, 0);
+        SendMessage(hwndCtl, CB_DELETESTRING, static_cast<WPARAM>(idx), 0);
     }
-    SendMessage(hwndCtl, CB_INSERTSTRING, 0, (LPARAM)pszItem);
+    SendMessage(hwndCtl, CB_INSERTSTRING, 0, reinterpret_cast<LPARAM>(pszItem));
 }
 
 
@@ -922,7 +922,7 @@ static INT_PTR CALLBACK EditFindReplaceDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
     switch (umsg) {
     case WM_INITDIALOG: {
 
-        const FindReplaceDlgInit* const pInit = (const FindReplaceDlgInit*)lParam;
+        const FindReplaceDlgInit* const pInit = reinterpret_cast<const FindReplaceDlgInit*>(lParam);
         s_pEfrData = pInit->pEfrData;
         s_bRestoreFocusedView = pInit->pRestore && pInit->pRestore->bFocusedView;
 
@@ -977,7 +977,7 @@ static INT_PTR CALLBACK EditFindReplaceDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
         // Load MRUs
         for (int i = 0; i < MRU_Count(Globals.pMRUfind); i++) {
             MRU_Enum(Globals.pMRUfind, i, s_wchBufOut, COUNTOF(s_wchBufOut));
-            SendDlgItemMessage(hwnd, IDC_FINDTEXT, CB_ADDSTRING, 0, (LPARAM)s_wchBufOut);
+            SendDlgItemMessage(hwnd, IDC_FINDTEXT, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(s_wchBufOut));
         }
 
         COMBOBOXINFO cbInfoF = { sizeof(COMBOBOXINFO) };
@@ -995,7 +995,7 @@ static INT_PTR CALLBACK EditFindReplaceDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
             // Load MRUs
             for (int i = 0; i < MRU_Count(Globals.pMRUreplace); i++) {
                 MRU_Enum(Globals.pMRUreplace, i, s_wchBufOut, COUNTOF(s_wchBufOut));
-                SendDlgItemMessage(hwnd, IDC_REPLACETEXT, CB_ADDSTRING, 0, (LPARAM)s_wchBufOut);
+                SendDlgItemMessage(hwnd, IDC_REPLACETEXT, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(s_wchBufOut));
             }
 
             COMBOBOXINFO cbInfoR = { sizeof(COMBOBOXINFO) };
@@ -1140,7 +1140,7 @@ static INT_PTR CALLBACK EditFindReplaceDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
 
     case WM_ENABLE:
         // modal child dialog should disable main window too
-        EnableWindow(Globals.hwndMain, (BOOL)wParam);
+        EnableWindow(Globals.hwndMain, static_cast<BOOL>(wParam));
         return TRUE;
 
     case WM_CLOSE:
@@ -1214,7 +1214,7 @@ static INT_PTR CALLBACK EditFindReplaceDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
 
 
     case WM_DPICHANGED:
-        UpdateWindowLayoutForDPI(hwnd, (RECT*)lParam, LOWORD(wParam));
+        UpdateWindowLayoutForDPI(hwnd, reinterpret_cast<RECT*>(lParam), LOWORD(wParam));
         return TRUE; // further processing
 
 
@@ -1225,7 +1225,7 @@ static INT_PTR CALLBACK EditFindReplaceDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
     //~case WM_CTLCOLOREDIT:
     //~case WM_CTLCOLORLISTBOX:
     case WM_CTLCOLORSTATIC:
-        return SetDarkModeCtlColors((HDC)wParam, UseDarkMode());
+        return SetDarkModeCtlColors(reinterpret_cast<HDC>(wParam), UseDarkMode());
         break;
 
     case WM_SETTINGCHANGE:
@@ -1258,8 +1258,8 @@ static INT_PTR CALLBACK EditFindReplaceDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
         if (!s_pEfrData) {
             return false;
         }
-        HWND hCheck = (HWND)lParam;
-        HDC hDC = (HDC)wParam;
+        HWND hCheck = reinterpret_cast<HWND>(lParam);
+        HDC hDC = reinterpret_cast<HDC>(wParam);
 
         HWND hComboBox = GetDlgItem(hwnd, IDC_FINDTEXT);
         COMBOBOXINFO ci = { sizeof(COMBOBOXINFO) };
@@ -1273,25 +1273,25 @@ static INT_PTR CALLBACK EditFindReplaceDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
             case MATCH:
                 //SetTextColor(hDC, green);
                 SetBkColor(hDC, rgbGreenColorRef);
-                hBrush = (INT_PTR)hBrushGreen;
+                hBrush = reinterpret_cast<INT_PTR>(hBrushGreen);
                 break;
             case NO_MATCH:
                 //SetTextColor(hDC, blue);
                 SetBkColor(hDC, rgbBlueColorRef);
-                hBrush = (INT_PTR)hBrushBlue;
+                hBrush = reinterpret_cast<INT_PTR>(hBrushBlue);
                 break;
             case INVALID:
             default:
                 //SetTextColor(hDC, red);
                 SetBkColor(hDC, rgbRedColorRef);
-                hBrush = (INT_PTR)hBrushRed;
+                hBrush = reinterpret_cast<INT_PTR>(hBrushRed);
                 break;
             }
             return hBrush;
         }
     }
 #ifdef D_NP3_WIN10_DARK_MODE
-    return SetDarkModeCtlColors((HDC)wParam, UseDarkMode());
+    return SetDarkModeCtlColors(reinterpret_cast<HDC>(wParam), UseDarkMode());
 #else
     return FALSE;
 #endif
@@ -1375,9 +1375,9 @@ static INT_PTR CALLBACK EditFindReplaceDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
 
             //~case CBN_SELCHANGE:
             case CBN_CLOSEUP: {
-                int const cursel = (int)SendDlgItemMessage(hwnd, LOWORD(wParam), CB_GETCURSEL, 0, 0);
+                int const cursel = static_cast<int>(SendDlgItemMessage(hwnd, LOWORD(wParam), CB_GETCURSEL, 0, 0));
                 if (cursel >= 0) {
-                    SendDlgItemMessage(hwnd, LOWORD(wParam), CB_SETCURSEL, (WPARAM)cursel, 0);
+                    SendDlgItemMessage(hwnd, LOWORD(wParam), CB_SETCURSEL, static_cast<WPARAM>(cursel), 0);
                 }
             }
             [[fallthrough]];
@@ -1464,7 +1464,7 @@ static INT_PTR CALLBACK EditFindReplaceDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
             DocPos end = Sci_GetDocEndPosition();
 
             LPCWSTR wchFind = _EditGetFindStrg(s_pEfrData->hwnd, s_pEfrData, false);
-            DocPos const iPos = _FindInTarget(wchFind, (int)(s_pEfrData->fuFlags), &start, &end, false, FRMOD_NORM);
+            DocPos const iPos = _FindInTarget(wchFind, static_cast<int>(s_pEfrData->fuFlags), &start, &end, false, FRMOD_NORM);
 
             if (s_pEfrData->bInstantIncrementalSearch) {
                 if (iPos >= 0) {
@@ -1653,7 +1653,7 @@ static INT_PTR CALLBACK EditFindReplaceDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
                 _AddPatternToComboMRU(hwnd, IDC_REPLACETEXT, s_pEfrData->chReplaceTemplate.c_str());
             }
             _AddPatternToComboMRU(hwnd, IDC_FINDTEXT, s_pEfrData->chFindPattern.c_str());
-            SendMessage(hwnd, WM_NEXTDLGCTL, (WPARAM)(GetFocus()), 1);
+            SendMessage(hwnd, WM_NEXTDLGCTL, reinterpret_cast<WPARAM>(GetFocus()), 1);
             if (!_SetSearchFlags(hwnd, s_pEfrData)) {
                 break;
             }
@@ -1777,7 +1777,7 @@ static INT_PTR CALLBACK EditFindReplaceDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
                 s_pEfrData->chFindPattern.clear();
             }
             SetFindPattern(nullptr);
-            while ((int)SendDlgItemMessage(hwnd, IDC_FINDTEXT, CB_DELETESTRING, 0, 0) > 0) {};
+            while (static_cast<int>(SendDlgItemMessage(hwnd, IDC_FINDTEXT, CB_DELETESTRING, 0, 0)) > 0) {};
             SetDlgItemText(hwnd, IDC_FINDTEXT, L"");
             break;
 
@@ -1786,7 +1786,7 @@ static INT_PTR CALLBACK EditFindReplaceDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
             if (s_pEfrData) {
                 s_pEfrData->chReplaceTemplate.clear();
             }
-            while ((int)SendDlgItemMessage(hwnd, IDC_REPLACETEXT, CB_DELETESTRING, 0, 0) > 0) {};
+            while (static_cast<int>(SendDlgItemMessage(hwnd, IDC_REPLACETEXT, CB_DELETESTRING, 0, 0)) > 0) {};
             SetDlgItemText(hwnd, IDC_REPLACETEXT, L"");
             break;
 
@@ -1817,7 +1817,7 @@ static INT_PTR CALLBACK EditFindReplaceDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
         case IDACC_SAVEFIND: {
             Globals.FindReplaceMatchFoundState = FND_NOP;
             LPCWSTR text = s_pEfrData->chFindPattern.c_str();
-            if (GetMenuState(Globals.hMainMenu, IDM_EDIT_SAVEFIND, MF_BYCOMMAND) == (UINT)-1 ||
+            if (GetMenuState(Globals.hMainMenu, IDM_EDIT_SAVEFIND, MF_BYCOMMAND) == static_cast<UINT>(-1) ||
                 IsCmdEnabled(Globals.hwndMain, IDM_EDIT_SAVEFIND)) {
                 LPEDITFINDREPLACE const selection = FindReplaceUseSelection();
                 if (!selection) {
@@ -1833,7 +1833,7 @@ static INT_PTR CALLBACK EditFindReplaceDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
             CheckDlgButton(hwnd, IDC_DOT_MATCH_ALL, BST_UNCHECKED);
             CheckDlgButton(hwnd, IDC_WILDCARDSEARCH, BST_UNCHECKED);
             CheckDlgButton(hwnd, IDC_FINDTRANSFORMBS, BST_UNCHECKED);
-            PostMessage(hwnd, WM_NEXTDLGCTL, (WPARAM)(GetDlgItem(hwnd, IDC_FINDTEXT)), 1);
+            PostMessage(hwnd, WM_NEXTDLGCTL, reinterpret_cast<WPARAM>(GetDlgItem(hwnd, IDC_FINDTEXT)), 1);
             break;
         }
 
@@ -1872,7 +1872,7 @@ static INT_PTR CALLBACK EditFindReplaceDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
         break;
 
     case WM_NOTIFY: {
-        LPNMHDR pnmhdr = (LPNMHDR)lParam;
+        LPNMHDR pnmhdr = reinterpret_cast<LPNMHDR>(lParam);
         switch (pnmhdr->code) {
         case NM_CLICK:
         case NM_RETURN:
@@ -1932,7 +1932,7 @@ static void EditFindReplaceDlg(bool bReplace, const FindReplaceDlgRestore* pRest
                                         (bReplace) ? MAKEINTRESOURCEW(IDD_MUI_REPLACE) : MAKEINTRESOURCEW(IDD_MUI_FIND),
                                         GetParent(s_FindReplaceData.hwnd),
                                         EditFindReplaceDlgProc,
-                                        (LPARAM)&init);
+                                        reinterpret_cast<LPARAM>(&init));
 
     if (IS_VALID_HANDLE(hDlg)) {
         ShowWindow(hDlg, SW_SHOW);
@@ -1973,7 +1973,7 @@ void FindReplaceShowDialog(bool bReplace)
         } else {
             Globals.bFindReplCopySelOrClip = copySelection;
             SetForegroundWindow(hwndDlg);
-            PostMessage(Globals.hwndDlgFindReplace, WM_NEXTDLGCTL, (WPARAM)GetDlgItem(Globals.hwndDlgFindReplace, IDC_FINDTEXT), 1);
+            PostMessage(Globals.hwndDlgFindReplace, WM_NEXTDLGCTL, reinterpret_cast<WPARAM>(GetDlgItem(Globals.hwndDlgFindReplace, IDC_FINDTEXT)), 1);
         }
     }
 }
@@ -2021,7 +2021,7 @@ bool EditFindNext(HWND hwnd, const LPEDITFINDREPLACE lpefr, bool bExtendSelectio
     if (StrIsEmpty(wchFind)) {
         return false;
     }
-    int const sFlags = (int)(lpefr->fuFlags);
+    int const sFlags = static_cast<int>(lpefr->fuFlags);
     bool const bIsRegExpr = (sFlags & SCFIND_REGEXP);
 
     DocPos const iDocEndPos = Sci_GetDocEndPosition();
@@ -2123,7 +2123,7 @@ bool EditFindPrev(HWND hwnd, LPEDITFINDREPLACE lpefr, bool bExtendSelection, boo
     if (StrIsEmpty(wchFind)) {
         return false;
     }
-    int const sFlags = (int)(lpefr->fuFlags);
+    int const sFlags = static_cast<int>(lpefr->fuFlags);
     bool const bIsRegExpr = (sFlags & SCFIND_REGEXP);
 
     DocPos const iDocEndPos = Sci_GetDocEndPosition();
@@ -2328,7 +2328,7 @@ bool EditReplace(HWND hwnd, LPEDITFINDREPLACE lpefr)
         return false; // recoding of clipboard canceled
     }
 
-    int const    sFlags = (int)(lpefr->fuFlags);
+    int const    sFlags = static_cast<int>(lpefr->fuFlags);
     DocPos const iPos = _FindInTarget(wchFind, sFlags, &start, &end, false, FRMOD_NORM);
 
     // w/o selection, replacement string is put into current position
@@ -2393,7 +2393,7 @@ static DocPosU EditReplaceAllInRange(HWND hwnd, LPEDITFINDREPLACE lpefr, DocPos 
         return 0;
     }
 
-    int const sFlags = (int)(lpefr->fuFlags);
+    int const sFlags = static_cast<int>(lpefr->fuFlags);
     bool const bIsRegExpr = (sFlags & SCFIND_REGEXP);
     bool const bRegexStartOfLine = bIsRegExpr && (wchFind[0] == L'^');
 
@@ -2483,7 +2483,7 @@ bool EditReplaceAll(HWND hwnd, LPEDITFINDREPLACE lpefr, bool bShowInfo)
         }
     }
 
-    return (bool)Globals.iReplacedOccurrences;
+    return static_cast<bool>(Globals.iReplacedOccurrences);
 }
 
 
@@ -2525,7 +2525,7 @@ bool EditReplaceAllInSelection(HWND hwnd, LPEDITFINDREPLACE lpefr, bool bShowInf
         InfoBoxLng(MB_OK, Constants.SuppressKey.MsgNotFound, IDS_MUI_NOTFOUND);
     }
 
-    return (bool)Globals.iReplacedOccurrences;
+    return static_cast<bool>(Globals.iReplacedOccurrences);
 }
 
 
@@ -2612,7 +2612,7 @@ static void EditMarkAll(LPCWSTR wchFind, int sFlags, DocPos rangeStart, DocPos r
             }
         }
 
-        MultiByteToWideChar(Encoding_SciCP, 0, chText, (int)iFindLength, wchText, (int)COUNTOF(wchText));
+        MultiByteToWideChar(Encoding_SciCP, 0, chText, static_cast<int>(iFindLength), wchText, static_cast<int>(COUNTOF(wchText)));
         wchFind = wchText;
     }
 
@@ -2680,7 +2680,7 @@ static void _UnSlashLowOctalA(LPSTR s)
             *o++ = *s++;
             *o = *s;
         } else if ((s[0] == '\\') && (s[1] == '0') && IsOctalDigitA(s[2]) && IsOctalDigitA(s[3])) {
-            *o = (CHAR)(8 * (s[2] - '0') + (s[3] - '0'));
+            *o = static_cast<CHAR>(8 * (s[2] - '0') + (s[3] - '0'));
             s += 3;
         } else {
             *o = *s;

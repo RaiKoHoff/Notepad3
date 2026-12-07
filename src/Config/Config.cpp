@@ -252,7 +252,7 @@ static unsigned long _HashIniPath(LPCWSTR path)
         WCHAR ch = *path;
         if (ch >= L'A' && ch <= L'Z') { ch += 32; }
         if (ch == L'/') { ch = L'\\'; }
-        hash = ((hash << 5) + hash) ^ (unsigned long)ch;
+        hash = ((hash << 5) + hash) ^ static_cast<unsigned long>(ch);
     }
     return hash;
 }
@@ -429,7 +429,7 @@ static bool   s_bIFCReadOnly = true;
 
 static inline void pushStackHead(LPCSTR fctname)
 {
-    if (s_iOpenStackDepth < (int)COUNTOF(s_OpenStackNames)) {
+    if (s_iOpenStackDepth < static_cast<int>(COUNTOF(s_OpenStackNames))) {
         s_OpenStackNames[s_iOpenStackDepth] = fctname;
     }
     ++s_iOpenStackDepth;
@@ -539,7 +539,7 @@ size_t IniSectionGetStringNoQuotes(LPCWSTR lpSectionName, LPCWSTR lpKeyName, LPC
 int IniSectionGetInt(LPCWSTR lpSectionName, LPCWSTR lpKeyName, int iDefault)
 {
     bool bHasMultiple = false;
-    auto const iValue = (int)s_INI.GetLongValue(lpSectionName, lpKeyName, (long)iDefault, &bHasMultiple);
+    auto const iValue = static_cast<int>(s_INI.GetLongValue(lpSectionName, lpKeyName, static_cast<long>(iDefault), &bHasMultiple));
     //assert(!bHasMultiple);
     return iValue;
 }
@@ -596,7 +596,7 @@ bool IniSectionSetString(LPCWSTR lpSectionName, LPCWSTR lpKeyName, LPCWSTR lpStr
 
 bool IniSectionSetInt(LPCWSTR lpSectionName, LPCWSTR lpKeyName, int iValue)
 {
-    SI_Error const rc = s_INI.SetLongValue(lpSectionName, lpKeyName, (long)iValue, nullptr, false, !s_bUseMultiKey);
+    SI_Error const rc = s_INI.SetLongValue(lpSectionName, lpKeyName, static_cast<long>(iValue), nullptr, false, !s_bUseMultiKey);
     return SI_Success(rc);
 }
 
@@ -614,7 +614,7 @@ bool IniSectionSetLongLong(LPCWSTR lpSectionName, LPCWSTR lpKeyName, long long l
 
 bool IniSectionSetHex(LPCWSTR lpSectionName, LPCWSTR lpKeyName, int iValue)
 {
-    SI_Error const rc = s_INI.SetLongValue(lpSectionName, lpKeyName, (long)iValue, nullptr, true, !s_bUseMultiKey);
+    SI_Error const rc = s_INI.SetLongValue(lpSectionName, lpKeyName, static_cast<long>(iValue), nullptr, true, !s_bUseMultiKey);
     return SI_Success(rc);
 }
 // ============================================================================
@@ -1352,7 +1352,7 @@ void LoadSettings()
 {
     WCHAR tchKeyName[MIDSZ_BUFFER] = { L'\0' };
 
-    auto* const pPathBuffer = (wchar_t*)AllocMem(PATHLONG_MAX_CCH * sizeof(wchar_t), HEAP_ZERO_MEMORY);
+    auto* const pPathBuffer = static_cast<wchar_t*>(AllocMem(PATHLONG_MAX_CCH * sizeof(wchar_t), HEAP_ZERO_MEMORY));
 
     bool bDirtyFlag = false; // do we have to save the file on done
 
@@ -1562,7 +1562,7 @@ void LoadSettings()
     }
 
     int const iAnsiCPBonusSet = clampi(IniSectionGetInt(IniSecSettings2, L"LocaleAnsiCodePageAnalysisBonus", 20), 0, 100);
-    Settings2.LocaleAnsiCodePageAnalysisBonus = (float)iAnsiCPBonusSet / 100.0f;
+    Settings2.LocaleAnsiCodePageAnalysisBonus = static_cast<float>(iAnsiCPBonusSet) / 100.0f;
 
     Settings2.UchardetLanguageFilter = clampi(IniSectionGetInt(IniSecSettings2, L"UchardetLanguageFilter", 0x1F), 0, 0x1F);
 
@@ -1813,7 +1813,7 @@ void LoadSettings()
     Defaults.EFR_Data.bHideNonMatchedLines = false;
     Settings.EFR_Data.bHideNonMatchedLines = IniSectionGetBool(IniSecSettings, L"HideNonMatchedLines", Defaults.EFR_Data.bHideNonMatchedLines);
     Defaults.EFR_Data.fuFlags = 0;
-    Settings.EFR_Data.fuFlags = (UINT)IniSectionGetLong(IniSecSettings, L"efrData_fuFlags", (long)Defaults.EFR_Data.fuFlags);
+    Settings.EFR_Data.fuFlags = static_cast<UINT>(IniSectionGetLong(IniSecSettings, L"efrData_fuFlags", static_cast<long>(Defaults.EFR_Data.fuFlags)));
 
     _LoadDirectorySetting(Settings.OpenWithDir, Defaults.OpenWithDir, FOLDERID_Desktop,
                           Paths.ModuleDirectory.c_str(), IniSecSettings, L"OpenWithDir");
@@ -2753,7 +2753,7 @@ void CmdSaveSettingsNow()
 //
 LPMRULIST MRU_Create(LPCWSTR pszRegKey, int iFlags, int iSize)
 {
-    auto pmru = (LPMRULIST)AllocMem(sizeof(MRULIST), HEAP_ZERO_MEMORY);
+    auto pmru = static_cast<LPMRULIST>(AllocMem(sizeof(MRULIST), HEAP_ZERO_MEMORY));
     if (pmru) {
         pmru->szRegKey = pszRegKey;
         pmru->iFlags = iFlags;
@@ -3065,7 +3065,7 @@ int MRU_Enum(LPMRULIST pmru, int iIndex, LPWSTR pszItem, int cchItem)
             return(-1);
         }
         StringCchCopyN(pszItem, cchItem, pmru->pszItems[iIndex], cchItem);
-        return((int)StringCchLen(pszItem, cchItem));
+        return(static_cast<int>(StringCchLen(pszItem, cchItem)));
     }
     return 0;
 }
@@ -3098,8 +3098,8 @@ bool MRU_Load(LPMRULIST pmru, bool bFileProps)
                     }
 
                     StringCchPrintf(tchName, COUNTOF(tchName), L"ENC%.2i", i + 1);
-                    auto const iCP = (cpi_enc_t)IniSectionGetInt(RegKey_Section, tchName, 0);
-                    pmru->iEncoding[n] = bFileProps ? (cpi_enc_t)Encoding_MapIniSetting(true, iCP) : 0;
+                    auto const iCP = static_cast<cpi_enc_t>(IniSectionGetInt(RegKey_Section, tchName, 0));
+                    pmru->iEncoding[n] = bFileProps ? static_cast<cpi_enc_t>(Encoding_MapIniSetting(true, iCP)) : 0;
 
                     StringCchPrintf(tchName, COUNTOF(tchName), L"POS%.2i", i + 1);
                     pmru->iCaretPos[n] = bFileProps ? ((Settings.PreserveCaretPos) ? IniSectionGetInt(RegKey_Section, tchName, 0) : -1) : -1;
@@ -3149,7 +3149,7 @@ void MRU_Save(LPMRULIST pmru)
 
                     if (pmru->iEncoding[i] > 0) {
                         StringCchPrintf(tchName, COUNTOF(tchName), L"ENC%.2i", i + 1);
-                        auto const iCP = (int)Encoding_MapIniSetting(false, (int)pmru->iEncoding[i]);
+                        auto const iCP = Encoding_MapIniSetting(false, static_cast<int>(pmru->iEncoding[i]));
                         IniSectionSetInt(RegKey_Section, tchName, iCP);
                     }
                     if (pmru->iCaretPos[i] >= 0) {
@@ -3290,8 +3290,8 @@ static bool CreateNewDocument(const char* lpstrText, DocPosU lenText, int docOpt
 
 bool EditSetDocumentBuffer(const char* lpstrText, DocPosU lenText, bool reload)
 {
-    bool const bLargerThan2GB = (lenText >= ((DocPosU)INT32_MAX));
-    bool const bLargeFileLoaded = (lenText >= ((DocPosU)Settings2.FileLoadWarningMB << 20));
+    bool const bLargerThan2GB = (lenText >= (static_cast<DocPosU>(INT32_MAX)));
+    bool const bLargeFileLoaded = (lenText >= (static_cast<DocPosU>(Settings2.FileLoadWarningMB) << 20));
     int const  docOptions = bLargeFileLoaded ? (bLargerThan2GB ? SC_DOCUMENTOPTION_TEXT_LARGE : SC_DOCUMENTOPTION_STYLES_NONE)
                                              : SC_DOCUMENTOPTION_DEFAULT;
     bool ok = true;

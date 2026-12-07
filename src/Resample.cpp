@@ -284,7 +284,7 @@ HBITMAP _createResampledBitmap(HDC hdc, HBITMAP hBmpSource,
     }
 
     /* Allocating buffer for the Source image bits */
-    pbSource = (BYTE *)AllocMem(binfoSource.bmiHeader.biSizeImage, HEAP_ZERO_MEMORY);
+    pbSource = static_cast<BYTE *>(AllocMem(binfoSource.bmiHeader.biSizeImage, HEAP_ZERO_MEMORY));
     if (!pbSource) {
         SetLastError(E_MEMORY_ERROR);
         goto Cleanup;
@@ -297,7 +297,7 @@ HBITMAP _createResampledBitmap(HDC hdc, HBITMAP hBmpSource,
     }
 
     /* Allocating  buffer for the Target image bits */
-    pbTarget = (BYTE *)AllocMem(binfoTarget.bmiHeader.biSizeImage, HEAP_ZERO_MEMORY);
+    pbTarget = static_cast<BYTE *>(AllocMem(binfoTarget.bmiHeader.biSizeImage, HEAP_ZERO_MEMORY));
     if (!pbTarget) {
         SetLastError(E_MEMORY_ERROR);
         goto Cleanup;
@@ -401,16 +401,16 @@ BOOL _resample(BYTE *ibuf, LONG iw, LONG ih, BYTE *obuf, LONG ow, LONG oh, PFN_F
     }
 
     /* Aliasing buffers */
-    ib = (DWORD *)ibuf;
-    ob = (DWORD *)obuf;
+    ib = reinterpret_cast<DWORD *>(ibuf);
+    ob = reinterpret_cast<DWORD *>(obuf);
 
     if (ow == iw && oh == ih) { /* Aame size, no resampling */
         CopyMemory(ob, ib, (size_t)iw * (size_t)ih * sizeof(COLORREF));
         return TRUE;
     }
 
-    xScale = ((double)ow / iw);
-    yScale = ((double)oh / ih);
+    xScale = (static_cast<double>(ow) / iw);
+    yScale = (static_cast<double>(oh) / ih);
 
     h_weight = nullptr;
     h_pixel  = nullptr;
@@ -424,7 +424,7 @@ BOOL _resample(BYTE *ibuf, LONG iw, LONG ih, BYTE *obuf, LONG ow, LONG oh, PFN_F
 
     tb = nullptr;
 
-    tb = (DWORD *)AllocMem((size_t)ow * ih * sizeof(DWORD), HEAP_ZERO_MEMORY);
+    tb = static_cast<DWORD *>(AllocMem(static_cast<size_t>(ow) * ih * sizeof(DWORD), HEAP_ZERO_MEMORY));
 
     if (!tb) {
         goto Cleanup;
@@ -439,13 +439,13 @@ BOOL _resample(BYTE *ibuf, LONG iw, LONG ih, BYTE *obuf, LONG ow, LONG oh, PFN_F
         SCALED_RADIUS = dRadius / xScale;
     }
     /* The maximum number of contributions for a target pixel */
-    MAX_CONTRIBS = (int)(2 * SCALED_RADIUS + 1);
+    MAX_CONTRIBS = static_cast<int>(2 * SCALED_RADIUS + 1);
 
     /* Pre-allocating all of the needed memory */
-    h_weight = (double *)AllocMem((size_t)ow * MAX_CONTRIBS * sizeof(double), HEAP_ZERO_MEMORY);  /* weights */
-    h_pixel  = (LONG *)AllocMem((size_t)ow * MAX_CONTRIBS * sizeof(int), HEAP_ZERO_MEMORY);       /* the contributing pixels */
-    h_count  = (LONG *)AllocMem((size_t)ow * sizeof(int), HEAP_ZERO_MEMORY);                      /* how may contributions for the target pixel */
-    h_wsum   = (double *)AllocMem((size_t)ow * sizeof(double), HEAP_ZERO_MEMORY);                 /* sum of the weights for the target pixel */
+    h_weight = static_cast<double *>(AllocMem(static_cast<size_t>(ow) * MAX_CONTRIBS * sizeof(double), HEAP_ZERO_MEMORY));  /* weights */
+    h_pixel  = static_cast<LONG *>(AllocMem(static_cast<size_t>(ow) * MAX_CONTRIBS * sizeof(int), HEAP_ZERO_MEMORY));       /* the contributing pixels */
+    h_count  = static_cast<LONG *>(AllocMem(static_cast<size_t>(ow) * sizeof(int), HEAP_ZERO_MEMORY));                      /* how may contributions for the target pixel */
+    h_wsum   = static_cast<double *>(AllocMem(static_cast<size_t>(ow) * sizeof(double), HEAP_ZERO_MEMORY));                 /* sum of the weights for the target pixel */
 
     if (!(h_weight && h_pixel && h_count && h_wsum)) {
         goto Cleanup;
@@ -459,9 +459,9 @@ BOOL _resample(BYTE *ibuf, LONG iw, LONG ih, BYTE *obuf, LONG ow, LONG oh, PFN_F
         h_count[i] = 0;
         h_wsum[i]  = 0.0;
 
-        center = ((double)i) / xScale;
-        left   = (int)((center + .5) - SCALED_RADIUS);
-        right  = (int)(left + 2 * SCALED_RADIUS);
+        center = (static_cast<double>(i)) / xScale;
+        left   = static_cast<int>((center + .5) - SCALED_RADIUS);
+        right  = static_cast<int>(left + 2 * SCALED_RADIUS);
 
         for (j = left; j <= right; j++) {
             if (j < 0 || j >= iw) {
@@ -504,7 +504,7 @@ BOOL _resample(BYTE *ibuf, LONG iw, LONG ih, BYTE *obuf, LONG ow, LONG oh, PFN_F
             /* val is already 0 */
             for (c = 0; c < COLOR_COMPONENTS; c++) {
                 val = val << 8;
-                col = (int)(intensity[COLOR_COMPONENTS - c - 1] / h_wsum[i]);
+                col = static_cast<int>(intensity[COLOR_COMPONENTS - c - 1] / h_wsum[i]);
                 if (col < 0) {
                     col = 0;
                 }
@@ -525,13 +525,13 @@ BOOL _resample(BYTE *ibuf, LONG iw, LONG ih, BYTE *obuf, LONG ow, LONG oh, PFN_F
         FILTER_FACTOR = yScale;
         SCALED_RADIUS = dRadius / yScale;
     }
-    MAX_CONTRIBS = (int)(2 * SCALED_RADIUS + 1);
+    MAX_CONTRIBS = static_cast<int>(2 * SCALED_RADIUS + 1);
 
     /* Pre-calculate filter contributions for a column */
-    v_weight = (double *)AllocMem((size_t)oh * MAX_CONTRIBS * sizeof(double), HEAP_ZERO_MEMORY); /* Weights */
-    v_pixel  = (LONG *)AllocMem((size_t)oh * MAX_CONTRIBS * sizeof(int), HEAP_ZERO_MEMORY);      /* The contributing pixels */
-    v_count  = (LONG *)AllocMem((size_t)oh * sizeof(int), HEAP_ZERO_MEMORY);                     /* How may contributions for the target pixel */
-    v_wsum   = (double *)AllocMem((size_t)oh * sizeof(double), HEAP_ZERO_MEMORY);                /* Sum of the weights for the target pixel */
+    v_weight = static_cast<double *>(AllocMem(static_cast<size_t>(oh) * MAX_CONTRIBS * sizeof(double), HEAP_ZERO_MEMORY)); /* Weights */
+    v_pixel  = static_cast<LONG *>(AllocMem(static_cast<size_t>(oh) * MAX_CONTRIBS * sizeof(int), HEAP_ZERO_MEMORY));      /* The contributing pixels */
+    v_count  = static_cast<LONG *>(AllocMem(static_cast<size_t>(oh) * sizeof(int), HEAP_ZERO_MEMORY));                     /* How may contributions for the target pixel */
+    v_wsum   = static_cast<double *>(AllocMem(static_cast<size_t>(oh) * sizeof(double), HEAP_ZERO_MEMORY));                /* Sum of the weights for the target pixel */
 
     if (!(v_weight && v_pixel && v_count && v_wsum)) {
         goto Cleanup;
@@ -544,9 +544,9 @@ BOOL _resample(BYTE *ibuf, LONG iw, LONG ih, BYTE *obuf, LONG ow, LONG oh, PFN_F
         v_count[i] = 0;
         v_wsum[i]  = 0.0;
 
-        center = ((double)i) / yScale;
-        left   = (int)(center + .5 - SCALED_RADIUS);
-        right  = (int)(left + 2 * SCALED_RADIUS);
+        center = (static_cast<double>(i)) / yScale;
+        left   = static_cast<int>(center + .5 - SCALED_RADIUS);
+        right  = static_cast<int>(left + 2 * SCALED_RADIUS);
 
         for (j = left; j <= right; j++) {
             if (j < 0 || j >= ih) {
@@ -588,7 +588,7 @@ BOOL _resample(BYTE *ibuf, LONG iw, LONG ih, BYTE *obuf, LONG ow, LONG oh, PFN_F
             /* val is already 0 */
             for (c = 0; c < COLOR_COMPONENTS; c++) {
                 val = val << 8;
-                col = (int)(intensity[COLOR_COMPONENTS - c - 1] / v_wsum[i]);
+                col = static_cast<int>(intensity[COLOR_COMPONENTS - c - 1] / v_wsum[i]);
                 if (col < 0) {
                     col = 0;
                 }

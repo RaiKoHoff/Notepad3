@@ -271,7 +271,7 @@ static bool _PathFixBackslashes(LPWSTR pstrg)
 
 static bool _PathTrimSpace(wchar_t ch)
 {
-    return (unsigned int)ch <= UCHAR_MAX && isspace((unsigned char)ch) != 0;
+    return static_cast<unsigned int>(ch) <= UCHAR_MAX && isspace(static_cast<unsigned char>(ch)) != 0;
 }
 
 static std::wstring_view _PathTrimView(std::wstring_view text, wchar_t ch)
@@ -814,8 +814,8 @@ int Path_StrgComparePathText(LPCWSTR first, LPCWSTR second, LPCWSTR base, bool n
     std::wstring secondText(second);
     Path_NormalizeText(firstText, base, true, false, resolveUNC);
     Path_NormalizeText(secondText, base, true, false, resolveUNC);
-    return _ComparePathTextOrdinal(firstText.c_str(), (int)firstText.length(),
-                                   secondText.c_str(), (int)secondText.length());
+    return _ComparePathTextOrdinal(firstText.c_str(), static_cast<int>(firstText.length()),
+                                   secondText.c_str(), static_cast<int>(secondText.length()));
 }
 // ----------------------------------------------------------------------------
 
@@ -1537,7 +1537,7 @@ bool Path_GetLnkPathText(LPCWSTR link, std::wstring* target)
             if (SUCCEEDED(ppf->Load(link, STGM_READ))) {
                 std::wstring result(PATHLONG_MAX_CCH, L'\0');
                 WIN32_FIND_DATA fd = { 0 };
-                if (NOERROR == psl->GetPath(result.data(), (int)result.size(), &fd, 0)) {
+                if (NOERROR == psl->GetPath(result.data(), static_cast<int>(result.size()), &fd, 0)) {
                     size_t const end = result.find(L'\0');
                     if (end != std::wstring::npos) {
                         result.resize(end);
@@ -1734,7 +1734,7 @@ static DWORD _PathBrowseDirectory(HWND hwndParent, LPCWSTR lpszTitle, LPCWSTR ba
     IFileOpenDialog *pfd = nullptr;
     HRESULT hr = CoCreateInstance(
         CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER,
-        IID_IFileOpenDialog, (void **)&pfd);
+        IID_IFileOpenDialog, reinterpret_cast<void **>(&pfd));
     if (FAILED(hr) || !pfd) {
         return FAILED(hr) ? _Win32ErrorFromHResult(hr) : ERROR_GEN_FAILURE;
     }
@@ -1844,7 +1844,7 @@ void Path_NormalizeText(std::wstring& path, LPCWSTR base, bool realPath, bool se
             candidate.swap(search);
         }
         else if (searchPathIfRelative) {
-            search.erase(0, (size_t)(Path_FindFileNamePath(search.c_str()) - search.c_str()));
+            search.erase(0, static_cast<size_t>(Path_FindFileNamePath(search.c_str()) - search.c_str()));
             bool found = false;
             std::wstring buffer(PATHLONG_MAX_CCH, L'\0');
             DWORD const length = SearchPathW(nullptr, search.c_str(), nullptr, PATHLONG_MAX_CCH, buffer.data(), nullptr);

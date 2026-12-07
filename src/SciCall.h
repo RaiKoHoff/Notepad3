@@ -71,7 +71,7 @@ inline DWORD g_dwScintillaThreadId = 0;
 
 inline void InitScintillaHandle(HWND hwnd) {
     g_hwndEditWindow = hwnd;
-    g_hndlScintilla = (HANDLE)SendMessage(hwnd, SCI_GETDIRECTPOINTER, 0, 0);
+    g_hndlScintilla = reinterpret_cast<HANDLE>(SendMessage(hwnd, SCI_GETDIRECTPOINTER, 0, 0));
     g_dwScintillaThreadId = GetWindowThreadProcessId(hwnd, nullptr);
 }
 

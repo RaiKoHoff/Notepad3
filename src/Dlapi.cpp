@@ -217,12 +217,12 @@ bool DirList_Init(HWND hwnd,LPCWSTR pszHeader)
     UNREFERENCED_PARAMETER(pszHeader);
 
     // Allocate DirListData Property
-    LPDLDATA lpdl = (LPDLDATA)GlobalAlloc(GPTR, sizeof(DLDATA));
+    LPDLDATA lpdl = static_cast<LPDLDATA>(GlobalAlloc(GPTR, sizeof(DLDATA)));
     if (!lpdl) {
         SetLastError(ERROR_OUTOFMEMORY);
         return false;
     }
-    if (!SetProp(hwnd, pDirListProp, (HANDLE)lpdl)) {
+    if (!SetProp(hwnd, pDirListProp, reinterpret_cast<HANDLE>(lpdl))) {
         DWORD const error = GetLastError();
         GlobalFree(lpdl);
         SetLastError(error ? error : ERROR_OUTOFMEMORY);
@@ -230,11 +230,11 @@ bool DirList_Init(HWND hwnd,LPCWSTR pszHeader)
     }
     // Add Imagelists
     SHFILEINFO shfi = { 0 };
-    HIMAGELIST hil = (HIMAGELIST)SHGetFileInfo(L"C:\\", FILE_ATTRIBUTE_DIRECTORY, &shfi, sizeof(SHFILEINFO),
-                                                SHGFI_SMALLICON | SHGFI_SYSICONINDEX | SHGFI_USEFILEATTRIBUTES);
+    HIMAGELIST hil = reinterpret_cast<HIMAGELIST>(SHGetFileInfo(L"C:\\", FILE_ATTRIBUTE_DIRECTORY, &shfi, sizeof(SHFILEINFO),
+                                                SHGFI_SMALLICON | SHGFI_SYSICONINDEX | SHGFI_USEFILEATTRIBUTES));
     ListView_SetImageList(hwnd, hil, LVSIL_SMALL);
-    hil = (HIMAGELIST)SHGetFileInfo(L"C:\\", FILE_ATTRIBUTE_DIRECTORY, &shfi, sizeof(SHFILEINFO),
-                                    SHGFI_LARGEICON | SHGFI_SYSICONINDEX | SHGFI_USEFILEATTRIBUTES);
+    hil = reinterpret_cast<HIMAGELIST>(SHGetFileInfo(L"C:\\", FILE_ATTRIBUTE_DIRECTORY, &shfi, sizeof(SHFILEINFO),
+                                    SHGFI_LARGEICON | SHGFI_SYSICONINDEX | SHGFI_USEFILEATTRIBUTES));
     ListView_SetImageList(hwnd, hil, LVSIL_NORMAL);
 
     return true;
@@ -249,13 +249,13 @@ bool DirList_Init(HWND hwnd,LPCWSTR pszHeader)
 //
 bool DirList_Destroy(HWND hwnd)
 {
-    LPDLDATA lpdl = (LPDLDATA)RemoveProp(hwnd, pDirListProp);
+    LPDLDATA lpdl = static_cast<LPDLDATA>(RemoveProp(hwnd, pDirListProp));
 
     ListIconTask_Cancel(hwnd);
     if (!lpdl) { return false; }
 
     if (lpdl->pidl) {
-        CoTaskMemFree((LPVOID)lpdl->pidl);
+        CoTaskMemFree(reinterpret_cast<LPVOID>(lpdl->pidl));
     }
     if (lpdl->lpsf) {
         lpdl->lpsf->Release();
@@ -277,7 +277,7 @@ static void DirList_FreeIconInput(void* input) { CoTaskMemFree(input); }
 
 void DirList_StartIconThread(HWND hwnd)
 {
-    LPDLDATA lpdl = (LPDLDATA)GetProp(hwnd, pDirListProp);
+    LPDLDATA lpdl = static_cast<LPDLDATA>(GetProp(hwnd, pDirListProp));
 
     if (!lpdl || !lpdl->pidl) { return; }
     ListIconTask* const task = ListIconTask_Create(hwnd, lpdl->bNoFadeHidden, DirList_LookupIcon, DirList_FreeIconInput);
@@ -309,7 +309,7 @@ int DirList_Fill(HWND hwnd,LPCWSTR lpszDir,DWORD grfFlags,LPCWSTR lpszFileSpec,
     }
     std::wstring directory(lpszDir);
 
-    LPDLDATA lpdl = (LPDLDATA)GetProp(hwnd, pDirListProp);
+    LPDLDATA lpdl = static_cast<LPDLDATA>(GetProp(hwnd, pDirListProp));
     ListIconTask_Cancel(hwnd);
     if (!lpdl) {
         DiagLog(L"Directory list: missing list state\n");
@@ -367,7 +367,7 @@ int DirList_Fill(HWND hwnd,LPCWSTR lpszDir,DWORD grfFlags,LPCWSTR lpszFileSpec,
                         pidl,
                         nullptr,
                         IID_IShellFolder,
-                        (void**)&lpsf))
+                        reinterpret_cast<void**>(&lpsf)))
 
             {
 
@@ -411,7 +411,7 @@ int DirList_Fill(HWND hwnd,LPCWSTR lpszDir,DWORD grfFlags,LPCWSTR lpszFileSpec,
 
                                     lpsf->AddRef();
 
-                                    lvi.lParam = (LPARAM)lplvid;
+                                    lvi.lParam = reinterpret_cast<LPARAM>(lplvid);
 
                                     // Setup default Icon - Folder or File
                                     lvi.iImage = (dwAttributes & SFGAO_FOLDER) ?
@@ -448,7 +448,7 @@ int DirList_Fill(HWND hwnd,LPCWSTR lpszDir,DWORD grfFlags,LPCWSTR lpszFileSpec,
     } // SHGetDesktopFolder()
 
     if (lpdl->pidl) {
-        CoTaskMemFree((LPVOID)lpdl->pidl);
+        CoTaskMemFree(reinterpret_cast<LPVOID>(lpdl->pidl));
     }
 
     if (lpdl->lpsf) {
@@ -541,7 +541,7 @@ bool DirList_GetDispInfo(HWND hwnd,LPARAM lParam,bool bNoFadeHidden)
 
     LV_DISPINFO *lpdi = reinterpret_cast<LV_DISPINFO*>(lParam);
 
-    LPLV_ITEMDATA lplvid = (LPLV_ITEMDATA)lpdi->item.lParam;
+    LPLV_ITEMDATA lplvid = reinterpret_cast<LPLV_ITEMDATA>(lpdi->item.lParam);
 
     // SubItem 0 is handled only
     if (lpdi->item.iSubItem != 0) {
@@ -573,7 +573,7 @@ bool DirList_DeleteItem(HWND hwnd,LPARAM lParam)
         return false;
     }
 
-    LPNMLISTVIEW lpnmlv = (LPNMLISTVIEW)lParam;
+    LPNMLISTVIEW lpnmlv = reinterpret_cast<LPNMLISTVIEW>(lParam);
 
     LV_ITEM lvi = { 0 };
     lvi.iItem = lpnmlv->iItem;
@@ -582,8 +582,8 @@ bool DirList_DeleteItem(HWND hwnd,LPARAM lParam)
 
     if (ListView_GetItem(hwnd,&lvi)) {
         // Free mem
-        LPLV_ITEMDATA lplvid = (LPLV_ITEMDATA)lvi.lParam;
-        CoTaskMemFree((LPVOID)lplvid->pidl);
+        LPLV_ITEMDATA lplvid = reinterpret_cast<LPLV_ITEMDATA>(lvi.lParam);
+        CoTaskMemFree(reinterpret_cast<LPVOID>(lplvid->pidl));
         lplvid->lpsf->Release();
 
         CoTaskMemFree(lplvid);
@@ -602,12 +602,12 @@ bool DirList_DeleteItem(HWND hwnd,LPARAM lParam)
 //
 int CALLBACK DirList_CompareProcFw(LPARAM lp1,LPARAM lp2,LPARAM lFlags) noexcept
 {
-    LPLV_ITEMDATA lplvid1 = (LPLV_ITEMDATA)lp1;
-    LPLV_ITEMDATA lplvid2 = (LPLV_ITEMDATA)lp2;
+    LPLV_ITEMDATA lplvid1 = reinterpret_cast<LPLV_ITEMDATA>(lp1);
+    LPLV_ITEMDATA lplvid2 = reinterpret_cast<LPLV_ITEMDATA>(lp2);
 
     HRESULT hr = (lplvid1->lpsf->CompareIDs(lFlags,lplvid1->pidl,lplvid2->pidl));
 
-    int result = (short)(SCODE_CODE(GetScode(hr)));
+    int result = static_cast<short>(SCODE_CODE(GetScode(hr)));
 
     if (result != 0 || lFlags == 0) {
         return result;
@@ -615,19 +615,19 @@ int CALLBACK DirList_CompareProcFw(LPARAM lp1,LPARAM lp2,LPARAM lFlags) noexcept
 
     hr = (lplvid1->lpsf->CompareIDs(0,lplvid1->pidl,lplvid2->pidl));
 
-    result = (short)(SCODE_CODE(GetScode(hr)));
+    result = static_cast<short>(SCODE_CODE(GetScode(hr)));
 
     return result;
 }
 
 int CALLBACK DirList_CompareProcRw(LPARAM lp1,LPARAM lp2,LPARAM lFlags) noexcept
 {
-    LPLV_ITEMDATA lplvid1 = (LPLV_ITEMDATA)lp1;
-    LPLV_ITEMDATA lplvid2 = (LPLV_ITEMDATA)lp2;
+    LPLV_ITEMDATA lplvid1 = reinterpret_cast<LPLV_ITEMDATA>(lp1);
+    LPLV_ITEMDATA lplvid2 = reinterpret_cast<LPLV_ITEMDATA>(lp2);
 
     HRESULT hr = (lplvid1->lpsf->CompareIDs(lFlags,lplvid1->pidl,lplvid2->pidl));
 
-    int result = -(short)(SCODE_CODE(GetScode(hr)));
+    int result = -static_cast<short>(SCODE_CODE(GetScode(hr)));
 
     if (result != 0) {
         return result;
@@ -635,7 +635,7 @@ int CALLBACK DirList_CompareProcRw(LPARAM lp1,LPARAM lp2,LPARAM lFlags) noexcept
 
     hr = (lplvid1->lpsf->CompareIDs(0,lplvid1->pidl,lplvid2->pidl));
 
-    result = -(short)(SCODE_CODE(GetScode(hr)));
+    result = -static_cast<short>(SCODE_CODE(GetScode(hr)));
 
     return result;
 }
@@ -688,7 +688,7 @@ int DirList_GetItem(HWND hwnd,int iItem,LPDLITEM lpdli)
         return(-1);
     }
 
-    LPLV_ITEMDATA lplvid = (LPLV_ITEMDATA)lvi.lParam;
+    LPLV_ITEMDATA lplvid = reinterpret_cast<LPLV_ITEMDATA>(lvi.lParam);
 
     // Filename
     if ((lpdli->mask & DLI_FILENAME) &&
@@ -760,7 +760,7 @@ int DirList_GetItemEx(HWND hwnd,int iItem,LPWIN32_FIND_DATA pfd)
     if (!ListView_GetItem(hwnd, &lvi)) {
         return(-1);
     }
-    lplvid = (LPLV_ITEMDATA)lvi.lParam;
+    lplvid = reinterpret_cast<LPLV_ITEMDATA>(lvi.lParam);
 
     if (NOERROR == SHGetDataFromIDList(lplvid->lpsf,
                                        lplvid->pidl,
@@ -806,7 +806,7 @@ bool DirList_PropertyDlg(HWND hwnd,int iItem)
         return false;
     }
 
-    lplvid = (LPLV_ITEMDATA)lvi.lParam;
+    lplvid = reinterpret_cast<LPLV_ITEMDATA>(lvi.lParam);
 
     if (NOERROR == lplvid->lpsf->GetUIObjectOf(
             GetParent(hwnd),  // Owner
@@ -814,7 +814,7 @@ bool DirList_PropertyDlg(HWND hwnd,int iItem)
             &lplvid->pidl,    // pidl
             IID_IContextMenu,
             nullptr,
-            (void**)&lpcm)) {
+            reinterpret_cast<void**>(&lpcm))) {
         cmi.cbSize = sizeof(CMINVOKECOMMANDINFO);
         cmi.fMask = 0;
         cmi.hwnd = GetParent(hwnd);
@@ -983,7 +983,7 @@ UINT IL_GetSize(LPCITEMIDLIST pidl)
         return 0;
     }
 
-    for (pidlTmp = (LPITEMIDLIST)pidl;
+    for (pidlTmp = const_cast<LPITEMIDLIST>(pidl);
             pidlTmp->mkid.cb;
             pidlTmp = _IL_Next(pidlTmp))
 

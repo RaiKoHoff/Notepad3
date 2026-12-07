@@ -362,8 +362,8 @@ public:
     const SI_CHAR *pComment;
     int nOrder;
 
-    Entry(const SI_CHAR *a_pszItem = nullptr, int a_nOrder = 0)
-        : pItem(a_pszItem), pComment(nullptr), nOrder(a_nOrder) {}
+    Entry(const SI_CHAR *a_pszItem = NULL, int a_nOrder = 0)
+        : pItem(a_pszItem), pComment(NULL), nOrder(a_nOrder) {}
     Entry(const SI_CHAR *a_pszItem, const SI_CHAR *a_pszComment, int a_nOrder)
         : pItem(a_pszItem), pComment(a_pszComment), nOrder(a_nOrder) {}
     Entry(const Entry &rhs) { operator=(rhs); }
@@ -895,13 +895,13 @@ public:
 
   /** Test if a section exists. Convenience function */
   inline bool SectionExists(const SI_CHAR *a_pSection) const {
-    return GetSection(a_pSection) != nullptr;
+    return GetSection(a_pSection) != NULL;
   }
 
   /** Test if the key exists in a section. Convenience function. */
   inline bool KeyExists(const SI_CHAR *a_pSection,
                         const SI_CHAR *a_pKey) const {
-    return GetValue(a_pSection, a_pKey) != nullptr;
+    return GetValue(a_pSection, a_pKey) != NULL;
   }
 
   /** Retrieve the value for a specific key. If multiple keys are enabled
@@ -922,8 +922,8 @@ public:
         @return other           Value of the key
      */
   const SI_CHAR *GetValue(const SI_CHAR *a_pSection, const SI_CHAR *a_pKey,
-                          const SI_CHAR *a_pDefault = nullptr,
-                          bool *a_pHasMultiple = nullptr) const;
+                          const SI_CHAR *a_pDefault = NULL,
+                          bool *a_pHasMultiple = NULL) const;
 
   /** Retrieve a numeric value for a specific key. If multiple keys are enabled
         (see SetMultiKey) then only the first value associated with that key
@@ -939,12 +939,12 @@ public:
         @return other           Value of the key
      */
   long GetLongValue(const SI_CHAR *a_pSection, const SI_CHAR *a_pKey,
-                    long a_nDefault = 0, bool *a_pHasMultiple = nullptr) const;
+                    long a_nDefault = 0, bool *a_pHasMultiple = NULL) const;
 
   /** Like GetLongValue, but reads a signed 64-bit value on Windows. */
   long long GetLongLongValue(const SI_CHAR *a_pSection, const SI_CHAR *a_pKey,
                              long long a_nDefault = 0,
-                             bool *a_pHasMultiple = nullptr) const;
+                             bool *a_pHasMultiple = NULL) const;
 
   /** Retrieve a numeric value for a specific key. If multiple keys are enabled
         (see SetMultiKey) then only the first value associated with that key
@@ -961,7 +961,7 @@ public:
      */
   double GetDoubleValue(const SI_CHAR *a_pSection, const SI_CHAR *a_pKey,
                         double a_nDefault = 0,
-                        bool *a_pHasMultiple = nullptr) const;
+                        bool *a_pHasMultiple = NULL) const;
 
   /** Retrieve a boolean value for a specific key. If multiple keys are enabled
         (see SetMultiKey) then only the first value associated with that key
@@ -982,7 +982,7 @@ public:
         @return other           Value of the key
      */
   bool GetBoolValue(const SI_CHAR *a_pSection, const SI_CHAR *a_pKey,
-                    bool a_bDefault = false, bool *a_pHasMultiple = nullptr) const;
+                    bool a_bDefault = false, bool *a_pHasMultiple = NULL) const;
 
   /** Add or update a section or value. This will always insert
         when multiple keys are enabled.
@@ -1014,7 +1014,7 @@ public:
         @return SI_INSERTED Value was inserted
      */
   SI_Error SetValue(const SI_CHAR *a_pSection, const SI_CHAR *a_pKey,
-                    const SI_CHAR *a_pValue, const SI_CHAR *a_pComment = nullptr,
+                    const SI_CHAR *a_pValue, const SI_CHAR *a_pComment = NULL,
                     bool a_bForceReplace = false) {
     if (!a_pSection)
       return SI_FAIL;
@@ -1046,7 +1046,7 @@ public:
         @return SI_INSERTED Value was inserted
      */
   SI_Error SetLongValue(const SI_CHAR *a_pSection, const SI_CHAR *a_pKey,
-                        long a_nValue, const SI_CHAR *a_pComment = nullptr,
+                        long a_nValue, const SI_CHAR *a_pComment = NULL,
                         bool a_bUseHex = false, bool a_bForceReplace = false);
 
   /** Add or update a double value. This will always insert
@@ -1070,11 +1070,11 @@ public:
         @return SI_INSERTED Value was inserted
      */
   SI_Error SetDoubleValue(const SI_CHAR *a_pSection, const SI_CHAR *a_pKey,
-                          double a_nValue, const SI_CHAR *a_pComment = nullptr,
+                          double a_nValue, const SI_CHAR *a_pComment = NULL,
                           bool a_bForceReplace = false);
 
   SI_Error SetLongLongValue(const SI_CHAR *a_pSection, const SI_CHAR *a_pKey,
-                              long long a_nValue, const SI_CHAR *a_pComment = nullptr,
+                              long long a_nValue, const SI_CHAR *a_pComment = NULL,
                               bool a_bUseHex = false, bool a_bForceReplace = false);
 
   /** Add or update a boolean value. This will always insert
@@ -1098,7 +1098,7 @@ public:
         @return SI_INSERTED Value was inserted
      */
   SI_Error SetBoolValue(const SI_CHAR *a_pSection, const SI_CHAR *a_pKey,
-                        bool a_bValue, const SI_CHAR *a_pComment = nullptr,
+                        bool a_bValue, const SI_CHAR *a_pComment = NULL,
                         bool a_bForceReplace = false);
 
   /** Delete an entire section, or a key from a section. Note that the
@@ -1313,7 +1313,7 @@ private:
 template <class SI_CHAR, class SI_STRLESS, class SI_CONVERTER>
 CSimpleIniTempl<SI_CHAR, SI_STRLESS, SI_CONVERTER>::CSimpleIniTempl(
     bool a_bIsUtf8, bool a_bAllowMultiKey, bool a_bAllowMultiLine)
-    : m_pData(0), m_uDataLen(0), m_pFileComment(nullptr), m_cEmptyString(0),
+    : m_pData(0), m_uDataLen(0), m_pFileComment(NULL), m_cEmptyString(0),
       m_bStoreIsUtf8(a_bIsUtf8), m_bAllowMultiKey(a_bAllowMultiKey),
       m_bAllowMultiLine(a_bAllowMultiLine), m_bSpaces(true),
       m_bParseQuotes(false), m_bAllowKeyOnly(false), m_nOrder(0) {}
@@ -1327,9 +1327,9 @@ template <class SI_CHAR, class SI_STRLESS, class SI_CONVERTER>
 void CSimpleIniTempl<SI_CHAR, SI_STRLESS, SI_CONVERTER>::Reset() {
   // remove all data
   delete[] m_pData;
-  m_pData = nullptr;
+  m_pData = NULL;
   m_uDataLen = 0;
-  m_pFileComment = nullptr;
+  m_pFileComment = NULL;
   m_nOrder = 0;
   if (!m_data.empty()) {
     m_data.erase(m_data.begin(), m_data.end());
@@ -1349,10 +1349,10 @@ namespace SI_Internal {
 #ifdef SI_CONVERT_ICU
 /** Convert a UChar file path to a newly allocated UTF-8 string for fopen. */
 inline SI_Error UCharPathToUtf8(const UChar *a_pPath, char *&a_pUtf8Path) {
-  a_pUtf8Path = nullptr;
+  a_pUtf8Path = NULL;
   UErrorCode status = U_ZERO_ERROR;
   int32_t uLen = 0;
-  u_strToUTF8(nullptr, 0, &uLen, a_pPath, -1, &status);
+  u_strToUTF8(NULL, 0, &uLen, a_pPath, -1, &status);
   if (U_FAILURE(status) && status != U_BUFFER_OVERFLOW_ERROR) {
     return SI_FILE;
   }
@@ -1364,7 +1364,7 @@ inline SI_Error UCharPathToUtf8(const UChar *a_pPath, char *&a_pUtf8Path) {
     return SI_NOMEM;
   }
   status = U_ZERO_ERROR;
-  u_strToUTF8(pBuf, uLen + 1, nullptr, a_pPath, -1, &status);
+  u_strToUTF8(pBuf, uLen + 1, NULL, a_pPath, -1, &status);
   if (U_FAILURE(status)) {
     delete[] pBuf;
     return SI_FILE;
@@ -1444,7 +1444,7 @@ inline bool GetFileSize(FILE *a_fpFile, size_t &a_uSize) {
 template <class SI_CHAR, class SI_STRLESS, class SI_CONVERTER>
 SI_Error CSimpleIniTempl<SI_CHAR, SI_STRLESS, SI_CONVERTER>::LoadFile(
     const char *a_pszFile) {
-  FILE *fp = nullptr;
+  FILE *fp = NULL;
 #if __STDC_WANT_SECURE_LIB__ && !_WIN32_WCE
   fopen_s(&fp, a_pszFile, "rb");
 #else  // !__STDC_WANT_SECURE_LIB__
@@ -1467,15 +1467,15 @@ SI_Error CSimpleIniTempl<SI_CHAR, SI_STRLESS, SI_CONVERTER>::LoadFile(
     return SI_FILE;
   }
   HANDLE hFile = CreateFileW(a_pwszFile, GENERIC_READ,
-                             FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
-                             OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+                             FILE_SHARE_READ | FILE_SHARE_WRITE, NULL,
+                             OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
   if (hFile == INVALID_HANDLE_VALUE) {
     return SI_FILE;
   }
   const std::unique_ptr<void, decltype(&CloseHandle)> file(hFile, CloseHandle);
   return LoadFile(file.get());
 #else  // !_WIN32 (therefore SI_CONVERT_ICU)
-  char *szFile = nullptr;
+  char *szFile = NULL;
   SI_Error rcPath = SI_Internal::UCharPathToUtf8(a_pwszFile, szFile);
   if (rcPath < SI_OK) {
     return rcPath;
@@ -1505,7 +1505,7 @@ CSimpleIniTempl<SI_CHAR, SI_STRLESS, SI_CONVERTER>::LoadFile(HANDLE a_hFile) {
     return SI_NOMEM;
   }
   DWORD nRead = 0;
-  if (!ReadFile(a_hFile, data.get(), nSize, &nRead, nullptr) || nRead != nSize) {
+  if (!ReadFile(a_hFile, data.get(), nSize, &nRead, NULL) || nRead != nSize) {
     return SI_FILE;
   }
   return LoadData(data.get(), nRead);
@@ -1589,7 +1589,7 @@ SI_Error CSimpleIniTempl<SI_CHAR, SI_STRLESS, SI_CONVERTER>::LoadData(
                                               : (bytes[1] << 8) | bytes[0]);
     }
     const int nBytes =
-        WideCharToMultiByte(CP_UTF8, 0, wide.get(), nChars, nullptr, 0, nullptr, nullptr);
+        WideCharToMultiByte(CP_UTF8, 0, wide.get(), nChars, NULL, 0, NULL, NULL);
     if (!nBytes) {
       return SI_FAIL;
     }
@@ -1601,7 +1601,7 @@ SI_Error CSimpleIniTempl<SI_CHAR, SI_STRLESS, SI_CONVERTER>::LoadData(
       return SI_NOMEM;
     }
     if (WideCharToMultiByte(CP_UTF8, 0, wide.get(), nChars, utf8.get(), nBytes,
-                            nullptr, nullptr) != nBytes) {
+                            NULL, NULL) != nBytes) {
       return SI_FAIL;
     }
     a_pData = utf8.get();
@@ -1648,19 +1648,19 @@ SI_Error CSimpleIniTempl<SI_CHAR, SI_STRLESS, SI_CONVERTER>::LoadData(
   const static SI_CHAR empty = 0;
   SI_CHAR *pWork = pData;
   const SI_CHAR *pSection = &empty;
-  const SI_CHAR *pItem = nullptr;
-  const SI_CHAR *pVal = nullptr;
-  const SI_CHAR *pComment = nullptr;
+  const SI_CHAR *pItem = NULL;
+  const SI_CHAR *pVal = NULL;
+  const SI_CHAR *pComment = NULL;
 
   // We copy the strings if we are loading data into this class when we
   // already have stored some.
-  bool bCopyStrings = (m_pData != nullptr);
+  bool bCopyStrings = (m_pData != NULL);
 
   // find a file comment if it exists, this is a comment that starts at the
   // beginning of the file and continues until the first blank line.
   SI_Error rc = FindFileComment(pWork, bCopyStrings);
   if (rc < SI_OK) {
-    m_pFileComment = nullptr;
+    m_pFileComment = NULL;
     delete[] pData;
     return rc;
   }
@@ -1672,7 +1672,7 @@ SI_Error CSimpleIniTempl<SI_CHAR, SI_STRLESS, SI_CONVERTER>::LoadData(
       // Earlier incremental updates may already reference copied strings.
       if (!bCopyStrings) {
         m_data.clear();
-        m_pFileComment = nullptr;
+        m_pFileComment = NULL;
         m_nOrder = 0;
       }
       delete[] pData;
@@ -1719,7 +1719,7 @@ SI_Error CSimpleIniTempl<SI_CHAR, SI_STRLESS, SI_CONVERTER>::FindFileComment(
 
   // Load the file comment as multi-line text, this will modify all of
   // the newline characters to be single \n chars
-  if (!LoadMultiLineText(a_pData, m_pFileComment, nullptr, false)) {
+  if (!LoadMultiLineText(a_pData, m_pFileComment, NULL, false)) {
     return SI_OK;
   }
 
@@ -1737,11 +1737,11 @@ template <class SI_CHAR, class SI_STRLESS, class SI_CONVERTER>
 bool CSimpleIniTempl<SI_CHAR, SI_STRLESS, SI_CONVERTER>::FindEntry(
     SI_CHAR *&a_pData, const SI_CHAR *&a_pSection, const SI_CHAR *&a_pKey,
     const SI_CHAR *&a_pVal, const SI_CHAR *&a_pComment) const {
-  a_pComment = nullptr;
-  a_pVal = nullptr;
+  a_pComment = NULL;
+  a_pVal = NULL;
 
   bool bHaveValue = false;
-  SI_CHAR *pTrail = nullptr;
+  SI_CHAR *pTrail = NULL;
   while (*a_pData) {
     // skip spaces and empty lines
     while (*a_pData && IsSpace(*a_pData)) {
@@ -1754,7 +1754,7 @@ bool CSimpleIniTempl<SI_CHAR, SI_STRLESS, SI_CONVERTER>::FindEntry(
     // skip processing of comment lines but keep a pointer to
     // the start of the comment.
     if (IsComment(*a_pData)) {
-      LoadMultiLineText(a_pData, a_pComment, nullptr, true);
+      LoadMultiLineText(a_pData, a_pComment, NULL, true);
       continue;
     }
 
@@ -1792,8 +1792,8 @@ bool CSimpleIniTempl<SI_CHAR, SI_STRLESS, SI_CONVERTER>::FindEntry(
         ++a_pData;
       }
 
-      a_pKey = nullptr;
-      a_pVal = nullptr;
+      a_pKey = NULL;
+      a_pVal = NULL;
       return true;
     }
 
@@ -1873,7 +1873,7 @@ bool CSimpleIniTempl<SI_CHAR, SI_STRLESS, SI_CONVERTER>::FindEntry(
         SkipNewLine(a_pData);
       }
       *pTrail = 0;
-      a_pVal = nullptr;
+      a_pVal = NULL;
     }
 
     // return the standard entry
@@ -2114,7 +2114,7 @@ bool CSimpleIniTempl<SI_CHAR, SI_STRLESS, SI_CONVERTER>::LoadMultiLineText(
 
   // if we didn't find a comment at all then return false
   if (a_pVal == a_pData) {
-    a_pVal = nullptr;
+    a_pVal = NULL;
     return false;
   }
 
@@ -2226,7 +2226,7 @@ SI_Error CSimpleIniTempl<SI_CHAR, SI_STRLESS, SI_CONVERTER>::AddEntry(
   // comment of the first entry
   int nLoadOrder = ++m_nOrder;
   if (iKey != keyval.end() && m_bAllowMultiKey && a_bForceReplace) {
-    const SI_CHAR *pComment = nullptr;
+    const SI_CHAR *pComment = NULL;
     while (iKey != keyval.end() && !IsLess(a_pKey, iKey->first.pItem)) {
       if (iKey->first.nOrder < nLoadOrder) {
         nLoadOrder = iKey->first.nOrder;
@@ -2299,7 +2299,7 @@ SI_Error CSimpleIniTempl<SI_CHAR, SI_STRLESS, SI_CONVERTER>::AddEntry(
       oKey.pComment = a_pComment;
     }
     typename TKeyVal::value_type oEntry(oKey,
-                                        static_cast<const SI_CHAR *>(nullptr));
+                                        static_cast<const SI_CHAR *>(NULL));
     iKey = keyval.insert(oEntry);
   } else {
     DeleteString(iKey->second);
@@ -2361,7 +2361,7 @@ Integer CSimpleIniTempl<SI_CHAR, SI_STRLESS, SI_CONVERTER>::GetIntegerValue(
     const SI_CHAR *a_pSection, const SI_CHAR *a_pKey, Integer a_nDefault,
     bool *a_pHasMultiple, Integer (*a_pParse)(const char *, char **, int)) const {
   // return the default if we don't have a value
-  const SI_CHAR *pszValue = GetValue(a_pSection, a_pKey, nullptr, a_pHasMultiple);
+  const SI_CHAR *pszValue = GetValue(a_pSection, a_pKey, NULL, a_pHasMultiple);
   if (!pszValue || !*pszValue)
     return a_nDefault;
 
@@ -2375,7 +2375,7 @@ Integer CSimpleIniTempl<SI_CHAR, SI_STRLESS, SI_CONVERTER>::GetIntegerValue(
   // handle the value as hex if prefaced with "0x"
   const bool bHex = szValue[0] == '0' && (szValue[1] == 'x' || szValue[1] == 'X');
   const char *pszNumber = szValue + (bHex ? 2 : 0);
-  char *pszSuffix = nullptr;
+  char *pszSuffix = NULL;
   errno = 0;
   const Integer nValue = a_pParse(pszNumber, &pszSuffix, bHex ? 16 : 10);
   if (pszSuffix == pszNumber || !IsNumericSuffix(*pszSuffix) || errno == ERANGE) {
@@ -2444,7 +2444,7 @@ double CSimpleIniTempl<SI_CHAR, SI_STRLESS, SI_CONVERTER>::GetDoubleValue(
     const SI_CHAR *a_pSection, const SI_CHAR *a_pKey, double a_nDefault,
     bool *a_pHasMultiple) const {
   // return the default if we don't have a value
-  const SI_CHAR *pszValue = GetValue(a_pSection, a_pKey, nullptr, a_pHasMultiple);
+  const SI_CHAR *pszValue = GetValue(a_pSection, a_pKey, NULL, a_pHasMultiple);
   if (!pszValue || !*pszValue)
     return a_nDefault;
 
@@ -2501,7 +2501,7 @@ bool CSimpleIniTempl<SI_CHAR, SI_STRLESS, SI_CONVERTER>::GetBoolValue(
     const SI_CHAR *a_pSection, const SI_CHAR *a_pKey, bool a_bDefault,
     bool *a_pHasMultiple) const {
   // return the default if we don't have a value
-  const SI_CHAR *pszValue = GetValue(a_pSection, a_pKey, nullptr, a_pHasMultiple);
+  const SI_CHAR *pszValue = GetValue(a_pSection, a_pKey, NULL, a_pHasMultiple);
   if (!pszValue || !*pszValue)
     return a_bDefault;
 
@@ -2621,7 +2621,7 @@ int CSimpleIniTempl<SI_CHAR, SI_STRLESS, SI_CONVERTER>::GetSectionSize(
 
   // otherwise we need to count them
   int nCount = 0;
-  const SI_CHAR *pLastKey = nullptr;
+  const SI_CHAR *pLastKey = NULL;
   typename TKeyVal::const_iterator iKeyVal = section.begin();
   for (; iKeyVal != section.end(); ++iKeyVal) {
     if (!pLastKey || IsLess(pLastKey, iKeyVal->first.pItem)) {
@@ -2670,7 +2670,7 @@ bool CSimpleIniTempl<SI_CHAR, SI_STRLESS, SI_CONVERTER>::GetAllKeys(
   }
 
   const TKeyVal &section = iSection->second;
-  const SI_CHAR *pLastKey = nullptr;
+  const SI_CHAR *pLastKey = NULL;
   typename TKeyVal::const_iterator iKeyVal = section.begin();
   for (; iKeyVal != section.end(); ++iKeyVal) {
     if (!pLastKey || IsLess(pLastKey, iKeyVal->first.pItem)) {
@@ -2685,7 +2685,7 @@ bool CSimpleIniTempl<SI_CHAR, SI_STRLESS, SI_CONVERTER>::GetAllKeys(
 template <class SI_CHAR, class SI_STRLESS, class SI_CONVERTER>
 SI_Error CSimpleIniTempl<SI_CHAR, SI_STRLESS, SI_CONVERTER>::SaveFile(
     const char *a_pszFile, bool a_bAddSignature) const {
-  FILE *fp = nullptr;
+  FILE *fp = NULL;
 #if __STDC_WANT_SECURE_LIB__ && !_WIN32_WCE
   fopen_s(&fp, a_pszFile, "wb");
 #else  // !__STDC_WANT_SECURE_LIB__
@@ -2707,15 +2707,15 @@ SI_Error CSimpleIniTempl<SI_CHAR, SI_STRLESS, SI_CONVERTER>::SaveFile(
     return SI_FILE;
   }
   HANDLE hFile = CreateFileW(a_pwszFile, GENERIC_READ | GENERIC_WRITE,
-                             FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
-                             OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+                             FILE_SHARE_READ | FILE_SHARE_WRITE, NULL,
+                             OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
   if (hFile == INVALID_HANDLE_VALUE) {
     return SI_FILE;
   }
   const std::unique_ptr<void, decltype(&CloseHandle)> file(hFile, CloseHandle);
   return SaveFile(file.get(), a_bAddSignature);
 #else  // !_WIN32 (therefore SI_CONVERT_ICU)
-  char *szFile = nullptr;
+  char *szFile = NULL;
   SI_Error rcPath = SI_Internal::UCharPathToUtf8(a_pwszFile, szFile);
   if (rcPath < SI_OK) {
     return rcPath;
@@ -2738,13 +2738,13 @@ SI_Error CSimpleIniTempl<SI_CHAR, SI_STRLESS, SI_CONVERTER>::SaveFile(
     return rc;
   }
   if (data.size() > SI_MAX_FILE_SIZE ||
-      !SetFilePointerEx(a_hFile, {}, nullptr, FILE_BEGIN)) {
+      !SetFilePointerEx(a_hFile, {}, NULL, FILE_BEGIN)) {
     return SI_FILE;
   }
   const DWORD nSize = static_cast<DWORD>(data.size());
   DWORD nWritten = 0;
   if (nSize &&
-      (!WriteFile(a_hFile, data.data(), nSize, &nWritten, nullptr) ||
+      (!WriteFile(a_hFile, data.data(), nSize, &nWritten, NULL) ||
        nWritten != nSize)) {
     return SI_FILE;
   }
@@ -2947,7 +2947,7 @@ bool CSimpleIniTempl<SI_CHAR, SI_STRLESS, SI_CONVERTER>::OutputMultiLineText(
 template <class SI_CHAR, class SI_STRLESS, class SI_CONVERTER>
 bool CSimpleIniTempl<SI_CHAR, SI_STRLESS, SI_CONVERTER>::Delete(
     const SI_CHAR *a_pSection, const SI_CHAR *a_pKey, bool a_bRemoveEmpty) {
-  return DeleteValue(a_pSection, a_pKey, nullptr, a_bRemoveEmpty);
+  return DeleteValue(a_pSection, a_pKey, NULL, a_bRemoveEmpty);
 }
 
 template <class SI_CHAR, class SI_STRLESS, class SI_CONVERTER>
@@ -2978,7 +2978,7 @@ bool CSimpleIniTempl<SI_CHAR, SI_STRLESS, SI_CONVERTER>::DeleteValue(
     do {
       iDelete = iKeyVal++;
 
-      if (a_pValue == nullptr || (isLess(a_pValue, iDelete->second) == false &&
+      if (a_pValue == NULL || (isLess(a_pValue, iDelete->second) == false &&
                                isLess(iDelete->second, a_pValue) == false)) {
         DeleteString(iDelete->first.pItem);
         DeleteString(iDelete->first.pComment);
@@ -3409,13 +3409,13 @@ public:
     // get the required buffer size
 #if defined(_MSC_VER)
     size_t uBufSiz;
-    errno_t e = mbstowcs_s(&uBufSiz, nullptr, 0, a_pInputData, a_uInputDataLen);
+    errno_t e = mbstowcs_s(&uBufSiz, NULL, 0, a_pInputData, a_uInputDataLen);
     return (e == 0) ? uBufSiz : (size_t)-1;
 #elif !defined(SI_NO_MBSTOWCS_NULL)
     // mbstowcs requires a_pInputData to be NUL-terminated at or after
     // a_pInputData + a_uInputDataLen. A length-only buffer without a
     // trailing NUL may read past the supplied range.
-    return mbstowcs(nullptr, a_pInputData, a_uInputDataLen);
+    return mbstowcs(NULL, a_pInputData, a_uInputDataLen);
 #else
     // fall back processing for platforms that don't support a NULL dest to mbstowcs
     // worst case scenario is 1:1, this will be a sufficient buffer size
@@ -3493,13 +3493,13 @@ public:
     } else {
 #if defined(_MSC_VER)
       size_t uLen = 0;
-      errno_t e = wcstombs_s(&uLen, nullptr, 0, a_pInputData, 0);
+      errno_t e = wcstombs_s(&uLen, NULL, 0, a_pInputData, 0);
       if (e != 0) {
         return (size_t)-1;
       }
       return uLen + 1; // include NULL terminator
 #else
-      size_t uLen = wcstombs(nullptr, a_pInputData, 0);
+      size_t uLen = wcstombs(NULL, a_pInputData, 0);
       if (uLen == (size_t)(-1)) {
         return uLen;
       }
@@ -3582,18 +3582,18 @@ template <class SI_CHAR> class SI_ConvertW {
   UConverter *m_pConverter;
 
 protected:
-  SI_ConvertW() : m_pEncoding(nullptr), m_pConverter(nullptr) {}
+  SI_ConvertW() : m_pEncoding(NULL), m_pConverter(NULL) {}
 
 public:
-  SI_ConvertW(bool a_bStoreIsUtf8) : m_pConverter(nullptr) {
-    m_pEncoding = a_bStoreIsUtf8 ? "UTF-8" : nullptr;
+  SI_ConvertW(bool a_bStoreIsUtf8) : m_pConverter(NULL) {
+    m_pEncoding = a_bStoreIsUtf8 ? "UTF-8" : NULL;
   }
 
   /* copy and assignment */
   SI_ConvertW(const SI_ConvertW &rhs) { operator=(rhs); }
   SI_ConvertW &operator=(const SI_ConvertW &rhs) {
     m_pEncoding = rhs.m_pEncoding;
-    m_pConverter = nullptr;
+    m_pConverter = NULL;
     return *this;
   }
   ~SI_ConvertW() {
@@ -3628,7 +3628,7 @@ public:
     }
 
     nError = U_ZERO_ERROR;
-    int32_t nLen = ucnv_toUChars(m_pConverter, nullptr, 0, a_pInputData,
+    int32_t nLen = ucnv_toUChars(m_pConverter, NULL, 0, a_pInputData,
                                  (int32_t)a_uInputDataLen, &nError);
     if (U_FAILURE(nError) && nError != U_BUFFER_OVERFLOW_ERROR) {
       return (size_t)-1;
@@ -3695,7 +3695,7 @@ public:
 
     nError = U_ZERO_ERROR;
     int32_t nLen =
-        ucnv_fromUChars(m_pConverter, nullptr, 0, a_pInputData, -1, &nError);
+        ucnv_fromUChars(m_pConverter, NULL, 0, a_pInputData, -1, &nError);
     if (U_FAILURE(nError) && nError != U_BUFFER_OVERFLOW_ERROR) {
       return (size_t)-1;
     }

@@ -258,7 +258,7 @@ HRESULT SetWindowAppUserModelID(HWND hwnd, PCWSTR AppID, PCWSTR DisplayName)
     }
 
     IPropertyStore* pps = nullptr;
-    HRESULT hr = SHGetPropertyStoreForWindow(hwnd, IID_IPropertyStore, (void**)&pps);
+    HRESULT hr = SHGetPropertyStoreForWindow(hwnd, IID_IPropertyStore, reinterpret_cast<void**>(&pps));
     if (SUCCEEDED(hr)) {
         // without relaunch info, the taskbar cannot start a new instance (Shift+Click) for an explicit AppID
         DWORD argumentError = ERROR_SUCCESS;
@@ -292,7 +292,7 @@ HRESULT SetWindowAppUserModelID(HWND hwnd, PCWSTR AppID, PCWSTR DisplayName)
 HRESULT ClearWindowAppUserModelID(HWND hwnd)
 {
     IPropertyStore* pps = nullptr;
-    HRESULT hr = SHGetPropertyStoreForWindow(hwnd, IID_IPropertyStore, (void**)&pps);
+    HRESULT hr = SHGetPropertyStoreForWindow(hwnd, IID_IPropertyStore, reinterpret_cast<void**>(&pps));
     if (SUCCEEDED(hr)) {
         PROPVARIANT pv;
         PropVariantInit(&pv); // VT_EMPTY removes the property
@@ -324,7 +324,7 @@ static HRESULT _GetAppIDFromStore(IPropertyStore* pps, LPWSTR AppID, size_t cchA
 HRESULT GetWindowAppUserModelID(HWND hwnd, LPWSTR AppID, size_t cchAppID)
 {
     IPropertyStore* pps = nullptr;
-    HRESULT hr = SHGetPropertyStoreForWindow(hwnd, IID_IPropertyStore, (void**)&pps);
+    HRESULT hr = SHGetPropertyStoreForWindow(hwnd, IID_IPropertyStore, reinterpret_cast<void**>(&pps));
     if (SUCCEEDED(hr)) {
         hr = _GetAppIDFromStore(pps, AppID, cchAppID);
         pps->Release();
@@ -346,7 +346,7 @@ HRESULT GetLaunchLinkAppUserModelID(LPWSTR AppID, size_t cchAppID)
         return E_FAIL;
     }
     IPropertyStore* pps = nullptr;
-    HRESULT hr = SHGetPropertyStoreFromParsingName(si.lpTitle, nullptr, GPS_DEFAULT, IID_IPropertyStore, (void**)&pps);
+    HRESULT hr = SHGetPropertyStoreFromParsingName(si.lpTitle, nullptr, GPS_DEFAULT, IID_IPropertyStore, reinterpret_cast<void**>(&pps));
     if (SUCCEEDED(hr)) {
         hr = _GetAppIDFromStore(pps, AppID, cchAppID);
         pps->Release();
@@ -597,7 +597,7 @@ bool IsRunAsAdmin()
         pAdministratorsGroup = nullptr;
     }
 
-    return (bool)fIsRunAsAdmin;
+    return static_cast<bool>(fIsRunAsAdmin);
 }
 
 #if defined(BACKGROUND_WORKER)
@@ -681,7 +681,7 @@ bool BitmapMergeAlpha(HBITMAP hbmp,COLORREF crDest)
                         prgba[x].rgbBlue = ((prgba[x].rgbBlue * alpha) + (GetBValue(crDest) * (255 - alpha))) >> 8;
                         prgba[x].rgbReserved = 0xFF;
                     }
-                    prgba = (RGBQUAD*)((LPBYTE)prgba + bmp.bmWidthBytes);
+                    prgba = reinterpret_cast<RGBQUAD*>(reinterpret_cast<LPBYTE>(prgba) + bmp.bmWidthBytes);
                 }
                 return true;
             }
@@ -709,7 +709,7 @@ bool BitmapAlphaBlend(HBITMAP hbmp,COLORREF crDest,BYTE alpha)
                         prgba[x].rgbGreen = ((prgba[x].rgbGreen * alpha) + (GetGValue(crDest) * (255 - alpha))) >> 8;
                         prgba[x].rgbBlue = ((prgba[x].rgbBlue * alpha) + (GetBValue(crDest) * (255 - alpha))) >> 8;
                     }
-                    prgba = (RGBQUAD*)((LPBYTE)prgba + bmp.bmWidthBytes);
+                    prgba = reinterpret_cast<RGBQUAD*>(reinterpret_cast<LPBYTE>(prgba) + bmp.bmWidthBytes);
                 }
                 return true;
             }
@@ -734,9 +734,9 @@ bool BitmapGrayScale(HBITMAP hbmp)
                 for (int y = 0; y < bmp.bmHeight; y++) {
                     for (int x = 0; x < bmp.bmWidth; x++) {
                         prgba[x].rgbRed = prgba[x].rgbGreen = prgba[x].rgbBlue =
-                                (((BYTE)((prgba[x].rgbRed * 38 + prgba[x].rgbGreen * 75 + prgba[x].rgbBlue * 15) >> 7) * 0x80) + (0xD0 * (255 - 0x80))) >> 8;
+                                ((static_cast<BYTE>((prgba[x].rgbRed * 38 + prgba[x].rgbGreen * 75 + prgba[x].rgbBlue * 15) >> 7) * 0x80) + (0xD0 * (255 - 0x80))) >> 8;
                     }
-                    prgba = (RGBQUAD*)((LPBYTE)prgba + bmp.bmWidthBytes);
+                    prgba = reinterpret_cast<RGBQUAD*>(reinterpret_cast<LPBYTE>(prgba) + bmp.bmWidthBytes);
                 }
                 return true;
             }
@@ -774,7 +774,7 @@ static int CALLBACK EnumFontFamExProcFound(CONST LOGFONT *plf, CONST TEXTMETRIC 
     UNREFERENCED_PARAMETER(plf);
     UNREFERENCED_PARAMETER(ptm);
     UNREFERENCED_PARAMETER(FontType);
-    *((bool*)lParam) = true;
+    *(reinterpret_cast<bool*>(lParam)) = true;
     return 0; // stop further enumerating
 }
 
@@ -789,7 +789,7 @@ bool IsFontAvailable(LPCWSTR lpszFontName) {
     lf.lfCharSet = DEFAULT_CHARSET;
 
     HDC hDC = GetDC(nullptr);
-    EnumFontFamiliesEx(hDC, &lf, EnumFontFamExProcFound, (LPARAM)&fFound, 0);
+    EnumFontFamiliesEx(hDC, &lf, EnumFontFamExProcFound, reinterpret_cast<LPARAM>(&fFound), 0);
     ReleaseDC(nullptr, hDC);
 
     return fFound;
@@ -806,8 +806,8 @@ static LPNONCLIENTMETRICSA _GetNonClientMetricsA(bool bForceRefresh)
     if (!ncm.cbSize || bForceRefresh) {
         size_t const cbSize = sizeof(NONCLIENTMETRICSA);
         ZeroMemory(&ncm, cbSize);
-        ncm.cbSize = (UINT)cbSize;
-        SystemParametersInfoA(SPI_GETNONCLIENTMETRICS, (UINT)cbSize, &ncm, 0);
+        ncm.cbSize = static_cast<UINT>(cbSize);
+        SystemParametersInfoA(SPI_GETNONCLIENTMETRICS, static_cast<UINT>(cbSize), &ncm, 0);
     }
     return &ncm;
 }
@@ -895,7 +895,7 @@ DWORD CheckMenuCommand(HMENU hmenu, UINT uId, bool checked)
 {
     UINT const  flags = checked ? MF_CHECKED : MF_UNCHECKED;
     DWORD const previous = CheckMenuItem(hmenu, uId, MF_BYCOMMAND | flags);
-    if (previous != (DWORD)-1) {
+    if (previous != static_cast<DWORD>(-1)) {
         _SetMenuCommandState(hmenu, uId, flags, true);
     }
     return previous;
@@ -911,7 +911,7 @@ bool IsCmdEnabled(HWND hwnd, UINT uId)
     if (!hmenu && (hwnd == Globals.hwndMain)) {
         hmenu = Globals.hMainMenu;
     }
-    SendMessage(hwnd, WM_INITMENU, (WPARAM)hmenu, 0);
+    SendMessage(hwnd, WM_INITMENU, reinterpret_cast<WPARAM>(hmenu), 0);
     UINT const ustate = GetMenuState(hmenu, uId, MF_BYCOMMAND);
     return ((ustate == 0xFFFFFFFF) ? true : (!(ustate & (MF_GRAYED | MF_DISABLED))));
 }
@@ -928,10 +928,10 @@ bool ReadFileXL(HANDLE hFile, char* const lpBuffer, const size_t nNumberOfBytesT
     size_t bytesLeft = nNumberOfBytesToRead;
     bool bReadOk = false;
     do {
-        DWORD const chunk_size = (bytesLeft < (size_t)DWORD_MAX) ? (DWORD)bytesLeft : DWORD_MAX - 1UL;
+        DWORD const chunk_size = (bytesLeft < static_cast<size_t>(DWORD_MAX)) ? static_cast<DWORD>(bytesLeft) : DWORD_MAX - 1UL;
         bReadOk = ReadFile(hFile, &lpBuffer[bytesRead], chunk_size, &dwRead, nullptr);
-        bytesRead += (size_t)dwRead;
-        bytesLeft -= (size_t)dwRead;
+        bytesRead += static_cast<size_t>(dwRead);
+        bytesLeft -= static_cast<size_t>(dwRead);
     } while (bReadOk && ((dwRead != 0) && (bytesLeft > 0)));
 
     *lpNumberOfBytesRead = bytesRead;
@@ -949,11 +949,11 @@ bool WriteFileXL(HANDLE hFile, const char* const lpBuffer, const size_t nNumberO
     size_t bytesLeft = nNumberOfBytesToWrite;
     bool bWriteOk = false;
     do {
-        DWORD const chunk_size = (bytesLeft < (size_t)DWORD_MAX) ? (DWORD)bytesLeft : DWORD_MAX - 1UL;
+        DWORD const chunk_size = (bytesLeft < static_cast<size_t>(DWORD_MAX)) ? static_cast<DWORD>(bytesLeft) : DWORD_MAX - 1UL;
 
         bWriteOk = WriteFile(hFile, &lpBuffer[bytesWritten], chunk_size, &dwWritten, nullptr);
-        bytesWritten += (size_t)dwWritten;
-        bytesLeft -= (size_t)dwWritten;
+        bytesWritten += static_cast<size_t>(dwWritten);
+        bytesLeft -= static_cast<size_t>(dwWritten);
     } while (bWriteOk && ((dwWritten != 0) && (bytesLeft > 0)));
 
     FlushFileBuffers(hFile);
@@ -1026,17 +1026,17 @@ bool StrTrimUTF8(LPSTR psz, LPCSTR pszTrimChars)
     size_t const orgLen = StringCchLenA(psz, 0);
 
     LPSTR start = psz;
-    while (*start && ((unsigned char)*start < 0x80) && StrChrA(pszTrimChars, *start)) {
+    while (*start && (static_cast<unsigned char>(*start) < 0x80) && StrChrA(pszTrimChars, *start)) {
         ++start;
     }
 
     LPSTR end = start + StringCchLenA(start, 0);
-    while ((end > start) && ((unsigned char)end[-1] < 0x80) && StrChrA(pszTrimChars, end[-1])) {
+    while ((end > start) && (static_cast<unsigned char>(end[-1]) < 0x80) && StrChrA(pszTrimChars, end[-1])) {
         --end;
     }
     *end = '\0';
 
-    size_t const newLen = (size_t)(end - start);
+    size_t const newLen = static_cast<size_t>(end - start);
     if (start != psz) {
         MoveMemory(psz, start, newLen + 1);
     }
@@ -1063,21 +1063,21 @@ char* StrStrIA_UTF8(const char* pszSource, const char* pszSub)
         return nullptr;
     }
     if (!*pszSub) {
-        return (char*)pszSource;
+        return const_cast<char*>(pszSource);
     }
     for (const char* s = pszSource; *s; ++s) {
         const char* a = s;
         const char* b = pszSub;
         while (*a && *b) {
-            unsigned char ca = (unsigned char)*a;
-            unsigned char cb = (unsigned char)*b;
+            unsigned char ca = static_cast<unsigned char>(*a);
+            unsigned char cb = static_cast<unsigned char>(*b);
             if ((ca >= 'A') && (ca <= 'Z')) { ca += 32; }
             if ((cb >= 'A') && (cb <= 'Z')) { cb += 32; }
             if (ca != cb) { break; }
             ++a; ++b;
         }
         if (!*b) {
-            return (char*)s;
+            return const_cast<char*>(s);
         }
     }
     return nullptr;
@@ -1533,13 +1533,13 @@ bool ExtractSelectionOrTokenAtCaret(std::wstring& token)
             InfoBoxLastError(L"ExtractSelectionOrTokenAtCaret", ERROR_INVALID_DATA);
             return false;
         }
-        int const wlen = MultiByteToWideChar(Encoding_SciCP, 0, pszRange, (int)length, nullptr, 0);
+        int const wlen = MultiByteToWideChar(Encoding_SciCP, 0, pszRange, static_cast<int>(length), nullptr, 0);
         if (wlen <= 0) {
             InfoBoxLastError(L"ExtractSelectionOrTokenAtCaret", GetLastError());
             return false;
         }
-        token.resize((size_t)wlen);
-        int const written = MultiByteToWideChar(Encoding_SciCP, 0, pszRange, (int)length, token.data(), wlen);
+        token.resize(static_cast<size_t>(wlen));
+        int const written = MultiByteToWideChar(Encoding_SciCP, 0, pszRange, static_cast<int>(length), token.data(), wlen);
         if (written != wlen) {
             DWORD const error = written ? ERROR_INVALID_DATA : GetLastError();
             token.clear();
@@ -1695,7 +1695,7 @@ size_t FormatNumberStr(LPWSTR lpNumberStr, size_t cch, int fixedWidth)
         return StringCchLen(lpNumberStr,0);
     }
 
-    if ((int)StringCchLen(lpNumberStr,0) > iPlace[0]) {
+    if (static_cast<int>(StringCchLen(lpNumberStr,0)) > iPlace[0]) {
 
         WCHAR* ch = StrEnd(lpNumberStr,0);
 
@@ -1753,7 +1753,7 @@ UINT CodePageFromCharSet(const UINT uCharSet)
     } else {
         CHARSETINFO ci;
         ZeroMemory(&ci, sizeof(CHARSETINFO));
-        if (TranslateCharsetInfo((DWORD*)(UINT_PTR)uCharSet, &ci, TCI_SRCCHARSET)) {
+        if (TranslateCharsetInfo(reinterpret_cast<DWORD*>(static_cast<UINT_PTR>(uCharSet)), &ci, TCI_SRCCHARSET)) {
             return(ci.ciACP);
         }
     }
@@ -1821,30 +1821,30 @@ size_t UnSlashA(LPSTR pchInOut, UINT cpEdit)
                 hex = GetHexDigitA(*(s + 1));
                 if (hex >= 0) {
                     ++s;
-                    val[0] = (WCHAR)hex;
+                    val[0] = static_cast<WCHAR>(hex);
                     hex = GetHexDigitA(*(s + 1));
                     if (hex >= 0) {
                         ++s;
                         val[0] *= 16;
-                        val[0] += (WCHAR)hex;
+                        val[0] += static_cast<WCHAR>(hex);
                         if (!bShort) {
                             hex = GetHexDigitA(*(s + 1));
                             if (hex >= 0) {
                                 ++s;
                                 val[0] *= 16;
-                                val[0] += (WCHAR)hex;
+                                val[0] += static_cast<WCHAR>(hex);
                                 hex = GetHexDigitA(*(s + 1));
                                 if (hex >= 0) {
                                     ++s;
                                     val[0] *= 16;
-                                    val[0] += (WCHAR)hex;
+                                    val[0] += static_cast<WCHAR>(hex);
                                 }
                             }
                         }
                     }
                     if (val[0]) {
                         val[1] = 0;
-                        WideCharToMultiByte(cpEdit, 0, val, -1, ch, (int)COUNTOF(ch), nullptr, nullptr);
+                        WideCharToMultiByte(cpEdit, 0, val, -1, ch, static_cast<int>(COUNTOF(ch)), nullptr, nullptr);
                         *o = *pch++;
                         while (*pch) {
                             *++o = *pch++;
@@ -1869,7 +1869,7 @@ size_t UnSlashA(LPSTR pchInOut, UINT cpEdit)
         }
     }
     *o = '\0';
-    return (size_t)((ptrdiff_t)(o - sStart));
+    return static_cast<size_t>(static_cast<ptrdiff_t>(o - sStart));
 }
 
 
@@ -1912,33 +1912,33 @@ size_t UnSlashW(LPWSTR pchInOut, UINT cpEdit)
                 hex = GetHexDigitW(*(s + 1));
                 if (hex >= 0) {
                     ++s;
-                    val[0] = (WCHAR)hex;
+                    val[0] = static_cast<WCHAR>(hex);
                     hex = GetHexDigitW(*(s + 1));
                     if (hex >= 0) {
                         ++s;
                         val[0] *= 16;
-                        val[0] += (WCHAR)hex;
+                        val[0] += static_cast<WCHAR>(hex);
                         if (!bShort) {
                             hex = GetHexDigitW(*(s + 1));
                             if (hex >= 0) {
                                 ++s;
                                 val[0] *= 16;
-                                val[0] += (WCHAR)hex;
+                                val[0] += static_cast<WCHAR>(hex);
                                 hex = GetHexDigitW(*(s + 1));
                                 if (hex >= 0) {
                                     ++s;
                                     val[0] *= 16;
-                                    val[0] += (WCHAR)hex;
+                                    val[0] += static_cast<WCHAR>(hex);
                                 }
                             }
                         }
                     }
                     if (val[0]) {
                         val[1] = L'\0';
-                        WideCharToMultiByte(cpEdit, 0, val, -1, ch, (int)COUNTOF(ch), nullptr, nullptr);
+                        WideCharToMultiByte(cpEdit, 0, val, -1, ch, static_cast<int>(COUNTOF(ch)), nullptr, nullptr);
                         *o = *pch++;
                         while (*pch) {
-                            *++o = (WCHAR)*pch++;
+                            *++o = static_cast<WCHAR>(*pch++);
                         }
                     } else {
                         --o;
@@ -1960,7 +1960,7 @@ size_t UnSlashW(LPWSTR pchInOut, UINT cpEdit)
         }
     }
     *o = L'\0';
-    return (size_t)((ptrdiff_t)(o - sStart));
+    return static_cast<size_t>(static_cast<ptrdiff_t>(o - sStart));
 }
 
 
@@ -2068,7 +2068,7 @@ size_t UnSlashCtrlW(LPWSTR pchInOut)
         }
     }
     *o = L'\0';
-    return (size_t)((ptrdiff_t)(o - sStart));
+    return static_cast<size_t>(static_cast<ptrdiff_t>(o - sStart));
 }
 //=============================================================================
 
@@ -2096,7 +2096,7 @@ size_t UnSlashCharW(LPWSTR pchInOut, WCHAR wch)
         }
     }
     *o = L'\0';
-    return (size_t)((ptrdiff_t)(o - sStart));
+    return static_cast<size_t>(static_cast<ptrdiff_t>(o - sStart));
 }
 
 
@@ -2179,7 +2179,7 @@ int Hex2Char(char* ch, int cnt)
             } else {
                 ci = *p++;
             }
-            wch[cch++] = (WCHAR)ci;
+            wch[cch++] = static_cast<WCHAR>(ci);
             if (ci == 0) {
                 break;
             }
@@ -2344,7 +2344,7 @@ int ReadStrgsFromCSV(LPCWSTR wchCSVStrg, prefix_t sMatrix[], int iCount, int iLe
     // fill default
     for (int i = 0; i < iCount; ++i) {
         if (sDefault && *sDefault) {
-            StringCchCopyW(sMatrix[i], (size_t)iLen, sDefault);
+            StringCchCopyW(sMatrix[i], static_cast<size_t>(iLen), sDefault);
         } else {
             sMatrix[i][0] = L'\0';
         }
@@ -2359,7 +2359,7 @@ int ReadStrgsFromCSV(LPCWSTR wchCSVStrg, prefix_t sMatrix[], int iCount, int iLe
         }
         if (n < iCount) {
             if (*p != L',') {
-                StringCchCopyW(sMatrix[n], (size_t)iLen, p);
+                StringCchCopyW(sMatrix[n], static_cast<size_t>(iLen), p);
             } else {
                 sMatrix[n][0] = L'\0';
             }
@@ -2405,7 +2405,7 @@ size_t ReadVectorFromString(LPCWSTR wchStrg, int iVector[], size_t iCount, int i
         p = StrStr(wchTmpBuff, L"  ");  // next
     }
     // separate values
-    int const len = (int)StringCchLen(wchTmpBuff, COUNTOF(wchTmpBuff));
+    int const len = static_cast<int>(StringCchLen(wchTmpBuff, COUNTOF(wchTmpBuff)));
     for (int i = 0; i < len; ++i) {
         if (wchTmpBuff[i] == L' ') {
             wchTmpBuff[i] = L'\0';
@@ -2441,11 +2441,11 @@ size_t ReadVectorFromString(LPCWSTR wchStrg, int iVector[], size_t iCount, int i
 size_t NormalizeColumnVector(LPSTR chStrg_in, LPWSTR wchStrg_out, size_t iCount)
 {
     if (chStrg_in) {
-        MultiByteToWideChar(CP_UTF8, 0, chStrg_in, -1, wchStrg_out, (int)iCount);
+        MultiByteToWideChar(CP_UTF8, 0, chStrg_in, -1, wchStrg_out, static_cast<int>(iCount));
     }
     StrTrim(wchStrg_out, L"\"'");
 
-    int* const intVector = (int*)AllocMem(iCount * sizeof(int), HEAP_ZERO_MEMORY);
+    int* const intVector = static_cast<int*>(AllocMem(iCount * sizeof(int), HEAP_ZERO_MEMORY));
     if (intVector) {
         size_t const cnt = ReadVectorFromString(wchStrg_out, intVector, iCount, 0, LONG_LINES_MARKER_LIMIT, 0, true);
         WCHAR col[32];
@@ -2615,14 +2615,14 @@ void FatalTerminateHandler() noexcept
     if (MessageBoxW(nullptr, text, L"Notepad3", MB_YESNO | type) == IDYES) {
         WCHAR path[FATAL_RECOVERY_PATH_CCH] = { L'\0' };
         DWORD_PTR error = ERROR_TIMEOUT;
-        if (!_FatalRecoveryRequest(FATAL_RECOVERY_WRITE, (LPARAM)path, &error)) {
+        if (!_FatalRecoveryRequest(FATAL_RECOVERY_WRITE, reinterpret_cast<LPARAM>(path), &error)) {
             error = ERROR_TIMEOUT;
         }
         if (error == ERROR_SUCCESS) {
             StringCchPrintfW(text, COUNTOF(text), L"%s\n\nThe recovery copy is:\n%s", reason, path);
         } else {
             StringCchPrintfW(text, COUNTOF(text), L"%s\n\nWriting the recovery copy failed (error %lu); unsaved changes are lost.",
-                             reason, (unsigned long)error);
+                             reason, static_cast<unsigned long>(error));
         }
         MessageBoxW(nullptr, text, L"Notepad3", MB_OK | type);
     }

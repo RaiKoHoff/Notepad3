@@ -202,7 +202,7 @@ inline DocPosU clamppu(DocPosU x, DocPosU lower, DocPosU upper) {
 
 inline DocLn d2ln(const double d)
 {
-    return (DocLn)llround(d);
+    return static_cast<DocLn>(llround(d));
 }
 
 // Like d2ln(), but safe for any double: NaN -> 0, out-of-range / Inf -> +/- 9.2233720368547748e18
@@ -215,11 +215,11 @@ inline DocLn d2lnc(const double d)
 
 inline int f2int(const float f)
 {
-    return (int)lroundf(f);
+    return static_cast<int>(lroundf(f));
 }
 
 inline float Round10th(const float f) {
-    return (float)f2int(f * 10.0f) / 10;
+    return static_cast<float>(f2int(f * 10.0f)) / 10;
 }
 
 inline bool HasNonZeroFraction(const float f) {
@@ -248,14 +248,14 @@ inline DWORD GetNumberOfProcessors()
 inline bool Str2Int(LPCWSTR str, int* value)
 {
     LPWSTR end;
-    *value = (int)wcstol(str, &end, 10);
+    *value = static_cast<int>(wcstol(str, &end, 10));
     return (str != end);
 }
 
 inline bool Str2Float(LPCWSTR str, float* value)
 {
     LPWSTR end;
-    *value = (float)wcstod(str, &end);
+    *value = static_cast<float>(wcstod(str, &end));
     return (str != end);
 }
 
@@ -293,7 +293,7 @@ inline COLORREF ContrastColor(const COLORREF rgb, const float factor)
 
 
 inline void ColorToHtmlCode(COLORREF rgb, LPWSTR strg, size_t count) {
-    StringCchPrintf(strg, count, L"#%02X%02X%02X", (int)GetRValue(rgb), (int)GetGValue(rgb), (int)GetBValue(rgb));
+    StringCchPrintf(strg, count, L"#%02X%02X%02X", static_cast<int>(GetRValue(rgb)), static_cast<int>(GetGValue(rgb)), static_cast<int>(GetBValue(rgb)));
 }
 
 // ----------------------------------------------------------------------------
@@ -355,7 +355,7 @@ inline int SetModeBtnFaceColor(const HDC hdc, const bool bDarkMode)
 inline COLORREF GetModeBkColor(const bool bDarkMode)
 {
 #ifdef D_NP3_WIN10_DARK_MODE
-    return bDarkMode ? NP3_DARK_BKG_COLOR : (COLORREF)GetSysColor(COLOR_WINDOW);
+    return bDarkMode ? NP3_DARK_BKG_COLOR : static_cast<COLORREF>(GetSysColor(COLOR_WINDOW));
 #else
     UNREFERENCED_PARAMETER(bDarkMode);
     return (COLORREF)GetSysColor(COLOR_WINDOW);
@@ -365,7 +365,7 @@ inline COLORREF GetModeBkColor(const bool bDarkMode)
 inline COLORREF GetModeBtnfaceColor(const bool bDarkMode)
 {
 #ifdef D_NP3_WIN10_DARK_MODE
-    return bDarkMode ? NP3_DARK_BUTTON_COLOR : (COLORREF)GetSysColor(COLOR_BTNFACE);
+    return bDarkMode ? NP3_DARK_BUTTON_COLOR : static_cast<COLORREF>(GetSysColor(COLOR_BTNFACE));
 #else
     UNREFERENCED_PARAMETER(bDarkMode);
     return (COLORREF)GetSysColor(COLOR_BTNFACE);
@@ -377,7 +377,7 @@ inline int SetModeTextColor(const HDC hdc, const bool bDarkMode)
 {
 #ifdef D_NP3_WIN10_DARK_MODE
     //return SetTextColor(hdc, bDarkMode ? Settings2.DarkModeTxtColor : GetSysColor(COLOR_WINDOWTEXT));
-    return SetTextColor(hdc, bDarkMode ? ContrastColor(NP3_DARK_TEXT_COLOR, ((float)NP3_DARK_CONTRAST / 100.0f)) : GetSysColor(COLOR_WINDOWTEXT));
+    return SetTextColor(hdc, bDarkMode ? ContrastColor(NP3_DARK_TEXT_COLOR, (static_cast<float>(NP3_DARK_CONTRAST) / 100.0f)) : GetSysColor(COLOR_WINDOWTEXT));
 #else
     UNREFERENCED_PARAMETER(bDarkMode);
     return SetTextColor(hdc, GetSysColor(COLOR_WINDOWTEXT));
@@ -388,7 +388,7 @@ inline COLORREF GetModeTextColor(const bool bDarkMode)
 {
 #ifdef D_NP3_WIN10_DARK_MODE
     //return bDarkMode ? Settings2.DarkModeTxtColor : (COLORREF)GetSysColor(COLOR_WINDOWTEXT);
-    return bDarkMode ? ContrastColor(NP3_DARK_TEXT_COLOR, ((float)NP3_DARK_CONTRAST / 100.0f)) : (COLORREF)GetSysColor(COLOR_WINDOWTEXT);
+    return bDarkMode ? ContrastColor(NP3_DARK_TEXT_COLOR, (static_cast<float>(NP3_DARK_CONTRAST) / 100.0f)) : static_cast<COLORREF>(GetSysColor(COLOR_WINDOWTEXT));
 #else
     UNREFERENCED_PARAMETER(bDarkMode);
     return (COLORREF)GetSysColor(COLOR_WINDOWTEXT);
@@ -404,7 +404,7 @@ inline INT_PTR SetDarkModeCtlColors(const HDC hdc, const bool bDarkMode)
         SetBkColor(hdc, NP3_DARK_BKG_COLOR);
         SetTextColor(hdc, NP3_DARK_TEXT_COLOR);
     }
-    return (INT_PTR)(bDarkMode ? Globals.hbrDarkModeBkgBrush : FALSE);
+    return reinterpret_cast<INT_PTR>(bDarkMode ? Globals.hbrDarkModeBkgBrush : FALSE);
 }
 
 #endif
@@ -553,7 +553,7 @@ inline bool TrimSpcW(LPWSTR lpString)
     if (!lpString || !*lpString) {
         return false;
     }
-    return (bool)StrTrim(lpString, L" \t\v");
+    return static_cast<bool>(StrTrim(lpString, L" \t\v"));
 };
 
 #if (defined(UNICODE) || defined(_UNICODE))
@@ -610,8 +610,8 @@ inline ptrdiff_t WideCharToMultiByteEx(
     UINT CodePage, DWORD dwFlags, LPCWCH lpWideCharStr, ptrdiff_t cchWideChar,
     LPSTR lpMultiByteStr, ptrdiff_t cbMultiByte, LPCCH lpDefaultChar, LPBOOL lpUsedDefaultChar)
 {
-    return (ptrdiff_t)WideCharToMultiByte(CodePage, dwFlags, lpWideCharStr, (int)cchWideChar,
-                                          lpMultiByteStr, (int)cbMultiByte, lpDefaultChar, lpUsedDefaultChar);
+    return static_cast<ptrdiff_t>(WideCharToMultiByte(CodePage, dwFlags, lpWideCharStr, static_cast<int>(cchWideChar),
+                                          lpMultiByteStr, static_cast<int>(cbMultiByte), lpDefaultChar, lpUsedDefaultChar));
 }
 
 #endif
@@ -627,8 +627,8 @@ inline ptrdiff_t MultiByteToWideCharEx(
     UINT CodePage, DWORD dwFlags, LPCCH lpMultiByteStr, ptrdiff_t cbMultiByte,
     LPWSTR lpWideCharStr, ptrdiff_t cchWideChar)
 {
-    return (ptrdiff_t)MultiByteToWideChar(CodePage, dwFlags, lpMultiByteStr, (int)cbMultiByte,
-                                          lpWideCharStr, (int)cchWideChar);
+    return static_cast<ptrdiff_t>(MultiByteToWideChar(CodePage, dwFlags, lpMultiByteStr, static_cast<int>(cbMultiByte),
+                                          lpWideCharStr, static_cast<int>(cchWideChar)));
 }
 
 #endif
@@ -661,18 +661,18 @@ inline void SwabEx(char* src, char* dest, size_t n)
 {
     static int const max = (INT_MAX - (INT_MAX % 2));
 
-    if (n <= (size_t)max) {
-        _swab(src, dest, (int)n);
+    if (n <= static_cast<size_t>(max)) {
+        _swab(src, dest, static_cast<int>(n));
     } else {
         size_t size = n - (n % 2LL);
-        while (size > (size_t)max) {
+        while (size > static_cast<size_t>(max)) {
             _swab(src, dest, max);
             size -= max;
             src += max;
             dest += max;
         }
         if (size > 0) {
-            _swab(src, dest, (int)size);
+            _swab(src, dest, static_cast<int>(size));
         }
     }
 }
@@ -730,12 +730,12 @@ inline size_t StringCchLenA(LPCSTR s, size_t n)
 inline WCHAR* StrEndW(const WCHAR* pStart, size_t siz)
 {
     // cppcheck-suppress cert-EXP05-C   // Attempt to cast away const - Intended(!)
-    return (WCHAR*)(pStart + StringCchLenW(pStart, siz));
+    return const_cast<WCHAR*>(pStart + StringCchLenW(pStart, siz));
 }
 inline char* StrEndA(const char* pStart, size_t siz)
 {
     // cppcheck-suppress cert-EXP05-C   // Attempt to cast away const - Intended(!)
-    return (char*)(pStart + StringCchLenA(pStart, siz));
+    return const_cast<char*>(pStart + StringCchLenA(pStart, siz));
 }
 #if defined(UNICODE) || defined(_UNICODE)
 #define StrEnd(s, n) StrEndW((s), (n))
@@ -905,11 +905,11 @@ inline int PointSizeToFontHeight(const float fPtHeight, const HDC hdc) {
 inline LONG64 GetTicks_ms() {
     LARGE_INTEGER freq;
     if (!QueryPerformanceFrequency(&freq)) {
-        return (LONG64)GetTickCount64();
+        return static_cast<LONG64>(GetTickCount64());
     }
     LARGE_INTEGER ticks;
     if (!QueryPerformanceCounter(&ticks)) {
-        return (LONG64)GetTickCount64();
+        return static_cast<LONG64>(GetTickCount64());
     }
     return (ticks.QuadPart * 1000LL) / freq.QuadPart;
 }

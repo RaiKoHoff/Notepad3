@@ -225,7 +225,7 @@ inline int ScaleIntToDPI(HWND hwnd, int val)
 
 inline int ScaleFloatByDPI(float fVal, unsigned dpi)
 {
-    return (int)lroundf((fVal * dpi) / (float)USER_DEFAULT_SCREEN_DPI);
+    return static_cast<int>(lroundf((fVal * dpi) / static_cast<float>(USER_DEFAULT_SCREEN_DPI)));
 }
 inline int ScaleFloatToDPI(HWND hwnd, float fVal)
 {
@@ -235,7 +235,7 @@ inline int ScaleFloatToDPI(HWND hwnd, float fVal)
 
 inline unsigned LargeIconDPI()
 {
-    return (unsigned)MulDiv(USER_DEFAULT_SCREEN_DPI, Settings2.LargeIconScalePrecent, 100);
+    return static_cast<unsigned>(MulDiv(USER_DEFAULT_SCREEN_DPI, Settings2.LargeIconScalePrecent, 100));
 };
 
 // ----------------------------------------------------------------------------

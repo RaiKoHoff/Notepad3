@@ -46,9 +46,9 @@ LANGID GetLangIdByLocaleName(LPCWSTR pLocaleName) {
         if (res > 0) {
             // get LANGID
             DWORD value = 0;
-            res = GetLocaleInfoEx(wchLngLocalName, LOCALE_ILANGUAGE | LOCALE_RETURN_NUMBER, (LPWSTR)&value, sizeof(value) / sizeof(WCHAR));
+            res = GetLocaleInfoEx(wchLngLocalName, LOCALE_ILANGUAGE | LOCALE_RETURN_NUMBER, reinterpret_cast<LPWSTR>(&value), sizeof(value) / sizeof(WCHAR));
             if (res > 0) {
-                return (LANGID)value;
+                return static_cast<LANGID>(value);
             }
         }
     }
@@ -139,7 +139,7 @@ static bool _LngStrToMultiLngStr(LPWSTR const pLngStr, LPWSTR pLngMultiStr, size
     if ((strLen > 0) && pLngMultiStr && (cchLngMultiStrCnt > 0)) {
 
         WCHAR *lngMultiStrPtr = pLngMultiStr;
-        WCHAR *last = pLngStr + (Has_UTF16_BOM((char *)pLngStr, (strLen * sizeof(WCHAR))) ? 1 : 0);
+        WCHAR *last = pLngStr + (Has_UTF16_BOM(reinterpret_cast<char *>(pLngStr), (strLen * sizeof(WCHAR))) ? 1 : 0);
         while (last && rtnVal) {
             // make sure you validate the user input
             WCHAR *next = StrNextTok(last, L",; :");
@@ -276,7 +276,7 @@ MUILANGUAGE MUI_LanguageDLLs[] = {
 //NUM_OF_MUI_LANGUAGES
 unsigned MuiLanguages_CountOf()
 {
-    return (unsigned)COUNTOF(MUI_LanguageDLLs);
+    return static_cast<unsigned>(COUNTOF(MUI_LanguageDLLs));
 };
 
 
@@ -378,7 +378,7 @@ bool GetUserPreferredLanguage(LPWSTR pszPrefLocaleName_out, int cchBuffer)
         }
     }
     if (!numLngs) { // last try
-        numLngs = GetLocaleInfoEx(LOCALE_NAME_USER_DEFAULT, LOCALE_SNAME, (LPWSTR)wchLngLocalName, COUNTOF(wchLngLocalName)) > 1 ? 1 : 0;
+        numLngs = GetLocaleInfoEx(LOCALE_NAME_USER_DEFAULT, LOCALE_SNAME, reinterpret_cast<LPWSTR>(wchLngLocalName), COUNTOF(wchLngLocalName)) > 1 ? 1 : 0;
     }
     if (numLngs) {
         StringCchCopy(pszPrefLocaleName_out, cchBuffer, wchLngLocalName);
@@ -557,7 +557,7 @@ void InitLanguageMenu(HMENU hPopup)
     }
 
     GetLngString(IDS_MUI_MENU_LANGUAGE, wchMenuItemStrg, COUNTOF(wchMenuItemStrg));
-    if (!InsertMenu(hPopup, 0, MF_BYPOSITION | MF_POPUP | MF_STRING, (UINT_PTR)hLanguage, wchMenuItemStrg)) {
+    if (!InsertMenu(hPopup, 0, MF_BYPOSITION | MF_POPUP | MF_STRING, reinterpret_cast<UINT_PTR>(hLanguage), wchMenuItemStrg)) {
         DestroyMenu(hLanguage);
         return;
     }
@@ -574,7 +574,7 @@ void InitLanguageMenu(HMENU hPopup)
 bool DynamicLanguageMenuCmd(int cmd) {
 
     // consecutive resource IDs
-    unsigned const iLngIdx = (unsigned)((cmd >= IDS_MUI_LANG_EN_US) ?
+    unsigned const iLngIdx = ((cmd >= IDS_MUI_LANG_EN_US) ?
                              (cmd - IDS_MUI_LANG_EN_US) : MuiLanguages_CountOf());
     if (iLngIdx >= MuiLanguages_CountOf() || MUI_LanguageDLLs[iLngIdx].bIsActive) {
         return false;
@@ -616,7 +616,7 @@ int LoadLngStringW(UINT uID, LPWSTR lpBuffer, int nBufferMax)
 int LoadLngStringW2MB(UINT uID, LPSTR lpBuffer, int nBufferMax)
 {
     int len = 0;
-    WCHAR * const pBuffer = (WCHAR *)AllocMem(sizeof(WCHAR) * nBufferMax, HEAP_ZERO_MEMORY);
+    WCHAR * const pBuffer = static_cast<WCHAR *>(AllocMem(sizeof(WCHAR) * nBufferMax, HEAP_ZERO_MEMORY));
     if (pBuffer) {
         const int nLen = LoadStringW(Globals.hLngResContainer, uID, pBuffer, nBufferMax);
         if (nLen == 0) {
@@ -656,7 +656,7 @@ int FormatLngStringW(LPWSTR lpOutput, int nOutput, UINT uIdFormat, ...)
             va_end(args);
         }
         FreeMem(pBuffer);
-        return (int)StringCchLen(lpOutput, nOutput);
+        return static_cast<int>(StringCchLen(lpOutput, nOutput));
     }
     return 0;
 }
@@ -676,7 +676,7 @@ int FormatLngStringA(LPSTR lpOutput, int nOutput, UINT uIdFormat, ...)
             va_end(args);
         }
         FreeMem(pBuffer);
-        return (int)StringCchLenA(lpOutput, nOutput);
+        return static_cast<int>(StringCchLenA(lpOutput, nOutput));
     }
     return 0;
 }

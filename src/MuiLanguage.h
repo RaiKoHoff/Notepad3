@@ -69,7 +69,7 @@ LANGID GetLangIdByLocaleName(LPCWSTR pLocaleName);
 
 inline int LangIDToLocaleName(const LANGID lngID, LPWSTR lpName_out, size_t cchName) {
     LCID const lcid = MAKELCID(lngID, SORT_DEFAULT);
-    return LCIDToLocaleName(lcid, lpName_out, (int)cchName, 0);
+    return LCIDToLocaleName(lcid, lpName_out, static_cast<int>(cchName), 0);
 }
 // ============================================================================
 

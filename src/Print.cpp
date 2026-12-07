@@ -206,11 +206,11 @@ bool EditPrint(HWND hwnd,LPCWSTR pszDocTitle,LPCWSTR pszPageFormat)
     // area of the page.
 
     // Convert device coordinates into logical coordinates
-    DPtoLP(hdc, (LPPOINT)&rectMargins, 2);
-    DPtoLP(hdc, (LPPOINT)&rectPhysMargins, 2);
+    DPtoLP(hdc, reinterpret_cast<LPPOINT>(&rectMargins), 2);
+    DPtoLP(hdc, reinterpret_cast<LPPOINT>(&rectPhysMargins), 2);
 
     // Convert page size to logical units and we're done!
-    DPtoLP(hdc, (LPPOINT) &ptPage, 1);
+    DPtoLP(hdc, static_cast<LPPOINT>(&ptPage), 1);
 
     int headerLineHeight = MulDiv(8, ptDpi.y, 72);
 
@@ -295,7 +295,7 @@ bool EditPrint(HWND hwnd,LPCWSTR pszDocTitle,LPCWSTR pszPageFormat)
     //SendMessage(hwnd, SCI_SETPRINTWRAPMODE, SC_WRAP_WORD, 0); // default: SC_WRAP_WORD
 
     // Set print magnification (convert NP3 percent to Scintilla additive points)
-    int const printZoomLevel = (int)(((__int64)NP3_ZOOM_BASE_FONT_SIZE * (Settings.PrintZoom - 100) + 5000) / 10000);
+    int const printZoomLevel = static_cast<int>((static_cast<__int64>(NP3_ZOOM_BASE_FONT_SIZE) * (Settings.PrintZoom - 100) + 5000) / 10000);
     SciCall_SetPrintMagnification(printZoomLevel);
 
     DocPos const lengthDocMax = SciCall_GetTextLength();
@@ -341,7 +341,7 @@ bool EditPrint(HWND hwnd,LPCWSTR pszDocTitle,LPCWSTR pszPageFormat)
 
     while (lengthPrinted < lengthDoc) {
         bool printPage = (!(pdlg.Flags & PD_PAGENUMS) ||
-                          (((DWORD)pageNum >= dwPageFrom) && ((DWORD)pageNum <= dwPageTo)));
+                          ((static_cast<DWORD>(pageNum) >= dwPageFrom) && (static_cast<DWORD>(pageNum) <= dwPageTo)));
 
         StringCchPrintf(pageString,COUNTOF(pageString),pszPageFormat,pageNum);
 
@@ -367,23 +367,23 @@ bool EditPrint(HWND hwnd,LPCWSTR pszDocTitle,LPCWSTR pszPageFormat)
             if (Settings.PrintHeader < 3) {
                 ExtTextOut(hdc, frPrint.rc.left + 5, frPrint.rc.top - headerLineHeight / 2,
                            /*ETO_OPAQUE*/0, &rcw, pszDocTitle,
-                           (UINT)StringCchLen(pszDocTitle,0), nullptr);
+                           static_cast<UINT>(StringCchLen(pszDocTitle,0)), nullptr);
             }
 
             // Print date in header
             if (Settings.PrintHeader == 0 || Settings.PrintHeader == 1) {
                 SIZE sizeInfo;
                 SelectObject(hdc,fontFooter);
-                GetTextExtentPoint32(hdc,dateString,(int)StringCchLen(dateString,COUNTOF(dateString)),&sizeInfo);
+                GetTextExtentPoint32(hdc,dateString,static_cast<int>(StringCchLen(dateString,COUNTOF(dateString))),&sizeInfo);
                 ExtTextOut(hdc, frPrint.rc.right - 5 - sizeInfo.cx, frPrint.rc.top - headerLineHeight / 2,
                            /*ETO_OPAQUE*/0, &rcw, dateString,
-                           (UINT)StringCchLen(dateString,COUNTOF(dateString)), nullptr);
+                           static_cast<UINT>(StringCchLen(dateString,COUNTOF(dateString))), nullptr);
             }
 
             if (Settings.PrintHeader < 3) {
                 SetTextAlign(hdc, ta);
                 HPEN pen = CreatePen(0, 1, RGB(0,0,0));
-                auto const penOld = (HPEN)SelectObject(hdc, pen);
+                auto const penOld = static_cast<HPEN>(SelectObject(hdc, pen));
                 MoveToEx(hdc, frPrint.rc.left, frPrint.rc.top - headerLineHeight / 4, nullptr);
                 LineTo(hdc, frPrint.rc.right, frPrint.rc.top - headerLineHeight / 4);
                 SelectObject(hdc, penOld);
@@ -394,7 +394,7 @@ bool EditPrint(HWND hwnd,LPCWSTR pszDocTitle,LPCWSTR pszPageFormat)
         frPrint.chrg.cpMin = static_cast<DocPosCR>(lengthPrinted);
         frPrint.chrg.cpMax = static_cast<DocPosCR>(lengthDoc);
 
-        lengthPrinted = (int)SciCall_FormatRange(printPage, &frPrint);
+        lengthPrinted = static_cast<int>(SciCall_FormatRange(printPage, &frPrint));
 
         if (printPage) {
             SetTextColor(hdc, colorBlack);
@@ -407,14 +407,14 @@ bool EditPrint(HWND hwnd,LPCWSTR pszDocTitle,LPCWSTR pszPageFormat)
 
             if (Settings.PrintFooter == 0) {
                 SIZE sizeFooter;
-                GetTextExtentPoint32(hdc,pageString,(int)StringCchLen(pageString,COUNTOF(pageString)),&sizeFooter);
+                GetTextExtentPoint32(hdc,pageString,static_cast<int>(StringCchLen(pageString,COUNTOF(pageString))),&sizeFooter);
                 ExtTextOut(hdc, frPrint.rc.right - 5 - sizeFooter.cx, frPrint.rc.bottom + footerLineHeight / 2,
                            /*ETO_OPAQUE*/0, &rcw, pageString,
-                           (UINT)StringCchLen(pageString,COUNTOF(pageString)), nullptr);
+                           static_cast<UINT>(StringCchLen(pageString,COUNTOF(pageString))), nullptr);
 
                 SetTextAlign(hdc, ta);
                 HPEN pen = ::CreatePen(0, 1, RGB(0,0,0));
-                auto const penOld = (HPEN)SelectObject(hdc, pen);
+                auto const penOld = static_cast<HPEN>(SelectObject(hdc, pen));
                 SetBkColor(hdc, colorWhite);
                 MoveToEx(hdc, frPrint.rc.left, frPrint.rc.bottom + footerLineHeight / 4, nullptr);
                 LineTo(hdc, frPrint.rc.right, frPrint.rc.bottom + footerLineHeight / 4);
@@ -426,7 +426,7 @@ bool EditPrint(HWND hwnd,LPCWSTR pszDocTitle,LPCWSTR pszPageFormat)
         }
         pageNum++;
 
-        if ((pdlg.Flags & PD_PAGENUMS) && ((DWORD)pageNum > dwPageTo)) {
+        if ((pdlg.Flags & PD_PAGENUMS) && (static_cast<DWORD>(pageNum) > dwPageTo)) {
             break;
         }
     }
@@ -498,7 +498,7 @@ static UINT_PTR CALLBACK _LPSetupHookProc(HWND hwnd, UINT uiMsg, WPARAM wParam, 
 
         UDACCEL const acc[1] = { { 0, 10 } };
         SendDlgItemMessage(hwnd, 30, EM_LIMITTEXT, 4, 0);
-        SendDlgItemMessage(hwnd, 31, UDM_SETACCEL, 1, (WPARAM)acc);
+        SendDlgItemMessage(hwnd, 31, UDM_SETACCEL, 1, reinterpret_cast<WPARAM>(acc));
         SendDlgItemMessage(hwnd, 31, UDM_SETRANGE32, NP3_MIN_ZOOM_PERCENT, NP3_MAX_ZOOM_PERCENT);
         SendDlgItemMessage(hwnd, 31, UDM_SETPOS32, 0, Settings.PrintZoom);
 
@@ -510,12 +510,12 @@ static UINT_PTR CALLBACK _LPSetupHookProc(HWND hwnd, UINT uiMsg, WPARAM wParam, 
         while (p2) {
             *p2++ = L'\0';
             if (*p1) {
-                SendDlgItemMessage(hwnd, 32, CB_ADDSTRING, 0, (LPARAM)p1);
+                SendDlgItemMessage(hwnd, 32, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(p1));
             }
             p1 = p2;
             p2 = StrChr(p1, L'|'); // next
         }
-        SendDlgItemMessage(hwnd, 32, CB_SETCURSEL, (WPARAM)Settings.PrintHeader, 0);
+        SendDlgItemMessage(hwnd, 32, CB_SETCURSEL, static_cast<WPARAM>(Settings.PrintHeader), 0);
 
         // Set footer options
         GetLngString(IDS_MUI_PRINT_FOOTER, tch, COUNTOF(tch));
@@ -525,12 +525,12 @@ static UINT_PTR CALLBACK _LPSetupHookProc(HWND hwnd, UINT uiMsg, WPARAM wParam, 
         while (p2) {
             *p2++ = L'\0';
             if (*p1) {
-                SendDlgItemMessage(hwnd, 33, CB_ADDSTRING, 0, (LPARAM)p1);
+                SendDlgItemMessage(hwnd, 33, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(p1));
             }
             p1 = p2;
             p2 = StrChr(p1, L'|'); // next
         }
-        SendDlgItemMessage(hwnd, 33, CB_SETCURSEL, (WPARAM)Settings.PrintFooter, 0);
+        SendDlgItemMessage(hwnd, 33, CB_SETCURSEL, static_cast<WPARAM>(Settings.PrintFooter), 0);
 
         // Set color options
         GetLngString(IDS_MUI_PRINT_COLOR, tch, COUNTOF(tch));
@@ -540,12 +540,12 @@ static UINT_PTR CALLBACK _LPSetupHookProc(HWND hwnd, UINT uiMsg, WPARAM wParam, 
         while (p2) {
             *p2++ = L'\0';
             if (*p1) {
-                SendDlgItemMessage(hwnd, 34, CB_ADDSTRING, 0, (LPARAM)p1);
+                SendDlgItemMessage(hwnd, 34, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(p1));
             }
             p1 = p2;
             p2 = StrChr(p1, L'|'); // next
         }
-        SendDlgItemMessage(hwnd, 34, CB_SETCURSEL, (LPARAM)Settings.PrintColorMode, 0);
+        SendDlgItemMessage(hwnd, 34, CB_SETCURSEL, static_cast<LPARAM>(Settings.PrintColorMode), 0);
 
         // Make combos handier
         SendDlgItemMessage(hwnd, 32, CB_SETEXTENDEDUI, true, 0);
@@ -559,13 +559,13 @@ static UINT_PTR CALLBACK _LPSetupHookProc(HWND hwnd, UINT uiMsg, WPARAM wParam, 
     break;
 
     case WM_DPICHANGED:
-        UpdateWindowLayoutForDPI(hwnd, (RECT*)lParam, LOWORD(wParam));
+        UpdateWindowLayoutForDPI(hwnd, reinterpret_cast<RECT*>(lParam), LOWORD(wParam));
         break;
 
 #ifdef D_NP3_WIN10_DARK_MODE
 
 CASE_WM_CTLCOLOR_SET:
-        return SetDarkModeCtlColors((HDC)wParam, UseDarkMode());
+        return SetDarkModeCtlColors(reinterpret_cast<HDC>(wParam), UseDarkMode());
         break;
 
     case WM_SETTINGCHANGE:
@@ -598,7 +598,7 @@ CASE_WM_CTLCOLOR_SET:
     case WM_COMMAND:
         if (IsYesOkay(wParam)) {
             BOOL bError = FALSE;
-            auto const iZoom = static_cast<int>(SendDlgItemMessage(hwnd, 31, UDM_GETPOS32, 0, (LPARAM)&bError));
+            auto const iZoom = static_cast<int>(SendDlgItemMessage(hwnd, 31, UDM_GETPOS32, 0, reinterpret_cast<LPARAM>(&bError)));
             Settings.PrintZoom = bError ? Defaults.PrintZoom : iZoom;
             Settings.PrintHeader = static_cast<int>(SendDlgItemMessage(hwnd, 32, CB_GETCURSEL, 0, 0));
             Settings.PrintFooter = static_cast<int>(SendDlgItemMessage(hwnd, 33, CB_GETCURSEL, 0, 0));

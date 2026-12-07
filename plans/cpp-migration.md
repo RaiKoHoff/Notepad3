@@ -4,6 +4,8 @@
 
 Migrate all first-party main `src` C translation units, including style-lexer definitions and string/path libraries, to C++20 `.cpp`/`.h` translation units. Also migrate first-party companion C consumers where needed to retire broad internal C-linkage blocks. This does not mean C++20 `import`/`export` modules. Rename each first-party `.c` file as it is converted and keep every stage buildable. First establish C++ compilation and compatible behavior, then modernize and retire DynStrg.
 
+**Top rule: vendored third-party code is outside the migration.** Never convert, modernize or reformat it, not even by a mechanical batch: `scintilla\` and `lexilla\` (with `pcre2`), `src\uchardet\`, `src\tinyexprcpp\`, `src\crypto\`, `src\ChooseFont\` (Microsoft sample), `src\win\` (Microsoft dialog templates), `src\Config\SimpleIni.h`, `src\Config\ConvertUTF.*`, and `src\DarkMode\*.hpp` with the `user32-stub`/`uxtheme-stub` folders. A change there that a build requires needs individual approval; for Scintilla and Lexilla follow the [local patch guidance](../agent-trail/architecture/codebase-and-conventions.md#local-patch-guidance).
+
 Remove C-only shims when no remaining consumer needs them, but retain typed, ABI, or behavior-bearing adapters when justified. Preserve behavior by default; obtain individual approval for behavior or support changes, except the already-approved DynStrg null/empty simplification below. Keep the main solution and its dependent consumers working. The alternate `other_sln\Notepad3DLL` project is outside the migration scope; report its baseline and impact without repairing it. The completion gate is the existing Release CI matrix plus representative Debug builds.
 
 ## Current state

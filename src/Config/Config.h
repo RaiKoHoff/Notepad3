@@ -60,7 +60,7 @@ bool IniSectionGetBool(LPCWSTR lpSectionName, LPCWSTR lpKeyName, bool bDefault);
 
 inline DocPos IniSectionGetPos(LPCWSTR lpSectionName, LPCWSTR lpKeyName, DocPos posDefault)
 {
-    return (DocPos)IniSectionGetLongLong(lpSectionName, lpKeyName, posDefault);
+    return static_cast<DocPos>(IniSectionGetLongLong(lpSectionName, lpKeyName, posDefault));
 }
 
 // ----------------------------------------------------------------------------

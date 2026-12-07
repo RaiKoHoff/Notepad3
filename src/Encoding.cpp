@@ -200,8 +200,8 @@ int Encoding_MapIniSetting(bool bLoad, int iSetting)
             return CPI_UTF7;
         default: {
             for (cpi_enc_t i = CPI_UTF7 + 1; i < Encoding_CountOf(); i++) {
-                if ((g_Encodings[i].uCodePage == (UINT)iSetting) && Encoding_IsValid(i)) {
-                    return (int)i;
+                if ((g_Encodings[i].uCodePage == static_cast<UINT>(iSetting)) && Encoding_IsValid(i)) {
+                    return static_cast<int>(i);
                 }
             }
             return Settings.DefaultEncoding;
@@ -230,8 +230,8 @@ int Encoding_MapIniSetting(bool bLoad, int iSetting)
         case CPI_UTF7:
             return  8;
         default:
-            if (Encoding_IsValid((cpi_enc_t)iSetting)) {
-                return (int)g_Encodings[iSetting].uCodePage;
+            if (Encoding_IsValid(static_cast<cpi_enc_t>(iSetting))) {
+                return static_cast<int>(g_Encodings[iSetting].uCodePage);
             }
             return Settings.DefaultEncoding;
         }
@@ -407,7 +407,7 @@ void Encoding_AddToListView(HWND hwnd, cpi_enc_t idSel, bool bRecodeOnly)
                     lvi.iImage = 1;
                 }
 
-                lvi.lParam = (LPARAM)id;
+                lvi.lParam = static_cast<LPARAM>(id);
                 ListView_InsertItem(hwnd, &lvi);
 
                 if (idSel == id) {
@@ -436,8 +436,8 @@ bool Encoding_GetFromListView(HWND hwnd, cpi_enc_t* pidEncoding)
     lvi.mask = LVIF_PARAM;
 
     if (ListView_GetItem(hwnd, &lvi)) {
-        if (Encoding_IsValid((cpi_enc_t)lvi.lParam)) {
-            *pidEncoding = (cpi_enc_t)lvi.lParam;
+        if (Encoding_IsValid(static_cast<cpi_enc_t>(lvi.lParam))) {
+            *pidEncoding = static_cast<cpi_enc_t>(lvi.lParam);
         } else {
             *pidEncoding = CPI_NONE;
         }
@@ -491,18 +491,18 @@ void Encoding_AddToComboboxEx(HWND hwnd, cpi_enc_t idSel, bool bRecodeOnly)
                 }
 
                 cbei.iImage = (Encoding_IsValid(id) ? 0 : 1);
-                cbei.lParam = (LPARAM)id;
-                SendMessage(hwnd, CBEM_INSERTITEM, 0, (LPARAM)&cbei);
+                cbei.lParam = static_cast<LPARAM>(id);
+                SendMessage(hwnd, CBEM_INSERTITEM, 0, reinterpret_cast<LPARAM>(&cbei));
 
                 if (idSel == id) {
-                    iSelItem = (int)cbei.iItem;
+                    iSelItem = static_cast<int>(cbei.iItem);
                 }
             }
         }
         FreeMem(pEE);
     }
     if (iSelItem != -1) {
-        SendMessage(hwnd, CB_SETCURSEL, (WPARAM)iSelItem, 0);
+        SendMessage(hwnd, CB_SETCURSEL, static_cast<WPARAM>(iSelItem), 0);
     }
 }
 // ============================================================================
@@ -514,9 +514,9 @@ bool Encoding_GetFromComboboxEx(HWND hwnd, cpi_enc_t* pidEncoding)
     cbei.iItem = SendMessage(hwnd, CB_GETCURSEL, 0, 0);
     cbei.mask = CBEIF_LPARAM;
 
-    if (SendMessage(hwnd, CBEM_GETITEM, 0, (LPARAM)&cbei)) {
-        if (Encoding_IsValid((cpi_enc_t)cbei.lParam)) {
-            *pidEncoding = (cpi_enc_t)cbei.lParam;
+    if (SendMessage(hwnd, CBEM_GETITEM, 0, reinterpret_cast<LPARAM>(&cbei))) {
+        if (Encoding_IsValid(static_cast<cpi_enc_t>(cbei.lParam))) {
+            *pidEncoding = static_cast<cpi_enc_t>(cbei.lParam);
         } else {
             *pidEncoding = -1;
         }
@@ -681,7 +681,7 @@ int Encoding_GetNameA(const cpi_enc_t iEncoding, char* buffer, size_t cch)
             const char* q = StrChrA(p, ',');
             if (q && *q) {
                 StringCchCopyNA(buffer, cch, p, (q - p));
-                return (int)min_s((q - p), cch);
+                return static_cast<int>(min_s((q - p), cch));
             }
         }
     }
@@ -694,7 +694,7 @@ int Encoding_GetNameW(const cpi_enc_t iEncoding, LPWSTR buffer, size_t cwch)
 {
     char tmpbuffer[256] = { '\0' };
     Encoding_GetNameA(iEncoding, tmpbuffer, 256);
-    return (int)MultiByteToWideCharEx(Encoding_SciCP, 0, tmpbuffer, -1, buffer, cwch);
+    return static_cast<int>(MultiByteToWideCharEx(Encoding_SciCP, 0, tmpbuffer, -1, buffer, cwch));
 }
 // ----------------------------------------------------------------------------
 
@@ -703,8 +703,8 @@ bool Has_UTF32_LE_BOM(const char* pBuf, size_t cnt)
 {
     // UTF-32 LE BOM: FF FE 00 00
     return (pBuf && cnt >= 4 &&
-            (unsigned char)pBuf[0] == 0xFF && (unsigned char)pBuf[1] == 0xFE &&
-            (unsigned char)pBuf[2] == 0x00 && (unsigned char)pBuf[3] == 0x00);
+            static_cast<unsigned char>(pBuf[0]) == 0xFF && static_cast<unsigned char>(pBuf[1]) == 0xFE &&
+            static_cast<unsigned char>(pBuf[2]) == 0x00 && static_cast<unsigned char>(pBuf[3]) == 0x00);
 }
 // ----------------------------------------------------------------------------
 
@@ -712,8 +712,8 @@ bool Has_UTF32_BE_BOM(const char* pBuf, size_t cnt)
 {
     // UTF-32 BE BOM: 00 00 FE FF
     return (pBuf && cnt >= 4 &&
-            (unsigned char)pBuf[0] == 0x00 && (unsigned char)pBuf[1] == 0x00 &&
-            (unsigned char)pBuf[2] == 0xFE && (unsigned char)pBuf[3] == 0xFF);
+            static_cast<unsigned char>(pBuf[0]) == 0x00 && static_cast<unsigned char>(pBuf[1]) == 0x00 &&
+            static_cast<unsigned char>(pBuf[2]) == 0xFE && static_cast<unsigned char>(pBuf[3]) == 0xFF);
 }
 // ----------------------------------------------------------------------------
 
@@ -728,7 +728,7 @@ bool Has_UTF16_LE_BOM(const char* pBuf, size_t cnt)
     if (!pBuf || cnt < 2 || Has_UTF32_LE_BOM(pBuf, cnt)) {
         return false; // UTF-32 LE BOM starts with FF FE — must not match as UTF-16 LE
     }
-    return ((unsigned char)pBuf[0] == 0xFF && (unsigned char)pBuf[1] == 0xFE);
+    return (static_cast<unsigned char>(pBuf[0]) == 0xFF && static_cast<unsigned char>(pBuf[1]) == 0xFE);
 }
 // ----------------------------------------------------------------------------
 
@@ -737,7 +737,7 @@ bool Has_UTF16_BE_BOM(const char* pBuf, size_t cnt)
     if (!pBuf || cnt < 2) {
         return false;
     }
-    return ((unsigned char)pBuf[0] == 0xFE && (unsigned char)pBuf[1] == 0xFF);
+    return (static_cast<unsigned char>(pBuf[0]) == 0xFE && static_cast<unsigned char>(pBuf[1]) == 0xFF);
 }
 // ----------------------------------------------------------------------------
 
@@ -788,7 +788,7 @@ bool IsValidUTF8(const char* pTest, size_t nLength, bool* pbIsASCII, bool* pbHas
         12,36,12,12,12,12,12,12,12,12,12,12,
     };
 
-    const unsigned char* pt = (const unsigned char*)pTest;
+    const unsigned char* pt = reinterpret_cast<const unsigned char*>(pTest);
     const unsigned char* const end = pt + nLength;
 
     unsigned int state = UTF8_ACCEPT;
@@ -798,7 +798,7 @@ bool IsValidUTF8(const char* pTest, size_t nLength, bool* pbIsASCII, bool* pbHas
 
     while (pt < end) {
         // fast path: 8 ASCII bytes at once (only between multi-byte sequences)
-        if ((state == UTF8_ACCEPT) && ((size_t)(end - pt) >= sizeof(uint64_t))) {
+        if ((state == UTF8_ACCEPT) && (static_cast<size_t>(end - pt) >= sizeof(uint64_t))) {
             uint64_t v;
             memcpy(&v, pt, sizeof(v));
             if ((v & 0x8080808080808080ULL) == 0) {
@@ -819,7 +819,7 @@ bool IsValidUTF8(const char* pTest, size_t nLength, bool* pbIsASCII, bool* pbHas
         if (state == UTF8_REJECT) {
             bValid = false;
             if (!bHasNull && (pt < end)) {
-                bHasNull = (memchr(pt, 0, (size_t)(end - pt)) != nullptr); // UTF-16 detection needs this
+                bHasNull = (memchr(pt, 0, static_cast<size_t>(end - pt)) != nullptr); // UTF-16 detection needs this
             }
             break;
         }
@@ -938,16 +938,16 @@ unsigned char * Encoding_Base64Decode(const unsigned char *src, const size_t len
                            _Base64Index[p[i + 1]] << 12 | 
                            _Base64Index[p[i + 2]] << 6 | 
                            _Base64Index[p[i + 3]];
-        out[j++] = (unsigned char)(n >> 16);
-        out[j++] = (unsigned char)(n >> 8 & 0xFF);
-        out[j++] = (unsigned char)(n & 0xFF);
+        out[j++] = static_cast<unsigned char>(n >> 16);
+        out[j++] = static_cast<unsigned char>(n >> 8 & 0xFF);
+        out[j++] = static_cast<unsigned char>(n & 0xFF);
     }
     if (pad) {
         unsigned n = _Base64Index[p[L]] << 18 | _Base64Index[p[L + 1]] << 12;
-        out[j++] = (unsigned char)(n >> 16);
+        out[j++] = static_cast<unsigned char>(n >> 16);
         if (len > L + 2 && p[L + 2] != '=') {
             n |= _Base64Index[p[L + 2]] << 6;
-            out[j++] = (unsigned char)(n >> 8 & 0xFF);
+            out[j++] = static_cast<unsigned char>(n >> 8 & 0xFF);
         }
     }
     if (out_len) {

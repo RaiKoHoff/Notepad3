@@ -2,9 +2,11 @@
 
 The remaining work and decision gates are in [cpp-migration.md](cpp-migration.md); finished batches are recorded in [cpp-migration-done.md](cpp-migration-done.md#string-migration-progress). Read `AGENTS.md` and the relevant agent-trail guidance before continuing. This handoff is a snapshot, not permission to bypass decision gates.
 
-Snapshot: `cpp_dev_master`, 2026-12-07, HEAD `1d04311bc` plus the uncommitted plain-`struct` batch. Stages 6 (retire `HPATHL`/`HSTRINGW`/DynStrg) and 7 (internal C++ linkage) are complete in code. Stage 8 is in progress: the fatal out-of-memory plan is complete in code (handler removal and recovery copy; the recovery copy awaits the user's manual GUI test); of the C idioms, `NULL` to `nullptr` and plain `struct`/`enum` are done and named casts are next. Stage 7's linked builds and stage 9 remain.
+Snapshot: `cpp_dev_master`, 2026-12-07, HEAD `4c0716b2a` plus the uncommitted first named-casts batch. Stages 6 (retire `HPATHL`/`HSTRINGW`/DynStrg) and 7 (internal C++ linkage) are complete in code. Stage 8 is in progress: the fatal out-of-memory plan is complete in code (handler removal and recovery copy; the recovery copy awaits the user's manual GUI test); of the C idioms, `NULL` to `nullptr` and plain `struct`/`enum` are done and named casts are in progress. Stage 7's linked builds and stage 9 remain.
 
 ## Next session
+
+Top rule: vendored third-party code is outside the migration; the [plan's scope](cpp-migration.md#goal-and-scope) lists it. Check every batch's file list against it.
 
 1. Recheck `git status`, HEAD and the plan; preserve all tracked and untracked work.
 2. The user drives the work with "next in plan". Each time:
@@ -29,7 +31,7 @@ TimSort, uthash and the C-style COM calls are done, and the runners have an ASan
 - **Stage 8 assessment batches** ([assessment](cpp-migration-stage8-assessment.md)), done; done since: the `std::filesystem` review's S6, S1 and S2, root parsing, display-name surrogates, title retry and failure fallback, checked normalization, leading, component-bounded unexpansion, the unprefixed module-path cache, and the PathLib wrap-up (error-handling audit with the relative INI and MUI fixes; the shortcut race and combining characters closed as accepted). S3-S5 are on the triage list; no PathLib open point remains. The `NormalizedPath` type is not worth building on `std::filesystem::path`.
 - **Fatal out-of-memory plan** (approved; the plan's open point "Fatal out-of-memory instead of local `std::wstring` exception handling" is the spec). Done in all domains, with the `ERROR_OUTOFMEMORY` follow-up (`Path_AppendText` returns nothing). Remaining catches are `FatalExceptionMessage`'s classification and the COM `ExceptionToHResult` blocks in `src\ChooseFont`.
 - **Recovery copy:** done in code (the plan's "Recovery copy" item); the user's manual GUI test of the terminate path is open, and no command in Notepad3 provokes a fatal error.
-- **C idioms:** `NULL` to `nullptr` and plain `struct`/`enum` declarations are done for Notepad3 and MiniPath; named casts follow (a rough grep estimate of 2,000 C-style casts; split by module). Comments and strings keep `NULL`; `SciCall.h`'s `DeclareSciCallV0(Null, NULL)` must stay, because the macro token-pastes it into `SCI_NULL`.
+- **C idioms:** `NULL` to `nullptr` and plain `struct`/`enum` declarations are done for Notepad3 and MiniPath; named casts are done for the small modules (`Helpers`, `FindReplace`, `Encoding`, `Dlapi`, `Config.cpp`, `Print`, `PathLib`, `MuiLanguage`, `Resample`, `DarkMode.cpp` and the `src` headers); the remaining slices are `Styles.cpp` with `src\StyleLexers`, then `Dialogs.cpp`, `Edit.cpp`, `Notepad3.cpp` and MiniPath. Macro bodies keep their C-style casts (clang-tidy skips macros). Comments and strings keep `NULL`; `SciCall.h`'s `DeclareSciCallV0(Null, NULL)` must stay, because the macro token-pastes it into `SCI_NULL`.
 
 `/EHs` stays; the plan's triage records that decision.
 
@@ -39,6 +41,7 @@ Scripts are in the ignored `workspace\cpp-migration\` (recreate them from these 
 
 - `np3symcheck.ps1 [-Project <vcxproj>] [-Name <dir>]`: Debug Win32/x64 `ClCompile` into `workspace\cpp-migration\build\<dir>` (default `np3sym`; pass `-Name mpsym` for MiniPath, whose `Dialogs.obj`, `Dlapi.obj` and `Helpers.obj` would otherwise overwrite Notepad3's and fake unresolved symbols; incremental `ClCompile` keeps such objects, so delete `build\np3sym` after a MiniPath run without `-Name`), then `symcheck.ps1` compares `dumpbin /symbols` of all objects and prints `DUPLICATE` non-COMDAT definitions and unresolved C++ names not from the runtime. Empty output after the two `exit=0` lines is a pass.
 - `mpcompile.ps1 [-Project <vcxproj>] [-Platforms Win32,x64]`: isolated Release `ClCompile`. The script always exits 0: grep its output for `exit=|error C|warning C`.
+- `casts\` (named-cast batches): `casts_tidy.py <outdir> <x64|x86|x64d|x86d> <header-regex> <files>` exports Visual Studio's clang-tidy `google-readability-casting` fixes per TU (run all four configurations; `hre.txt` holds the regex of first-party `src` headers); `casts_apply.py [--write] <outdir>` merges them, turns casts without a fix (pointer/integer) into `reinterpret_cast` and reports configuration conflicts; `casts_parens.py <files>` wraps macro operands that clang-tidy leaves bare (`static_cast<int>COUNTOF(x)`); `disasm.ps1 <files without .cpp>` compares Release `/GL-` `dumpbin /disasm` of HEAD and the working tree on x86/x64. A cast batch is accepted only with identical disassembly.
 
 Steps:
 
