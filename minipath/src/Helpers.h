@@ -135,11 +135,11 @@ WCHAR* StrNextTokW(WCHAR*, const WCHAR*);
 
 inline BOOL StrIsEmptyA(LPCSTR s)
 {
-    return ((s == NULL) || (*s == '\0'));
+    return ((s == nullptr) || (*s == '\0'));
 }
 inline BOOL StrIsEmptyW(LPCWSTR s)
 {
-    return ((s == NULL) || (*s == L'\0'));
+    return ((s == nullptr) || (*s == L'\0'));
 }
 
 #if defined(UNICODE) || defined(_UNICODE)
@@ -198,7 +198,7 @@ BOOL      MRU_Load(LPMRULIST);
 BOOL      MRU_Save(LPMRULIST);
 void      MRU_LoadToCombobox(HWND,LPCWSTR);
 void      MRU_AddOneItem(LPCWSTR,LPCWSTR);
-#define   MRU_Count(pmru) MRU_Enum((pmru), 0, NULL, 0)
+#define   MRU_Count(pmru) MRU_Enum((pmru), 0, nullptr, 0)
 
 //==== Themed Dialogs =========================================================
 #ifndef DLGTEMPLATEEX

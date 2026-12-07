@@ -450,6 +450,7 @@ Stage 6 batches in recorded order. Limitations still open are tracked in the [pl
   - The anchors and wrapper declarations in `TestDialogs.ps1`, `TestDlapi.ps1` and `TestNotepad3.ps1` follow the production text.
   - Release code sections (`/GL-`, HEAD against the working tree) of `Notepad3`, `Styles`, `Edit`, `Dialogs`, `Helpers`, `FindReplace`, `Print` and `Dlapi` are unchanged in size on x86 and x64.
   - Release Win32/x64 `ClCompile` passed without warnings; the symbol check reports only the STL's `__ExceptionPtr*` functions; `test\RunTests.ps1 -Suite all -Architecture x86,x64` passed all 44 runs both plain and with `-Sanitize`. The linked build remains unverified.
+- Stage 8, C idioms, `NULL` to `nullptr` in MiniPath, approved: the same script replaced 311 code tokens in `minipath\src\*.cpp`/`*.h` (`Config`, `Dialogs`, `Dlapi`, `Helpers`, `minipath`). Release Win32/x64 `ClCompile` passed without warnings and the MiniPath symbol check (`-Name mpsym`) is empty; the Release code sections of all five changed objects are unchanged in size on x86 and x64. No test runner covers MiniPath, so the sweep was not rerun; the linked build remains unverified.
 ## Completed conversion and integration stages
 
 These are the original stage instructions retained for context; inventory, characterization, and final validation still continue for remaining work in the active plan.

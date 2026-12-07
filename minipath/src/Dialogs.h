@@ -48,7 +48,7 @@ INT_PTR CALLBACK FindTargetDlgProc(HWND, UINT, WPARAM, LPARAM) noexcept;
 int  ErrorMessage(int, UINT, ...);
 DWORD MsgBoxLastError(LPCWSTR lpszMessage, DWORD dwErrID);
 
-#define SetExplorerTheme(hwnd) SetWindowTheme((hwnd), L"Explorer", NULL)
+#define SetExplorerTheme(hwnd) SetWindowTheme((hwnd), L"Explorer", nullptr)
 
 inline void InitWindowCommon(HWND hwnd, BOOL bSetExplorerTheme)
 {

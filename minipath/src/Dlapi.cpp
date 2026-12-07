@@ -74,8 +74,8 @@ BOOL DirList_Init(HWND hwnd,LPCWSTR pszHeader)
     // Setup dl
     lpdl->hwnd = hwnd;
     lpdl->cbidl = 0;
-    lpdl->pidl = NULL;
-    lpdl->lpsf = NULL;
+    lpdl->pidl = nullptr;
+    lpdl->lpsf = nullptr;
     lstrcpy(lpdl->szPath,L"");
 
     // Add Imagelists
@@ -102,13 +102,13 @@ BOOL DirList_Init(HWND hwnd,LPCWSTR pszHeader)
     lpdl->iDefIconFile = 0;
 
     // Icon thread control
-    lpdl->hExitThread = CreateEvent(NULL,TRUE,FALSE,NULL);
+    lpdl->hExitThread = CreateEvent(nullptr,TRUE,FALSE,nullptr);
     if (!lpdl->hExitThread) {
         RemoveProp(hwnd,pDirListProp);
         GlobalFree(lpdl);
         return FALSE;
     }
-    lpdl->hTerminatedThread = CreateEvent(NULL,TRUE,TRUE,NULL);
+    lpdl->hTerminatedThread = CreateEvent(nullptr,TRUE,TRUE,nullptr);
     if (!lpdl->hTerminatedThread) {
         CloseHandle(lpdl->hExitThread);
         RemoveProp(hwnd,pDirListProp);
@@ -195,7 +195,7 @@ BOOL DirList_TerminateIconThread(HWND hwnd)
     //WaitForSingleObject(lpdl->hTerminatedThread,INFINITE);
     while (WaitForSingleObject(lpdl->hTerminatedThread,0) != WAIT_OBJECT_0) {
         MSG msg;
-        if (PeekMessage(&msg,NULL,0,0,PM_REMOVE)) {
+        if (PeekMessage(&msg,nullptr,0,0,PM_REMOVE)) {
             TranslateMessage(&msg);
             DispatchMessage(&msg);
         }
@@ -221,13 +221,13 @@ int DirList_Fill(HWND hwnd,LPCWSTR lpszDir,DWORD grfFlags,LPCWSTR lpszFileSpec,
 
     WCHAR wszDir[MAX_PATH];
 
-    LPSHELLFOLDER lpsfDesktop = NULL;
-    LPSHELLFOLDER lpsf = NULL;
+    LPSHELLFOLDER lpsfDesktop = nullptr;
+    LPSHELLFOLDER lpsf = nullptr;
 
-    PIDLIST_RELATIVE pidl = NULL;
-    PITEMID_CHILD pidlEntry = NULL;
+    PIDLIST_RELATIVE pidl = nullptr;
+    PITEMID_CHILD pidlEntry = nullptr;
 
-    LPENUMIDLIST  lpe = NULL;
+    LPENUMIDLIST  lpe = nullptr;
 
     LV_ITEM       lvi;
     LPLV_ITEMDATA lplvid;
@@ -290,7 +290,7 @@ int DirList_Fill(HWND hwnd,LPCWSTR lpszDir,DWORD grfFlags,LPCWSTR lpszFileSpec,
         // Convert wszDir into a pidl
         if (NOERROR == lpsfDesktop->ParseDisplayName(
                     hwnd,
-                    NULL,
+                    nullptr,
                     wszDir,
                     &chParsed,
                     &pidl,
@@ -301,7 +301,7 @@ int DirList_Fill(HWND hwnd,LPCWSTR lpszDir,DWORD grfFlags,LPCWSTR lpszFileSpec,
             // Bind pidl to IShellFolder
             if (NOERROR == lpsfDesktop->BindToObject(
                         pidl,
-                        NULL,
+                        nullptr,
                         IID_IShellFolder,
                         (void**)&lpsf))
 
@@ -319,7 +319,7 @@ int DirList_Fill(HWND hwnd,LPCWSTR lpszDir,DWORD grfFlags,LPCWSTR lpszFileSpec,
                     while (NOERROR == lpe->Next(
                                 1,
                                 &pidlEntry,
-                                NULL))
+                                nullptr))
 
                     {
                         bool transferred = false;
@@ -443,7 +443,7 @@ void WINAPIV DirList_IconThread(LPVOID lpParam)
     hwnd = lpdl->hwnd;
     iMaxItem = ListView_GetItemCount(hwnd);
 
-    (void)CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
+    (void)CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
 
     // Get IShellIcon
     lpdl->lpsf->QueryInterface(IID_IShellIcon,(void**)&lpshi);
@@ -863,18 +863,18 @@ BOOL DirList_PropertyDlg(HWND hwnd,int iItem)
                 1,                // Number of objects
                 &lplvid->pidl,    // pidl
                 IID_IContextMenu,
-                NULL,
+                nullptr,
                 (void**)&lpcm)) {
 
         cmi.cbSize = sizeof(CMINVOKECOMMANDINFO);
         cmi.fMask = 0;
         cmi.hwnd = GetParent(hwnd);
         cmi.lpVerb = lpVerb;
-        cmi.lpParameters = NULL;
-        cmi.lpDirectory = NULL;
+        cmi.lpParameters = nullptr;
+        cmi.lpDirectory = nullptr;
         cmi.nShow = SW_SHOWNORMAL;
         cmi.dwHotKey = 0;
-        cmi.hIcon = NULL;
+        cmi.hIcon = nullptr;
 
         if (NOERROR != lpcm->InvokeCommand(&cmi)) {
             bSuccess = FALSE;
@@ -925,7 +925,7 @@ void DirList_DoDragDrop(HWND hwnd,LPARAM lParam)
                           1,
                           &lplvid->pidl,
                           IID_IDataObject,
-                          NULL,
+                          nullptr,
                           (void**)&lpdo))) {
 
             lpds = CreateDropSource();
@@ -1183,7 +1183,7 @@ int DriveBox_Fill(HWND hwnd)
             // Bind pidl to IShellFolder
             if (NOERROR == lpsfDesktop->BindToObject(
                         pidl,
-                        NULL,
+                        nullptr,
                         IID_IShellFolder,
                         (void**)&lpsf))
 
@@ -1201,7 +1201,7 @@ int DriveBox_Fill(HWND hwnd)
                     while (NOERROR == lpe->Next(
                                 1,
                                 &pidlEntry,
-                                NULL))
+                                nullptr))
 
                     {
                         bool transferred = false;
@@ -1414,18 +1414,18 @@ BOOL DriveBox_PropertyDlg(HWND hwnd)
                 1,                // Number of objects
                 &lpdcid->pidl,    // pidl
                 IID_IContextMenu,
-                NULL,
+                nullptr,
                 (void**)&lpcm)) {
 
         cmi.cbSize = sizeof(CMINVOKECOMMANDINFO);
         cmi.fMask = 0;
         cmi.hwnd = GetParent(hwnd);
         cmi.lpVerb = lpVerb;
-        cmi.lpParameters = NULL;
-        cmi.lpDirectory = NULL;
+        cmi.lpParameters = nullptr;
+        cmi.lpDirectory = nullptr;
         cmi.nShow = SW_SHOWNORMAL;
         cmi.dwHotKey = 0;
-        cmi.hIcon = NULL;
+        cmi.hIcon = nullptr;
 
         if (NOERROR != lpcm->InvokeCommand(&cmi)) {
             bSuccess = FALSE;
@@ -1537,7 +1537,7 @@ PIDLIST_ABSOLUTE IL_Create(PCIDLIST_ABSOLUTE pidl1,UINT cb1,
     PIDLIST_ABSOLUTE pidl;
 
     if (!pidl2) {
-        return NULL;
+        return nullptr;
     }
 
     if (!cb2) {

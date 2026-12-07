@@ -57,7 +57,7 @@ extern WCHAR     g_UsedLngLocaleName[LOCALE_NAME_MAX_LENGTH];
 //
 void BeginWaitCursor()
 {
-    SetCursor(LoadCursor(NULL,IDC_WAIT));
+    SetCursor(LoadCursor(nullptr,IDC_WAIT));
 }
 
 
@@ -67,7 +67,7 @@ void BeginWaitCursor()
 //
 void EndWaitCursor()
 {
-    SetCursor(LoadCursor(NULL,IDC_ARROW));
+    SetCursor(LoadCursor(nullptr,IDC_ARROW));
 }
 
 
@@ -247,7 +247,7 @@ BOOL PrivateIsAppThemed()
 //
 BOOL SetTheme(HWND hwnd, LPCWSTR lpszTheme)
 {
-    return (S_OK == SetWindowTheme(hwnd, lpszTheme, NULL));
+    return (S_OK == SetWindowTheme(hwnd, lpszTheme, nullptr));
 }
 
 
@@ -421,7 +421,7 @@ void CenterDlgInParent(HWND hDlg)
         y = rcParent.top + 60;
     }
 
-    SetWindowPos(hDlg,NULL, clampi(x, xMin, xMax), clampi(y, yMin, yMax),0,0,SWP_NOZORDER|SWP_NOSIZE);
+    SetWindowPos(hDlg,nullptr, clampi(x, xMin, xMax), clampi(y, yMin, yMax),0,0,SWP_NOZORDER|SWP_NOSIZE);
 
 }
 
@@ -598,12 +598,12 @@ void PathRelativeToApp(
     WCHAR wchResult[MAX_PATH];
     DWORD dwAttrTo = (bSrcIsFile) ? 0 : FILE_ATTRIBUTE_DIRECTORY;
 
-    GetModuleFileName(NULL,wchAppPath,COUNTOF(wchAppPath));
+    GetModuleFileName(nullptr,wchAppPath,COUNTOF(wchAppPath));
     PathRemoveFileSpec(wchAppPath);
     (void)GetWindowsDirectory(wchWinDir,COUNTOF(wchWinDir));
     {
-        PWSTR pszPath = NULL;
-        if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Documents, 0, NULL, &pszPath))) {
+        PWSTR pszPath = nullptr;
+        if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Documents, 0, nullptr, &pszPath))) {
             StringCchCopy(wchUserFiles, COUNTOF(wchUserFiles), pszPath);
             CoTaskMemFree(pszPath);
         }
@@ -617,7 +617,7 @@ void PathRelativeToApp(
         StringCchCopy(wchUserFiles, COUNTOF(wchUserFiles), L"%CSIDL:MYDOCUMENTS%");
         PathCchAppend(wchUserFiles, COUNTOF(wchUserFiles), wchPath);
         StringCchCopy(wchPath, COUNTOF(wchPath), wchUserFiles);
-    } else if (PathIsRelative(lpszSrc) || PathCommonPrefix(wchAppPath,wchWinDir,NULL)) {
+    } else if (PathIsRelative(lpszSrc) || PathCommonPrefix(wchAppPath,wchWinDir,nullptr)) {
         (void)StringCchCopy(wchPath, COUNTOF(wchPath), lpszSrc);
     } else {
         if (!PathRelativePathTo(wchPath,wchAppPath,FILE_ATTRIBUTE_DIRECTORY,lpszSrc,dwAttrTo)) {
@@ -633,7 +633,7 @@ void PathRelativeToApp(
         (void)StringCchCopy(wchResult, COUNTOF(wchResult), wchPath);
     }
 
-    if (lpszDest == NULL || lpszSrc == lpszDest) {
+    if (lpszDest == nullptr || lpszSrc == lpszDest) {
         (void)StringCchCopy(lpszSrc, (cchDest == 0) ? MAX_PATH : cchDest, wchResult);
     } else {
         (void)StringCchCopy(lpszDest, (cchDest == 0) ? MAX_PATH : cchDest, wchResult);
@@ -653,8 +653,8 @@ void PathAbsoluteFromApp(LPWSTR lpszSrc,LPWSTR lpszDest,int cchDest,BOOL bExpand
 
     if (StrCmpNI(lpszSrc,L"%CSIDL:MYDOCUMENTS%",CSTRLEN("%CSIDL:MYDOCUMENTS%")) == 0) {
         {
-            PWSTR pszPath = NULL;
-            if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Documents, 0, NULL, &pszPath))) {
+            PWSTR pszPath = nullptr;
+            if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Documents, 0, nullptr, &pszPath))) {
                 StringCchCopy(wchPath, COUNTOF(wchPath), pszPath);
                 CoTaskMemFree(pszPath);
             }
@@ -669,7 +669,7 @@ void PathAbsoluteFromApp(LPWSTR lpszSrc,LPWSTR lpszDest,int cchDest,BOOL bExpand
     }
 
     if (PathIsRelative(wchPath)) {
-        GetModuleFileName(NULL,wchResult,COUNTOF(wchResult));
+        GetModuleFileName(nullptr,wchResult,COUNTOF(wchResult));
         PathCchRemoveFileSpec(wchResult, COUNTOF(wchResult));
         PathCchAppend(wchResult, COUNTOF(wchResult), wchPath);
     } else {
@@ -681,7 +681,7 @@ void PathAbsoluteFromApp(LPWSTR lpszSrc,LPWSTR lpszDest,int cchDest,BOOL bExpand
         CharUpperBuff(wchResult,1);
     }
 
-    if (lpszDest == NULL || lpszSrc == lpszDest) {
+    if (lpszDest == nullptr || lpszSrc == lpszDest) {
         (void)StringCchCopy(lpszSrc, (cchDest == 0) ? MAX_PATH : cchDest, wchResult);
     } else {
         (void)StringCchCopy(lpszDest, (cchDest == 0) ? MAX_PATH : cchDest, wchResult);
@@ -755,7 +755,7 @@ BOOL PathGetLnkPath(LPCWSTR pszLnkFile,LPWSTR pszResPath,int cchResPath)
     WIN32_FIND_DATA  fd;
     BOOL             bSucceeded = FALSE;
 
-    if (SUCCEEDED(CoCreateInstance(CLSID_ShellLink,NULL,
+    if (SUCCEEDED(CoCreateInstance(CLSID_ShellLink,nullptr,
                                    CLSCTX_INPROC_SERVER,
                                    IID_IShellLink,(void**)&psl))) {
         IPersistFile *ppf;
@@ -856,7 +856,7 @@ BOOL PathCreateLnk(LPCWSTR pszLnkDir,LPCWSTR pszPath)
         return(FALSE);
     }
 
-    if (SUCCEEDED(CoCreateInstance(CLSID_ShellLink,NULL,
+    if (SUCCEEDED(CoCreateInstance(CLSID_ShellLink,nullptr,
                                    CLSCTX_INPROC_SERVER,
                                    IID_IShellLink,(void**)&psl))) {
         IPersistFile *ppf;
@@ -1075,12 +1075,12 @@ BOOL SearchPathEx(LPCWSTR lpFileName, DWORD nBufferLength, LPWSTR lpBuffer)
     }
 
     if (!dwRetVal) {
-        dwRetVal = SearchPath(Settings.szCurDir, lpFileName, NULL, nBufferLength, lpBuffer, NULL);
+        dwRetVal = SearchPath(Settings.szCurDir, lpFileName, nullptr, nBufferLength, lpBuffer, nullptr);
     }
 
     // Search Favorites if no result
     if (!dwRetVal) {
-        dwRetVal = SearchPath(Settings.tchFavoritesDir, lpFileName, NULL, nBufferLength, lpBuffer, NULL);
+        dwRetVal = SearchPath(Settings.tchFavoritesDir, lpFileName, nullptr, nBufferLength, lpBuffer, nullptr);
     }
 
     return dwRetVal != 0;
@@ -1126,7 +1126,7 @@ void GetDefaultFavoritesDir(LPWSTR lpFavDir,int cchFavDir)
 {
     PIDLIST_ABSOLUTE pidl;
     if (NOERROR == SHGetSpecialFolderLocation(
-                NULL,CSIDL_PERSONAL,&pidl)) {
+                nullptr,CSIDL_PERSONAL,&pidl)) {
         SHGetPathFromIDList(pidl,lpFavDir);
         CoTaskMemFree(pidl);
     } else {
@@ -1145,7 +1145,7 @@ void GetDefaultOpenWithDir(LPWSTR lpOpenWithDir,int cchOpenWithDir)
     PIDLIST_ABSOLUTE pidl;
 
     if (NOERROR == SHGetSpecialFolderLocation(
-                NULL,CSIDL_DESKTOPDIRECTORY,&pidl)) {
+                nullptr,CSIDL_DESKTOPDIRECTORY,&pidl)) {
         SHGetPathFromIDList(pidl,lpOpenWithDir);
         CoTaskMemFree(pidl);
     }
@@ -1222,7 +1222,7 @@ HDDEDATA CALLBACK DdeCallback(UINT uType, UINT uFmt, HCONV hconv, HSZ hsz1, HSZ 
         return (HDDEDATA)DDE_FACK;
 
     default:
-        return (HDDEDATA)NULL;
+        return (HDDEDATA)nullptr;
     }
     UNUSED(uFmt);
     UNUSED(hconv);
@@ -1263,10 +1263,10 @@ BOOL ExecDDECommand(LPCWSTR lpszCmdLine,
         hszService = DdeCreateStringHandle(idInst, lpszDDEApp, CP_WINUNICODE);
         hszTopic = DdeCreateStringHandle(idInst, lpszDDETopic, CP_WINUNICODE);
         if (hszService && hszTopic) {
-            hConv = DdeConnect(idInst, hszService, hszTopic, NULL);
+            hConv = DdeConnect(idInst, hszService, hszTopic, nullptr);
             if (hConv) {
                 DdeClientTransaction((LPBYTE)lpszURLExec,(DWORD)(sizeof(WCHAR)*(wcslen(lpszURLExec) + 1)),
-                                     hConv, 0, 0, XTYP_EXECUTE, TIMEOUT_ASYNC, NULL);
+                                     hConv, 0, 0, XTYP_EXECUTE, TIMEOUT_ASYNC, nullptr);
                 DdeDisconnect(hConv);
             } else {
                 bSuccess = FALSE;
@@ -1315,7 +1315,7 @@ BOOL History_Uninit(PHISTORY ph)
         if (ph->psz[i]) {
             LocalFree(ph->psz[i]);
         }
-        ph->psz[i] = NULL;
+        ph->psz[i] = nullptr;
     }
 
     return TRUE;
@@ -1350,7 +1350,7 @@ BOOL History_Add(PHISTORY ph,LPCWSTR pszNew)
             if (ph->psz[i]) {
                 LocalFree(ph->psz[i]);
             }
-            ph->psz[i] = NULL;
+            ph->psz[i] = nullptr;
         }
     }
 
@@ -1508,7 +1508,7 @@ BOOL MRU_Delete(LPMRULIST pmru,int iIndex)
     }
     for (i = iIndex; i < pmru->iSize-1; i++) {
         pmru->pszItems[i] = pmru->pszItems[i+1];
-        pmru->pszItems[i+1] = NULL;
+        pmru->pszItems[i+1] = nullptr;
     }
     return(1);
 }
@@ -1520,7 +1520,7 @@ BOOL MRU_Empty(LPMRULIST pmru)
     for (i = 0; i < pmru->iSize; i++) {
         if (pmru->pszItems[i]) {
             LocalFree((LPWSTR)pmru->pszItems[i]);
-            pmru->pszItems[i] = NULL;
+            pmru->pszItems[i] = nullptr;
         }
     }
     return(1);
@@ -1529,7 +1529,7 @@ BOOL MRU_Empty(LPMRULIST pmru)
 int MRU_Enum(LPMRULIST pmru,int iIndex,LPWSTR pszItem,int cchItem)
 {
 
-    if (pszItem == NULL || cchItem == 0) {
+    if (pszItem == nullptr || cchItem == 0) {
         int i = 0;
         while ((i < pmru->iSize) && (pmru->pszItems[i])) {
             ++i;
@@ -1643,9 +1643,9 @@ static int CALLBACK EnumFontsProc(CONST LOGFONT* plf, CONST TEXTMETRIC* ptm, DWO
 BOOL IsFontAvailable(LPCWSTR lpszFontName)
 {
     BOOL fFound = FALSE;
-    HDC const hDC = GetDC(NULL);
+    HDC const hDC = GetDC(nullptr);
     EnumFonts(hDC, lpszFontName, EnumFontsProc, (LPARAM)&fFound);
-    ReleaseDC(NULL, hDC);
+    ReleaseDC(nullptr, hDC);
     return fFound;
 }
 
@@ -1701,12 +1701,12 @@ BOOL GetThemedDialogFont(LPWSTR lpFaceName, WORD* wSize)
 
     BOOL bSucceed = GetLocaleDefaultUIFont(langID, lpFaceName, wSize);
 
-    HDC hDC = GetDC(NULL);
+    HDC hDC = GetDC(nullptr);
     int const iLogPixelsY = GetDeviceCaps(hDC, LOGPIXELSY);
-    ReleaseDC(NULL, hDC);
+    ReleaseDC(nullptr, hDC);
 
     if (!bSucceed) {
-        HTHEME hTheme = OpenThemeData(NULL, L"WINDOWSTYLE;WINDOW");
+        HTHEME hTheme = OpenThemeData(nullptr, L"WINDOWSTYLE;WINDOW");
         if (hTheme) {
             LOGFONT lf;
             if (S_OK == GetThemeSysFont(hTheme, TMT_MSGBOXFONT, &lf)) {
@@ -1794,22 +1794,22 @@ DLGTEMPLATE* LoadThemedDialogTemplate(LPCTSTR lpDialogTemplateID, HINSTANCE hIns
 {
     HRSRC const hRsrc = FindResource(hInstance, lpDialogTemplateID, RT_DIALOG);
     if (!hRsrc) {
-        return(NULL);
+        return(nullptr);
     }
 
     HGLOBAL const hRsrcMem = LoadResource(hInstance,hRsrc);
-    DLGTEMPLATE* const pRsrcMem = hRsrcMem ? (DLGTEMPLATE*)LockResource(hRsrcMem) : NULL;
+    DLGTEMPLATE* const pRsrcMem = hRsrcMem ? (DLGTEMPLATE*)LockResource(hRsrcMem) : nullptr;
     if (!pRsrcMem) {
-        return NULL;
+        return nullptr;
     }
 
     size_t const dwTemplateSize = (size_t)SizeofResource(hInstance,hRsrc);
-    DLGTEMPLATE* const pTemplate = dwTemplateSize ? (DLGTEMPLATE*)LocalAlloc(LPTR, dwTemplateSize + LF_FACESIZE * 2) : NULL;
+    DLGTEMPLATE* const pTemplate = dwTemplateSize ? (DLGTEMPLATE*)LocalAlloc(LPTR, dwTemplateSize + LF_FACESIZE * 2) : nullptr;
 
     if (!pTemplate) {
         UnlockResource(hRsrcMem);
         FreeResource(hRsrcMem);
-        return NULL;
+        return nullptr;
     }
 
     CopyMemory((BYTE*)pTemplate,pRsrcMem,dwTemplateSize);
@@ -1925,9 +1925,9 @@ static VOID GetTrayWndRect(LPRECT lpTrayRect)
     // TrayNotifyWnd. This provides us a window rect to minimize to. Note, however,
     // that this is not guaranteed to work on future versions of the shell. If we
     // use this method, make sure we have a backup!
-    HWND hShellTrayWnd=FindWindowEx(NULL,NULL,TEXT("Shell_TrayWnd"),NULL);
+    HWND hShellTrayWnd=FindWindowEx(nullptr,nullptr,TEXT("Shell_TrayWnd"),nullptr);
     if(hShellTrayWnd) {
-        HWND hTrayNotifyWnd=FindWindowEx(hShellTrayWnd,NULL,TEXT("TrayNotifyWnd"),NULL);
+        HWND hTrayNotifyWnd=FindWindowEx(hShellTrayWnd,nullptr,TEXT("TrayNotifyWnd"),nullptr);
         if(hTrayNotifyWnd) {
             GetWindowRect(hTrayNotifyWnd,lpTrayRect);
             return;
@@ -1980,7 +1980,7 @@ static VOID GetTrayWndRect(LPRECT lpTrayRect)
     // Note that if the 3rd party shell supports the same configuraion as
     // explorer (the icons hosted in NotifyTrayWnd, which is a child window of
     // Shell_TrayWnd), we would already have caught it above
-    hShellTrayWnd=FindWindowEx(NULL,NULL,TEXT("Shell_TrayWnd"),NULL);
+    hShellTrayWnd=FindWindowEx(nullptr,nullptr,TEXT("Shell_TrayWnd"),nullptr);
     if(hShellTrayWnd) {
         GetWindowRect(hShellTrayWnd,lpTrayRect);
         if(lpTrayRect->right-lpTrayRect->left>DEFAULT_RECT_WIDTH) {
@@ -2063,7 +2063,7 @@ VOID RestoreWndFromTray(HWND hWnd)
 
 CHAR* StrNextTokA(CHAR* strg, const CHAR* tokens)
 {
-    CHAR* n = NULL;
+    CHAR* n = nullptr;
     const CHAR* t = tokens;
     while (t && *t) {
         CHAR* const f = StrChrA(strg, *t);
@@ -2077,7 +2077,7 @@ CHAR* StrNextTokA(CHAR* strg, const CHAR* tokens)
 
 WCHAR* StrNextTokW(WCHAR* strg, const WCHAR* tokens)
 {
-    WCHAR* n = NULL;
+    WCHAR* n = nullptr;
     const WCHAR* t = tokens;
     while (t && *t) {
         WCHAR* const f = StrChrW(strg, *t);

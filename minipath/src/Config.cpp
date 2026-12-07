@@ -657,11 +657,11 @@ static int CreateIniFileEx(LPCWSTR lpszPath)
 
         WCHAR tchDir[MAX_PATH];
         StringCchCopy(tchDir, COUNTOF(tchDir), lpszPath);
-        WCHAR* pwchTail = StrRChrW(tchDir, NULL, L'\\');
+        WCHAR* pwchTail = StrRChrW(tchDir, nullptr, L'\\');
 
         if (pwchTail) {
             *pwchTail = 0;
-            SHCreateDirectoryEx(NULL, tchDir, NULL);
+            SHCreateDirectoryEx(nullptr, tchDir, nullptr);
         }
 
         DWORD dwFileSize = 0UL;
@@ -686,7 +686,7 @@ static int CreateIniFileEx(LPCWSTR lpszPath)
         }
 
         if ((dwFileSize == 0) && (dwFileSize != INVALID_FILE_SIZE)) {
-            result = IniFileSetString(lpszPath, L"minipath", NULL, NULL);
+            result = IniFileSetString(lpszPath, L"minipath", nullptr, nullptr);
         } else {
             result = true;
         }
