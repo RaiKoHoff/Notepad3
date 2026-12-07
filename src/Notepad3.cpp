@@ -18,6 +18,7 @@
 
 #include <algorithm>
 #include <new>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -944,7 +945,7 @@ static inline void InvalidateStyleRedraw()
 //
 // CommandLine Parsing Flags
 //
-static LPWSTR                s_lpSchemeArg = nullptr;
+static std::optional<std::wstring> s_schemeArg; // empty for /s "", which still selects by name
 static std::wstring          s_argFilePath;
 
 static cpi_enc_t             s_flagSetEncoding = CPI_NONE;
@@ -2481,10 +2482,9 @@ HWND InitInstance(const HINSTANCE hInstance, int nCmdShow)
 
     // check if a lexer was specified from the command line
     if (s_flagLexerSpecified) {
-        if (s_lpSchemeArg) {
-            Style_SetLexerFromName(Globals.hwndEdit, Paths.CurrentFile.c_str(), s_lpSchemeArg);
-            LocalFree(s_lpSchemeArg);  // StrDup()
-            s_lpSchemeArg = nullptr;
+        if (s_schemeArg) {
+            Style_SetLexerFromName(Globals.hwndEdit, Paths.CurrentFile.c_str(), s_schemeArg->c_str());
+            s_schemeArg.reset();
         } else if ((s_iInitialLexer >= 0) && (s_iInitialLexer < Style_NumOfLexers())) {
             Style_SetLexerFromID(Globals.hwndEdit, s_iInitialLexer);
         }
@@ -11502,38 +11502,25 @@ static void ParseCmdLnOption(LPWSTR lp1, LPWSTR lp2, const size_t len)
 
         case L'S':
             if (ExtractFirstArgument(lp2, lp1, lp2, static_cast<int>(len))) {
-                if (s_lpSchemeArg) {
-                    LocalFree(s_lpSchemeArg); // StrDup()
-                    s_lpSchemeArg = nullptr;
-                }
-                s_lpSchemeArg = StrDup(lp1);
+                s_schemeArg = lp1;
                 s_flagLexerSpecified = true;
             }
             break;
 
         case L'D':
-            if (s_lpSchemeArg) {
-                LocalFree(s_lpSchemeArg); // StrDup()
-                s_lpSchemeArg = nullptr;
-            }
+            s_schemeArg.reset();
             s_iInitialLexer = 0;
             s_flagLexerSpecified = true;
             break;
 
         case L'H':
-            if (s_lpSchemeArg) {
-                LocalFree(s_lpSchemeArg); // StrDup()
-                s_lpSchemeArg = nullptr;
-            }
+            s_schemeArg.reset();
             s_iInitialLexer = 35;
             s_flagLexerSpecified = true;
             break;
 
         case L'X':
-            if (s_lpSchemeArg) {
-                LocalFree(s_lpSchemeArg); // StrDup()
-                s_lpSchemeArg = nullptr;
-            }
+            s_schemeArg.reset();
             s_iInitialLexer = 36;
             s_flagLexerSpecified = true;
             break;
@@ -13692,8 +13679,8 @@ bool ActivatePrevInst(const bool bSetForground)
                     SetForegroundWindow(hwnd);
                 }
                 size_t cb = sizeof(np3params);
-                if (s_lpSchemeArg) {
-                    cb += ((StringCchLenW(s_lpSchemeArg, 0) + 1) * sizeof(WCHAR));
+                if (s_schemeArg) {
+                    cb += (s_schemeArg->size() + 1) * sizeof(WCHAR);
                 }
 
                 if (!IsFindPatternEmpty()) {
@@ -13705,8 +13692,8 @@ bool ActivatePrevInst(const bool bSetForground)
                 params->flagChangeNotify = FWM_DONT_CARE; //(!)
                 params->flagQuietCreate = false;
                 params->flagLexerSpecified = s_flagLexerSpecified ? 1 : 0;
-                if (s_flagLexerSpecified && s_lpSchemeArg) {
-                    StringCchCopyW(StrEndW(&params->wchData,0)+1,(StringCchLenW(s_lpSchemeArg,0)+1),s_lpSchemeArg);
+                if (s_flagLexerSpecified && s_schemeArg) {
+                    StringCchCopyW(StrEndW(&params->wchData,0)+1, s_schemeArg->size() + 1, s_schemeArg->c_str());
                     params->iInitialLexer = -1;
                 } else {
                     params->iInitialLexer = s_iInitialLexer;
@@ -13770,8 +13757,8 @@ bool ActivatePrevInst(const bool bSetForground)
                 size_t cb = sizeof(np3params);
                 cb += (s_argFilePath.size() + 1) * sizeof(WCHAR);
 
-                if (s_lpSchemeArg) {
-                    cb += (StringCchLenW(s_lpSchemeArg, 0) + 1) * sizeof(WCHAR);
+                if (s_schemeArg) {
+                    cb += (s_schemeArg->size() + 1) * sizeof(WCHAR);
                 }
                 size_t const cchTitleExcerpt = StringCchLenW(s_wchTitleExcerpt,COUNTOF(s_wchTitleExcerpt));
                 if (cchTitleExcerpt) {
@@ -13788,8 +13775,8 @@ bool ActivatePrevInst(const bool bSetForground)
                 params->flagChangeNotify = s_flagChangeNotify;
                 params->flagQuietCreate = s_flagQuietCreate ? 1 : 0;
                 params->flagLexerSpecified = s_flagLexerSpecified ? 1 : 0;
-                if (s_flagLexerSpecified && s_lpSchemeArg) {
-                    StringCchCopyW(StrEndW(&params->wchData,0)+1, StringCchLenW(s_lpSchemeArg,0)+1,s_lpSchemeArg);
+                if (s_flagLexerSpecified && s_schemeArg) {
+                    StringCchCopyW(StrEndW(&params->wchData,0)+1, s_schemeArg->size() + 1, s_schemeArg->c_str());
                     params->iInitialLexer = -1;
                 } else {
                     params->iInitialLexer = s_iInitialLexer;

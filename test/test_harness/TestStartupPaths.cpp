@@ -25,7 +25,7 @@ static int mruReads;
 static int failAppAllocAt;
 static LPVOID TestAllocMem(size_t bytes, DWORD flags) {
     if (failAppAllocAt && --failAppAllocAt == 0) return nullptr;
-    return HeapAlloc(Globals.hndlProcessHeap, flags | DEFAULT_ALLOC_FLAGS, bytes);
+    return HeapAlloc(Globals.hndlProcessHeap, flags, bytes);
 }
 #define AllocMem TestAllocMem
 static LPWSTR TestGetCommandLine() { return commandLine.data(); }

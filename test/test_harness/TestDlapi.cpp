@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <wchar.h>
+#include <new>
 #include "Helpers.h"
 #include <shlobj.h>
 #include <shellapi.h>
@@ -21,10 +22,12 @@ static bool failDisplayConversion;
 static LV_ITEMDATA* fakeListItem;
 static HANDLE fakeProperty;
 static bool failProperty;
-static bool failGlobalAlloc;
+static bool failNothrowNew;
 static LPCWSTR nestedDirectory;
 static int nestedResult;
-static volatile LONG liveGlobalAllocations;
+static SRWLOCK nothrowLock = SRWLOCK_INIT;
+static void* liveNothrow[16];
+static int liveNothrowCount;
 static bool failInsert;
 static int failedInserts;
 static int freedFailedItems;
@@ -58,19 +61,44 @@ HANDLE WINAPI TestDlapiRemoveProp(HWND hwnd, LPCWSTR name)
     return value;
 }
 
-HGLOBAL WINAPI TestDlapiGlobalAlloc(UINT flags, SIZE_T bytes)
+// Dlapi allocates with nothrow new; these track its blocks until delete.
+void* operator new(size_t size, const std::nothrow_t&) noexcept
 {
-    if (failGlobalAlloc) return NULL;
-    HGLOBAL result = GlobalAlloc(flags, bytes);
-    if (result) InterlockedIncrement(&liveGlobalAllocations);
-    return result;
+    if (failNothrowNew) return NULL;
+    void* p = malloc(size ? size : 1);
+    if (!p) return NULL;
+    AcquireSRWLockExclusive(&nothrowLock);
+    REQUIRE(liveNothrowCount < (int)ARRAYSIZE(liveNothrow));
+    liveNothrow[liveNothrowCount++] = p;
+    ReleaseSRWLockExclusive(&nothrowLock);
+    return p;
 }
-
-HGLOBAL WINAPI TestDlapiGlobalFree(HGLOBAL value)
+void* operator new[](size_t size, const std::nothrow_t& tag) noexcept { return operator new(size, tag); }
+void* operator new(size_t size)
 {
-    HGLOBAL result = GlobalFree(value);
-    if (value && !result) InterlockedDecrement(&liveGlobalAllocations);
-    return result;
+    if (void* p = malloc(size ? size : 1)) return p;
+    throw std::bad_alloc();
+}
+void* operator new[](size_t size) { return operator new(size); }
+void operator delete(void* p) noexcept
+{
+    AcquireSRWLockExclusive(&nothrowLock);
+    for (int i = 0; i < liveNothrowCount; ++i) {
+        if (liveNothrow[i] == p) { liveNothrow[i] = liveNothrow[--liveNothrowCount]; break; }
+    }
+    ReleaseSRWLockExclusive(&nothrowLock);
+    free(p);
+}
+void operator delete(void* p, size_t) noexcept { operator delete(p); }
+void operator delete[](void* p) noexcept { operator delete(p); }
+void operator delete[](void* p, size_t) noexcept { operator delete(p); }
+
+static int LiveNothrowCount()
+{
+    AcquireSRWLockShared(&nothrowLock);
+    int const count = liveNothrowCount;
+    ReleaseSRWLockShared(&nothrowLock);
+    return count;
 }
 
 void WINAPI TestDlapiCoTaskMemFree(LPVOID value)
@@ -423,12 +451,12 @@ static void CheckShellItem(LPCWSTR path, bool directory)
 static void CheckWindowlessDirectoryList(LPCWSTR directory)
 {
     HWND const list = (HWND)(UINT_PTR)2;
-    failGlobalAlloc = true;
+    failNothrowNew = true;
     CHECK(!DirList_Init(list, NULL) && !fakeProperty);
-    failGlobalAlloc = false;
+    failNothrowNew = false;
     failProperty = true;
     CHECK(!DirList_Init(list, NULL) && !fakeProperty);
-    CHECK(InterlockedCompareExchange(&liveGlobalAllocations, 0, 0) == 0);
+    CHECK(LiveNothrowCount() == 0);
     failProperty = false;
     REQUIRE(DirList_Init(list, NULL));
 
@@ -454,7 +482,7 @@ static void CheckWindowlessDirectoryList(LPCWSTR directory)
     countRejectedFrees = false;
     CHECK(rejectedFrees > failedInserts);
     DirList_Destroy(list);
-    CHECK(!fakeProperty && InterlockedCompareExchange(&liveGlobalAllocations, 0, 0) == 0);
+    CHECK(!fakeProperty && LiveNothrowCount() == 0);
 }
 
 int main(int argc, char** argv)

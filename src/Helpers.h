@@ -60,24 +60,18 @@
 
 // ============================================================================
 
-// direct heap allocation
-#if (defined(_DEBUG) || defined(DEBUG)) && !defined(NDEBUG)
-#define DEFAULT_ALLOC_FLAGS (HEAP_GENERATE_EXCEPTIONS | HEAP_TAIL_CHECKING_ENABLED | HEAP_FREE_CHECKING_ENABLED | HEAP_CREATE_HARDENED)
-#else
-#define DEFAULT_ALLOC_FLAGS (HEAP_CREATE_HARDENED)
-#endif
-
+// direct heap allocation; a failed allocation returns NULL
 inline LPVOID AllocMem(size_t numBytes, DWORD dwFlags)
 {
-    return HeapAlloc(Globals.hndlProcessHeap, (dwFlags | DEFAULT_ALLOC_FLAGS), numBytes);
+    return HeapAlloc(Globals.hndlProcessHeap, dwFlags, numBytes);
 }
 
 inline LPVOID ReAllocMem(LPVOID lpMem, size_t numBytes, DWORD dwFlags)
 {
     if (lpMem) {
-        return HeapReAlloc(Globals.hndlProcessHeap, (dwFlags | DEFAULT_ALLOC_FLAGS), lpMem, numBytes);
+        return HeapReAlloc(Globals.hndlProcessHeap, dwFlags, lpMem, numBytes);
     }
-    return HeapAlloc(Globals.hndlProcessHeap, (dwFlags | DEFAULT_ALLOC_FLAGS), numBytes);
+    return HeapAlloc(Globals.hndlProcessHeap, dwFlags, numBytes);
 }
 
 inline LPVOID ReAllocGrowMem(LPVOID lpMem, size_t numBytes, DWORD dwFlags)
@@ -90,9 +84,9 @@ inline LPVOID ReAllocGrowMem(LPVOID lpMem, size_t numBytes, DWORD dwFlags)
             }
             return lpMem;
         }
-        return HeapReAlloc(Globals.hndlProcessHeap, (dwFlags | DEFAULT_ALLOC_FLAGS), lpMem, numBytes);
+        return HeapReAlloc(Globals.hndlProcessHeap, dwFlags, lpMem, numBytes);
     }
-    return HeapAlloc(Globals.hndlProcessHeap, (dwFlags | DEFAULT_ALLOC_FLAGS), numBytes);
+    return HeapAlloc(Globals.hndlProcessHeap, dwFlags, numBytes);
 }
 
 inline bool FreeMem(LPVOID lpMem)

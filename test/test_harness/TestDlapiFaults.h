@@ -11,8 +11,6 @@ LRESULT WINAPI TestDlapiSendMessage(HWND hwnd, UINT message, WPARAM wParam, LPAR
 HANDLE WINAPI TestDlapiGetProp(HWND hwnd, LPCWSTR name);
 BOOL WINAPI TestDlapiSetProp(HWND hwnd, LPCWSTR name, HANDLE value);
 HANDLE WINAPI TestDlapiRemoveProp(HWND hwnd, LPCWSTR name);
-HGLOBAL WINAPI TestDlapiGlobalAlloc(UINT flags, SIZE_T bytes);
-HGLOBAL WINAPI TestDlapiGlobalFree(HGLOBAL value);
 void WINAPI TestDlapiCoTaskMemFree(LPVOID value);
 
 #define SHGetFileInfoW TestDlapiGetFileInfo
@@ -21,8 +19,6 @@ void WINAPI TestDlapiCoTaskMemFree(LPVOID value);
 #define GetPropW TestDlapiGetProp
 #define SetPropW TestDlapiSetProp
 #define RemovePropW TestDlapiRemoveProp
-#define GlobalAlloc TestDlapiGlobalAlloc
-#define GlobalFree TestDlapiGlobalFree
 #define CoTaskMemFree TestDlapiCoTaskMemFree
 #undef SendMessage
 #define SendMessage TestDlapiSendMessage

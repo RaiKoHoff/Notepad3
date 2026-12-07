@@ -162,6 +162,7 @@ int main(void)
 
     // Downsampling 4096 -> 4 with Lanczos8 needs a 512 KiB horizontal weight table; the
     // capped heap refuses it while the smaller horizontal buffers still fit.
+#ifndef __SANITIZE_ADDRESS__ // ASan serves HeapAlloc itself and ignores the cap
     BITMAPINFO wideInfo = BitmapInfo(4096, 1);
     void* wideBits = NULL;
     HBITMAP wide = CreateDIBSection(dc, &wideInfo, DIB_RGB_COLORS, &wideBits, NULL, 0);
@@ -175,6 +176,7 @@ int main(void)
     }
     if (cappedHeap) { HeapDestroy(cappedHeap); }
     if (wide) { DeleteObject(wide); }
+#endif
 
     SelectObject(dc, oldBitmap);
     DeleteObject(source);

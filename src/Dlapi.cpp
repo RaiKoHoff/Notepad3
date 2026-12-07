@@ -22,6 +22,7 @@
 #include <pathcch.h>
 #pragma comment(lib, "pathcch")
 #include <cstring>
+#include <new>
 #include <string>
 
 
@@ -66,8 +67,8 @@ static void ListIconTask_Release(ListIconTask* task)
                 task->release(task->entries[i].input);
             }
         }
-        GlobalFree(task->entries);
-        GlobalFree(task);
+        delete[] task->entries;
+        delete task;
     }
 }
 
@@ -112,11 +113,11 @@ ListIconTask* ListIconTask_Create(HWND list, bool noFadeHidden, ListIconLookup l
 {
     int const count = ListView_GetItemCount(list);
     if (count <= 0) { return nullptr; }
-    auto* const task = static_cast<ListIconTask*>(GlobalAlloc(GPTR, sizeof(ListIconTask)));
+    auto* const task = new (std::nothrow) ListIconTask{};
     if (!task) { return nullptr; }
     if (static_cast<size_t>(count) > SIZE_MAX / sizeof(ListIconEntry) ||
-        !(task->entries = static_cast<ListIconEntry*>(GlobalAlloc(GPTR, static_cast<size_t>(count) * sizeof(ListIconEntry))))) {
-        GlobalFree(task);
+        !(task->entries = new (std::nothrow) ListIconEntry[count]{})) {
+        delete task;
         return nullptr;
     }
     task->list = list;
@@ -215,14 +216,14 @@ bool DirList_Init(HWND hwnd,LPCWSTR pszHeader)
     UNREFERENCED_PARAMETER(pszHeader);
 
     // Allocate DirListData Property
-    auto lpdl = static_cast<LPDLDATA>(GlobalAlloc(GPTR, sizeof(DLDATA)));
+    auto lpdl = new (std::nothrow) DLDATA{};
     if (!lpdl) {
         SetLastError(ERROR_OUTOFMEMORY);
         return false;
     }
     if (!SetProp(hwnd, pDirListProp, reinterpret_cast<HANDLE>(lpdl))) {
         DWORD const error = GetLastError();
-        GlobalFree(lpdl);
+        delete lpdl;
         SetLastError(error ? error : ERROR_OUTOFMEMORY);
         return false;
     }
@@ -258,7 +259,7 @@ bool DirList_Destroy(HWND hwnd)
     if (lpdl->lpsf) {
         lpdl->lpsf->Release();
     }
-    GlobalFree(lpdl);
+    delete lpdl;
 
     return false;
 }
