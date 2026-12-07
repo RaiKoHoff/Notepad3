@@ -221,7 +221,7 @@ HRESULT PrivateSetCurrentProcessExplicitAppUserModelID(PCWSTR AppID)
         return(S_OK);
     }
 
-    if (StrCmpIW(AppID, L"(default)") == 0) {
+    if (StrEqualsOrdinalI(AppID, L"(default)")) {
         return(S_OK);
     }
 
@@ -251,7 +251,7 @@ HRESULT SetWindowAppUserModelID(HWND hwnd, PCWSTR AppID, PCWSTR DisplayName)
     if (!hwnd || StrIsEmpty(AppID)) {
         return S_OK;
     }
-    if (StrCmpIW(AppID, L"(default)") == 0) {
+    if (StrEqualsOrdinalI(AppID, L"(default)")) {
         return S_OK;
     }
 
@@ -1619,14 +1619,14 @@ bool ResolveSelectionToPath(LPCWSTR token, std::wstring& output, bool* isDir)
 
     // file:// / file:/// -> Windows path. Try Shell's PathCreateFromUrlW first;
     // on failure (malformed URL), retain the manual prefix-strip fallback.
-    if (StrCmpNIW(text.c_str(), L"file://", 7) == 0) {
+    if (StrStartsWithOrdinalI(text.c_str(), L"file://")) {
         WCHAR szPath[INTERNET_MAX_URL_LENGTH + 1] = { L'\0' };
         DWORD cch = COUNTOF(szPath);
         if (SUCCEEDED(PathCreateFromUrlW(text.c_str(), szPath, &cch, 0))) {
             text.assign(szPath);
         }
         else {
-            size_t const skip = (StrCmpNIW(text.c_str(), L"file:///", 8) == 0) ? 8 : 7;
+            size_t const skip = StrStartsWithOrdinalI(text.c_str(), L"file:///") ? 8 : 7;
             text.erase(0, skip);
         }
     }

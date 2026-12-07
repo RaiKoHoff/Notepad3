@@ -1699,8 +1699,8 @@ CASE_WM_CTLCOLOR_SET:
 
                 LPCWSTR executable = command.c_str();
                 std::wstring modulePath;
-                bool const bQuickExit = StrCmpIW(executable, _W(SAPPNAME)) == 0 ||
-                                        StrCmpIW(executable, _W(SAPPNAME) L".exe") == 0;
+                bool const bQuickExit = StrEqualsOrdinalI(executable, _W(SAPPNAME)) ||
+                                        StrEqualsOrdinalI(executable, _W(SAPPNAME) L".exe");
                 if (bQuickExit) {
                     if (!Path_GetModuleFilePathText(modulePath)) {
                         return ERROR_FILE_NOT_FOUND;
@@ -2461,8 +2461,8 @@ static DWORD _PathForShell(LPCWSTR path, std::wstring& result)
 {
     if (!path) { return ERROR_INVALID_PARAMETER; }
     std::wstring prepared(path);
-    if (StrCmpNW(prepared.c_str(), L"\\\\?\\", 4) == 0) {
-        if (StrCmpNIW(prepared.c_str() + 4, L"UNC\\", 4) == 0) {
+    if (prepared.starts_with(L"\\\\?\\")) {
+        if (StrStartsWithOrdinalI(prepared.c_str() + 4, L"UNC\\")) {
             prepared.replace(0, 8, L"\\\\");
         } else {
             prepared.erase(0, 4);

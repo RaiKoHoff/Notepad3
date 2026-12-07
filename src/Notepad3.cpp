@@ -1908,7 +1908,7 @@ static BOOL CALLBACK _EnumWndProc(HWND hwnd, LPARAM lParam) noexcept
 
     if (GetClassName(hwnd, szClassName, COUNTOF(szClassName))) {
 
-        if (StrCmpW(szClassName, s_wchWndClass) == 0) {
+        if (wcscmp(szClassName, s_wchWndClass) == 0) {
 
             WCHAR wchReuseLock[32] = { L'\0' };
             DWORD_PTR dwResult = 0;
@@ -1940,7 +1940,7 @@ static BOOL CALLBACK _EnumTopmostWndProc(HWND hwnd, LPARAM lParam) noexcept
 {
     auto* const ptw = reinterpret_cast<TOPMOST_WND_T*>(lParam);
     WCHAR szClassName[64] = { L'\0' };
-    if (!GetClassName(hwnd, szClassName, COUNTOF(szClassName)) || (StrCmpW(szClassName, s_wchWndClass) != 0)) {
+    if (!GetClassName(hwnd, szClassName, COUNTOF(szClassName)) || (wcscmp(szClassName, s_wchWndClass) != 0)) {
         return TRUE;
     }
     if (!IsWindowEnabled(hwnd)) { // modal dialog open
@@ -1977,7 +1977,7 @@ static BOOL CALLBACK _EnumWndProc2(HWND hwnd, LPARAM lParam) noexcept
 
     if (GetClassName(hwnd, szClassName, COUNTOF(szClassName))) {
 
-        if (StrCmpW(szClassName, s_wchWndClass) == 0) {
+        if (wcscmp(szClassName, s_wchWndClass) == 0) {
 
             DWORD_PTR dwResult = 0;
             HWND const hCtl = GetDlgItem(hwnd, IDC_FILENAME);
@@ -11202,21 +11202,21 @@ static void ParseCmdLnOption(LPWSTR lp1, LPWSTR lp2, const size_t len)
     // Encoding
     cpi_enc_t const encoding = Encoding_MatchW(lp1);
 
-    if (StrCmpIW(lp1, L"ANSI") == 0 || StrCmpIW(lp1, L"A") == 0 || StrCmpIW(lp1, L"MBCS") == 0) {
+    if (StrEqualsOrdinalI(lp1, L"ANSI") || StrEqualsOrdinalI(lp1, L"A") || StrEqualsOrdinalI(lp1, L"MBCS")) {
         s_flagSetEncoding = CPI_ANSI_DEFAULT;
     }
-    else if (StrCmpIW(lp1, L"UNICODE") == 0 || StrCmpIW(lp1, L"W") == 0) {
+    else if (StrEqualsOrdinalI(lp1, L"UNICODE") || StrEqualsOrdinalI(lp1, L"W")) {
         s_flagSetEncoding = CPI_UNICODEBOM;
     }
-    else if (StrCmpIW(lp1, L"UNICODEBE") == 0 || StrCmpIW(lp1, L"UNICODE-BE") == 0) {
+    else if (StrEqualsOrdinalI(lp1, L"UNICODEBE") || StrEqualsOrdinalI(lp1, L"UNICODE-BE")) {
         s_flagSetEncoding = CPI_UNICODEBEBOM;
     }
-    else if (StrCmpIW(lp1, L"UTF8") == 0 || StrCmpIW(lp1, L"UTF-8") == 0) {
+    else if (StrEqualsOrdinalI(lp1, L"UTF8") || StrEqualsOrdinalI(lp1, L"UTF-8")) {
         s_flagSetEncoding = CPI_UTF8;
     }
-    else if (StrCmpIW(lp1, L"UTF8SIG") == 0 || StrCmpIW(lp1, L"UTF-8SIG") == 0 ||
-             StrCmpIW(lp1, L"UTF8SIGNATURE") == 0 || StrCmpIW(lp1, L"UTF-8SIGNATURE") == 0 ||
-             StrCmpIW(lp1, L"UTF8-SIGNATURE") == 0 || StrCmpIW(lp1, L"UTF-8-SIGNATURE") == 0) {
+    else if (StrEqualsOrdinalI(lp1, L"UTF8SIG") || StrEqualsOrdinalI(lp1, L"UTF-8SIG") ||
+             StrEqualsOrdinalI(lp1, L"UTF8SIGNATURE") || StrEqualsOrdinalI(lp1, L"UTF-8SIGNATURE") ||
+             StrEqualsOrdinalI(lp1, L"UTF8-SIGNATURE") || StrEqualsOrdinalI(lp1, L"UTF-8-SIGNATURE")) {
         s_flagSetEncoding = CPI_UTF8SIGN;
     }
     // maybe parsed encoding
@@ -11224,13 +11224,13 @@ static void ParseCmdLnOption(LPWSTR lp1, LPWSTR lp2, const size_t len)
         s_flagSetEncoding = encoding;
     }
     // EOL Mode
-    else if (StrCmpIW(lp1, L"CRLF") == 0 || StrCmpIW(lp1, L"CR+LF") == 0) {
+    else if (StrEqualsOrdinalI(lp1, L"CRLF") || StrEqualsOrdinalI(lp1, L"CR+LF")) {
         s_flagSetEOLMode = IDM_LINEENDINGS_CRLF - IDM_LINEENDINGS_CRLF + 1;
     }
-    else if (StrCmpIW(lp1, L"CR") == 0) {
+    else if (StrEqualsOrdinalI(lp1, L"CR")) {
         s_flagSetEOLMode = IDM_LINEENDINGS_CR - IDM_LINEENDINGS_CRLF + 1;
     }
-    else if (StrCmpIW(lp1, L"LF") == 0) {
+    else if (StrEqualsOrdinalI(lp1, L"LF")) {
         s_flagSetEOLMode = IDM_LINEENDINGS_LF - IDM_LINEENDINGS_CRLF + 1;
     }
     // Shell integration
@@ -13632,7 +13632,7 @@ static BOOL CALLBACK _EnumWndCountProc(HWND hwnd, LPARAM lParam) noexcept
 {
     WCHAR szClassName[64] = { L'\0' };
     if (GetClassName(hwnd, szClassName, COUNTOF(szClassName))) {
-        if (StrCmpW(szClassName, s_wchWndClass) == 0) {
+        if (wcscmp(szClassName, s_wchWndClass) == 0) {
             *reinterpret_cast<int*>(lParam) += 1;
         }
     }
@@ -14253,7 +14253,7 @@ static BOOL CALLBACK _FindZoomCallTip(HWND hwnd, LPARAM lParam) noexcept
         return TRUE;
     }
     WCHAR className[32] = { L'\0' };
-    if (!GetClassName(hwnd, className, COUNTOF(className)) || lstrcmp(className, L"CallTip") != 0) {
+    if (!GetClassName(hwnd, className, COUNTOF(className)) || wcscmp(className, L"CallTip") != 0) {
         return TRUE;
     }
     // Scintilla's CTWndProc stores the editor's direct pointer in window extra bytes.

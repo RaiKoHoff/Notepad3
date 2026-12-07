@@ -302,7 +302,7 @@ static inline int MapSciToWinFontQuality(const int sciFQ)
 #if 0
 static inline int MapFQNameToSciFontQuality(LPCWSTR fqName) {
     for (int i = 0; i < COUNTOF(FontQuality); ++i) {
-        if (StrCmpIW(fqName, FontQuality[i].qname) == 0) {
+        if (StrEqualsOrdinalI(fqName, FontQuality[i].qname)) {
             return FontQuality[i].sci_value;
         }
     }
@@ -506,7 +506,7 @@ static void _FillThemesMenuTable()
         Path_AppendText(path, file.c_str());
         Theme_Files[iTheme].styleFilePath.swap(path);
         Theme_Files[iTheme].rid = (iTheme + IDM_THEMES_STD_CFG);
-        if (StrCmpIW(Theme_Files[iTheme].szName, Settings.CurrentThemeName) == 0) {
+        if (StrEqualsOrdinalI(Theme_Files[iTheme].szName, Settings.CurrentThemeName)) {
             Globals.uCurrentThemeIndex = iTheme;
         }
         ++iTheme;
@@ -969,7 +969,7 @@ static void _LoadLexerFileExtensions()
 
             if (Globals.iCfgVersionRead < CFG_VER_0004) {
                 // handling "Text Files" lexer
-                if (StrCmpIW(L"Text Files", g_pLexArray[iLexer]->pszName) == 0) {
+                if (StrEqualsOrdinalI(L"Text Files", g_pLexArray[iLexer]->pszName)) {
                     if (StrIsNotEmpty(g_pLexArray[0]->szExtensions)) {
                         StringCchCopy(g_pLexArray[iLexer]->szExtensions, COUNTOF(g_pLexArray[iLexer]->szExtensions), g_pLexArray[0]->szExtensions);
                         StrTrim(g_pLexArray[iLexer]->szExtensions, L"; ");
@@ -1250,7 +1250,7 @@ void Style_FileExtToIniSection(bool bForceAll)
 
         LPCWSTR const Lexer_Section = pLex->pszName;
 
-        if (bForceAll || (StrCmpIW(pLex->szExtensions, pLex->pszDefExt) != 0)) {
+        if (bForceAll || !StrEqualsOrdinalI(pLex->szExtensions, pLex->pszDefExt)) {
             IniSectionSetString(Lexer_Section, L"FileNameExtensions", pLex->szExtensions);
         } else {
             IniSectionDelete(Lexer_Section, L"FileNameExtensions", false);
@@ -1347,7 +1347,7 @@ bool Style_ToIniSection(bool bForceAll)
             LPCWSTR const pszValue = pLex->Styles[idx].szValue;
             Style_CopyStyles_IfNotDefined(pszValue, wchCurrentStyle, COUNTOF(wchCurrentStyle));
 
-            if (bForceAll || (StrCmpW(wchCurrentStyle, wchDefaultStyle) != 0)) {
+            if (bForceAll || (wcscmp(wchCurrentStyle, wchDefaultStyle) != 0)) {
                 if (StrIsNotEmpty(wchCurrentStyle)) {
                     IniSectionSetString(Lexer_Section, pszKeyName, wchCurrentStyle);
                 } else {
@@ -3084,14 +3084,14 @@ bool Style_SetLexerFromFile(HWND hwnd, LPCWSTR path)
         WCHAR wchMode[MICRO_BUFFER] = { L'\0' };
         MultiByteToWideCharEx(Encoding_SciCP, 0, Globals.fvCurFile.chMode, -1, wchMode, MICRO_BUFFER);
 
-        if (!Flags.NoCGIGuess && (StrCmpIW(wchMode, L"cgi") == 0 || StrCmpIW(wchMode, L"fcgi") == 0)) {
+        if (!Flags.NoCGIGuess && (StrEqualsOrdinalI(wchMode, L"cgi") || StrEqualsOrdinalI(wchMode, L"fcgi"))) {
             char tchText[256] = { '\0' };
             SciCall_GetText(COUNTOF(tchText) - 1, tchText);
             StrTrimUTF8(tchText," \t\n\r");
             pLexSniffed = Style_SniffShebang(tchText);
             if (pLexSniffed) {
                 if ((Encoding_GetCurrent() != Globals.DOSEncoding) || !IsLexerStandard(pLexSniffed) || (
-                            (StrCmpIW(lpszExt,L"nfo") == 0) && (StrCmpIW(lpszExt,L"diz") == 0))) {
+                            StrEqualsOrdinalI(lpszExt,L"nfo") && StrEqualsOrdinalI(lpszExt,L"diz"))) {
                     // Although .nfo and .diz were removed from the default lexer's
                     // default extensions list, they may still presist in the user's INI
                     pLexNew = pLexSniffed;
@@ -3131,7 +3131,7 @@ bool Style_SetLexerFromFile(HWND hwnd, LPCWSTR path)
             ++lpszExt;
         }
 
-        if (!Flags.NoCGIGuess && (StrCmpIW(lpszExt,L"cgi") == 0 || StrCmpIW(lpszExt,L"fcgi") == 0)) {
+        if (!Flags.NoCGIGuess && (StrEqualsOrdinalI(lpszExt,L"cgi") || StrEqualsOrdinalI(lpszExt,L"fcgi"))) {
             char tchText[256] = { '\0' };
             SciCall_GetText(COUNTOF(tchText) - 1, tchText);
             StrTrimUTF8(tchText," \t\n\r");
@@ -3452,7 +3452,7 @@ bool Style_GetFileFilterStr(LPWSTR lpszFilter, int cchFilter, LPWSTR lpszDefExt,
             p = q;
         }
         if (StrIsNotEmpty(ext)) {
-            if (StrCmpIW(ext, curExt) == 0) {
+            if (StrEqualsOrdinalI(ext, curExt)) {
                 bCurExtIncl = true;
             }
             if (StrIsNotEmpty(append)) {
@@ -3572,19 +3572,19 @@ bool Style_StrGetFontName(LPCWSTR lpszStyle, LPWSTR lpszFont, int cchFont)
         }
         TrimSpcW(lpszFont);
 
-        if (StrCmpIW(lpszFont, L"Default") == 0) {
+        if (StrEqualsOrdinalI(lpszFont, L"Default")) {
 
             GetDefaultCodeFont(lpszFont, cchFont, 0);
 
         }
-        else if ((StrCmpNIW(lpszFont, L"$Code", 5) == 0)) {
+        else if (StrStartsWithOrdinalI(lpszFont, L"$Code")) {
 
             int idx = 0;
             Str2Int(&lpszFont[CONSTSTRGLEN(L"$Code")], &idx);
             GetDefaultCodeFont(lpszFont, cchFont, idx);
 
         }
-        else if ((StrCmpNIW(lpszFont, L"$Text", 5) == 0)) {
+        else if (StrStartsWithOrdinalI(lpszFont, L"$Text")) {
 
             int idx = 0;
             Str2Int(&lpszFont[CONSTSTRGLEN(L"$Text")], &idx);
@@ -3622,7 +3622,7 @@ bool Style_StrGetFontQuality(LPCWSTR lpszStyle, LPWSTR lpszQuality, int cchQuali
         TrimSpcW(szFontQuality);
 
         for (auto const& quality : FontQuality) {
-            if (StrCmpW(szFontQuality, quality.qname) == 0) {
+            if (wcscmp(szFontQuality, quality.qname) == 0) {
                 if (lpszQuality) {
                     StringCchCopy(lpszQuality, cchQuality, quality.qname);
                 }
@@ -4489,7 +4489,7 @@ bool Style_SelectFont(HWND hwnd, LPWSTR lpszStyle, int cchStyle, LPCWSTR sLexerN
 
     WCHAR szNewStyle[BUFSIZE_STYLE_VALUE] = { L'\0' };
 
-    if (StrCmpW(lf.lfFaceName, wchDefaultFontName) == 0) {
+    if (wcscmp(lf.lfFaceName, wchDefaultFontName) == 0) {
         StringCchCopy(szNewStyle, COUNTOF(szNewStyle), L"font:$Code0");
     } else {
         StringCchPrintf(szNewStyle, COUNTOF(szNewStyle), L"font:%s", lf.lfFaceName);
@@ -5002,7 +5002,7 @@ static bool  _ApplyDialogItemText(HWND hwnd, PEDITLEXER pDlgLexer, PEDITSTYLE pD
     WCHAR szBufNorm[StyleEditBufferSize] = { L'\0' };
     Style_CopyStyles_IfNotDefined(szBuf, szBufNorm, COUNTOF(szBufNorm));
 
-    if (StrCmpIW(szBufNorm, pDlgStyle->szValue) != 0) {
+    if (!StrEqualsOrdinalI(szBufNorm, pDlgStyle->szValue)) {
         StringCchCopy(pDlgStyle->szValue, COUNTOF(pDlgStyle->szValue), szBufNorm);
         bChgNfy = true;
     }
@@ -5010,7 +5010,7 @@ static bool  _ApplyDialogItemText(HWND hwnd, PEDITLEXER pDlgLexer, PEDITSTYLE pD
         if (!GetDlgItemText(hwnd, IDC_STYLEEDIT_ROOT, szBuf, COUNTOF(szBuf))) {
             StringCchCopy(szBuf, COUNTOF(szBuf), pDlgLexer->pszDefExt);
         }
-        if (StrCmpIW(szBuf, pDlgLexer->szExtensions) != 0) {
+        if (!StrEqualsOrdinalI(szBuf, pDlgLexer->szExtensions)) {
             StringCchCopy(pDlgLexer->szExtensions, COUNTOF(pDlgLexer->szExtensions), szBuf);
             bChgNfy = true;
         }

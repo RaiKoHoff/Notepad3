@@ -662,7 +662,7 @@ bool IniClearAllSections(LPCWSTR lpPrefix, bool bRemoveEmpty)
     CSimpleIni::TNamesDepend Sections;
     s_INI.GetAllSections(Sections);
     for (const auto& section : Sections) {
-        if (StrCmpIW(section.pItem, lpPrefix) == 0) {
+        if (StrEqualsOrdinalI(section.pItem, lpPrefix)) {
             IniSectionClear(section.pItem, bRemoveEmpty);
         }
     }
@@ -2291,12 +2291,12 @@ static bool _SaveSettings(bool bForceSaveSettings)
         IniSectionDelete(IniSecSettings, L"efrData_fuFlags", false);
     }
 
-    if (StrCmpIW(Settings.OpenWithDir.c_str(), Defaults.OpenWithDir.c_str()) != 0) {
+    if (!StrEqualsOrdinalI(Settings.OpenWithDir.c_str(), Defaults.OpenWithDir.c_str())) {
         _SavePathSettingText(IniSecSettings, L"OpenWithDir", Settings.OpenWithDir.c_str(), true);
     } else {
         IniSectionDelete(IniSecSettings, L"OpenWithDir", false);
     }
-    if (StrCmpIW(Settings.FavoritesDir.c_str(), Defaults.FavoritesDir.c_str()) != 0) {
+    if (!StrEqualsOrdinalI(Settings.FavoritesDir.c_str(), Defaults.FavoritesDir.c_str())) {
         _SavePathSettingText(IniSecSettings, L"Favorites", Settings.FavoritesDir.c_str(), true);
     } else {
         IniSectionDelete(IniSecSettings, L"Favorites", false);
@@ -2340,7 +2340,7 @@ static bool _SaveSettings(bool bForceSaveSettings)
     SAVE_VALUE_IF_NOT_EQ_DEFAULT(Bool, MarkLongLines);
     SAVE_VALUE_IF_NOT_EQ_DEFAULT(Int,  LongLineMode);
     SAVE_VALUE_IF_NOT_EQ_DEFAULT(Int,  LongLinesLimit);
-    if (StrCmpW(Settings.MultiEdgeLines, Defaults.MultiEdgeLines) != 0) {
+    if (wcscmp(Settings.MultiEdgeLines, Defaults.MultiEdgeLines) != 0) {
         if (StrIsNotEmpty(Settings.MultiEdgeLines)) {
             IniSectionSetString(IniSecSettings, L"MultiEdgeLines", Settings.MultiEdgeLines);
         } else {
@@ -2442,7 +2442,7 @@ static bool _SaveSettings(bool bForceSaveSettings)
     ///~IniSectionSetInt(IniSecSettings, L"IMEInteraction", Settings2.IMEInteraction);
 
     Toolbar_GetButtons(Globals.hwndToolbar, IDT_FILE_NEW, Settings.ToolbarButtons, COUNTOF(Settings.ToolbarButtons));
-    if (StrCmpW(Settings.ToolbarButtons, Defaults.ToolbarButtons) != 0) {
+    if (wcscmp(Settings.ToolbarButtons, Defaults.ToolbarButtons) != 0) {
         if (StrIsNotEmpty(Settings.ToolbarButtons)) {
             IniSectionSetString(IniSecSettings, L"ToolbarButtons", Settings.ToolbarButtons);
         } else {
@@ -2772,15 +2772,15 @@ bool MRU_Destroy(LPMRULIST pmru)
 }
 
 
-static int _MRU_Compare(LPMRULIST pmru, LPCWSTR psz1, LPCWSTR psz2)
+static bool _MRU_IsSame(LPMRULIST pmru, LPCWSTR psz1, LPCWSTR psz2)
 {
     if (pmru) {
         if (pmru->iFlags & MRU_NOCASE) {
-            return(StrCmpIW(psz1, psz2));
+            return StrEqualsOrdinalI(psz1, psz2);
         }
-        return(StrCmpW(psz1, psz2));
+        return (wcscmp(psz1, psz2) == 0);
     }
-    return 0;
+    return true;
 }
 
 
@@ -2789,7 +2789,7 @@ bool MRU_Add(LPMRULIST pmru, LPCWSTR pszNew, cpi_enc_t iEnc, DocPos iPos, DocPos
     if (pmru) {
         int i = 0;
         for (; i < pmru->iSize; ++i) {
-            if (_MRU_Compare(pmru, pmru->pszItems[i], pszNew) == 0) {
+            if (_MRU_IsSame(pmru, pmru->pszItems[i], pszNew)) {
                 break;
             }
         }

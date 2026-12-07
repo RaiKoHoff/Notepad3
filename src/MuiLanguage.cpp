@@ -172,7 +172,7 @@ static bool _LngStrToMultiLngStr(LPWSTR const pLngStr, LPWSTR pLngMultiStr, size
 static void SetMuiLocaleAll(LPCWSTR pszLocaleStr) {
     if (pszLocaleStr) {
         const WCHAR *const pszLocaleCur = _wsetlocale(LC_ALL, pszLocaleStr);
-        if (pszLocaleCur && (StrCmpIW(pszLocaleStr, pszLocaleCur) != 0)) {
+        if (pszLocaleCur && !StrEqualsOrdinalI(pszLocaleStr, pszLocaleCur)) {
             //const _locale_t pCurLocale = _get_current_locale();
             _wsetlocale(LC_ALL, L""); // system standard
 #if (defined(_DEBUG) || defined(DEBUG)) && !defined(NDEBUG)
@@ -223,7 +223,7 @@ void SetMuiLanguage(const unsigned muiLngIndex) {
             StringCchCopyW(Settings2.PreferredLanguageLocaleName, COUNTOF(Settings2.PreferredLanguageLocaleName), pLocaleName);
 
             if (Globals.bCanSaveIniFile && !Globals.bIniFileFromScratch) {
-                if (StrCmpIW(Settings2.PreferredLanguageLocaleName, Default_PreferredLanguageLocaleName) != 0) {
+                if (!StrEqualsOrdinalI(Settings2.PreferredLanguageLocaleName, Default_PreferredLanguageLocaleName)) {
                     IniFileSetString(Paths.IniFile.c_str(), Constants.Settings2_Section, SettingName, Settings2.PreferredLanguageLocaleName);
                 } else {
                     IniFileDelete(Paths.IniFile.c_str(), Constants.Settings2_Section, SettingName, false);
@@ -287,7 +287,7 @@ unsigned MuiLanguages_CountOf()
 unsigned GetMUILanguageIndexByLocaleName(LPCWSTR pLocaleName) {
 
     for (unsigned lng = 0; lng < MuiLanguages_CountOf(); ++lng) {
-        if (StrCmpIW(pLocaleName, MUI_LanguageDLLs[lng].LocaleName) == 0) {
+        if (StrEqualsOrdinalI(pLocaleName, MUI_LanguageDLLs[lng].LocaleName)) {
             return lng;
         }
     }
@@ -400,7 +400,7 @@ void LoadLanguageResources(LPCWSTR pLocaleName) {
     // Check only the preferred locale's DLL on startup.
     unsigned iLngIndex = MuiLanguages_CountOf();
     for (unsigned lng = 0; lng < MuiLanguages_CountOf(); ++lng) {
-        if (StrCmpIW(MUI_LanguageDLLs[lng].LocaleName, pLocaleName) == 0) {
+        if (StrEqualsOrdinalI(MUI_LanguageDLLs[lng].LocaleName, pLocaleName)) {
             iLngIndex = lng;
             if (lng > 0 && !s_bFullLngScanDone) {
                 _CheckLanguageDLL(lng); // check only the preferred locale

@@ -54,7 +54,7 @@ bool FileVars_IsValidEncoding(FileVars*) { return Encoding_IsValid(fileVarEncodi
 int FileVars_GetEncoding(FileVars*) { return fileVarEncoding; }
 void FileVars_GetFromData(const char*, size_t, FileVars*) {}
 LPCWSTR Path_FindExtensionPath(LPCWSTR) { return extension; }
-int StrCmpIW(const wchar_t* a, const wchar_t* b) { return _wcsicmp(a, b); }
+bool StrEqualsOrdinalI(const wchar_t* a, const wchar_t* b) { return CompareStringOrdinal(a, -1, b, -1, TRUE) == CSTR_EQUAL; }
 static WCHAR wchEncodingInfo[1024] = L"";
 UINT Encoding_GetCodePage(int enc) {
     return enc == CPI_ANSI_DEFAULT ? 1252 : enc == CPI_TEST_CP1251 ? 1251 : enc == CPI_TEST_CP1258 ? 1258 : CP_UTF8;

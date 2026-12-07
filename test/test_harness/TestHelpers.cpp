@@ -302,6 +302,11 @@ int main(void)
     CHECK(wcscmp(StrCutIW(cutTail, L"xx"), L"ab") == 0);
     CHECK(cutTail[3] != L'S'); // nothing is read past the original terminator
 
+    CHECK(StrEqualsOrdinalI(L"Utf-8", L"UTF-8") && StrEqualsOrdinalI(L"\u00E4.TXT", L"\u00C4.txt"));
+    CHECK(!StrEqualsOrdinalI(L"ab", L"a\u00ADb") && !StrEqualsOrdinalI(L"\u00E4", L"a\u0308")); // no linguistic equivalence
+    CHECK(StrStartsWithOrdinalI(L"FILE:///c:/x", L"file://") && StrStartsWithOrdinalI(L"file://", L"file://"));
+    CHECK(!StrStartsWithOrdinalI(L"file:/", L"file://") && !StrStartsWithOrdinalI(L"fi\u00ADle://", L"file://"));
+
     WCHAR exePath[MAX_PATH];
     CHECK(GetModuleFileNameW(NULL, exePath, ARRAYSIZE(exePath)) > 0);
     LPCWSTR const currentFile = exePath;

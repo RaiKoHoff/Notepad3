@@ -655,6 +655,18 @@ inline int wcsicoll_s(const wchar_t* s1, const wchar_t* s2)
     return (s1 && s2) ? _wcsicoll(s1, s2) : ((s1 ? 1 : (s2 ? -1 : 0)));
 }
 
+// Ordinal and case-insensitive with Unicode case folding, like file names; for identifiers, not display text.
+inline bool StrEqualsOrdinalI(LPCWSTR s1, LPCWSTR s2)
+{
+    return CompareStringOrdinal(s1, -1, s2, -1, TRUE) == CSTR_EQUAL;
+}
+
+inline bool StrStartsWithOrdinalI(LPCWSTR s, LPCWSTR prefix)
+{
+    auto const n = static_cast<int>(wcslen(prefix));
+    return (static_cast<int>(wcsnlen(s, n)) == n) && (CompareStringOrdinal(s, n, prefix, n, TRUE) == CSTR_EQUAL);
+}
+
 // ============================================================================
 
 inline void SwabEx(char* src, char* dest, size_t n)

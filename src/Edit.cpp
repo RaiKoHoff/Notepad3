@@ -7416,15 +7416,15 @@ CASE_WM_CTLCOLOR_SET:
                             wchIns[cchIns] = L'\0';
 
                             if (cchIns > 3 &&
-                                    StrCmpIW(wchIns,L"</base>") &&
-                                    StrCmpIW(wchIns,L"</bgsound>") &&
-                                    StrCmpIW(wchIns,L"</br>") &&
-                                    StrCmpIW(wchIns,L"</embed>") &&
-                                    StrCmpIW(wchIns,L"</hr>") &&
-                                    StrCmpIW(wchIns,L"</img>") &&
-                                    StrCmpIW(wchIns,L"</input>") &&
-                                    StrCmpIW(wchIns,L"</link>") &&
-                                    StrCmpIW(wchIns,L"</meta>")) {
+                                    !StrEqualsOrdinalI(wchIns,L"</base>") &&
+                                    !StrEqualsOrdinalI(wchIns,L"</bgsound>") &&
+                                    !StrEqualsOrdinalI(wchIns,L"</br>") &&
+                                    !StrEqualsOrdinalI(wchIns,L"</embed>") &&
+                                    !StrEqualsOrdinalI(wchIns,L"</hr>") &&
+                                    !StrEqualsOrdinalI(wchIns,L"</img>") &&
+                                    !StrEqualsOrdinalI(wchIns,L"</input>") &&
+                                    !StrEqualsOrdinalI(wchIns,L"</link>") &&
+                                    !StrEqualsOrdinalI(wchIns,L"</meta>")) {
                                 SetDlgItemTextW(hwnd,101, wchIns);
                                 bClear = false;
                             }

@@ -588,7 +588,7 @@ static LPCWSTR _EditGetFindStrg(HWND hwnd, const LPEDITFINDREPLACE lpefr, bool b
 static char* _GetReplaceString(HWND hwnd, CLPCEDITFINDREPLACE lpefr, int* iReplaceMsg)
 {
     char* pszReplace = nullptr; // replace text of arbitrary size
-    if (Settings.ReplaceByClipboardTag && (StrCmpW(lpefr->chReplaceTemplate.c_str(), L"^c")) == 0)
+    if (Settings.ReplaceByClipboardTag && (wcscmp(lpefr->chReplaceTemplate.c_str(), L"^c")) == 0)
     {
         *iReplaceMsg = SciCall_GetChangeHistory() ? SCI_REPLACETARGETMINIMAL : SCI_REPLACETARGET;
         pszReplace = EditGetClipboardText(hwnd, true, nullptr, nullptr);
@@ -1497,7 +1497,7 @@ static INT_PTR CALLBACK EditFindReplaceDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
             s_bRestoreFocusedView = false;
             static wchar_t s_lastFind[FNDRPL_BUFFER] = { L'\0' };
             bool const bRefreshMarks = s_pEfrData->bMarkOccurences &&
-                (s_pEfrData->bStateChanged || (StrCmpW(s_lastFind, s_pEfrData->chFindPattern.c_str()) != 0));
+                (s_pEfrData->bStateChanged || (wcscmp(s_lastFind, s_pEfrData->chFindPattern.c_str()) != 0));
             if (bRefreshMarks) {
                 StringCchCopyW(s_lastFind, COUNTOF(s_lastFind), s_pEfrData->chFindPattern.c_str());
             }
@@ -1744,7 +1744,7 @@ static INT_PTR CALLBACK EditFindReplaceDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
             GetDlgItemTextW(hwnd, IDC_REPLACETEXT, s_wchBufIn, COUNTOF(s_wchBufIn));
             SetDlgItemTextW(hwnd, IDC_FINDTEXT, s_wchBufIn);
             SetDlgItemTextW(hwnd, IDC_REPLACETEXT, s_wchBufOut);
-            if (StrCmpW(s_wchBufIn, s_wchBufOut) != 0) {
+            if (wcscmp(s_wchBufIn, s_wchBufOut) != 0) {
                 Globals.FindReplaceMatchFoundState = FND_NOP;
                 _SetSearchFlags(hwnd, s_pEfrData);
                 _DelayMarkAll(_MQ_ASAP);
