@@ -81,7 +81,7 @@ Compare the output with a run on the unchanged base rather than expecting none; 
 
 - `/p:RunCodeAnalysis=true` on the isolated `ClCompile` above writes its findings to `*.nativecodeanalysis.xml` files in `IntDir`, not to the build log; a clean log does not mean no findings. A unit that fails to compile keeps its earlier XML, so check the exit status before trusting the files.
 - A clang-cl compile check (`/p:PlatformToolset=ClangCL`) needs the environment variable `_CL_=-Wno-unused-command-line-argument`: clang-cl ignores the project's `/GT`, and `/WX` turns that warning into an error. Add `-Wno-error` to see every warning rather than stopping at the first.
-- For an MSVC AddressSanitizer run of a harness, add `/fsanitize=address /Zi` to a copy of its runner's `cl` flags and start the test executable inside the vcvars shell: the runners start it outside, where the ASan runtime DLL is not on `PATH`. The `TestFailNew`/`TestFailNewAt` `operator new` fault injection works under ASan.
+- For an MSVC AddressSanitizer run, pass `-Sanitize` to `test\RunTests.ps1` (see [Focused native tests](focused-native-tests.md)); the `operator new` fault injection works under ASan.
 
 ## Python environment
 

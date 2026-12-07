@@ -2,16 +2,16 @@
 
 The remaining work and decision gates are in [cpp-migration.md](cpp-migration.md); finished batches are recorded in [cpp-migration-done.md](cpp-migration-done.md#string-migration-progress). Read `AGENTS.md` and the relevant agent-trail guidance before continuing. This handoff is a snapshot, not permission to bypass decision gates.
 
-Snapshot: `cpp_dev_master`, 2026-12-05, HEAD `cf7f2a43e`. The worktree holds an uncommitted agent-trail review (see "Worktree and safety"). Stages 6 (retire `HPATHL`/`HSTRINGW`/DynStrg) and 7 (internal C++ linkage) are complete in code. The checked attribute query track is closed. Next is stage 8; stage 7's linked builds and stage 9 remain.
+Snapshot: `cpp_dev_master`, 2026-12-07, HEAD `b0c7171f0`, clean worktree. Stages 6 (retire `HPATHL`/`HSTRINGW`/DynStrg) and 7 (internal C++ linkage) are complete in code. Stage 8 is in progress: the fatal out-of-memory plan has removed the handlers in PathLib, `Config` and `Dialogs.cpp`; `Notepad3.cpp` is next. Stage 7's linked builds and stage 9 remain.
 
 ## Next session
 
-1. Recheck `git status`, HEAD and the plan; preserve all tracked and untracked work. If the agent-trail review is still uncommitted, ask the user to commit it first (suggested subject: "Pruned dated evidence and stale claims from the agent trail.").
+1. Recheck `git status`, HEAD and the plan; preserve all tracked and untracked work.
 2. The user drives the work with "next in plan". Each time:
    1. Propose the next batch with `AskUserQuestion`: three or four candidates, the recommended one first, the shaping decision stated in the question. The user prefers larger multi-batches (several related plan items in one batch) over micro-batches.
    2. Implement the whole approved scope.
-   3. Verify (see "Verification recipe"): affected runners in parallel with the Debug symbol check and the Release `ClCompile`, then the full sweep.
-   4. Add the batch entry at the end of "String migration progress" in `cpp-migration-done.md`, not in the plan. Rewrite any plan statement the batch makes wrong; remove finished open points.
+   3. Verify (see "Verification recipe"): affected runners in parallel with the Debug symbol check and the Release `ClCompile`, then the full sweep plain and with `-Sanitize`; for a fatal out-of-memory batch also the Release code-size comparison.
+   4. Add the batch entry at the end of "String migration progress" in `cpp-migration-done.md` (directly before "## Completed conversion and integration stages", no blank line), not in the plan. Rewrite any plan statement the batch makes wrong; remove finished open points.
    5. Check CRLF in every changed file and run `pwsh -NoProfile -File Build\scripts\Test-Docs.ps1`.
    6. End with a trail harvest of recommended items only (durable traps, no nitpicks). Write to the trail only after the user agrees.
    7. Give a commit message: a past-tense subject like the log's, a few bullets, and the line `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. The user stages and commits; use only read-only Git.
@@ -27,7 +27,9 @@ Snapshot: `cpp_dev_master`, 2026-12-05, HEAD `cf7f2a43e`. The worktree holds an 
 TimSort, uthash and the C-style COM calls are done, and the runners have an ASan switch. Remaining candidates last proposed:
 
 - **Stage 8 assessment batches** ([assessment](cpp-migration-stage8-assessment.md)), done; done since: the `std::filesystem` review's S6, S1 and S2, root parsing, display-name surrogates, title retry and failure fallback, checked normalization, leading, component-bounded unexpansion, the unprefixed module-path cache, and the PathLib wrap-up (error-handling audit with the relative INI and MUI fixes; the shortcut race and combining characters closed as accepted). S3-S5 are on the triage list; no PathLib open point remains. The `NormalizedPath` type is not worth building on `std::filesystem::path`.
-- **Fatal out-of-memory plan:** the callbacks are `noexcept` and the always-false `max_size()` checks are gone; the plan is approved, its terminate handler is in place and the PathLib, `Config` and `Dialogs.cpp` handlers are removed; next is its `Notepad3.cpp` removal batch. Follow-up: `DialogGrepWin`, `_UpdateGrepWinLanguage` and `DialogAdminExe` still report `ERROR_OUTOFMEMORY` for a failed `Path_AppendText`, canonicalization or module lookup, which is no longer an allocation failure.
+- **Fatal out-of-memory plan** (approved; the plan's open point "Fatal out-of-memory instead of local `std::wstring` exception handling" is the spec). Done: `noexcept` callbacks, `FatalTerminateHandler` (per thread), PathLib, `Config` and `Dialogs.cpp`. Remaining handlers (`bad_alloc`/`length_error`): `Notepad3.cpp` 56/50 plus 5 `_ReservePathText`/`reserve(PATHLONG_MAX_CCH)` sites, then the tail together: `FindReplace.cpp` 9/8, `Styles.cpp` 7/6, `Edit.cpp` 6/3, `Helpers.cpp` 6/5, `MuiLanguage.cpp` 2/2, `Dlapi.cpp` 1/1, plus the `catch (...)` in `EditRTF.cpp`. Candidates last prepared for the user (not yet answered): `Notepad3.cpp` whole (recommended), its handlers first and the reservations separately, the tail first, or the follow-up below first. The user chose "Simplify signatures" for each batch so far: a return value that only signalled allocation failure becomes `void` or returns the real result, and callers drop the dead branches.
+  - Follow-up: `DialogGrepWin`, `_UpdateGrepWinLanguage` and `DialogAdminExe` still report `ERROR_OUTOFMEMORY` for a failed `Path_AppendText`, canonicalization or module lookup, which is no longer an allocation failure.
+  - Removal procedure: the scratchpad script `untry.py` was used to strip try blocks whose only handlers are `bad_alloc`/`length_error` and dedent the body (recreate if missing; review every site by hand afterwards). Then delete code made unreachable, simplify contracts, and fix harnesses (see the fault-injection trap below).
 - **C idioms:** `NULL` to `nullptr` first, then named casts and plain `struct`, one mechanical batch per idiom.
 
 `/EHs` stays; the plan's triage records that decision.
@@ -43,15 +45,18 @@ Steps:
 
 1. **Select runners:** grep both `test\test_harness` and `test\test_regression` for every changed signature, newly called PathLib function and old source text used in `$source.Contains(...)` markers or extraction anchors.
 2. **Run in parallel** (one message, separate background calls): `pwsh -NoProfile -File test\RunTests.ps1 -Tests <names> -Architecture x86,x64`, `np3symcheck.ps1` and `mpcompile.ps1`.
-3. **Full sweep** after those pass: `pwsh -NoProfile -File test\RunTests.ps1 -Suite all -Architecture x86,x64` in the background. Baseline at HEAD: 44 passed, 2 skipped (the two window runners).
+3. **Full sweep** after those pass: `pwsh -NoProfile -File test\RunTests.ps1 -Suite all -Architecture x86,x64` in the background, then again with `-Sanitize`. Baseline at HEAD: 44 passed, 2 skipped (the two window runners). A single runner script can also be run directly, e.g. `pwsh -NoProfile -File test\test_harness\TestDialogs.ps1 [-Architecture x86]`.
+4. **Code size** (fatal out-of-memory batches): compile the changed `.cpp` files from HEAD (`git show HEAD:<file>` into a copy of `src`) and from the working tree with the Release flags plus `/GL-` (Release uses LTCG, so plain objects hold IL), sum the `.text*` lines of `dumpbin /summary` per object, and compute the deltas in Python. Put the copies under the ignored `workspace\cpp-migration\build\size\` and delete them afterwards: the copied `AGENTS.md` files make the docs check fail.
+5. The symbol check always lists the STL's `__ExceptionPtr*` functions from `Helpers.obj`; they are expected.
 
 Harness patterns and traps:
 
 - Harnesses that compile a whole production file need a stub or redirect for each newly called PathLib function, or they fail to link: `TestHelpersFaults.h` (forced include, redirects `Path_QueryAttributesPath` in `Helpers.cpp`), the link-level stubs in `TestMuiLanguageIni.cpp`, and `test\test_regression\TestCreateDirectory.cpp`, which is easy to miss because it sits in `test_regression`.
 - Extraction runners build `.inc` files from production source and fail on a missing signature; update a harness together with the interface it tests. Macro redirection before the include is the usual seam.
 - `SET_FCT_GUARD`/`RESET_FCT_GUARD` (`src\TypeDefs.h`) open and close braces: no early `return` between them; put the failure first in an `else if` chain.
-- Fault injection: `failNewAt` loops end when the injection is no longer consumed (`reachedEnd`); arm only around the code under test, since a throw from a wrapper or fake ends the process with `0xC0000409`. Where normalization is best-effort, assert "fails with out-of-memory or gives the correct result".
-- Error mapping: `std::bad_alloc` becomes `ERROR_OUTOFMEMORY`, `std::length_error` becomes `ERROR_INSUFFICIENT_BUFFER`, caught at the function that returns the Win32 error. No exception may escape a Win32 callback, C ABI boundary or worker entry point.
+- Fault injection: harnesses override `operator new` (`failNew`, `failNewAt`, `failLength`, `TestFailNew`/`TestFailLength`) or throw from fakes. Once a domain's handlers are gone, every injection that reaches that code, or reaches PathLib through it, kills the harness with exit `-1073740791` (`0xC0000409`) and no failed-check output. Remove those cases (and overrides and stubs that become unused: `/WX` turns C4505 into an error); keep cases for Win32-reported failures, allocation-free checks (an armed `failNew` that stays armed), and injections into domains not yet converted. A removed loop's last iteration was often the success path, so replace it with one plain call and re-add any counter reset it performed. cdb is at `C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe` (needs `/Zi`).
+- Not dead after a handler removal: `== ERROR_OUTOFMEMORY` after `Path_QueryAttributesPath`, `Path_GetKnownFolderText` or a COM call. These pass Windows' own errors through, and Win32-reported out-of-memory is still reported.
+- Error mapping: under the fatal policy, `std::bad_alloc` and `std::length_error` are not caught; they reach `FatalTerminateHandler`. Win32-reported out-of-memory (`E_OUTOFMEMORY`, `ERROR_NOT_ENOUGH_MEMORY`) still maps to `ERROR_OUTOFMEMORY`. No exception may escape a Win32 callback, C ABI boundary or worker entry point (they are `noexcept`). Stack overflow is SEH and never reaches these paths.
 - Files are CRLF: edit with the Edit tool or a bytes script, never `sed -i`. Check by comparing `tr -cd '\n' < f | wc -c` with `tr -cd '\r' < f | wc -c`. Write scripts to the scratchpad (no heredocs, no `python -`) and pass `< /dev/null` to Python.
 
 ## PathLib state
@@ -74,10 +79,9 @@ Harness patterns and traps:
 Not yet in the plan; offer them as open points or small fixes:
 
 - The `TestResolveSelectionToPath` shim hands production a fresh string, so no test shows whether `ResolveSelectionToPath` clears its output on entry.
-
 ## Worktree and safety
 
-- Uncommitted at this handoff: the agent-trail review (`architecture\codebase-and-conventions.md`, `scintilla-api-usage.md`, `source-layout.md`, `build-and-test\focused-native-tests.md`, `native-test-coverage.md`, `windows-build-and-test.md`, `domain\encoding-detection.md`, `file-io.md`, `lexer-development.md`, `localization.md`, `pathlib.md`) and this handoff. Git warns that it cannot open a very long directory under `test\test_files`; that is expected test data. No fetch or remote-freshness check was performed.
+- Clean worktree at this handoff apart from this file and three trail corrections (`domain\configuration-and-ini.md`, `build-and-test\focused-native-tests.md`, `build-and-test\windows-build-and-test.md`); ask the user to commit them before new work. Git warns that it cannot open a very long directory under `test\test_files`; that is expected test data. No fetch or remote-freshness check was performed.
 - An earlier mistyped MSBuild isolation import regenerated shared `Bin\Release_x86_v145` artifacts. Verify the exact import file and per-project output and post-build destinations before any build; see `agent-trail\build-and-test\windows-build-and-test.md`.
 - The optional `.venv` may not exist; if used, activate and deactivate it in the same shell call. Dependency installs are the user's.
 - Do not assume approval for GUI tests, shared outputs, other build configurations, vendored patches or the out-of-scope `other_sln\Notepad3DLL` project.
