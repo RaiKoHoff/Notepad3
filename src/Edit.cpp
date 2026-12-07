@@ -563,7 +563,7 @@ char* EditGetClipboardText(HWND hwnd, bool bCheckEncoding, int* pLineCount, int*
     // get clipboard
     HANDLE hmem = GetClipboardData(CF_UNICODETEXT);
     auto* pwch = static_cast<WCHAR*>(GlobalLock(hmem));
-    int const wlen = static_cast<int>(StringCchLen(pwch,0));
+    int const wlen = static_cast<int>(StringCchLenW(pwch,0));
 
     if (bCheckEncoding && EditIsRecodingNeeded(pwch,wlen)) {
         const DocPos iPos = SciCall_GetCurrentPos();
@@ -758,7 +758,7 @@ bool EditAppendToClipboard(HWND hwnd, const char* pszText, size_t cchText)
     WCHAR pszSep[3] = { L'\0' };
     Sci_GetCurrentEOL_W(pszSep);
 
-    size_t const cchNewText = cchTextW + StringCchLen(pszOld, 0) + StringCchLen(pszSep, 0);
+    size_t const cchNewText = cchTextW + StringCchLenW(pszOld, 0) + StringCchLenW(pszSep, 0);
 
     // Copy Clip & add line break
     auto* const pszNewTextW = static_cast<WCHAR*>(AllocMem((cchNewText + 1) * sizeof(WCHAR), HEAP_ZERO_MEMORY));
@@ -2173,13 +2173,13 @@ void EditURLEncode(const bool isPathConvert)
     if (isPathConvert) {
         if (FAILED(PathCreateFromUrl(szTextW, pszEscapedW, &cchEscapedW, 0))) {
             StringCchCopy(pszEscapedW, lenEsc, szTextW); // no op
-            cchEscapedW = static_cast<DWORD>(StringCchLen(pszEscapedW, lenEsc - 1));
+            cchEscapedW = static_cast<DWORD>(StringCchLenW(pszEscapedW, lenEsc - 1));
         }
         if (StrStr(pszEscapedW, L" ") != nullptr) {
             // quote paths with spaces in
             StringCchCopy(szTextW, COUNTOF(szTextW), pszEscapedW);
             StringCchPrintf(pszEscapedW, lenEsc, L"\"%s\"", szTextW);
-            cchEscapedW = static_cast<DWORD>(StringCchLen(pszEscapedW, lenEsc - 1));
+            cchEscapedW = static_cast<DWORD>(StringCchLenW(pszEscapedW, lenEsc - 1));
         }
     } else {
         UrlEscapeEx(szTextW, pszEscapedW, &cchEscapedW, true);
@@ -2249,7 +2249,7 @@ void EditURLDecode(const bool isPathConvert)
         StrTrim(pszTextW, L"\\/ \"'");
         if (FAILED(UrlCreateFromPath(pszTextW, pszUnescapedW, &cchUnescapedW, 0))) {
             StringCchCopy(pszUnescapedW, cchUnescaped, pszTextW); // no op
-            cchUnescapedW = static_cast<DWORD>(StringCchLen(pszUnescapedW, INTERNET_MAX_URL_LENGTH));
+            cchUnescapedW = static_cast<DWORD>(StringCchLenW(pszUnescapedW, INTERNET_MAX_URL_LENGTH));
         }
     } else {
         UrlUnescapeEx(pszTextW, pszUnescapedW, &cchUnescapedW);
@@ -2310,7 +2310,7 @@ void EditReplaceAllChr(const WCHAR chSearch, const WCHAR chReplace) {
     }
     MultiByteToWideChar(Encoding_SciCP, 0, pchText, static_cast<int>(iSelLen), pwchText, reqsize);
 
-    StrReplChr(pwchText, chSearch, chReplace);
+    StrReplChrW(pwchText, chSearch, chReplace);
 
     int const cchRepl = WideCharToMultiByte(Encoding_SciCP, 0, pwchText, reqsize, nullptr, 0, nullptr, nullptr);
     char *const pchReplace = static_cast<char *>(AllocMem((static_cast<size_t>(cchRepl) + 1), HEAP_ZERO_MEMORY));
@@ -4065,7 +4065,7 @@ void EditAlignText(int nMode)
 
                             DocPos const length = iMaxLength * 3;
                             StringCchCopy(wchNewLineBuf, iBufCount, pWords[0]);
-                            p = StrEnd(wchNewLineBuf, iBufCount);
+                            p = StrEndW(wchNewLineBuf, iBufCount);
 
                             for (int i = 1; i < iWords; i++) {
                                 for (int j = 0; j < iSpacesPerGap; j++) {
@@ -4076,18 +4076,18 @@ void EditAlignText(int nMode)
                                     *p++ = L' ';
                                     *p = 0;
                                 }
-                                StringCchCat(p, (length - StringCchLen(wchNewLineBuf, iBufCount)), pWords[i]);
-                                p = StrEnd(p, 0);
+                                StringCchCat(p, (length - StringCchLenW(wchNewLineBuf, iBufCount)), pWords[i]);
+                                p = StrEndW(p, 0);
                             }
                         } else {
                             StringCchCopy(wchNewLineBuf, iBufCount, pWords[0]);
-                            p = StrEnd(wchNewLineBuf, iBufCount);
+                            p = StrEndW(wchNewLineBuf, iBufCount);
 
                             for (int i = 1; i < iWords; i++) {
                                 *p++ = L' ';
                                 *p = 0;
-                                StringCchCat(p, (iBufCount - StringCchLen(wchNewLineBuf, iBufCount)), pWords[i]);
-                                p = StrEnd(p, 0);
+                                StringCchCat(p, (iBufCount - StringCchLenW(wchNewLineBuf, iBufCount)), pWords[i]);
+                                p = StrEndW(p, 0);
                             }
                         }
 
@@ -4117,15 +4117,15 @@ void EditAlignText(int nMode)
                             *p = 0;
                         }
                         for (int i = 0; i < iWords; i++) {
-                            StringCchCat(p, (iBufCount - StringCchLen(wchNewLineBuf, iBufCount)), pWords[i]);
+                            StringCchCat(p, (iBufCount - StringCchLenW(wchNewLineBuf, iBufCount)), pWords[i]);
                             if (i < iWords - 1) {
-                                StringCchCat(p, (iBufCount - StringCchLen(wchNewLineBuf, iBufCount)), L" ");
+                                StringCchCat(p, (iBufCount - StringCchLenW(wchNewLineBuf, iBufCount)), L" ");
                             }
                             if (nMode == ALIGN_CENTER && iWords > 1 && iOddSpaces > 0 && i + 1 >= iWords / 2) {
-                                StringCchCat(p, (iBufCount - StringCchLen(wchNewLineBuf, iBufCount)), L" ");
+                                StringCchCat(p, (iBufCount - StringCchLenW(wchNewLineBuf, iBufCount)), L" ");
                                 iOddSpaces--;
                             }
-                            p = StrEnd(p, 0);
+                            p = StrEndW(p, 0);
                         }
 
                         ptrdiff_t const cch = WideCharToMultiByteEx(Encoding_SciCP, 0, wchNewLineBuf, -1,
@@ -7343,7 +7343,7 @@ static INT_PTR CALLBACK EditInsertTagDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,L
         pData->repeat = 1;
         SetDlgItemInt(hwnd, 102, pData->repeat, FALSE);
         SetFocus(GetDlgItem(hwnd,100));
-        PostMessageW(GetDlgItem(hwnd, 100), EM_SETSEL, 1, static_cast<LPARAM>(StringCchLen(pData->pwsz1, 0) - 1));
+        PostMessageW(GetDlgItem(hwnd, 100), EM_SETSEL, 1, static_cast<LPARAM>(StringCchLenW(pData->pwsz1, 0) - 1));
         CenterDlgInParent(hwnd, false);
     }
     return FALSE;
@@ -7388,7 +7388,7 @@ CASE_WM_CTLCOLOR_SET:
             if (HIWORD(wParam) == EN_CHANGE) {
                 bool bClear = true;
                 GetDlgItemTextW(hwnd, 100, pData->pwsz1, ENCLDATA_SIZE);
-                if (StringCchLen(pData->pwsz1, ENCLDATA_SIZE) >= 3) {
+                if (StringCchLenW(pData->pwsz1, ENCLDATA_SIZE) >= 3) {
 
                     if ((pData->pwsz1)[0] == L'<') {
                         WCHAR wchIns[ENCLDATA_SIZE] = { L'\0' };
@@ -7416,15 +7416,15 @@ CASE_WM_CTLCOLOR_SET:
                             wchIns[cchIns] = L'\0';
 
                             if (cchIns > 3 &&
-                                    StringCchCompareXI(wchIns,L"</base>") &&
-                                    StringCchCompareXI(wchIns,L"</bgsound>") &&
-                                    StringCchCompareXI(wchIns,L"</br>") &&
-                                    StringCchCompareXI(wchIns,L"</embed>") &&
-                                    StringCchCompareXI(wchIns,L"</hr>") &&
-                                    StringCchCompareXI(wchIns,L"</img>") &&
-                                    StringCchCompareXI(wchIns,L"</input>") &&
-                                    StringCchCompareXI(wchIns,L"</link>") &&
-                                    StringCchCompareXI(wchIns,L"</meta>")) {
+                                    StrCmpIW(wchIns,L"</base>") &&
+                                    StrCmpIW(wchIns,L"</bgsound>") &&
+                                    StrCmpIW(wchIns,L"</br>") &&
+                                    StrCmpIW(wchIns,L"</embed>") &&
+                                    StrCmpIW(wchIns,L"</hr>") &&
+                                    StrCmpIW(wchIns,L"</img>") &&
+                                    StrCmpIW(wchIns,L"</input>") &&
+                                    StrCmpIW(wchIns,L"</link>") &&
+                                    StrCmpIW(wchIns,L"</meta>")) {
                                 SetDlgItemTextW(hwnd,101, wchIns);
                                 bClear = false;
                             }
@@ -7786,7 +7786,7 @@ void  EditSetBookmarkList(HWND hwnd, LPCWSTR pszBookMarks)
     while (*p1) {
         const WCHAR* p2 = StrChr(p1, L';');
         if (!p2) {
-            p2 = StrEnd(p1,0);
+            p2 = StrEndW(p1,0);
         }
         StringCchCopyNW(lnNum, COUNTOF(lnNum), p1, min_s(static_cast<size_t>(p2 - p1), 16));
         DocLn iLine = 0;

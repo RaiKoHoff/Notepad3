@@ -602,7 +602,7 @@ LONG InfoBoxLng(UINT uType, LPCWSTR lpstrSetting, UINT uidMsg, ...)
             lpMsgBuf = nullptr;
         }
 
-        WCHAR const wcht = *CharPrev(msgBox.lpstrMessage, StrEnd(msgBox.lpstrMessage, COUNTOF(wchMessage)));
+        WCHAR const wcht = *CharPrev(msgBox.lpstrMessage, StrEndW(msgBox.lpstrMessage, COUNTOF(wchMessage)));
         if (IsCharAlphaNumeric(wcht) || wcht == '"' || wcht == '\'') {
             StringCchCat(msgBox.lpstrMessage, COUNTOF(wchMessage), L".");
         }
@@ -685,7 +685,7 @@ DWORD InfoBoxLastError(LPCWSTR lpszMessage, DWORD dwErrID)
         0, nullptr);
 
     if (lpMsgBuf) {
-        size_t const len = StringCchLen(static_cast<LPCWSTR>(lpMsgBuf), 0) + StringCchLen(lpszMessage, 0) + 160;
+        size_t const len = StringCchLenW(static_cast<LPCWSTR>(lpMsgBuf), 0) + StringCchLenW(lpszMessage, 0) + 160;
         auto const lpDisplayBuf = static_cast<LPWSTR>(AllocMem(len * sizeof(WCHAR), HEAP_ZERO_MEMORY));
 
         if (lpDisplayBuf) {
@@ -1496,7 +1496,7 @@ CASE_WM_CTLCOLOR_SET:
 
             // --------------------------------------------------------------------
 
-            SetClipboardText(Globals.hwndMain, wchVerInfo, StringCchLen(wchVerInfo,0));
+            SetClipboardText(Globals.hwndMain, wchVerInfo, StringCchLenW(wchVerInfo,0));
         }
         break;
 
@@ -1699,8 +1699,8 @@ CASE_WM_CTLCOLOR_SET:
 
                 LPCWSTR executable = command.c_str();
                 std::wstring modulePath;
-                bool const bQuickExit = StringCchCompareXI(executable, _W(SAPPNAME)) == 0 ||
-                                        StringCchCompareXI(executable, _W(SAPPNAME) L".exe") == 0;
+                bool const bQuickExit = StrCmpIW(executable, _W(SAPPNAME)) == 0 ||
+                                        StrCmpIW(executable, _W(SAPPNAME) L".exe") == 0;
                 if (bQuickExit) {
                     if (!Path_GetModuleFilePathText(modulePath)) {
                         return ERROR_FILE_NOT_FOUND;
@@ -2716,7 +2716,7 @@ static bool _FileMRU_HandleContextCmd(HWND hwnd, HWND hwndLV, UINT idCmd)
 
         case IDC_MRU_COPY_FILENAME: {
             LPCWSTR const pszName = Path_FindFileNamePath(path.c_str());
-            SetClipboardText(hwnd, pszName, StringCchLen(pszName, 0));
+            SetClipboardText(hwnd, pszName, StringCchLenW(pszName, 0));
         } break;
 
         default:
@@ -6012,7 +6012,7 @@ void SetWindowTitle(HWND hwnd, LPCWSTR filePath, const TITLEPROPS_T properties, 
         ? Settings2.FileReadOnlyIndicator
         : (properties.bViewOnly ? Settings2.DocViewOnlyIndicator : nullptr);
     if (StrIsNotEmpty(pwszModeIndicator)) {
-        const size_t cchTitle = StringCchLen(szTitle, COUNTOF(szTitle));
+        const size_t cchTitle = StringCchLenW(szTitle, COUNTOF(szTitle));
         if (cchTitle > 0 && szTitle[cchTitle - 1] != L' ') {
             StringCchCat(szTitle, COUNTOF(szTitle), L" ");
         }
@@ -6027,10 +6027,10 @@ void SetWindowTitle(HWND hwnd, LPCWSTR filePath, const TITLEPROPS_T properties, 
 
         // shorten a long excerpt so the formatted result fits and the closing quote is kept
         WCHAR szExcrpt[SMALL_BUFFER] = { L'\0' };
-        size_t const cchFmt = StringCchLen(szExcrptFmt, COUNTOF(szExcrptFmt));
+        size_t const cchFmt = StringCchLenW(szExcrptFmt, COUNTOF(szExcrptFmt));
         size_t const cchMax = COUNTOF(szExcrptQuot) - 1 - ((cchFmt > 2) ? (cchFmt - 2) : 0); // format is < 32 chars, so cchMax >= 96
         StringCchCopyN(szExcrpt, COUNTOF(szExcrpt), lpszExcerpt, cchMax);
-        if (StringCchLen(lpszExcerpt, 0) > cchMax) {
+        if (StringCchLenW(lpszExcerpt, 0) > cchMax) {
             StringCchCopy(&szExcrpt[cchMax - 3], 4, L"..."); // also overwrites a possibly cut surrogate pair
         }
 
@@ -6776,7 +6776,7 @@ int Toolbar_SetButtons(HANDLE hwnd, int cmdBase, LPCWSTR lpszButtons, LPCTBBUTTO
     TrimSpcW(tchButtons);
     WCHAR *p = StrStr(tchButtons, L"  ");
     while (p) {
-        MoveMemory(static_cast<WCHAR*>(p), static_cast<WCHAR*>(p) + 1, (StringCchLen(p,0) + 1) * sizeof(WCHAR));
+        MoveMemory(static_cast<WCHAR*>(p), static_cast<WCHAR*>(p) + 1, (StringCchLenW(p,0) + 1) * sizeof(WCHAR));
         p = StrStr(tchButtons, L"  ");  // next
     }
     int const c = static_cast<int>(SendMessage(static_cast<HWND>(hwnd), TB_BUTTONCOUNT, 0, 0));
@@ -6801,7 +6801,7 @@ int Toolbar_SetButtons(HANDLE hwnd, int cmdBase, LPCWSTR lpszButtons, LPCTBBUTTO
                 }
             }
         }
-        p = StrEnd(p,0) + 1;
+        p = StrEndW(p,0) + 1;
     }
     return(static_cast<int>(SendMessage(static_cast<HWND>(hwnd), TB_BUTTONCOUNT, 0, 0)));
 }
@@ -7002,11 +7002,11 @@ DLGTEMPLATE* LoadThemedDialogTemplate(LPCTSTR lpDialogTemplateID, HINSTANCE hIns
         pTemplate->style |= DS_SHELLFONT;
     }
 
-    size_t const cbNew = cbFontAttr + ((StringCchLen(wchFaceName, COUNTOF(wchFaceName)) + 1) * sizeof(WCHAR));
+    size_t const cbNew = cbFontAttr + ((StringCchLenW(wchFaceName, COUNTOF(wchFaceName)) + 1) * sizeof(WCHAR));
     BYTE const* const pbNew = reinterpret_cast<BYTE*>(wchFaceName);
 
     BYTE* pb = DialogTemplate_GetFontSizeField(pTemplate);
-    size_t const cbOld = (bHasFont ? cbFontAttr + 2 * (StringCchLen(reinterpret_cast<WCHAR*>(pb + cbFontAttr), 0) + 1) : 0);
+    size_t const cbOld = (bHasFont ? cbFontAttr + 2 * (StringCchLenW(reinterpret_cast<WCHAR*>(pb + cbFontAttr), 0) + 1) : 0);
 
     BYTE const* const pOldControls = reinterpret_cast<BYTE*>((reinterpret_cast<DWORD_PTR>(pb) + cbOld + 3) & ~static_cast<DWORD_PTR>(3));
     BYTE* const pNewControls = reinterpret_cast<BYTE*>((reinterpret_cast<DWORD_PTR>(pb) + cbNew + 3) & ~static_cast<DWORD_PTR>(3));

@@ -77,7 +77,7 @@ BOOL DirList_Init(HWND hwnd,LPCWSTR pszHeader)
     lpdl->cbidl = 0;
     lpdl->pidl = nullptr;
     lpdl->lpsf = nullptr;
-    lstrcpy(lpdl->szPath,L"");
+    StringCchCopy(lpdl->szPath, COUNTOF(lpdl->szPath), L"");
 
     // Add Imagelists
     hil = reinterpret_cast<HIMAGELIST>(SHGetFileInfo(L"C:\\",0,&shfi,sizeof(SHFILEINFO),
@@ -258,7 +258,7 @@ int DirList_Fill(HWND hwnd,LPCWSTR lpszDir,DWORD grfFlags,LPCWSTR lpszFileSpec,
         return(-1);
     }
 
-    lstrcpy(lpdl->szPath,lpszDir);
+    StringCchCopy(lpdl->szPath, COUNTOF(lpdl->szPath), lpszDir);
 
     // Init ListView
     SendMessage(hwnd,WM_SETREDRAW,0,0);
@@ -282,7 +282,7 @@ int DirList_Fill(HWND hwnd,LPCWSTR lpszDir,DWORD grfFlags,LPCWSTR lpszFileSpec,
                         -1,
                         wszDir,
                         MAX_PATH);*/
-    lstrcpy(wszDir,lpszDir);
+    StringCchCopy(wszDir, COUNTOF(wszDir), lpszDir);
 
 
     // Get Desktop Folder
@@ -948,12 +948,12 @@ void DirList_DoDragDrop(HWND hwnd,LPARAM lParam)
 //
 //  Get long pathname for currently displayed directory
 //
-BOOL DirList_GetLongPathName(HWND hwnd,LPWSTR lpszLongPath)
+BOOL DirList_GetLongPathName(HWND hwnd,LPWSTR lpszLongPath,size_t cchLongPath)
 {
     WCHAR tch[MAX_PATH];
     auto lpdl = static_cast<LPDLDATA>(GetProp(hwnd,pDirListProp));
     if (SHGetPathFromIDList(lpdl->pidl,tch)) {
-        lstrcpy(lpszLongPath,tch);
+        StringCchCopy(lpszLongPath, cchLongPath, tch);
         return(TRUE);
     } else {
         return(FALSE);

@@ -28,7 +28,7 @@ Top rule: vendored third-party code is outside the migration; the [plan's scope]
 
 Stage 8 is closed. Stage 9's ARM64 audit and completion gate checklist are in the plan; the linked builds and GUI tests are the user's. Candidates to propose with `AskUserQuestion`:
 
-- **Custom `StringCch*` helper review:** which wrappers `std::wstring` callers no longer need.
+- **Linguistic versus ordinal comparisons:** the plan's open point; each group needs a behavior decision.
 - **Text-parameter review:** `LPCWSTR` parameters that could take `std::wstring_view` (mind the NUL-termination rule in item 4 below).
 
 The remaining Visual Assist findings in `workspace\_inbox` are accepted nits: `modernize-use-auto` on short type names (`int`, `UINT`, `BYTE*`, `LONG`) and `ListView_*` macros below clang-tidy's `MinTypeNameLength`, `readability-redundant-string-cstr` where `.c_str()` cuts at the first NUL on purpose, and `misc-include-cleaner` on headers that later headers or SDK umbrella headers need.

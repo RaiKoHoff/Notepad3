@@ -694,36 +694,20 @@ WCHAR* StrNextTokW(WCHAR* strg, const WCHAR* tokens);
 
 bool StrDelChrW(LPWSTR pszSource, LPCWSTR pCharsToRemove);
 bool StrDelChrA(LPSTR pszSource, LPCSTR pCharsToRemove);
-#if defined(UNICODE) || defined(_UNICODE)
-#define StrDelChr(s, r) StrDelChrW((s), (r))
-#else
-#define StrDelChr(s, r) StrDelChrA((s), (r))
-#endif
 
 
 //==== StrSafe lstrlen() =======================================================
 
-// inline size_t StringCchLenW(LPCWSTR s, size_t n) {
-//   n = (n ? n : STRSAFE_MAX_CCH); size_t len; return (size_t)(!s ? 0 : (SUCCEEDED(StringCchLengthW(s, n, &len)) ? len : n));
-// }
 inline size_t StringCchLenW(LPCWSTR s, size_t n)
 {
     n = (n ? n : STRSAFE_MAX_CCH);
     return (s ? wcsnlen_s(s, n) : 0LL);
 }
-// inline size_t StringCchLenA(LPCSTR s, size_t n) {
-//   n = (n ? n : STRSAFE_MAX_CCH); size_t len; return (size_t)(!s ? 0 : (SUCCEEDED(StringCchLengthA(s, n, &len)) ? len : n));
-// }
 inline size_t StringCchLenA(LPCSTR s, size_t n)
 {
     n = (n ? n : STRSAFE_MAX_CCH);
     return (s ? strnlen_s(s, n) : 0LL);
 }
-#if defined(UNICODE) || defined(_UNICODE)
-#define StringCchLen(s, n) StringCchLenW((s), (n))
-#else
-#define StringCchLen(s, n) StringCchLenA((s), (n))
-#endif
 
 // ----------------------------------------------------------------------------
 
@@ -737,11 +721,6 @@ inline char* StrEndA(const char* pStart, size_t siz)
     // cppcheck-suppress cert-EXP05-C   // Attempt to cast away const - Intended(!)
     return const_cast<char*>(pStart + StringCchLenA(pStart, siz));
 }
-#if defined(UNICODE) || defined(_UNICODE)
-#define StrEnd(s, n) StrEndW((s), (n))
-#else
-#define StrEnd(s, n) StrEndA((s), (n))
-#endif
 
 // ----------------------------------------------------------------------------
 
@@ -763,44 +742,14 @@ inline void StrReplChrA(CHAR* pStrg, const CHAR chSearch, const CHAR chReplace)
         ++pStrg;
     }
 }
-#if defined(UNICODE) || defined(_UNICODE)
-#define StrReplChr(str, cs, cr) StrReplChrW((str), (cs), (cr))
-#else
-#define StrReplChr(str, cs, cr) StrReplChrA((str), (cs), (cr))
-#endif
 
 // ----------------------------------------------------------------------------
-
-//==== StrSafe lstrcmp(),lstrcmpi() =============================================
 
 inline bool IsSameCharSequence(const char* pSrc, const char* pCmp, CONST DocPos len) {
     DocPos i = 0;
     for (i = 0; (i < len) && (pSrc[i] == pCmp[i]); ++i) {}
     return (i == len);
 }
-
-// NOTE: !!! differences in AutoCompleteList depending compare functions (CRT (lstrcmp(),lstrcmpi()) vs. Shlwapi)) !!!
-#if defined(UNICODE) || defined(_UNICODE)
-#define StringCchCompareX(s1, s2)        StrCmpW((s1), (s2))
-#define StringCchCompareXI(s1, s2)       StrCmpIW((s1), (s2))
-#else
-#define StringCchCompareX(s1, s2)        StrCmpA((s1), (s2))
-#define StringCchCompareXI(s1, s2)       StrCmpIA((s1), (s2))
-#endif
-
-
-#define StringCchStartsWithW(s1, s2)     (StrCmpNW((s1), (s2),  (int)StringCchLenW((s2),0)) == 0)
-#define StringCchStartsWithIW(s1, s2)    (StrCmpNIW((s1), (s2), (int)StringCchLenW((s2),0)) == 0)
-#define StringCchStartsWithA(s1, s2)     (StrCmpNA((s1), (s2),  (int)StringCchLenA((s2),0)) == 0)
-#define StringCchStartsWithIA(s1, s2)    (StrCmpNIA((s1), (s2), (int)StringCchLenA((s2),0)) == 0)
-
-#if defined(UNICODE) || defined(_UNICODE)
-#define StringCchStartsWith(s1, s2)      StringCchStartsWithW((s1), (s2))
-#define StringCchStartsWithI(s1,s2)      StringCchStartsWithIW((s1),(s2))
-#else
-#define StringCchStartsWith(s1,s2)       StringCchStartsWithA((s1),(s2))
-#define StringCchStartsWithI(s1,s2)      StringCchStartsWithIA((s1),(s2))
-#endif
 
 
 #undef nullptr

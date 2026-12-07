@@ -125,7 +125,6 @@ static WCHAR shownMessage[128];
 #undef LoadImage
 #undef GetObject
 #undef FormatMessage
-#undef StringCchLen
 #define SendDlgItemMessage FakeSendDlgItemMessage
 #define SendMessage FakeSendMessage
 #define LoadImage FakeLoadImage
@@ -137,7 +136,7 @@ static WCHAR shownMessage[128];
 #define ImageList_Destroy FakeImageList_Destroy
 #define FormatMessage FakeFormatMessage
 #define GetFocus FakeGetFocus
-#define StringCchLen(s, n) wcslen(s)
+#define StringCchLenW(s, n) wcslen(s)
 #define COUNTOF(a) ARRAYSIZE(a)
 
 #include "DialogResources.inc"

@@ -502,8 +502,7 @@ int Toolbar_GetButtons(HWND hwnd,int cmdBase,LPWSTR lpszButtons,int cchButtons)
 
     for (int i = 0; i < c; i++) {
         SendMessage(hwnd,TB_GETBUTTON,static_cast<WPARAM>(i),reinterpret_cast<LPARAM>(&tbb));
-        wsprintf(tchItem,L"%i ",
-                 (tbb.idCommand==0)?0:tbb.idCommand-cmdBase+1);
+        StringCchPrintf(tchItem, COUNTOF(tchItem), L"%i ", (tbb.idCommand==0)?0:tbb.idCommand-cmdBase+1);
         StringCchCat(tchButtons, COUNTOF(tchButtons), tchItem);
     }
     TrimStringW(tchButtons);
@@ -1256,7 +1255,7 @@ BOOL ExecDDECommand(LPCWSTR lpszCmdLine,
         *(pSubst+1) = L's';
     }
 
-    wsprintf(lpszURLExec,lpszDDEMsgBuf,lpszCmdLine);
+    StringCchPrintf(lpszURLExec, COUNTOF(lpszURLExec), lpszDDEMsgBuf, lpszCmdLine);
 
     if (DdeInitialize(&idInst, DdeCallback,
                       APPCLASS_STANDARD | APPCMD_CLIENTONLY, 0L) == DMLERR_NO_ERROR) {

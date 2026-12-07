@@ -20,7 +20,7 @@ static LPCWSTR reportedContext;
 static bool reportedAfterRelease;
 
 bool StrIsEmpty(LPCWSTR text) { return !text || !*text; }
-int StringCchCompareXI(LPCWSTR a, LPCWSTR b) { return CompareStringOrdinal(a, -1, b, -1, TRUE) - CSTR_EQUAL; }
+int StrCmpIW(LPCWSTR a, LPCWSTR b) { return CompareStringOrdinal(a, -1, b, -1, TRUE) - CSTR_EQUAL; }
 bool Path_GetModuleFilePathText(std::wstring& output) {
     if (missingExecutable) { return false; }
     output = L"C:\\Program Files\\Notepad3.exe";

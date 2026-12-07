@@ -2,11 +2,11 @@
 
 ## Goal and scope
 
-Follow-up to the [C++ migration plan](cpp-migration.md), to start after its stage 9 completion gates pass. The migration made first-party code compile and link as C++20 and replaced DynStrg with `std::wstring`; this plan holds the modern C++ and standard-library changes the user accepted in a triage of 16 candidates, and records the rejected ones so they are not proposed again.
+Follow-up to the [C++ migration plan](cpp-migration.md). Step 1 of the [order](#order) changes no product behavior and may run before the migration plan's stage 9 completion gates; everything else starts after they pass. The migration made first-party code compile and link as C++20 and replaced DynStrg with `std::wstring`; this plan holds the modern C++ and standard-library changes the user accepted in a triage of 16 candidates, and records the rejected ones so they are not proposed again.
 
 The migration plan's rules carry over unchanged: vendored code is outside (same list and exceptions), behavior is preserved by default, every material change needs individual approval, each batch stays buildable with focused tests, and linked builds, GUI tests and commits are the user's. Static CRT and portable deployment stay; no new dependency without approval. The language standard stays C++20.
 
-Evidence was collected at `0dd8f4c4a` over the 113 first-party files of Notepad3 and MiniPath, mostly as regular-expression counts with comments stripped. Counts are approximate and only the cited sites were read; recount and re-locate by symbol before a batch, since line numbers move.
+Evidence was collected at `0dd8f4c4a` over the 113 first-party files of Notepad3 and MiniPath, mostly as regular-expression counts with comments stripped. The counts of items 6, 7 and 8 and the cited sites of items 4, 6 and 15 were confirmed again at `2f57cc3c3`, which converted 130 `#define` constants to `constexpr`, removed `__forceinline` and applied const-correctness. Counts are approximate and only the cited sites were read; recount and re-locate by symbol before a batch, since line numbers move.
 
 ## Status
 
@@ -28,7 +28,9 @@ Evidence was collected at `0dd8f4c4a` over the 113 first-party files of Notepad3
 | 16 clang-tidy report | Run once | Done; [follow-ups](#follow-ups-from-the-clang-tidy-report) open |
 | C++23, 11, 13 | Deferred or rejected | See [Decided against](#decided-against) |
 
-Done ahead of stage 9, at the user's request: `Build\scripts\Test-SettingsDrift.ps1` and the deletion of the unused `SAVE_VALUE2_IF_NOT_EQ_DEFAULT2` macro in `src\Config\Config.cpp`.
+Done and committed ahead of stage 9, at the user's request: `Build\scripts\Test-SettingsDrift.ps1` and the deletion of the unused `SAVE_VALUE2_IF_NOT_EQ_DEFAULT2` macro in `src\Config\Config.cpp`.
+
+**Minimum set.** If the rest is dropped, these are worth doing for a defect or a guard, not for style: item 4, item 10, the [report follow-ups](#follow-ups-from-the-clang-tidy-report), and item 8 for `PathLib.h`. Items 3, 6 and 7 and the rest of item 8 touch several hundred sites for readability and type safety without a known defect; item 2 and item 9 are small and optional.
 
 ## Order
 
@@ -40,6 +42,10 @@ Following the triage, and placed against the migration plan's post-plan open poi
 4. **After the migration plan's "Standard text parameters after DynStrg":** item 8 for every header except `PathLib.h`, and item 9. That track changes the signatures these two items annotate or replace; `PathLib.h` is stable and goes first.
 5. **After the migration plan's "Watcher attribute-query failures":** item 2, so the worker code is changed once.
 6. **Item 15**, then the [final step](#final-step-overall-code-review-simplification-and-cross-cutting-audit).
+
+Steps 3 to 5 wait for migration-plan tracks whose scope and order are undecided. If such a track is not scheduled when steps 1 and 2 are done, ask the user whether to run the waiting item first and accept the later rework, or to drop it; do not leave it waiting.
+
+Most changes of items 3, 6, 7 and 8 land in `src\Dialogs.cpp`, `src\Notepad3.cpp` and `src\Styles.cpp`, which the focused runners cover only where a harness extracts a function. For those files the disassembly comparison and the user's GUI check are the safety net, so keep each batch small enough to compare.
 
 Per batch: focused runners for the touched boundaries (`test\RunTests.ps1`, plain and `-Sanitize` where the change touches buffers), `Build\scripts\Test-CppIdioms.ps1`, Debug Win32 and x64 `ClCompile` with the symbol check, and a Release `/GL-` per-function disassembly comparison where an item claims identical code generation. Linked builds and GUI checks follow the migration plan's stage 9 checklist.
 
@@ -73,7 +79,7 @@ Per batch: focused runners for the touched boundaries (`test\RunTests.ps1`, plai
 - **Evidence:** a positive control (a struct owning a `std::wstring`, zeroed and copied four ways) showed that clang-tidy reports `memset` and `memcpy` but not `ZeroMemory` and `CopyMemory`: both are Windows SDK macros, and findings inside system-header macros are suppressed unless `--system-headers` is given. First-party code has 47 `ZeroMemory` and 16 `CopyMemory` calls against 12 `memset` and 21 `memcpy`, so the check without the flag misses most of them.
 - **Current result:** with `--system-headers`, the 166 runs report no undefined memory manipulation and one memory comparison (`StyleDefinition` in `src\EditRTF.cpp`). The flag also surfaces 9 `modernize-use-auto` findings inside SDK headers.
 - **Steps:** give `StyleDefinition` a defaulted `operator==` and use it. Add a second clang-tidy pass to `Test-CppIdioms.ps1` that runs only the two memory checks with `--system-headers` (`--checks=-*,...` on the command line replaces the configured set, so the SDK noise of the other checks stays out). Add `modernize-use-starts-ends-with` to both `.clang-tidy` files.
-- **Done when:** the gate passes on the sources, and fails on a fixture that calls `ZeroMemory` on a struct owning a `std::wstring`.
+- **Done when:** the gate passes on the sources, and fails on a fixture that calls `ZeroMemory` on a struct owning a `std::wstring`. `Test-CppIdioms.ps1` has no test script; the fixture goes into a `Build\scripts\tests\Test-CppIdioms.Tests.ps1` beside `Test-Docs.Tests.ps1`, which is new test tooling and needs the user's approval with the batch.
 
 ### 5. `constinit` trial
 
@@ -97,7 +103,8 @@ Per batch: focused runners for the touched boundaries (`test\RunTests.ps1`, plai
 - **Scope:** replace all calls and delete the typed helpers.
 - **Evidence:** 26 helpers in `src\Helpers.h` with 208 calls: `clampi` 85 (48 in `src\Config\Config.cpp`, where the INI load macros also use it), `max_i` 16, `min_i` 15, `max_l` 13, `min_s` 12. Six helpers have no caller (`min_cr`, `max_cr`, `min_u`, `min_ll`, `min_dw`, `min_f`). `min_dw` and `max_dw` take `DWORD` and return `long`; the one `max_dw` caller is `SciCall_SetLayoutThreads(max_dw(2, GetNumberOfProcessors()))`.
 - **Steps:** delete the six unused helpers and correct `max_dw` first, as their own change. Then replace per file. `std::min`, `std::max` and `std::clamp` need identical argument types and return a reference: a mixed-type call gets an explicit cast, and no result is bound to `auto&`. The 231 `bugprone-narrowing-conversions` findings (92 in `src\Edit.cpp`) mark where the casts need review.
-- **Done when:** no typed helper remains, the coding convention names the standard functions, the focused runners pass, and the Release disassembly of each touched function is unchanged or its difference explained.
+- **Trap: `std::clamp` is not a drop-in.** The typed clamps are defined for any bounds (`(x < lower) ? lower : ((x > upper) ? upper : x)`); `std::clamp` has undefined behavior when the upper bound is below the lower one. At least 17 calls pass computed bounds, and some can invert in normal use: dialog placement when the window is larger than the work area (`clampi(x, xMin, xMax)` in `src\Dialogs.cpp`), the theme index for an empty list (`ThemeItems_CountOf() - 1` in `src\Styles.cpp`), the column clamp against the line end (`src\Edit.cpp`), and `clampi(iValue, iMin, iMax)` with caller-supplied bounds (`src\Helpers.cpp`). Rule: a call whose bounds are both compile-time constants moves to `std::clamp`; a call with a computed bound keeps one first-party function template with the defined behavior above, unless `lower <= upper` is proven at the call. Unverified: whether MSVC's Debug `std::clamp` asserts on inverted bounds; read `<algorithm>` before relying on it.
+- **Done when:** the typed `min`/`max` helpers and the constant-bound clamps are gone, at most one clamp template remains for computed bounds, the coding convention names the standard functions and that template, the focused runners pass, and the Release disassembly of each touched function is unchanged or its difference explained.
 
 ### 8. `[[nodiscard]]`
 
@@ -115,9 +122,11 @@ Per batch: focused runners for the touched boundaries (`test\RunTests.ps1`, plai
 ### 10. Conversion range check
 
 - **Scope:** `WideCharToMultiByteEx` and `MultiByteToWideCharEx` (`src\Helpers.h`) check that their `ptrdiff_t` lengths fit `int` before the cast. `std::span` is the form for new functions that take a buffer and its size; no existing signature changes.
-- **Evidence:** the wrappers cast without a check and rely on the 2 GB file limit.
-- **Decision needed:** the failure behavior. Recommended: return 0 with `ERROR_INVALID_PARAMETER`, which callers already treat as a failed conversion, plus a Debug assertion. Unverified: that every caller tests for 0.
-- **Done when:** the check exists with a harness case for an oversized length, and the callers' handling of 0 is confirmed.
+- **Evidence:** the inline wrappers cast both the input length and the output capacity to `int` without a check; 46 calls use them, 38 in `src\Edit.cpp`. Traced, not reproduced: the code-page load path allocates `cbDataWide * 3 + 16` bytes and passes that size as the output capacity, so from about 716 million characters the cast wraps negative and `WideCharToMultiByte` rejects a conversion whose result would fit.
+- **Behavior (proposed, needs the user's approval with the batch):** an input length above `INT_MAX` returns 0 with `ERROR_INVALID_PARAMETER` and asserts in Debug; an output capacity above `INT_MAX` is clamped to `INT_MAX`, because the API cannot write more and a larger buffer is not an error.
+- **Callers read:** 0 is an existing result of both wrappers (a failed conversion), so the check adds no new state. The load paths test for it and fail the load; the save, selection and line-buffer paths do not test and continue with their zero-filled buffers, as they do today for any failed conversion.
+- **Out of scope:** the disabled chunking implementations under `WC2MB_EX`/`MB2WC_EX` in `src\Helpers.cpp`.
+- **Done when:** both wrappers have the check, and a harness case covers an oversized input length and an oversized output capacity.
 
 ### 14. Designated initializers
 
@@ -154,8 +163,9 @@ Small, independent of the items above, and unowned until scheduled:
 
 ## Reference: clang-tidy report
 
-Run once at `0dd8f4c4a` with the flags of `Test-CppIdioms.ps1` and `bugprone-*`, `performance-*`, `modernize-use-starts-ends-with`, `modernize-use-ranges`, `modernize-use-designated-initializers`, `modernize-macro-to-enum`, `readability-use-anyofallof`, `cppcoreguidelines-macro-usage` and `modernize-use-nodiscard`: 166 runs, no compile error, 3285 unique findings, none in a vendored file. `resource.h` is included in the counts. The run did not use `--system-headers`, so findings inside SDK macros are missing from it (see item 4).
+Historical: the table is a snapshot of `0dd8f4c4a`, taken before `2f57cc3c3` converted 130 `#define` constants and applied const-correctness, so the macro and enumeration rows are too high; run the report again before sizing a batch from it. It also ran without `--system-headers`, so every check, not only the memory checks of item 4, may have missed findings inside Windows SDK macros.
 
+Run once at `0dd8f4c4a` with the flags of `Test-CppIdioms.ps1` and `bugprone-*`, `performance-*`, `modernize-use-starts-ends-with`, `modernize-use-ranges`, `modernize-use-designated-initializers`, `modernize-macro-to-enum`, `readability-use-anyofallof`, `cppcoreguidelines-macro-usage` and `modernize-use-nodiscard`: 166 runs, no compile error, 3285 unique findings, none in a vendored file. `resource.h` is included in the counts.
 | Findings | Check | Mostly in | Disposition |
 |---|---|---|---|
 | 808 | `cppcoreguidelines-macro-usage` | `TypeDefs.h` 120, `resource.h` 94, `Helpers.h` 90, `EncodingDetection.cpp` 90 | Counts value macros too; never enforce |

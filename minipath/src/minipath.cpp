@@ -648,17 +648,17 @@ static void __fastcall _SetTargetAppMenuEntry(HMENU hMenu)
         WCHAR wchMenuEntry[MAX_PATH] = { L'\0' };
         WCHAR wchTargetAppName[MAX_PATH] = { L'\0' };
         if (eUseTargetApplication != 0xFB) {
-            lstrcpy(wchTargetAppName, szTargetApplication);
+            StringCchCopy(wchTargetAppName, COUNTOF(wchTargetAppName), szTargetApplication);
             PathStripPath(wchTargetAppName);
             PathCchRemoveExtension(wchTargetAppName, COUNTOF(wchTargetAppName));
         } else if ((eUseTargetApplication != UTA_UNDEFINED) && StrIsEmpty(wchTargetAppName)) {
             eUseTargetApplication = UTA_LAUNCH_TARGET;
-            lstrcpy(wchTargetAppName, L"Notepad3");
+            StringCchCopy(wchTargetAppName, COUNTOF(wchTargetAppName), L"Notepad3");
         }
 
         if ((eUseTargetApplication == UTA_DEFINE_TARGET) ||
                 ((eUseTargetApplication != UTA_UNDEFINED) && StrIsEmpty(wchTargetAppName))) {
-            lstrcpy(wchTargetAppName, L"...");
+            StringCchCopy(wchTargetAppName, COUNTOF(wchTargetAppName), L"...");
         }
 
         if (StrIsNotEmpty(wchTargetAppName)) {
@@ -758,7 +758,7 @@ static BOOL _MiniPathSaveFileDlg(HWND hwnd, LPWSTR szFile, int cchFile,
         if (SUCCEEDED(pfd->GetResult(&psi))) {
             LPWSTR path = nullptr;
             if (SUCCEEDED(psi->GetDisplayName(SIGDN_FILESYSPATH, &path))) {
-                lstrcpyn(szFile, path, cchFile);
+                StringCchCopy(szFile, cchFile, path);
                 CoTaskMemFree(path);
                 result = TRUE;
             }
@@ -1491,7 +1491,7 @@ void CreateBars(HWND hwnd,HINSTANCE hInstance)
                 n++;
             }
 
-            wsprintf(tchIndex, L"%02i", n);
+            StringCchPrintf(tchIndex, COUNTOF(tchIndex), L"%02i", n);
 
             if (IniSectionGetString(ToolbarLabels_Section, tchIndex, L"", tchDesc, COUNTOF(tchDesc)) &&
                     lstrcmpi(tchDesc, L"(none)") != 0) {
@@ -2110,7 +2110,7 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
         WCHAR szTitle[32];
         WCHAR szPath[MAX_PATH];
 
-        lstrcpy(szNewFile,L"");
+        StringCchCopy(szNewFile, COUNTOF(szNewFile), L"");
         GetLngString(IDS_FILTER_ALL,szFilter,COUNTOF(szFilter));
         PrepareFilterStr(szFilter);
         GetLngString(IDS_NEWFILE,szTitle,COUNTOF(szTitle));
@@ -2134,7 +2134,7 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
             CloseHandle(hFile);
 
             // Extract dir from filename
-            lstrcpy(szPath,szNewFile);
+            StringCchCopy(szPath, COUNTOF(szPath), szNewFile);
             PathCchRemoveFileSpec(szPath, COUNTOF(szPath));
             SetCurrentDirectory(szPath);
 
@@ -2202,7 +2202,7 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
             break;
         }
 
-        lstrcpy(szNewFile,dli.szFileName);
+        StringCchCopy(szNewFile, COUNTOF(szNewFile), dli.szFileName);
         GetLngString(IDS_FILTER_ALL,szFilter,COUNTOF(szFilter));
         PrepareFilterStr(szFilter);
 
@@ -2265,7 +2265,7 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
 
         ZeroMemory(&shfos,sizeof(SHFILEOPSTRUCT));
         ZeroMemory(tch,sizeof(WCHAR)*512);
-        lstrcpy(tch,dli.szFileName);
+        StringCchCopy(tch, COUNTOF(tch), dli.szFileName);
 
         shfos.hwnd = hwnd;
         shfos.wFunc = FO_DELETE;
@@ -2344,19 +2344,19 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
 
         GetModuleFileName(nullptr,szModuleName,COUNTOF(szModuleName));
 
-        lstrcpy(szParameters, Settings.szCurDir);
+        StringCchCopy(szParameters, COUNTOF(szParameters), Settings.szCurDir);
         PathQuoteSpaces(szParameters);
 
-        lstrcat(szParameters,L" -f");
+        StringCchCat(szParameters, COUNTOF(szParameters), L" -f");
         if (StrIsNotEmpty(g_wchIniFile)) {
-            lstrcat(szParameters,L" \"");
-            lstrcat(szParameters,g_wchIniFile);
-            lstrcat(szParameters,L"\"");
+            StringCchCat(szParameters, COUNTOF(szParameters), L" \"");
+            StringCchCat(szParameters, COUNTOF(szParameters), g_wchIniFile);
+            StringCchCat(szParameters, COUNTOF(szParameters), L"\"");
         } else {
-            lstrcat(szParameters,L"0");
+            StringCchCat(szParameters, COUNTOF(szParameters), L"0");
         }
 
-        lstrcat(szParameters,L" -n");
+        StringCchCat(szParameters, COUNTOF(szParameters), L" -n");
 
         wndpl.length = sizeof(WINDOWPLACEMENT);
         GetWindowPlacement(hwnd,&wndpl);
@@ -2377,8 +2377,8 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
             y = mi.rcMonitor.top;
         }
 
-        wsprintf(tch,L" -p %i,%i,%i,%i",x,y,cx,cy);
-        lstrcat(szParameters,tch);
+        StringCchPrintf(tch, COUNTOF(tch), L" -p %i,%i,%i,%i", x, y, cx, cy);
+        StringCchCat(szParameters, COUNTOF(szParameters), tch);
 
         ShellExecute(hwnd,nullptr,szModuleName,szParameters,nullptr,SW_SHOWNORMAL);
     }
@@ -2443,7 +2443,7 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
         if (lstrcmp(Settings.tchFilter,L"*.*") || Settings.bNegFilter) {
             DLITEM dli;
 
-            lstrcpy(Settings.tchFilter,L"*.*");
+            StringCchCopy(Settings.tchFilter, COUNTOF(Settings.tchFilter), L"*.*");
             Settings.bNegFilter = FALSE;
 
             // Store information about currently selected item
@@ -2535,11 +2535,11 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
 
         if (StrIsEmpty(g_wchIniFile)) {
             if (StrIsNotEmpty(g_wchIniFile2)) {
-                lstrcpy(g_wchIniFile, g_wchIniFile2);
+                StringCchCopy(g_wchIniFile, COUNTOF(g_wchIniFile), g_wchIniFile2);
                 if (CreateIniFile()) {
-                    lstrcpy(g_wchIniFile2,L"");
+                    StringCchCopy(g_wchIniFile2, COUNTOF(g_wchIniFile2), L"");
                 } else {
-                    lstrcpy(g_wchIniFile, L""); // reset
+                    StringCchCopy(g_wchIniFile, COUNTOF(g_wchIniFile), L""); // reset
                     bCreateFailure = TRUE;
                 }
             } else {
@@ -2615,8 +2615,8 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
         dli.mask = DLI_FILENAME;
         DirList_GetItem(hwndDirList,-1,&dli);
 
-        hData = GlobalAlloc(GMEM_MOVEABLE|GMEM_DDESHARE,
-                            sizeof(WCHAR)*(lstrlen(dli.szFileName) + 1));
+        size_t const cchData = lstrlen(dli.szFileName) + 1;
+        hData = GlobalAlloc(GMEM_MOVEABLE|GMEM_DDESHARE, sizeof(WCHAR) * cchData);
         if (!hData) {
             break;
         }
@@ -2625,7 +2625,7 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
             GlobalFree(hData);
             break;
         }
-        lstrcpy(pData,dli.szFileName);
+        StringCchCopy(pData, cchData, dli.szFileName);
         GlobalUnlock(hData);
 
         // The clipboard owns the data only after SetClipboardData succeeds.
@@ -2706,7 +2706,7 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
                 //SetFocus(hwndDirList);
                 if (PathGetLnkPath(dli.szFileName,szFullPath,COUNTOF(szFullPath))) {
                     if (PathFileExists(szFullPath)) {
-                        lstrcpy(szDir,szFullPath);
+                        StringCchCopy(szDir, COUNTOF(szDir), szFullPath);
                         p = StrRChr(szDir, nullptr, L'\\');
                         if (p) {
                             *(p+1) = 0;
@@ -3029,16 +3029,16 @@ LRESULT MsgNotify(HWND hwnd,WPARAM wParam,LPARAM lParam)
                     GetDateFormat(LOCALE_USER_DEFAULT,DATE_SHORTDATE,&st,nullptr,tchdate,COUNTOF(tchdate));
                     GetTimeFormat(LOCALE_USER_DEFAULT,0,&st,nullptr,tchtime,COUNTOF(tchdate));
 
-                    lstrcpy(tchattr,(fd.dwFileAttributes & FILE_ATTRIBUTE_ARCHIVE)?L"A":L"-");
-                    lstrcat(tchattr,(fd.dwFileAttributes & FILE_ATTRIBUTE_READONLY)?L"R":L"-");
-                    lstrcat(tchattr,(fd.dwFileAttributes & FILE_ATTRIBUTE_HIDDEN)?L"H":L"-");
-                    lstrcat(tchattr,(fd.dwFileAttributes & FILE_ATTRIBUTE_SYSTEM)?L"S":L"-");
+                    StringCchCopy(tchattr, COUNTOF(tchattr), (fd.dwFileAttributes & FILE_ATTRIBUTE_ARCHIVE)?L"A":L"-");
+                    StringCchCat(tchattr, COUNTOF(tchattr), (fd.dwFileAttributes & FILE_ATTRIBUTE_READONLY)?L"R":L"-");
+                    StringCchCat(tchattr, COUNTOF(tchattr), (fd.dwFileAttributes & FILE_ATTRIBUTE_HIDDEN)?L"H":L"-");
+                    StringCchCat(tchattr, COUNTOF(tchattr), (fd.dwFileAttributes & FILE_ATTRIBUTE_SYSTEM)?L"S":L"-");
 
-                    wsprintf(tch,L"%s | %s %s | %s",tchsize,tchdate,tchtime,tchattr);
+                    StringCchPrintf(tch, COUNTOF(tch), L"%s | %s %s | %s", tchsize, tchdate, tchtime, tchattr);
                 }
 
                 else {
-                    wsprintf(tchnum,L"%u",ListView_GetItemCount(hwndDirList));
+                    StringCchPrintf(tchnum, COUNTOF(tchnum), L"%u", ListView_GetItemCount(hwndDirList));
                     FormatNumberStr(tchnum);
                     FormatLngStringW(tch,COUNTOF(tch),(lstrcmp(Settings.tchFilter,L"*.*") || Settings.bNegFilter)?IDS_NUMFILES2:IDS_NUMFILES,tchnum);
                 }
@@ -3233,7 +3233,7 @@ BOOL ChangeDirectory(HWND hwnd,LPCWSTR lpszNewDir,BOOL bUpdateHistory)
         DirList_StartIconThread(hwndDirList);
 
         // Get long pathname
-        DirList_GetLongPathName(hwndDirList, Settings.szCurDir);
+        DirList_GetLongPathName(hwndDirList, Settings.szCurDir, COUNTOF(Settings.szCurDir));
         SetCurrentDirectory(Settings.szCurDir);
 
         if (cItems > 0) {
@@ -3263,7 +3263,7 @@ BOOL ChangeDirectory(HWND hwnd,LPCWSTR lpszNewDir,BOOL bUpdateHistory)
         DriveBox_Fill(hwndDriveBox);
         DriveBox_SelectDrive(hwndDriveBox, Settings.szCurDir);
 
-        wsprintf(tchnum,L"%u",cItems);
+        StringCchPrintf(tchnum, COUNTOF(tchnum), L"%u", cItems);
         FormatNumberStr(tchnum);
         FormatLngStringW(tch,COUNTOF(tch),(lstrcmp(Settings.tchFilter,L"*.*") || Settings.bNegFilter)?IDS_NUMFILES2:IDS_NUMFILES,tchnum);
         StatusSetText(hwndStatus,ID_FILEINFO,tch);
@@ -3330,7 +3330,7 @@ void ParseCommandLine()
 
             case L'F':
                 if (*(lp1+1) == L'0' || *CharUpper(lp1+1) == L'O') {
-                    lstrcpy(g_wchIniFile,L"*?");
+                    StringCchCopy(g_wchIniFile, COUNTOF(g_wchIniFile), L"*?");
                 } else if (ExtractFirstArgument(lp2,lp1,lp2)) {
                     StrCpyN(g_wchIniFile,lp1,COUNTOF(g_wchIniFile));
                     TrimStringW(g_wchIniFile);
@@ -3363,8 +3363,11 @@ void ParseCommandLine()
                         GlobalFree(lpFilterArg);
                     }
 
-                    lpFilterArg = static_cast<LPWSTR>(GlobalAlloc(GPTR,sizeof(WCHAR)*(lstrlen(lp1)+1)));
-                    lstrcpy(lpFilterArg,lp1);
+                    size_t const cchFilter = lstrlen(lp1) + 1;
+                    lpFilterArg = static_cast<LPWSTR>(GlobalAlloc(GPTR, sizeof(WCHAR) * cchFilter));
+                    if (lpFilterArg) {
+                        StringCchCopy(lpFilterArg, cchFilter, lp1);
+                    }
                 }
                 break;
 
@@ -3382,7 +3385,9 @@ void ParseCommandLine()
             }
 
             lpPathArg = static_cast<LPWSTR>(GlobalAlloc(GPTR,sizeof(WCHAR)*(MAX_PATH+2)));
-            lstrcpy(lpPathArg,lp1);
+            if (lpPathArg) {
+                StringCchCopy(lpPathArg, MAX_PATH + 2, lp1);
+            }
         }
 
     }
@@ -3409,11 +3414,11 @@ BOOL DisplayPath(LPCWSTR lpPath,UINT uIdError)
         return FALSE;
     }
 
-    lstrcpy(szTmp,lpPath);
+    StringCchCopy(szTmp, COUNTOF(szTmp), lpPath);
     ExpandEnvironmentStringsEx(szTmp,COUNTOF(szTmp));
 
     if (!SearchPathEx(szTmp, COUNTOF(szPath), szPath)) {
-        lstrcpy(szPath, szTmp);
+        StringCchCopy(szPath, COUNTOF(szPath), szTmp);
     }
     if (PathIsLnkFile(szPath)) {
         return DisplayLnkFile(szPath);
@@ -3434,7 +3439,7 @@ BOOL DisplayPath(LPCWSTR lpPath,UINT uIdError)
 
         else { // dwAttr & FILE_ATTRIBUTE_DIRECTORY
             // szPath will be modified...
-            lstrcpy(szTmp,szPath);
+            StringCchCopy(szTmp, COUNTOF(szTmp), szPath);
 
             SHFILEINFO shfi;
             ZeroMemory(&shfi, sizeof(SHFILEINFO));
@@ -3484,7 +3489,7 @@ BOOL DisplayLnkFile(LPCWSTR pszLnkFile)
         if (PathIsExistingFile(pszLnkFile)) {
             SHFILEINFO shfi = {};
 
-            lstrcpy(szTmp,pszLnkFile);
+            StringCchCopy(szTmp, COUNTOF(szTmp), pszLnkFile);
             PathCchRemoveFileSpec(szTmp, COUNTOF(szTmp));
             SetCurrentDirectory(szTmp);
 
@@ -3503,7 +3508,7 @@ BOOL DisplayLnkFile(LPCWSTR pszLnkFile)
     ExpandEnvironmentStringsEx(szTmp,COUNTOF(szTmp));
 
     if (!SearchPathEx(szTmp, COUNTOF(szPath), szPath)) {
-        lstrcpy(szPath, szTmp);
+        StringCchCopy(szPath, COUNTOF(szPath), szTmp);
     }
     dwAttr = GetFileAttributes(szPath);
 
@@ -3525,7 +3530,7 @@ BOOL DisplayLnkFile(LPCWSTR pszLnkFile)
             LV_FINDINFO lvfi;
 
             // Current file is ShellLink, get dir and desc
-            lstrcpy(szPath,pszLnkFile);
+            StringCchCopy(szPath, COUNTOF(szPath), pszLnkFile);
 
             SHGetFileInfo(szPath,0,&shfi,sizeof(SHFILEINFO),SHGFI_DISPLAYNAME);
 
@@ -3563,7 +3568,7 @@ BOOL DisplayLnkFile(LPCWSTR pszLnkFile)
         if (PathIsExistingFile(pszLnkFile)) {
             SHFILEINFO shfi = {};
 
-            lstrcpy(szTmp,pszLnkFile);
+            StringCchCopy(szTmp, COUNTOF(szTmp), pszLnkFile);
             PathCchRemoveFileSpec(szTmp, COUNTOF(szTmp));
             SetCurrentDirectory(szTmp);
 
@@ -3646,7 +3651,7 @@ BOOL ActivatePrevInst()
                     WCHAR tchTmp[MAX_PATH];
                     GetCurrentDirectory(COUNTOF(tchTmp), tchTmp);
                     PathCchAppend(tchTmp, COUNTOF(tchTmp), lpPathArg);
-                    lstrcpy(lpPathArg, tchTmp);
+                    StringCchCopy(lpPathArg, GlobalSize(lpPathArg) / sizeof(WCHAR), tchTmp);
                 }
                 cds.dwData = DATA_MINIPATH_PATHARG;
                 cds.cbData = static_cast<DWORD>(GlobalSize(lpPathArg));
@@ -3708,7 +3713,7 @@ void ShowNotifyIcon(HWND hwnd,BOOL bAdd)
     nid.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
     nid.uCallbackMessage = WM_TRAYMESSAGE;
     nid.hIcon = hIcon;
-    lstrcpy(nid.szTip,L"MiniPath");
+    StringCchCopy(nid.szTip, COUNTOF(nid.szTip), L"MiniPath");
 
     if(bAdd) {
         Shell_NotifyIcon(NIM_ADD,&nid);
@@ -3766,12 +3771,12 @@ void LoadTargetParamsOnce(void)
         } else if ((eUseTargetApplication != UTA_UNDEFINED) && StrIsEmpty(szTargetApplication)) {
             eUseTargetApplication = UTA_LAUNCH_TARGET;
             eTargetApplicationMode = TAM_SEND_DROP_MSG;
-            lstrcpy(szTargetApplication, L"Notepad3.exe");
-            lstrcpy(szTargetApplicationParams, L"");
-            lstrcpy(szTargetApplicationWndClass, L"Notepad3");
-            lstrcpy(szDDEMsg, L"");
-            lstrcpy(szDDEApp, L"");
-            lstrcpy(szDDETopic, L"");
+            StringCchCopy(szTargetApplication, COUNTOF(szTargetApplication), L"Notepad3.exe");
+            StringCchCopy(szTargetApplicationParams, COUNTOF(szTargetApplicationParams), L"");
+            StringCchCopy(szTargetApplicationWndClass, COUNTOF(szTargetApplicationWndClass), L"Notepad3");
+            StringCchCopy(szDDEMsg, COUNTOF(szDDEMsg), L"");
+            StringCchCopy(szDDEApp, COUNTOF(szDDEApp), L"");
+            StringCchCopy(szDDETopic, COUNTOF(szDDETopic), L"");
         }
     } __finally {
         ResetIniFileCache();
@@ -3801,7 +3806,7 @@ void LaunchTarget(LPCWSTR lpFileName,BOOL bOpenNew)
     }
 
     if ((eUseTargetApplication != UTA_UNDEFINED) && (eTargetApplicationMode == TAM_SEND_DROP_MSG)) {
-        lstrcpy(szGlobalWndClass,szTargetApplicationWndClass);
+        StringCchCopy(szGlobalWndClass, COUNTOF(szGlobalWndClass), szTargetApplicationWndClass);
 
         if (!bOpenNew) { // hwnd == NULL
             EnumWindows(EnumWndProc2,reinterpret_cast<LPARAM>(&hwnd));
@@ -3864,7 +3869,7 @@ void LaunchTarget(LPCWSTR lpFileName,BOOL bOpenNew)
             }
             StrCatBuff(szParam,lpParam,COUNTOF(szParam));
 
-            lstrcpy(szTmp,szTargetApplication);
+            StringCchCopy(szTmp, COUNTOF(szTmp), szTargetApplication);
             PathAbsoluteFromApp(szTmp,szFile,COUNTOF(szFile),TRUE);
 
             //~if (!PathIsExistingFile(szFile)) {
@@ -3922,7 +3927,7 @@ void LaunchTarget(LPCWSTR lpFileName,BOOL bOpenNew)
             }
             StrCatBuff(szParam,lpParam,COUNTOF(szParam));
 
-            lstrcpy(szTmp,szTargetApplication);
+            StringCchCopy(szTmp, COUNTOF(szTmp), szTargetApplication);
             ExpandEnvironmentStringsEx(szTmp,COUNTOF(szTmp));
 
             WCHAR  szFile[MAX_PATH];
@@ -3988,10 +3993,10 @@ void SnapToTarget(HWND hwnd)
         }
 
         else {
-            lstrcpy(szGlobalWndClass,szTargetApplicationWndClass);
+            StringCchCopy(szGlobalWndClass, COUNTOF(szGlobalWndClass), szTargetApplicationWndClass);
         }
     } else {
-        lstrcpy(szGlobalWndClass,L"Notepad3");
+        StringCchCopy(szGlobalWndClass, COUNTOF(szGlobalWndClass), L"Notepad3");
     }
 
     hwnd2 = nullptr;

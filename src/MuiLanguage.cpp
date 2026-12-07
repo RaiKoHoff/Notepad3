@@ -133,7 +133,7 @@ static bool _LngStrToMultiLngStr(LPWSTR const pLngStr, LPWSTR pLngMultiStr, size
 
     bool rtnVal = true;
 
-    size_t strLen = StringCchLen(pLngStr, 0);
+    size_t strLen = StringCchLenW(pLngStr, 0);
 
     if ((strLen > 0) && pLngMultiStr && (cchLngMultiStrCnt > 0)) {
 
@@ -145,7 +145,7 @@ static bool _LngStrToMultiLngStr(LPWSTR const pLngStr, LPWSTR pLngMultiStr, size
             if (next) {
                 *next = L'\0';
             }
-            strLen = StringCchLen(last, LOCALE_NAME_MAX_LENGTH);
+            strLen = StringCchLenW(last, LOCALE_NAME_MAX_LENGTH);
             if (strLen && IsValidLocaleName(last)) {
                 lngMultiStrPtr[0] = L'\0';
                 rtnVal &= SUCCEEDED(StringCchCatW(lngMultiStrPtr, (cchLngMultiStrCnt - (lngMultiStrPtr - pLngMultiStr)), last));
@@ -172,7 +172,7 @@ static bool _LngStrToMultiLngStr(LPWSTR const pLngStr, LPWSTR pLngMultiStr, size
 static void SetMuiLocaleAll(LPCWSTR pszLocaleStr) {
     if (pszLocaleStr) {
         const WCHAR *const pszLocaleCur = _wsetlocale(LC_ALL, pszLocaleStr);
-        if (pszLocaleCur && (StringCchCompareXI(pszLocaleStr, pszLocaleCur) != 0)) {
+        if (pszLocaleCur && (StrCmpIW(pszLocaleStr, pszLocaleCur) != 0)) {
             //const _locale_t pCurLocale = _get_current_locale();
             _wsetlocale(LC_ALL, L""); // system standard
 #if (defined(_DEBUG) || defined(DEBUG)) && !defined(NDEBUG)
@@ -287,7 +287,7 @@ unsigned MuiLanguages_CountOf()
 unsigned GetMUILanguageIndexByLocaleName(LPCWSTR pLocaleName) {
 
     for (unsigned lng = 0; lng < MuiLanguages_CountOf(); ++lng) {
-        if (StringCchCompareXI(pLocaleName, MUI_LanguageDLLs[lng].LocaleName) == 0) {
+        if (StrCmpIW(pLocaleName, MUI_LanguageDLLs[lng].LocaleName) == 0) {
             return lng;
         }
     }
@@ -655,7 +655,7 @@ int FormatLngStringW(LPWSTR lpOutput, int nOutput, UINT uIdFormat, ...)
             va_end(args);
         }
         FreeMem(pBuffer);
-        return static_cast<int>(StringCchLen(lpOutput, nOutput));
+        return static_cast<int>(StringCchLenW(lpOutput, nOutput));
     }
     return 0;
 }

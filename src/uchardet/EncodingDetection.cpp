@@ -1245,7 +1245,7 @@ ENC_DET_T Encoding_DetectEncoding(LPCWSTR path,
     // --- 1st check for force encodings ---
 
     LPCWSTR    lpszExt = Path_FindExtensionPath(path);
-    bool const bNfoDizDetected = (lpszExt && ((StringCchCompareXI(lpszExt, L".nfo") == 0) || (StringCchCompareXI(lpszExt, L".diz") == 0)));
+    bool const bNfoDizDetected = (lpszExt && ((StrCmpIW(lpszExt, L".nfo") == 0) || (StrCmpIW(lpszExt, L".diz") == 0)));
 
     encDetRes.forcedEncoding = (Settings.LoadNFOasOEM && bNfoDizDetected) ? Globals.DOSEncoding : Encoding_Forced(CPI_GET);
     if (IS_ENC_ENFORCED()) {

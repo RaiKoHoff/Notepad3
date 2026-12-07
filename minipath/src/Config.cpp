@@ -1119,10 +1119,10 @@ void LoadSettings()
 
             WCHAR tchPosX[32], tchPosY[32], tchSizeX[32], tchSizeY[32];
 
-            wsprintf(tchPosX, L"%ix%i PosX", ResX, ResY);
-            wsprintf(tchPosY, L"%ix%i PosY", ResX, ResY);
-            wsprintf(tchSizeX, L"%ix%i SizeX", ResX, ResY);
-            wsprintf(tchSizeY, L"%ix%i SizeY", ResX, ResY);
+            StringCchPrintf(tchPosX, COUNTOF(tchPosX), L"%ix%i PosX", ResX, ResY);
+            StringCchPrintf(tchPosY, COUNTOF(tchPosY), L"%ix%i PosY", ResX, ResY);
+            StringCchPrintf(tchSizeX, COUNTOF(tchSizeX), L"%ix%i SizeX", ResX, ResY);
+            StringCchPrintf(tchSizeY, COUNTOF(tchSizeY), L"%ix%i SizeY", ResX, ResY);
 
             const WCHAR* const Window_Section = L"Window";
 
@@ -1267,11 +1267,11 @@ void SaveSettings(BOOL bSaveSettingsNow)
         WCHAR tchPosX[32], tchPosY[32], tchSizeX[32], tchSizeY[32], tchMaximized[32];
         int const ResX = GetSystemMetrics(SM_CXSCREEN);
         int const ResY = GetSystemMetrics(SM_CYSCREEN);
-        wsprintf(tchPosX, L"%ix%i PosX", ResX, ResY);
-        wsprintf(tchPosY, L"%ix%i PosY", ResX, ResY);
-        wsprintf(tchSizeX, L"%ix%i SizeX", ResX, ResY);
-        wsprintf(tchSizeY, L"%ix%i SizeY", ResX, ResY);
-        wsprintf(tchMaximized, L"%ix%i Maximized", ResX, ResY);
+        StringCchPrintf(tchPosX, COUNTOF(tchPosX), L"%ix%i PosX", ResX, ResY);
+        StringCchPrintf(tchPosY, COUNTOF(tchPosY), L"%ix%i PosY", ResX, ResY);
+        StringCchPrintf(tchSizeX, COUNTOF(tchSizeX), L"%ix%i SizeX", ResX, ResY);
+        StringCchPrintf(tchSizeY, COUNTOF(tchSizeY), L"%ix%i SizeY", ResX, ResY);
+        StringCchPrintf(tchMaximized, COUNTOF(tchMaximized), L"%ix%i Maximized", ResX, ResY);
 
         const WCHAR* const Windows_Section = L"Window";
 

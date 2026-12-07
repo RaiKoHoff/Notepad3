@@ -852,7 +852,7 @@ void DirList_CreateFilter(PDL_FILTER pdlf,LPCWSTR lpszFileSpec,
     StringCchCopyN(pdlf->tFilterBuf,COUNTOF(pdlf->tFilterBuf),lpszFileSpec,DL_FILTER_BUFSIZE);
     pdlf->bExcludeFilter = bExcludeFilter;
 
-    if (!StringCchCompareX(lpszFileSpec, L"*.*") || StrIsEmpty(lpszFileSpec)) {
+    if (!StrCmpW(lpszFileSpec, L"*.*") || StrIsEmpty(lpszFileSpec)) {
         return;
     }
 

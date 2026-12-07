@@ -1497,7 +1497,7 @@ static INT_PTR CALLBACK EditFindReplaceDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
             s_bRestoreFocusedView = false;
             static wchar_t s_lastFind[FNDRPL_BUFFER] = { L'\0' };
             bool const bRefreshMarks = s_pEfrData->bMarkOccurences &&
-                (s_pEfrData->bStateChanged || (StringCchCompareX(s_lastFind, s_pEfrData->chFindPattern.c_str()) != 0));
+                (s_pEfrData->bStateChanged || (StrCmpW(s_lastFind, s_pEfrData->chFindPattern.c_str()) != 0));
             if (bRefreshMarks) {
                 StringCchCopyW(s_lastFind, COUNTOF(s_lastFind), s_pEfrData->chFindPattern.c_str());
             }
@@ -1726,12 +1726,12 @@ static INT_PTR CALLBACK EditFindReplaceDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
         case IDC_REPLESCCTRLCHR: {
             UINT const ctrl_id = (LOWORD(wParam) == IDC_FINDESCCTRLCHR) ? IDC_FINDTEXT : IDC_REPLACETEXT;
             GetDlgItemTextW(hwnd, ctrl_id, s_wchBufIn, COUNTOF(s_wchBufIn));
-            size_t const inLen = StringCchLen(s_wchBufIn, 0);
+            size_t const inLen = StringCchLenW(s_wchBufIn, 0);
             if (SlashCtrlW(s_wchBufOut, COUNTOF(s_wchBufOut), s_wchBufIn) == inLen) {
                 UnSlashCtrlW(s_wchBufOut);
             }
             SetDlgItemTextW(hwnd, ctrl_id, s_wchBufOut);
-            if ((ctrl_id == IDC_FINDTEXT) && (inLen != StringCchLen(s_wchBufOut, 0))) {
+            if ((ctrl_id == IDC_FINDTEXT) && (inLen != StringCchLenW(s_wchBufOut, 0))) {
                 Globals.FindReplaceMatchFoundState = FND_NOP;
                 _SetSearchFlags(hwnd, s_pEfrData);
                 _DelayMarkAll(_MQ_ASAP);
@@ -1744,7 +1744,7 @@ static INT_PTR CALLBACK EditFindReplaceDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
             GetDlgItemTextW(hwnd, IDC_REPLACETEXT, s_wchBufIn, COUNTOF(s_wchBufIn));
             SetDlgItemTextW(hwnd, IDC_FINDTEXT, s_wchBufIn);
             SetDlgItemTextW(hwnd, IDC_REPLACETEXT, s_wchBufOut);
-            if (StringCchCompareX(s_wchBufIn, s_wchBufOut) != 0) {
+            if (StrCmpW(s_wchBufIn, s_wchBufOut) != 0) {
                 Globals.FindReplaceMatchFoundState = FND_NOP;
                 _SetSearchFlags(hwnd, s_pEfrData);
                 _DelayMarkAll(_MQ_ASAP);

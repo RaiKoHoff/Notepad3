@@ -9,7 +9,7 @@ struct MRULIST {
 };
 using LPMRULIST = MRULIST*;
 
-#define StringCchLen(s, n) wcsnlen_s((s), (n) ? (n) : STRSAFE_MAX_CCH)
+#define StringCchLenW(s, n) wcsnlen_s((s), (n) ? (n) : STRSAFE_MAX_CCH)
 #include "MRUEnum.inc"
 
 static int failures;

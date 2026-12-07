@@ -44,7 +44,7 @@ try {
         $config.Substring($start, $body + $end.Index + 1 - $start)
     }
     Set-Content -LiteralPath (Join-Path $temp 'Persistence.inc') -Encoding utf8 -Value ($extracted -join "`n`n")
-    $directorySaveStart = $config.IndexOf('    if (StringCchCompareXI(Settings.OpenWithDir.c_str()', [StringComparison]::Ordinal)
+    $directorySaveStart = $config.IndexOf('    if (StrCmpIW(Settings.OpenWithDir.c_str()', [StringComparison]::Ordinal)
     if ($directorySaveStart -lt 0) { throw 'Missing directory settings save block' }
     $directorySaveEnd = $config.IndexOf('    SAVE_VALUE_IF_NOT_EQ_DEFAULT(Int, PathNameFormat);', $directorySaveStart, [StringComparison]::Ordinal)
     if ($directorySaveEnd -lt 0) { throw 'Missing directory settings save block end' }

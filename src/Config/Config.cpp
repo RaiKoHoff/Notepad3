@@ -680,7 +680,7 @@ size_t IniFileGetString(LPCWSTR iniPath, LPCWSTR lpSectionName, LPCWSTR lpKeyNam
 {
     if (StrIsEmpty(iniPath)) {
         StringCchCopy(lpReturnedString, cchReturnedString, lpDefault);
-        return StringCchLen(lpReturnedString, cchReturnedString);
+        return StringCchLenW(lpReturnedString, cchReturnedString);
     }
 
     CSimpleIni Ini(s_bIsUTF8, s_bUseMultiKey, s_bUseMultiLine);
@@ -689,7 +689,7 @@ size_t IniFileGetString(LPCWSTR iniPath, LPCWSTR lpSectionName, LPCWSTR lpKeyNam
     HANDLE     hFile = AcquireReadFileLock(iniPath, ovrLpd);
     if (!IS_VALID_HANDLE(hFile)) {
         StringCchCopy(lpReturnedString, cchReturnedString, lpDefault);
-        return StringCchLen(lpReturnedString, cchReturnedString);
+        return StringCchLenW(lpReturnedString, cchReturnedString);
     }
 
     SI_Error const rc = Ini.LoadFile(hFile);
@@ -702,7 +702,7 @@ size_t IniFileGetString(LPCWSTR iniPath, LPCWSTR lpSectionName, LPCWSTR lpKeyNam
     } else {
         StringCchCopy(lpReturnedString, cchReturnedString, lpDefault);
     }
-    return StringCchLen(lpReturnedString, cchReturnedString);
+    return StringCchLenW(lpReturnedString, cchReturnedString);
 }
 // ============================================================================
 
@@ -2291,12 +2291,12 @@ static bool _SaveSettings(bool bForceSaveSettings)
         IniSectionDelete(IniSecSettings, L"efrData_fuFlags", false);
     }
 
-    if (StringCchCompareXI(Settings.OpenWithDir.c_str(), Defaults.OpenWithDir.c_str()) != 0) {
+    if (StrCmpIW(Settings.OpenWithDir.c_str(), Defaults.OpenWithDir.c_str()) != 0) {
         _SavePathSettingText(IniSecSettings, L"OpenWithDir", Settings.OpenWithDir.c_str(), true);
     } else {
         IniSectionDelete(IniSecSettings, L"OpenWithDir", false);
     }
-    if (StringCchCompareXI(Settings.FavoritesDir.c_str(), Defaults.FavoritesDir.c_str()) != 0) {
+    if (StrCmpIW(Settings.FavoritesDir.c_str(), Defaults.FavoritesDir.c_str()) != 0) {
         _SavePathSettingText(IniSecSettings, L"Favorites", Settings.FavoritesDir.c_str(), true);
     } else {
         IniSectionDelete(IniSecSettings, L"Favorites", false);
@@ -2340,7 +2340,7 @@ static bool _SaveSettings(bool bForceSaveSettings)
     SAVE_VALUE_IF_NOT_EQ_DEFAULT(Bool, MarkLongLines);
     SAVE_VALUE_IF_NOT_EQ_DEFAULT(Int,  LongLineMode);
     SAVE_VALUE_IF_NOT_EQ_DEFAULT(Int,  LongLinesLimit);
-    if (StringCchCompareX(Settings.MultiEdgeLines, Defaults.MultiEdgeLines) != 0) {
+    if (StrCmpW(Settings.MultiEdgeLines, Defaults.MultiEdgeLines) != 0) {
         if (StrIsNotEmpty(Settings.MultiEdgeLines)) {
             IniSectionSetString(IniSecSettings, L"MultiEdgeLines", Settings.MultiEdgeLines);
         } else {
@@ -2442,7 +2442,7 @@ static bool _SaveSettings(bool bForceSaveSettings)
     ///~IniSectionSetInt(IniSecSettings, L"IMEInteraction", Settings2.IMEInteraction);
 
     Toolbar_GetButtons(Globals.hwndToolbar, IDT_FILE_NEW, Settings.ToolbarButtons, COUNTOF(Settings.ToolbarButtons));
-    if (StringCchCompareX(Settings.ToolbarButtons, Defaults.ToolbarButtons) != 0) {
+    if (StrCmpW(Settings.ToolbarButtons, Defaults.ToolbarButtons) != 0) {
         if (StrIsNotEmpty(Settings.ToolbarButtons)) {
             IniSectionSetString(IniSecSettings, L"ToolbarButtons", Settings.ToolbarButtons);
         } else {
@@ -2776,9 +2776,9 @@ static int _MRU_Compare(LPMRULIST pmru, LPCWSTR psz1, LPCWSTR psz2)
 {
     if (pmru) {
         if (pmru->iFlags & MRU_NOCASE) {
-            return(StringCchCompareXI(psz1, psz2));
+            return(StrCmpIW(psz1, psz2));
         }
-        return(StringCchCompareX(psz1, psz2));
+        return(StrCmpW(psz1, psz2));
     }
     return 0;
 }
@@ -3054,7 +3054,7 @@ int MRU_Enum(LPMRULIST pmru, int iIndex, LPWSTR pszItem, int cchItem)
             return(-1);
         }
         StringCchCopyN(pszItem, cchItem, pmru->pszItems[iIndex], cchItem);
-        return(static_cast<int>(StringCchLen(pszItem, cchItem)));
+        return(static_cast<int>(StringCchLenW(pszItem, cchItem)));
     }
     return 0;
 }
@@ -3075,7 +3075,7 @@ bool MRU_Load(LPMRULIST pmru, bool bFileProps)
                 StringCchPrintf(tchName, COUNTOF(tchName), L"%.2i", i + 1);
                 WCHAR tchItem[MRU_FNDRPL_ITEM_LEN] = { L'\0' };
                 if (IniSectionGetString(RegKey_Section, tchName, L"", tchItem, COUNTOF(tchItem))) {
-                    size_t const len = StringCchLen(tchItem, 0);
+                    size_t const len = StringCchLenW(tchItem, 0);
                     if ((len > 1) && (tchItem[0] == L'"') && (tchItem[len - 1] == L'"')) {
                         MoveMemory(tchItem, (tchItem + 1), len * sizeof(WCHAR));
                         tchItem[len - 2] = L'\0'; // clear dangling '"'

@@ -2040,7 +2040,7 @@ static SIZE _StatusCalcTextSize(HWND hwnd, LPCWSTR lpsz)
     int const mmode = SetMapMode(hdc, MM_TEXT);
 
     SIZE size = { 0L, 0L };
-    GetTextExtentPoint32(hdc, lpsz, static_cast<int>(StringCchLen(lpsz, 0)), &size);
+    GetTextExtentPoint32(hdc, lpsz, static_cast<int>(StringCchLenW(lpsz, 0)), &size);
 
     SetMapMode(hdc, mmode);
     SelectObject(hdc, hfold);
@@ -5432,7 +5432,7 @@ static bool _PrepareWebTemplate(LPCWSTR webTemplate, std::wstring& target,
     }
 
     size_t const pathLength = Paths.CurrentFile.length();
-    if ((pathLength >= INTERNET_MAX_URL_LENGTH) || (wcsncmp(Paths.CurrentFile.c_str(), L"\\\\?\\", 4) == 0)) {
+    if ((pathLength >= INTERNET_MAX_URL_LENGTH) || Paths.CurrentFile.starts_with(L"\\\\?\\")) {
         InfoBoxLastError(Paths.CurrentFile.c_str(), ERROR_INVALID_NAME);
         return false;
     }
@@ -7272,7 +7272,7 @@ static bool _HandleEditLineManipulation(HWND hwnd, UINT umsg, WPARAM wParam, LPA
         if (!Paths.CurrentFile.empty()) {
             if (iLoWParam == IDM_EDIT_INSERT_FILENAME) {
                 LPCWSTR const filename = Path_FindFileNamePath(Paths.CurrentFile.c_str());
-                SetClipboardText(hwnd, filename, StringCchLen(filename, 0));
+                SetClipboardText(hwnd, filename, StringCchLenW(filename, 0));
             }
             else if (iLoWParam == IDM_EDIT_INSERT_DIRNAME) {
                 _CopyCurrentDirectory(hwnd);
@@ -7282,7 +7282,7 @@ static bool _HandleEditLineManipulation(HWND hwnd, UINT umsg, WPARAM wParam, LPA
         } else {
             WCHAR tchUntitled[64];
             GetLngString(IDS_MUI_UNTITLED, tchUntitled, COUNTOF(tchUntitled));
-            SetClipboardText(hwnd, tchUntitled, StringCchLen(tchUntitled, 0));
+            SetClipboardText(hwnd, tchUntitled, StringCchLenW(tchUntitled, 0));
         }
     }
     break;
@@ -7294,7 +7294,7 @@ static bool _HandleEditLineManipulation(HWND hwnd, UINT umsg, WPARAM wParam, LPA
             WCHAR wchBuf[128] = { L'\0' };
             if (StringFromGUID2(guid, wchBuf, COUNTOF(wchBuf))) {
                 StrTrim(wchBuf, L"{}");
-                SetClipboardText(hwnd, wchBuf, StringCchLen(wchBuf, 0));
+                SetClipboardText(hwnd, wchBuf, StringCchLenW(wchBuf, 0));
                 //char chGuidBuffer[128] = { '\0' };
                 //if (WideCharToMultiByte(Encoding_SciCP, 0, wchBuf, -1, chGuidBuffer, (int)COUNTOF(chGuidBuffer), NULL, NULL)) {
                 //    EditReplaceSelection(chGuidBuffer, false);
@@ -8983,7 +8983,7 @@ static bool _HandleCmdCommands(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lPara
         } else {
             WCHAR tchUntitled[64] = { L'\0' };
             GetLngString(IDS_MUI_UNTITLED, tchUntitled, COUNTOF(tchUntitled));
-            SetClipboardText(hwnd, tchUntitled, StringCchLen(tchUntitled, 0));
+            SetClipboardText(hwnd, tchUntitled, StringCchLenW(tchUntitled, 0));
         }
     }
     break;
@@ -8993,7 +8993,7 @@ static bool _HandleCmdCommands(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lPara
         WININFO const wi = GetMyWindowPlacement(Globals.hwndMain, nullptr, 0, false);
         WCHAR   wchBuf[128] = { L'\0' };
         StringCchPrintf(wchBuf, COUNTOF(wchBuf), L"/pos " WINDOWPOS_STRGFORMAT, wi.x, wi.y, wi.cx, wi.cy, wi.dpi, static_cast<int>(wi.max));
-        SetClipboardText(hwnd, wchBuf, StringCchLen(wchBuf, 0));
+        SetClipboardText(hwnd, wchBuf, StringCchLenW(wchBuf, 0));
     }
     break;
 
@@ -9809,7 +9809,7 @@ bool HandleHotSpotURLClicked(const DocPos position, const HYPERLINK_OPS operatio
         StrTrim(szTextW, L" \r\n\t");
 
         const WCHAR* const chkPreFix = L"file://";
-        size_t const lenPfx = StringCchLen(chkPreFix, 0);
+        size_t const lenPfx = StringCchLenW(chkPreFix, 0);
 
         if (operation & SELECT_HYPERLINK) {
 
@@ -11117,7 +11117,7 @@ DWORD ParseCommandLine()
     // Good old console can also send args separated by Tabs
     StrTab2Space(lpCmdLine);
 
-    size_t const commandLength = StringCchLen(lpCmdLine, 0);
+    size_t const commandLength = StringCchLenW(lpCmdLine, 0);
     if (commandLength > static_cast<size_t>(INT_MAX) - 2) { return ERROR_INSUFFICIENT_BUFFER; }
     size_t const len = commandLength + 2;
     std::wstring argumentBuffer1;
@@ -11142,7 +11142,7 @@ DWORD ParseCommandLine()
 
     while (bContinue && ExtractFirstArgument(lp3, lp1, lp2, static_cast<int>(len))) {
         // options
-        size_t const lp3_len = StringCchLen(lp3, len);
+        size_t const lp3_len = StringCchLenW(lp3, len);
         bIsFileArg = bIsFileArg || ((lp3[0] == L'"') && (lp3[lp3_len - 1] == L'"'));
         if (!bIsFileArg && (lp1[0] == L'+') && (lp1[1] == L'\0')) {
             Globals.CmdLnFlag_MultiFileArg = 2;
@@ -11172,8 +11172,8 @@ DWORD ParseCommandLine()
             fileBuffer.resize(len, L'\0');
             LPWSTR const lpFileBuf = fileBuffer.data();
 
-            size_t const fileArgLen = StringCchLen(lp3, len);
-            s_cchiFileList = static_cast<int>(StringCchLen(lpCmdLine, len - 2) - fileArgLen);
+            size_t const fileArgLen = StringCchLenW(lp3, len);
+            s_cchiFileList = static_cast<int>(StringCchLenW(lpCmdLine, len - 2) - fileArgLen);
 
             error = _PrepareStartupArgument(lp3);
 
@@ -11202,21 +11202,21 @@ static void ParseCmdLnOption(LPWSTR lp1, LPWSTR lp2, const size_t len)
     // Encoding
     cpi_enc_t const encoding = Encoding_MatchW(lp1);
 
-    if (StringCchCompareXI(lp1, L"ANSI") == 0 || StringCchCompareXI(lp1, L"A") == 0 || StringCchCompareXI(lp1, L"MBCS") == 0) {
+    if (StrCmpIW(lp1, L"ANSI") == 0 || StrCmpIW(lp1, L"A") == 0 || StrCmpIW(lp1, L"MBCS") == 0) {
         s_flagSetEncoding = CPI_ANSI_DEFAULT;
     }
-    else if (StringCchCompareXI(lp1, L"UNICODE") == 0 || StringCchCompareXI(lp1, L"W") == 0) {
+    else if (StrCmpIW(lp1, L"UNICODE") == 0 || StrCmpIW(lp1, L"W") == 0) {
         s_flagSetEncoding = CPI_UNICODEBOM;
     }
-    else if (StringCchCompareXI(lp1, L"UNICODEBE") == 0 || StringCchCompareXI(lp1, L"UNICODE-BE") == 0) {
+    else if (StrCmpIW(lp1, L"UNICODEBE") == 0 || StrCmpIW(lp1, L"UNICODE-BE") == 0) {
         s_flagSetEncoding = CPI_UNICODEBEBOM;
     }
-    else if (StringCchCompareXI(lp1, L"UTF8") == 0 || StringCchCompareXI(lp1, L"UTF-8") == 0) {
+    else if (StrCmpIW(lp1, L"UTF8") == 0 || StrCmpIW(lp1, L"UTF-8") == 0) {
         s_flagSetEncoding = CPI_UTF8;
     }
-    else if (StringCchCompareXI(lp1, L"UTF8SIG") == 0 || StringCchCompareXI(lp1, L"UTF-8SIG") == 0 ||
-             StringCchCompareXI(lp1, L"UTF8SIGNATURE") == 0 || StringCchCompareXI(lp1, L"UTF-8SIGNATURE") == 0 ||
-             StringCchCompareXI(lp1, L"UTF8-SIGNATURE") == 0 || StringCchCompareXI(lp1, L"UTF-8-SIGNATURE") == 0) {
+    else if (StrCmpIW(lp1, L"UTF8SIG") == 0 || StrCmpIW(lp1, L"UTF-8SIG") == 0 ||
+             StrCmpIW(lp1, L"UTF8SIGNATURE") == 0 || StrCmpIW(lp1, L"UTF-8SIGNATURE") == 0 ||
+             StrCmpIW(lp1, L"UTF8-SIGNATURE") == 0 || StrCmpIW(lp1, L"UTF-8-SIGNATURE") == 0) {
         s_flagSetEncoding = CPI_UTF8SIGN;
     }
     // maybe parsed encoding
@@ -11224,13 +11224,13 @@ static void ParseCmdLnOption(LPWSTR lp1, LPWSTR lp2, const size_t len)
         s_flagSetEncoding = encoding;
     }
     // EOL Mode
-    else if (StringCchCompareXI(lp1, L"CRLF") == 0 || StringCchCompareXI(lp1, L"CR+LF") == 0) {
+    else if (StrCmpIW(lp1, L"CRLF") == 0 || StrCmpIW(lp1, L"CR+LF") == 0) {
         s_flagSetEOLMode = IDM_LINEENDINGS_CRLF - IDM_LINEENDINGS_CRLF + 1;
     }
-    else if (StringCchCompareXI(lp1, L"CR") == 0) {
+    else if (StrCmpIW(lp1, L"CR") == 0) {
         s_flagSetEOLMode = IDM_LINEENDINGS_CR - IDM_LINEENDINGS_CRLF + 1;
     }
-    else if (StringCchCompareXI(lp1, L"LF") == 0) {
+    else if (StrCmpIW(lp1, L"LF") == 0) {
         s_flagSetEOLMode = IDM_LINEENDINGS_LF - IDM_LINEENDINGS_CRLF + 1;
     }
     // Shell integration
@@ -13693,7 +13693,7 @@ bool ActivatePrevInst(const bool bSetForground)
                 }
                 size_t cb = sizeof(np3params);
                 if (s_lpSchemeArg) {
-                    cb += ((StringCchLen(s_lpSchemeArg, 0) + 1) * sizeof(WCHAR));
+                    cb += ((StringCchLenW(s_lpSchemeArg, 0) + 1) * sizeof(WCHAR));
                 }
 
                 if (!IsFindPatternEmpty()) {
@@ -13706,7 +13706,7 @@ bool ActivatePrevInst(const bool bSetForground)
                 params->flagQuietCreate = false;
                 params->flagLexerSpecified = s_flagLexerSpecified ? 1 : 0;
                 if (s_flagLexerSpecified && s_lpSchemeArg) {
-                    StringCchCopyW(StrEnd(&params->wchData,0)+1,(StringCchLen(s_lpSchemeArg,0)+1),s_lpSchemeArg);
+                    StringCchCopyW(StrEndW(&params->wchData,0)+1,(StringCchLenW(s_lpSchemeArg,0)+1),s_lpSchemeArg);
                     params->iInitialLexer = -1;
                 } else {
                     params->iInitialLexer = s_iInitialLexer;
@@ -13721,7 +13721,7 @@ bool ActivatePrevInst(const bool bSetForground)
 
                 params->flagMatchText = g_flagMatchText;
                 if (!IsFindPatternEmpty()) {
-                    StringCchCopyW(StrEnd(&params->wchData, 0) + 1, (LengthOfFindPattern() + 1), GetFindPattern());
+                    StringCchCopyW(StrEndW(&params->wchData, 0) + 1, (LengthOfFindPattern() + 1), GetFindPattern());
                 }
 
                 cds.dwData = DATA_NOTEPAD3_PARAMS;
@@ -13771,9 +13771,9 @@ bool ActivatePrevInst(const bool bSetForground)
                 cb += (s_argFilePath.size() + 1) * sizeof(WCHAR);
 
                 if (s_lpSchemeArg) {
-                    cb += (StringCchLen(s_lpSchemeArg, 0) + 1) * sizeof(WCHAR);
+                    cb += (StringCchLenW(s_lpSchemeArg, 0) + 1) * sizeof(WCHAR);
                 }
-                size_t const cchTitleExcerpt = StringCchLen(s_wchTitleExcerpt,COUNTOF(s_wchTitleExcerpt));
+                size_t const cchTitleExcerpt = StringCchLenW(s_wchTitleExcerpt,COUNTOF(s_wchTitleExcerpt));
                 if (cchTitleExcerpt) {
                     cb += (cchTitleExcerpt + 1) * sizeof(WCHAR);
                 }
@@ -13789,7 +13789,7 @@ bool ActivatePrevInst(const bool bSetForground)
                 params->flagQuietCreate = s_flagQuietCreate ? 1 : 0;
                 params->flagLexerSpecified = s_flagLexerSpecified ? 1 : 0;
                 if (s_flagLexerSpecified && s_lpSchemeArg) {
-                    StringCchCopyW(StrEnd(&params->wchData,0)+1, StringCchLen(s_lpSchemeArg,0)+1,s_lpSchemeArg);
+                    StringCchCopyW(StrEndW(&params->wchData,0)+1, StringCchLenW(s_lpSchemeArg,0)+1,s_lpSchemeArg);
                     params->iInitialLexer = -1;
                 } else {
                     params->iInitialLexer = s_iInitialLexer;
@@ -13802,7 +13802,7 @@ bool ActivatePrevInst(const bool bSetForground)
                 params->flagSetEOLMode = s_flagSetEOLMode;
 
                 if (cchTitleExcerpt) {
-                    StringCchCopyW(StrEnd(&params->wchData,0)+1,cchTitleExcerpt+1,s_wchTitleExcerpt);
+                    StringCchCopyW(StrEndW(&params->wchData,0)+1,cchTitleExcerpt+1,s_wchTitleExcerpt);
                     params->flagTitleExcerpt = 1;
                 } else {
                     params->flagTitleExcerpt = 0;
@@ -13810,7 +13810,7 @@ bool ActivatePrevInst(const bool bSetForground)
 
                 params->flagMatchText = g_flagMatchText;
                 if (!IsFindPatternEmpty()) {
-                    StringCchCopyW(StrEnd(&params->wchData, 0) + 1, (LengthOfFindPattern() + 1), GetFindPattern());
+                    StringCchCopyW(StrEndW(&params->wchData, 0) + 1, (LengthOfFindPattern() + 1), GetFindPattern());
                 }
 
                 cds.dwData = DATA_NOTEPAD3_PARAMS;
@@ -13933,7 +13933,7 @@ bool RelaunchMultiInst()
         while (separator > start && separator[-1] == L' ') { --separator; }
         bool const hasSeparator = separator > start && (separator[-1] == L'-' || separator[-1] == L'+') &&
             (separator == start + 1 || separator[-2] == L' ');
-        WCHAR* pwch = CharPrev(start, StrEnd(start, 0));
+        WCHAR* pwch = CharPrev(start, StrEndW(start, 0));
         int k = 0;
         while (pwch >= start && (*pwch == L' ' || *pwch == L'-' || *pwch == L'+')) {
             *pwch = L' ';
@@ -13956,11 +13956,11 @@ bool RelaunchMultiInst()
             if (!Globals.CmdLnFlag_PosParam) {
                 StringCchPrintf(wchPos, COUNTOF(wchPos), L" -pos " WINDOWPOS_STRGFORMAT, wi.x, wi.y, wi.cx, wi.cy, wi.dpi, static_cast<int>(wi.max));
             }
-            size_t const pl = StringCchLen(wchPos, COUNTOF(wchPos)) + 1;
+            size_t const pl = StringCchLenW(wchPos, COUNTOF(wchPos)) + 1;
 
             StringCchCopy(command.data(), len, sourceCommand.c_str());
             StringCchCat(command.data(), len, wchPos);
-            size_t const insertAt = hasSeparator ? static_cast<size_t>(fileListOffset) + pl : StringCchLen(command.c_str(), len);
+            size_t const insertAt = hasSeparator ? static_cast<size_t>(fileListOffset) + pl : StringCchLenW(command.c_str(), len);
             StringCchCopy(command.data() + insertAt, len - insertAt, L" /n - ");
             StringCchCat(command.data(), len, s_fileList[i].c_str());
 

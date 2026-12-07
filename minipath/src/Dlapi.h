@@ -126,7 +126,7 @@ void DirList_DoDragDrop(HWND,LPARAM);
 
 //==== DlGetLongPathName() ====================================================
 
-BOOL DirList_GetLongPathName(HWND,LPWSTR);
+BOOL DirList_GetLongPathName(HWND,LPWSTR,size_t);
 
 //==== DlSelectItem() =========================================================
 

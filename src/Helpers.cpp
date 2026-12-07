@@ -221,7 +221,7 @@ HRESULT PrivateSetCurrentProcessExplicitAppUserModelID(PCWSTR AppID)
         return(S_OK);
     }
 
-    if (StringCchCompareXI(AppID, L"(default)") == 0) {
+    if (StrCmpIW(AppID, L"(default)") == 0) {
         return(S_OK);
     }
 
@@ -251,7 +251,7 @@ HRESULT SetWindowAppUserModelID(HWND hwnd, PCWSTR AppID, PCWSTR DisplayName)
     if (!hwnd || StrIsEmpty(AppID)) {
         return S_OK;
     }
-    if (StringCchCompareXI(AppID, L"(default)") == 0) {
+    if (StrCmpIW(AppID, L"(default)") == 0) {
         return S_OK;
     }
 
@@ -976,7 +976,7 @@ bool StrLTrimI(LPWSTR pszSource,LPCWSTR pszTrimChars)
         ++psz;
     }
 
-    MoveMemory(pszSource, psz, sizeof(WCHAR)*(StringCchLen(psz,0) + 1));
+    MoveMemory(pszSource, psz, sizeof(WCHAR)*(StringCchLenW(psz,0) + 1));
 
     return (psz != pszSource);
 }
@@ -991,7 +991,7 @@ bool StrRTrimI(LPWSTR pszSource, LPCWSTR pszTrimChars)
     if (!pszSource || !*pszSource) {
         return false;
     }
-    size_t const length = StringCchLen(pszSource, 0);
+    size_t const length = StringCchLenW(pszSource, 0);
 
     size_t len = length;
     while ((len > 0) && StrChrI(pszTrimChars, pszSource[--len])) {
@@ -1202,7 +1202,7 @@ bool ExtractFirstArgument(LPCWSTR lpArgs, LPWSTR lpArg1, LPWSTR lpArg2, int len)
 //
 void PrepareFilterStr(LPWSTR lpFilter)
 {
-    LPWSTR psz = StrEnd(lpFilter,0);
+    LPWSTR psz = StrEndW(lpFilter,0);
     while (psz != lpFilter) {
         if (*(psz = CharPrev(lpFilter, psz)) == L'|') {
             *psz = L'\0';
@@ -1690,18 +1690,18 @@ size_t FormatNumberStr(LPWSTR lpNumberStr, size_t cch, int fixedWidth)
         swscanf_s(szGrp, L"%i;%i;%i;%i", &iPlace[0], &iPlace[1], &iPlace[2], &iPlace[3]);
     }
     if (iPlace[0] <= 0) {
-        return StringCchLen(lpNumberStr,0);
+        return StringCchLenW(lpNumberStr,0);
     }
 
-    if (static_cast<int>(StringCchLen(lpNumberStr,0)) > iPlace[0]) {
+    if (static_cast<int>(StringCchLenW(lpNumberStr,0)) > iPlace[0]) {
 
-        WCHAR* ch = StrEnd(lpNumberStr,0);
+        WCHAR* ch = StrEndW(lpNumberStr,0);
 
         int  iCnt = 0;
         int  i = 0;
         while ((ch = CharPrev(lpNumberStr, ch)) != lpNumberStr) {
             if (((++iCnt) % iPlace[i]) == 0) {
-                MoveMemory(ch + 1, ch, sizeof(WCHAR)*(StringCchLen(ch,0) + 1));
+                MoveMemory(ch + 1, ch, sizeof(WCHAR)*(StringCchLenW(ch,0) + 1));
                 *ch = szSep[0];
                 i = (i < 3) ? (i + 1) : 3;
                 if (iPlace[i] == 0) {
@@ -1720,7 +1720,7 @@ size_t FormatNumberStr(LPWSTR lpNumberStr, size_t cch, int fixedWidth)
         StringCchCopy(lpNumberStr, cch, szCrop);
     }
 
-    return StringCchLen(lpNumberStr,0);
+    return StringCchLenW(lpNumberStr,0);
 }
 
 
@@ -2399,11 +2399,11 @@ size_t ReadVectorFromString(LPCWSTR wchStrg, int iVector[], size_t iCount, int i
     // ensure single spaces only
     const WCHAR *p = StrStr(wchTmpBuff, L"  ");
     while (p) {
-        MoveMemory(const_cast<WCHAR*>(p), const_cast<WCHAR*>(p) + 1, (StringCchLen(p,0) + 1) * sizeof(WCHAR));
+        MoveMemory(const_cast<WCHAR*>(p), const_cast<WCHAR*>(p) + 1, (StringCchLenW(p,0) + 1) * sizeof(WCHAR));
         p = StrStr(wchTmpBuff, L"  ");  // next
     }
     // separate values
-    int const len = static_cast<int>(StringCchLen(wchTmpBuff, COUNTOF(wchTmpBuff)));
+    int const len = static_cast<int>(StringCchLenW(wchTmpBuff, COUNTOF(wchTmpBuff)));
     for (int i = 0; i < len; ++i) {
         if (wchTmpBuff[i] == L' ') {
             wchTmpBuff[i] = L'\0';
@@ -2426,7 +2426,7 @@ size_t ReadVectorFromString(LPCWSTR wchStrg, int iVector[], size_t iCount, int i
                 iVector[n++] = clampi(iValue, iMin, iMax);
             }
         }
-        p = StrEnd(p,0) + 1;
+        p = StrEndW(p,0) + 1;
     }
 
     if (ordered) {
