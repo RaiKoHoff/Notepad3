@@ -1638,7 +1638,7 @@ CASE_WM_CTLCOLOR_SET:
                     result += L"\"";
                     if (args[0]) {
                         result += L" ";
-                        result += args;
+                        result += args.c_str(); // c_str() cuts at the terminator; the buffer is padded
                     }
                     if (result.size() > CMDLN_LENGTH_LIMIT) {
                         return ERROR_INSUFFICIENT_BUFFER;
@@ -5799,7 +5799,7 @@ void DialogGrepWin(HWND hwnd, LPCWSTR searchPattern)
         }
         bool const iniExists = IsExistingFile(iniAttributes.dwFileAttributes);
         std::wstring_view const searchDir = !Paths.CurrentFile.empty()
-            ? Path_DirectoryViewText(Paths.CurrentFile.c_str()) : std::wstring_view(Paths.WorkingDirectory);
+            ? Path_DirectoryViewText(Paths.CurrentFile.c_str()) : std::wstring_view(Paths.WorkingDirectory.c_str()); // c_str() cuts at an embedded NUL
         std::wstring params;
         _PrepareGrepWinArguments(bIsPortableApps, iniExists, options.c_str(),
             searchPattern, grepWinIniPath.c_str(), searchDir, params);

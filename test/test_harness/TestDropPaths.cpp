@@ -54,8 +54,10 @@ static DWORD TestGetTempPath(DWORD capacity, LPWSTR output)
     if (FAILED(StringCchCopyW(output, capacity, path))) { return capacity + 1; }
     return static_cast<DWORD>(wcslen(path));
 }
+static DWORD knownFolderError;
 static DWORD TestKnownFolderText(REFKNOWNFOLDERID, std::wstring& path)
 {
+    if (knownFolderError) { return knownFolderError; }
     path = L"C:\\Users\\Me\\AppData\\Local";
     return ERROR_SUCCESS;
 }
@@ -181,6 +183,22 @@ int main()
     DropEntry unqueried;
     CHECK(_PrepareDropEntry(drop, 0, unqueried) == ERROR_ACCESS_DENIED && !unqueried.isOk);
     queryError = 0;
+
+    // Out-of-memory and buffer errors from the known-folder query fail the entry; others read as not ephemeral.
+    sources = { L"C:\\Users\\Me\\AppData\\Local\\Microsoft\\Windows\\INetCache\\page.txt" };
+    DropEntry cached;
+    CHECK(_PrepareDropEntry(drop, 0, cached) == ERROR_SUCCESS && cached.isOk && cached.snapshot);
+    knownFolderError = ERROR_OUTOFMEMORY;
+    DropEntry noMemory;
+    CHECK(_PrepareDropEntry(drop, 0, noMemory) == ERROR_OUTOFMEMORY && !noMemory.isOk);
+    knownFolderError = ERROR_INSUFFICIENT_BUFFER;
+    DropEntry noBuffer;
+    CHECK(_PrepareDropEntry(drop, 0, noBuffer) == ERROR_INSUFFICIENT_BUFFER && !noBuffer.isOk);
+    knownFolderError = ERROR_FILE_NOT_FOUND;
+    DropEntry noFolder;
+    CHECK(_PrepareDropEntry(drop, 0, noFolder) == ERROR_SUCCESS && noFolder.isOk && !noFolder.snapshot);
+    CHECK(noFolder.eff == noFolder.orig);
+    knownFolderError = 0;
 
     Paths.CurrentFile = snapshot.eff;
     CHECK(_RegisterDropSnapshot(snapshot.eff.c_str()) && _RegisterDropSnapshot(snapshot.eff.c_str()) && s_dropSnapshots.size() == 1);

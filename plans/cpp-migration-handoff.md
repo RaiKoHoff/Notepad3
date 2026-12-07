@@ -28,7 +28,6 @@ Top rule: vendored third-party code is outside the migration; the [plan's scope]
 
 Stage 8 is closed. Stage 9's ARM64 audit and completion gate checklist are in the plan; the linked builds and GUI tests are the user's. Candidates to propose with `AskUserQuestion`:
 
-- **Build metadata fixes** (the plan's open point: CI's TinyExpr version path, MiniPath's ARM64 label, the AVX2 script comment).
 - **`inline`/`constexpr` review** of first-party macros and constants.
 - **Custom `StringCch*` helper review:** which wrappers `std::wstring` callers no longer need.
 - **Text-parameter review:** `LPCWSTR` parameters that could take `std::wstring_view` (mind the NUL-termination rule in item 4 below).
@@ -89,13 +88,6 @@ Harness patterns and traps:
 - For regex work the user chose the existing Scintilla/PCRE2 interface, not `std::regex`.
 - Open gates: stage-7 linked builds (Notepad3, MiniPath, resampler `8000b27f0`), linked and UI integration of find/replace, Dlapi's hidden-window mode (declined on the shared desktop).
 
-## Unrecorded findings
-
-Not yet in the plan; offer them as open points or small fixes:
-
-- The `TestResolveSelectionToPath` shim hands production a fresh string, so no test shows whether `ResolveSelectionToPath` clears its output on entry.
-- `test\test_harness\TestHelpers.ps1 -BackgroundWorker` (not run by `RunTests.ps1`) fails to build with the installed MSVC: `#define __fastfail TestFastFail` in `TestHelpersFaults.h` collides with the STL (`__msvc_doom_core.hpp(42): error C2732`), so `TestBackgroundWorker.cpp` is not compiled anywhere.
-- `TestDropPaths.cpp`'s known-folder fake always succeeds, so `_IsEphemeralPath` passing an `ERROR_OUTOFMEMORY`/`ERROR_INSUFFICIENT_BUFFER` known-folder error through is untested.
 ## Worktree and safety
 
 - The worktree at this handoff is clean apart from ignored scratch files. Git warns that it cannot open a very long directory under `test\test_files`; that is expected test data. No fetch or remote-freshness check was performed.

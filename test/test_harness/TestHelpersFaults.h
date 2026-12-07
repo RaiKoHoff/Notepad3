@@ -14,7 +14,8 @@
 
 #if defined(BACKGROUND_WORKER)
 DWORD WINAPI TestWaitForSingleObject(HANDLE handle, DWORD milliseconds);
-__declspec(noreturn) void TestFastFail(unsigned int code);
+// C linkage like the intrinsic: the STL redeclares __fastfail as extern "C".
+extern "C" __declspec(noreturn) void TestFastFail(unsigned int code);
 #endif
 int WINAPI TestMultiByteToWideChar(UINT codePage, DWORD flags, LPCCH input, int inputLength, LPWSTR output, int outputLength);
 void WINAPI TestOutputDebugStringW(LPCWSTR message);

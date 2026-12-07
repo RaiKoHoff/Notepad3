@@ -622,7 +622,7 @@ void BackgroundWorker_Start(BackgroundWorker* worker, _beginthreadex_proc_type r
     if (worker && IS_VALID_HANDLE(worker->eventCancel) && !IS_VALID_HANDLE(worker->workerThread) &&
         ResetEvent(worker->eventCancel)) {
         uintptr_t const thread = _beginthreadex(nullptr, 0, routine, property, 0, nullptr); // MT(d) static
-        worker->workerThread = thread ? static_cast<HANDLE>(thread) : INVALID_HANDLE_VALUE;
+        worker->workerThread = thread ? reinterpret_cast<HANDLE>(thread) : INVALID_HANDLE_VALUE;
     }
 }
 

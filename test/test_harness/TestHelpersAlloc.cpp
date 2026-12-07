@@ -48,7 +48,8 @@ bool TestResolveSelectionForOpen(WCHAR* output, size_t capacity, int* line, bool
 
 bool TestResolveSelectionToPath(LPCWSTR token, WCHAR* output, size_t capacity, bool* isDir)
 {
-    std::wstring path;
+    // A stale value shows that production clears its output on every path.
+    std::wstring path(L"stale-output");
     bool const exists = ResolveSelectionToPath(token, path, isDir);
     CopyOut(output, capacity, path);
     return exists;

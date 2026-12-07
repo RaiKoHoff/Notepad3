@@ -1,8 +1,5 @@
 #include <stdio.h>
 #include <stdlib.h>
-#if defined(BACKGROUND_WORKER)
-#include <setjmp.h>
-#endif
 #include <wchar.h>
 #include <shlwapi.h>
 #include <wininet.h>
@@ -198,8 +195,7 @@ static WCHAR fallback[PATHLONG_MAX_CCH];
 
 #if defined(BACKGROUND_WORKER)
 static volatile LONG failThreadWait;
-static jmp_buf failFastTarget;
-static unsigned int failFastCode;
+struct TestFastFailure { unsigned int code; };
 
 DWORD WINAPI TestWaitForSingleObject(HANDLE handle, DWORD milliseconds)
 {
@@ -210,21 +206,21 @@ DWORD WINAPI TestWaitForSingleObject(HANDLE handle, DWORD milliseconds)
     return WaitForSingleObject(handle, milliseconds);
 }
 
-__declspec(noreturn) void TestFastFail(unsigned int code)
+extern "C" __declspec(noreturn) void TestFastFail(unsigned int code)
 {
-    failFastCode = code;
-    longjmp(failFastTarget, 1);
+    throw TestFastFailure{ code };
 }
 
 bool TestWaitFailure(void (*cancel)(void*), void* worker)
 {
     InterlockedExchange(&failThreadWait, 1);
-    failFastCode = 0;
-    if (setjmp(failFastTarget) == 0) {
+    try {
         cancel(worker);
         return false;
     }
-    return failFastCode == FAST_FAIL_FATAL_APP_EXIT;
+    catch (const TestFastFailure& failure) {
+        return failure.code == FAST_FAIL_FATAL_APP_EXIT;
+    }
 }
 #endif
 
@@ -428,6 +424,8 @@ int main(void)
     CHECK(!isDir && resolved[0] != L'\0');
     isDir = true;
     CHECK(!ResolveSelectionToPath(L"", resolved, &isDir) && !isDir && resolved[0] == L'\0');
+    isDir = true;
+    CHECK(!ResolveSelectionToPath(L" \"<>\" ", resolved, &isDir) && !isDir && resolved[0] == L'\0');
     // A failed query reports its error instead of reading as a missing path.
     queryError = ERROR_ACCESS_DENIED;
     CHECK(!ResolveSelectionToPath(exePath, resolved, &isDir));

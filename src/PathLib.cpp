@@ -1863,7 +1863,7 @@ void Path_NormalizeText(std::wstring& path, LPCWSTR base, bool realPath, bool se
             std::wstring buffer(PATHLONG_MAX_CCH, L'\0');
             DWORD const length = SearchPathW(nullptr, search.c_str(), nullptr, PATHLONG_MAX_CCH, buffer.data(), nullptr);
             if (length > 0 && length < buffer.size()) {
-                candidate.assign(buffer);
+                candidate.assign(buffer.c_str()); // c_str() cuts at the terminator; the buffer is padded
                 found = true;
             }
             else if (length >= buffer.size()) {
