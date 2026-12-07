@@ -2,11 +2,11 @@
 
 The remaining work and decision gates are in [cpp-migration.md](cpp-migration.md); finished batches are recorded in [cpp-migration-done.md](cpp-migration-done.md#string-migration-progress). Read `AGENTS.md` and the relevant agent-trail guidance before continuing. This handoff is a snapshot, not permission to bypass decision gates.
 
-Snapshot: `cpp_dev_master`, 2026-12-07, HEAD `f126abf79` plus the uncommitted remaining Visual Assist findings. Stages 6 (retire `HPATHL`/`HSTRINGW`/DynStrg) and 7 (internal C++ linkage) are complete in code. Stage 8 is in progress: the fatal out-of-memory plan is complete in code (handler removal and recovery copy; the recovery copy awaits the user's manual GUI test); the C idioms (`nullptr`, plain `struct`/`enum`, named casts) are done in Notepad3 and MiniPath, and `Build\scripts\Test-CppIdioms.ps1` keeps them from returning. Stage 7's linked builds and stage 9 remain.
+Snapshot: `cpp_dev_master`, 2026-12-07, HEAD `71ce23f62`, worktree clean. Stages 6 (retire `HPATHL`/`HSTRINGW`/DynStrg) and 7 (internal C++ linkage) are complete in code. Stage 8 is complete in code: the assessment batches, the fatal out-of-memory plan (handler removal and recovery copy; the recovery copy awaits the user's manual GUI test), the C idioms (`nullptr`, plain `struct`/`enum`, named casts, `auto`) in Notepad3 and MiniPath, which `Build\scripts\Test-CppIdioms.ps1` keeps from returning, and the Visual Assist clang-tidy findings. Stage 7's linked builds and stage 9 remain.
 
 ## Next session
 
-Top rule: vendored third-party code is outside the migration; the [plan's scope](cpp-migration.md#goal-and-scope) lists it. Check every batch's file list against it.
+Top rule: vendored third-party code is outside the migration; the [plan's scope](cpp-migration.md#goal-and-scope) lists it with its exceptions (`src\crypto\` is modernized, its C sources stay C; `EncodingDetection.cpp` and `np3tinyexpr.cpp/h` are first-party). Check every batch's file list against it.
 
 1. Recheck `git status`, HEAD and the plan; preserve all tracked and untracked work.
 2. The user drives the work with "next in plan". Each time:
@@ -24,14 +24,25 @@ Top rule: vendored third-party code is outside the migration; the [plan's scope]
 7. Another session may edit `plans/cpp-migration.md` and the trail with the user's approval. Re-read a file before editing it; do not restructure the plan's post-plan section.
 8. Rendering default: `Defaults.RenderingTechnology` stays a D2D mode (`SC_TECHNOLOGY_DIRECTWRITE` or `DIRECTWRITERETAIN`; ARM64 uses `DIRECTWRITERETAIN`). Never make GDI (0) or `DIRECTWRITEDC` (3) the default without approval; suggesting them as an INI override for a test is fine.
 
-## Stage 8 candidates
+## Next candidates
 
-TimSort, uthash and the C-style COM calls are done, and the runners have an ASan switch. Remaining candidates last proposed:
+Stage 8 has no open code item. Candidates last offered, to propose with `AskUserQuestion`:
+
+- **Close stage 8 and prepare stage 9** (recommended): a checklist for the user's linked Release builds (Win32, x64, x64_AVX2, ARM64) and Debug Win32/x64 builds, including stage 7's open linked builds, plus a read-only ARM64 audit of architecture guards and project settings.
+- **`inline`/`constexpr` review** of first-party macros and constants.
+- **Custom `StringCch*` helper review:** which wrappers `std::wstring` callers no longer need.
+- **Text-parameter review:** `LPCWSTR` parameters that could take `std::wstring_view` (mind the NUL-termination rule in item 4 below).
+
+The remaining Visual Assist findings in `workspace\_inbox` are accepted nits: `modernize-use-auto` on short type names (`int`, `UINT`, `BYTE*`, `LONG`) and `ListView_*` macros below clang-tidy's `MinTypeNameLength`, `readability-redundant-string-cstr` where `.c_str()` cuts at the first NUL on purpose, and `misc-include-cleaner` on headers that later headers or SDK umbrella headers need.
+
+## Stage 8 record
+
+TimSort, uthash and the C-style COM calls are done, and the runners have an ASan switch. Finished stage 8 items:
 
 - **Stage 8 assessment batches** ([assessment](cpp-migration-stage8-assessment.md)), done; done since: the `std::filesystem` review's S6, S1 and S2, root parsing, display-name surrogates, title retry and failure fallback, checked normalization, leading, component-bounded unexpansion, the unprefixed module-path cache, and the PathLib wrap-up (error-handling audit with the relative INI and MUI fixes; the shortcut race and combining characters closed as accepted). S3 and S4 are done and S5 is rejected; no PathLib open point remains. The `NormalizedPath` type is not worth building on `std::filesystem::path`.
 - **Fatal out-of-memory plan** (approved; the plan's open point "Fatal out-of-memory instead of local `std::wstring` exception handling" is the spec). Done in all domains, with the `ERROR_OUTOFMEMORY` follow-up (`Path_AppendText` returns nothing). The only remaining catch is `FatalExceptionMessage`'s classification.
 - **Recovery copy:** done in code (the plan's "Recovery copy" item); the user's manual GUI test of the terminate path is open, and no command in Notepad3 provokes a fatal error.
-- **C idioms:** `NULL` to `nullptr` and plain `struct`/`enum` declarations are done for Notepad3 and MiniPath; named casts are done in both projects; only `#define` bodies and commented-out code keep C-style casts. `src\.clang-tidy` and `minipath\.clang-tidy` enforce them; run `Test-CppIdioms.ps1` in every batch that changes C++ code. Comments and strings keep `NULL`; `SciCall.h`'s `DeclareSciCallV0(Null, NULL)` must stay, because the macro token-pastes it into `SCI_NULL`.
+- **C idioms:** `NULL` to `nullptr`, plain `struct`/`enum` declarations, named casts and `auto` for spelled-out types are done for Notepad3 and MiniPath, including the first-party files in vendored folders and `crypto.cpp`; only `#define` bodies and commented-out code keep C-style casts. `src\.clang-tidy` and `minipath\.clang-tidy` enforce them; run `Test-CppIdioms.ps1` in every batch that changes C++ code. Comments and strings keep `NULL`; `SciCall.h`'s `DeclareSciCallV0(Null, NULL)` must stay, because the macro token-pastes it into `SCI_NULL`.
 
 `/EHs` stays; the plan's triage records that decision.
 
@@ -67,6 +78,7 @@ Harness patterns and traps:
 - Failure tiers are in the plan's "Next" paragraph. `Path_QueryAttributesPath` returns `ERROR_SUCCESS` for an existing or missing path (missing sets `INVALID_FILE_ATTRIBUTES`) and any other error for a failed query; a failed query must not be read as "missing". The plan lists the 14 calls that stay unchecked on purpose.
 - `Path_StrgComparePathText(first, second, base, true, resolveUNC)` is the normalized comparison; `Path_CopyFilePath(source, destination, failIfExists)` prefixes both paths.
 - `Path_GetCurrentDirectoryText` caches the first captured process directory until `Path_ReleaseCaches()`. Open With falls back to the module directory, Favorites to the original working directory, selection canonicalization to the current file's directory; preserve these distinct bases.
+- Display rule (user decision): with `ResolveToUNCPaths=false` (default) the title bar and every displayed path show the path as the user gave it, a mapped drive stays a drive letter; with `true`, paths are resolved to the namespace UNC path. Identity checks (`Path_IsSameFileText`) are internal and may resolve; `agent-trail\domain\pathlib.md` records why `weakly_canonical` is not used.
 - Deferred quirks (do not change during an unrelated batch): `Path_IsValidUNCPath` rejects a bare `\\server\share`; `RelaunchMultiInst` ignores `CreateProcessW` results.
 
 ## Commit-history notes
@@ -86,7 +98,7 @@ Not yet in the plan; offer them as open points or small fixes:
 - `TestDropPaths.cpp`'s known-folder fake always succeeds, so `_IsEphemeralPath` passing an `ERROR_OUTOFMEMORY`/`ERROR_INSUFFICIENT_BUFFER` known-folder error through is untested.
 ## Worktree and safety
 
-- The worktree at this handoff holds only the uncommitted recovery-copy batch (including the new `test\test_harness\TestRecoveryCopy.cpp`) and doc edits; check that the user committed it before new work. Git warns that it cannot open a very long directory under `test\test_files`; that is expected test data. No fetch or remote-freshness check was performed.
+- The worktree at this handoff is clean apart from ignored scratch files. Git warns that it cannot open a very long directory under `test\test_files`; that is expected test data. No fetch or remote-freshness check was performed.
 - An earlier mistyped MSBuild isolation import regenerated shared `Bin\Release_x86_v145` artifacts. Verify the exact import file and per-project output and post-build destinations before any build; see `agent-trail\build-and-test\windows-build-and-test.md`.
 - The optional `.venv` may not exist; if used, activate and deactivate it in the same shell call. Dependency installs are the user's.
 - Do not assume approval for GUI tests, shared outputs, other build configurations, vendored patches or the out-of-scope `other_sln\Notepad3DLL` project.
