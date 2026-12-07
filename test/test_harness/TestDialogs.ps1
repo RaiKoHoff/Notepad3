@@ -237,7 +237,7 @@ try {
     $grepEnd = [regex]::Match($source.Substring($grepBody), '(?m)^}')
     if (!$grepEnd.Success) { throw 'Missing grepWin argument construction end' }
     Set-Content -LiteralPath (Join-Path $temp 'GrepWinArgs.inc') -Encoding utf8 -Value $source.Substring($grepStart, $grepBody + $grepEnd.Index + 1 - $grepStart)
-    $grepHelpers = foreach ($signature in @('static bool _PrepareGrepWinLanguagePath(', 'static bool _PrepareGrepWinEditorCommand(')) {
+    $grepHelpers = foreach ($signature in @('static DWORD _PrepareGrepWinLanguagePath(', 'static bool _PrepareGrepWinEditorCommand(')) {
         $start = $source.IndexOf($signature, [StringComparison]::Ordinal)
         if ($start -lt 0) { throw "Missing $signature" }
         $body = $source.IndexOf('{', $start)
@@ -257,7 +257,7 @@ try {
     if ($start -lt 0 -or $end -lt 0) { throw 'Missing grepWin language caller' }
     Set-Content -LiteralPath (Join-Path $temp 'GrepWinLanguageCall.inc') -Encoding utf8 -Value $source.Substring($start, $end - $start)
     $moduleStart = $source.IndexOf("            // Notepad3 path (for grepWin's EditorCmd)", $grepStart, [StringComparison]::Ordinal)
-    $moduleEnd = $source.IndexOf('            if (!editorReady) {', $moduleStart, [StringComparison]::Ordinal)
+    $moduleEnd = $source.IndexOf('            IniSectionSetString(globalSection, L"editorcmd"', $moduleStart, [StringComparison]::Ordinal)
     if ($moduleStart -lt 0 -or $moduleEnd -lt 0) { throw 'Missing grepWin editor module preparation' }
     Set-Content -LiteralPath (Join-Path $temp 'GrepWinEditorModule.inc') -Encoding utf8 -Value $source.Substring($moduleStart, $moduleEnd - $moduleStart)
     $grepFlags = [regex]::Match($source, '(?m)^\s*options \+= \(\(Settings\.EFR_Data\.fuFlags & SCFIND_MATCHCASE\)(?:.*\r?\n)+?\s*options \+= Settings\.EFR_Data\.bRegExprSearch.*$')

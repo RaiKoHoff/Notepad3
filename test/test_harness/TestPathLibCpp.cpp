@@ -324,7 +324,8 @@ bool TestAppendText() {
     };
     for (const auto& c : cases) {
         std::wstring text(c.base);
-        if (!Path_AppendText(text, c.more) || text != c.result) { return false; }
+        Path_AppendText(text, c.more);
+        if (text != c.result) { return false; }
     }
     return true;
 }

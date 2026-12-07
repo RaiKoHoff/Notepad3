@@ -54,7 +54,7 @@ try {
     & (Join-Path $temp 'TestStyles.exe')
     if ($LASTEXITCODE -ne 0) { throw 'Styles tests failed' }
 
-    $themeFunctions = foreach ($signature in @('static bool _PrepareThemeFilter(', 'bool Style_Import(', 'bool Style_Export(')) {
+    $themeFunctions = foreach ($signature in @('static void _PrepareThemeFilter(','bool Style_Import(', 'bool Style_Export(')) {
         $start = $source.IndexOf($signature, [StringComparison]::Ordinal)
         if ($start -lt 0) { throw "Missing $signature" }
         $body = $source.IndexOf('{', $start)
@@ -89,11 +89,11 @@ try {
     $importEnd = [regex]::Match($source.Substring($importBody), '(?m)^}')
     if ($importStart -lt 0 -or !$importEnd.Success) { throw 'Missing theme file import' }
     $importFunction = $source.Substring($importStart, $importBody + $importEnd.Index + 1 - $importStart).Replace('bool Style_ImportFromFile(', 'static bool TestRealImport(')
-    $exportStart = $source.IndexOf('static bool _Style_ExportToFile(LPCWSTR path, bool bForceAll, bool* preparationFailed)', $source.IndexOf('bool Style_ExportToFile(', [StringComparison]::Ordinal), [StringComparison]::Ordinal)
+    $exportStart = $source.IndexOf('bool Style_ExportToFile(LPCWSTR path, bool bForceAll)', [StringComparison]::Ordinal)
     $exportBody = $source.IndexOf('{', $exportStart)
     $exportEnd = [regex]::Match($source.Substring($exportBody), '(?m)^}')
     if ($exportStart -lt 0 -or !$exportEnd.Success) { throw 'Missing theme file export' }
-    $exportFunction = $source.Substring($exportStart, $exportBody + $exportEnd.Index + 1 - $exportStart).Replace('static bool _Style_ExportToFile(', 'static bool TestRealExport(')
+    $exportFunction = $source.Substring($exportStart, $exportBody + $exportEnd.Index + 1 - $exportStart).Replace('bool Style_ExportToFile(', 'static bool TestRealExport(')
     Set-Content -LiteralPath (Join-Path $temp 'ThemePaths.inc') -Encoding utf8 -Value ($table + "`n" + ($pathFunctions -join "`n") + "`n" + $importFunction + "`n" + $exportFunction)
     & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl /c $themeFlags /std:c++20 /EHa `"$root\src\PathLib.cpp`" /Fo:PathLib.obj && cl $themeFlags /std:c++20 /EHsc `"$PSScriptRoot\TestThemePaths.cpp`" PathLib.obj /Fe:TestThemePaths.exe /link /OPT:REF shell32.lib shlwapi.lib pathcch.lib ole32.lib uuid.lib user32.lib"
     if ($LASTEXITCODE -ne 0) { throw 'Theme path test build failed' }

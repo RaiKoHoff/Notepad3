@@ -3,21 +3,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <new>
-#include <stdexcept>
 #include <string>
-
-static int failNew;
-static int failNewAt;
-void* operator new(size_t size) {
-    if (failNew == 1) { failNew = 0; throw std::bad_alloc(); }
-    if (failNew == 2) { failNew = 0; throw std::length_error("injected"); }
-    if (failNewAt && --failNewAt == 0) { throw std::bad_alloc(); }
-    if (void* p = std::malloc(size ? size : 1)) { return p; }
-    throw std::bad_alloc();
-}
-void operator delete(void* p) noexcept { std::free(p); }
-void operator delete(void* p, size_t) noexcept { std::free(p); }
 
 #include "TestFindReplaceSupport.h"
 #include "FindReplace.h"

@@ -1,6 +1,7 @@
 #include <windows.h>
 #include <shellapi.h>
 #include <shlobj.h>
+#include <cassert>
 #include <string>
 #include <cstdio>
 #include <cstdlib>
@@ -231,15 +232,19 @@ static bool TestGrepLanguageCaller(bool known, bool portable) {
     }();
     return continued;
 }
+static bool TestGrepEditorModule(std::wstring& result) {
+    bool continued = false;
+    [&]() {
+#include "GrepWinEditorModule.inc"
+        result.swap(editorcmd);
+        continued = true;
+    }();
+    return continued;
+}
 #undef ResetIniFileCache
 #undef IniSectionGetString
 #undef IniSectionDelete
 #undef IniSectionSetString
-static bool TestGrepEditorModule(std::wstring& result) {
-#include "GrepWinEditorModule.inc"
-    if (editorReady) { result.swap(editorcmd); }
-    return editorReady;
-}
 #undef Path_GetModuleFilePathText
 static void TestGrepOptions(std::wstring& options) {
 #include "GrepWinOptions.inc"
@@ -316,7 +321,13 @@ static DWORD TestBrowserAttributes(LPCWSTR path) {
 #define Path_GetFileAttributesPath TestBrowserAttributes
 #include "DialogFileBrowse.inc"
 #undef Path_GetFileAttributesPath
+static bool failAppDirectory;
+static bool TestAppDirectoryText(std::wstring& output) {
+    return !failAppDirectory && Path_GetAppDirectoryText(output);
+}
+#define Path_GetAppDirectoryText TestAppDirectoryText
 #include "DialogAdminExe.inc"
+#undef Path_GetAppDirectoryText
 #undef SearchPathW
 static int grepQueryFailAt;
 static DWORD TestGrepExecutableAttributes(LPCWSTR, WIN32_FILE_ATTRIBUTE_DATA* data) {
@@ -445,6 +456,11 @@ int main() {
     CHECK(launches == 2 && launchedFile.find(L"admin.exe") != std::wstring::npos);
     DialogAdminExe(nullptr, true);
     CHECK(launches == 3);
+    failAppDirectory = true;
+    toolErrors = 0;
+    DialogAdminExe(nullptr, true);
+    CHECK(launches == 3 && toolErrors == 1 && toolError == ERROR_PATH_NOT_FOUND);
+    failAppDirectory = false;
     launches = 2;
     int const searchesBefore = adminSearchCalls;
     DialogAdminExe(nullptr, false);
@@ -516,11 +532,9 @@ int main() {
     Paths.CurrentFile.clear();
     launches = browserWarnings = toolErrors = 0;
     std::wstring language = L"language.ini";
-    CHECK(_PrepareGrepWinLanguagePath(language, L"C:\\grepWin", false) && language == L"C:\\grepWin\\language.ini");
+    CHECK(_PrepareGrepWinLanguagePath(language, L"C:\\grepWin", false) == ERROR_SUCCESS && language == L"C:\\grepWin\\language.ini");
     language = L"language.ini";
-    CHECK(_PrepareGrepWinLanguagePath(language, L"C:\\grepWin", true) && language == L"C:\\grepWin\\App\\GrepWin\\language.ini");
-    language = L"language.ini";
-    CHECK(!_PrepareGrepWinLanguagePath(language, nullptr, false) && language == L"language.ini");
+    CHECK(_PrepareGrepWinLanguagePath(language, L"C:\\grepWin", true) == ERROR_SUCCESS && language == L"C:\\grepWin\\App\\GrepWin\\language.ini");
     languageSettingPresent = false;
     languageWrites = languageDeletes = 0;
     CHECK(TestGrepLanguage(true, false) == ERROR_SUCCESS);
@@ -567,9 +581,13 @@ int main() {
     CHECK(TestGrepEditorModule(editorcmd) && modulePathCalls == 1 &&
           editorcmd == L"C:\\Notepad3\\Notepad3.exe /g %line% - %path%");
     grepModuleMissing = true;
+    toolErrors = 0;
+    int const resetsBefore = languageResets;
     CHECK(!TestGrepEditorModule(editorcmd) && modulePathCalls == 2 &&
           editorcmd == L"C:\\Notepad3\\Notepad3.exe /g %line% - %path%");
+    CHECK(toolErrors == 1 && toolError == ERROR_PATH_NOT_FOUND && languageResets == resetsBefore + 1);
     grepModuleMissing = false;
+    toolErrors = 0;
     CHECK(TestGrepArguments(false, true, L"ignored") == L"/portable /content /custom /searchini:\"C:\\grepWin\\grepwin.ini\" /name:\"np3cmds\" /searchpath:\"C:\\Search Folder\"");
     CHECK(TestGrepArguments(false, false, L"a\"b\\") == L"/portable /content /custom /searchfor:\"a\\\"b\\\\\" /searchpath:\"C:\\Search Folder\"");
     CHECK(TestGrepArguments(true, true, L"a\"b\\") == L"/content /custom /searchfor:\"a\\\"b\\\\\" /searchpath:\"C:\\Search Folder\"");

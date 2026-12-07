@@ -261,30 +261,24 @@ HRESULT SetWindowAppUserModelID(HWND hwnd, PCWSTR AppID, PCWSTR DisplayName)
     HRESULT hr = SHGetPropertyStoreForWindow(hwnd, IID_IPropertyStore, (void**)&pps);
     if (SUCCEEDED(hr)) {
         // without relaunch info, the taskbar cannot start a new instance (Shift+Click) for an explicit AppID
-        bool argumentFailure = false;
-        try {
-            std::wstring executable;
-            if (Path_GetModuleFilePathText(executable)) {
-                std::wstring command = L"\"";
-                command += executable;
-                command += L'"';
-                HRESULT const commandResult = _SetPropertyString(pps, PKEY_AppUserModel_RelaunchCommand, command.c_str());
-                argumentFailure = (commandResult == E_OUTOFMEMORY || commandResult == HRESULT_FROM_WIN32(ERROR_NOT_ENOUGH_MEMORY));
+        DWORD argumentError = ERROR_SUCCESS;
+        std::wstring executable;
+        if (Path_GetModuleFilePathText(executable)) {
+            std::wstring command = L"\"";
+            command += executable;
+            command += L'"';
+            HRESULT const commandResult = _SetPropertyString(pps, PKEY_AppUserModel_RelaunchCommand, command.c_str());
+            if (commandResult == E_OUTOFMEMORY || commandResult == HRESULT_FROM_WIN32(ERROR_NOT_ENOUGH_MEMORY)) {
+                argumentError = ERROR_OUTOFMEMORY;
             }
-            else { argumentFailure = true; }
         }
-        catch (const std::bad_alloc&) {
-            argumentFailure = true;
-        }
-        catch (const std::length_error&) {
-            argumentFailure = true;
-        }
+        else { argumentError = ERROR_PATH_NOT_FOUND; }
         _SetPropertyString(pps, PKEY_AppUserModel_RelaunchDisplayNameResource, DisplayName);
 
         hr = _SetPropertyString(pps, PKEY_AppUserModel_ID, AppID);
         pps->Release();
-        if (argumentFailure) {
-            InfoBoxLastError(L"AppUserModelID", ERROR_OUTOFMEMORY);
+        if (argumentError != ERROR_SUCCESS) {
+            InfoBoxLastError(L"AppUserModelID", argumentError);
         }
     }
     return hr;
@@ -618,13 +612,8 @@ void BackgroundWorker_Init(BackgroundWorker* worker, HWND hwnd, LPCWSTR filePath
         worker->eventCancel = CreateEvent(NULL, TRUE, FALSE, NULL);
         worker->workerThread = INVALID_HANDLE_VALUE;
         if (IS_VALID_HANDLE(worker->eventCancel)) {
-            try {
-                worker->filePath.assign(filePath ? filePath : L"");
-                return;
-            }
-            catch (const std::bad_alloc&) {}
-            catch (const std::length_error&) {}
-            CloseHandle(worker->eventCancel);
+            worker->filePath.assign(filePath ? filePath : L"");
+            return;
         }
         worker->eventCancel = INVALID_HANDLE_VALUE;
     }
@@ -1549,28 +1538,16 @@ bool ExtractSelectionOrTokenAtCaret(std::wstring& token)
             InfoBoxLastError(L"ExtractSelectionOrTokenAtCaret", GetLastError());
             return false;
         }
-        try {
-            token.resize((size_t)wlen);
-            int const written = MultiByteToWideChar(Encoding_SciCP, 0, pszRange, (int)length, token.data(), wlen);
-            if (written != wlen) {
-                DWORD const error = written ? ERROR_INVALID_DATA : GetLastError();
-                token.clear();
-                InfoBoxLastError(L"ExtractSelectionOrTokenAtCaret", error);
-                return false;
-            }
-            token.resize(wcslen(token.c_str()));
-            _StripCommonQuoting(token);
-        }
-        catch (const std::bad_alloc&) {
+        token.resize((size_t)wlen);
+        int const written = MultiByteToWideChar(Encoding_SciCP, 0, pszRange, (int)length, token.data(), wlen);
+        if (written != wlen) {
+            DWORD const error = written ? ERROR_INVALID_DATA : GetLastError();
             token.clear();
-            InfoBoxLastError(L"ExtractSelectionOrTokenAtCaret", ERROR_OUTOFMEMORY);
+            InfoBoxLastError(L"ExtractSelectionOrTokenAtCaret", error);
             return false;
         }
-        catch (const std::length_error&) {
-            token.clear();
-            InfoBoxLastError(L"ExtractSelectionOrTokenAtCaret", ERROR_OUTOFMEMORY);
-            return false;
-        }
+        token.resize(wcslen(token.c_str()));
+        _StripCommonQuoting(token);
     }
     return true;
 }
@@ -1590,26 +1567,16 @@ bool ExtractSelectionOrTokenAtCaret(std::wstring& token)
 //
 bool Path_CanonicalizeWithDocAnchorText(std::wstring& path)
 {
-    try {
-        std::wstring anchor;
-        if (!Paths.CurrentFile.empty()) {
-            std::wstring_view const directory = Path_DirectoryViewText(Paths.CurrentFile.c_str());
-            if (!directory.empty()) {
-                anchor.assign(directory);
-            }
-        }
-        LPCWSTR const base = anchor.empty() ? Paths.WorkingDirectory.c_str() : anchor.c_str();
-        if (Path_CanonicalizeText(path, base) == ERROR_SUCCESS) {
-            return true;
+    std::wstring anchor;
+    if (!Paths.CurrentFile.empty()) {
+        std::wstring_view const directory = Path_DirectoryViewText(Paths.CurrentFile.c_str());
+        if (!directory.empty()) {
+            anchor.assign(directory);
         }
     }
-    catch (const std::bad_alloc&) {
-        InfoBoxLastError(L"Path_CanonicalizeWithDocAnchor", ERROR_OUTOFMEMORY);
-        return false;
-    }
-    catch (const std::length_error&) {
-        InfoBoxLastError(L"Path_CanonicalizeWithDocAnchor", ERROR_OUTOFMEMORY);
-        return false;
+    LPCWSTR const base = anchor.empty() ? Paths.WorkingDirectory.c_str() : anchor.c_str();
+    if (Path_CanonicalizeText(path, base) == ERROR_SUCCESS) {
+        return true;
     }
     InfoBoxLastError(L"Path_CanonicalizeWithDocAnchor", ERROR_INVALID_DATA);
     return false;
@@ -1646,37 +1613,27 @@ bool ResolveSelectionToPath(LPCWSTR token, std::wstring& output, bool* isDir)
     // Defensive: callers may pass un-trimmed input. '<' '>' are shell-quote /
     // mail-style URL wrappers, never legitimate at a path-token boundary —
     // safe to strip even though they are valid filename chars mid-name.
-    try {
-        std::wstring text(token);
-        _StripCommonQuoting(text);
-        if (text.empty()) {
-            return false;
-        }
-
-        // file:// / file:/// -> Windows path. Try Shell's PathCreateFromUrlW first;
-        // on failure (malformed URL), retain the manual prefix-strip fallback.
-        if (StrCmpNIW(text.c_str(), L"file://", 7) == 0) {
-            WCHAR szPath[INTERNET_MAX_URL_LENGTH + 1] = { L'\0' };
-            DWORD cch = COUNTOF(szPath);
-            if (SUCCEEDED(PathCreateFromUrlW(text.c_str(), szPath, &cch, 0))) {
-                text.assign(szPath);
-            }
-            else {
-                size_t const skip = (StrCmpNIW(text.c_str(), L"file:///", 8) == 0) ? 8 : 7;
-                text.erase(0, skip);
-            }
-        }
-
-        output.swap(text);
-    }
-    catch (const std::bad_alloc&) {
-        InfoBoxLastError(L"ResolveSelectionToPath", ERROR_OUTOFMEMORY);
+    std::wstring text(token);
+    _StripCommonQuoting(text);
+    if (text.empty()) {
         return false;
     }
-    catch (const std::length_error&) {
-        InfoBoxLastError(L"ResolveSelectionToPath", ERROR_OUTOFMEMORY);
-        return false;
+
+    // file:// / file:/// -> Windows path. Try Shell's PathCreateFromUrlW first;
+    // on failure (malformed URL), retain the manual prefix-strip fallback.
+    if (StrCmpNIW(text.c_str(), L"file://", 7) == 0) {
+        WCHAR szPath[INTERNET_MAX_URL_LENGTH + 1] = { L'\0' };
+        DWORD cch = COUNTOF(szPath);
+        if (SUCCEEDED(PathCreateFromUrlW(text.c_str(), szPath, &cch, 0))) {
+            text.assign(szPath);
+        }
+        else {
+            size_t const skip = (StrCmpNIW(text.c_str(), L"file:///", 8) == 0) ? 8 : 7;
+            text.erase(0, skip);
+        }
     }
+
+    output.swap(text);
 
     // Canonicalization expands environment variables and strips quotes.
     if (!Path_CanonicalizeWithDocAnchorText(output)) {

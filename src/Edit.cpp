@@ -1553,17 +1553,8 @@ observe:
 //
 static bool _PrepareAtomicSaveTemporaryFile(LPCWSTR file, LPWSTR tempFile)
 {
-    try {
-        std::wstring const directory(Path_DirectoryViewText(file));
-        return !directory.empty() && GetTempFileNameW(directory.c_str(), L"NP3", 0, tempFile);
-    }
-    catch (const std::bad_alloc&) {
-        DiagLog(L"Atomic save directory preparation failed: out of memory\n");
-    }
-    catch (const std::length_error&) {
-        DiagLog(L"Atomic save directory preparation failed: length limit exceeded\n");
-    }
-    return false;
+    std::wstring const directory(Path_DirectoryViewText(file));
+    return !directory.empty() && GetTempFileNameW(directory.c_str(), L"NP3", 0, tempFile);
 }
 
 bool EditSaveFile(
@@ -2441,23 +2432,15 @@ static void _EditCChars(HWND hwnd, bool escape)
         return;
     }
 
-    try {
-        EDITFINDREPLACE replacements[] = { INIT_EFR_DATA, INIT_EFR_DATA, INIT_EFR_DATA };
-        LPCWSTR const plain[] = { L"\\", L"\"", L"\'" };
-        LPCWSTR const escaped[] = { L"\\\\", L"\\\"", L"\\\'" };
-        for (size_t i = 0; i < COUNTOF(replacements); ++i) {
-            replacements[i].hwnd = hwnd;
-            replacements[i].chFindPattern = escape ? plain[i] : escaped[i];
-            replacements[i].chReplaceTemplate = escape ? escaped[i] : plain[i];
-        }
-        _ReplaceCCharsInUndo(hwnd, replacements);
+    EDITFINDREPLACE replacements[] = { INIT_EFR_DATA, INIT_EFR_DATA, INIT_EFR_DATA };
+    LPCWSTR const plain[] = { L"\\", L"\"", L"\'" };
+    LPCWSTR const escaped[] = { L"\\\\", L"\\\"", L"\\\'" };
+    for (size_t i = 0; i < COUNTOF(replacements); ++i) {
+        replacements[i].hwnd = hwnd;
+        replacements[i].chFindPattern = escape ? plain[i] : escaped[i];
+        replacements[i].chReplaceTemplate = escape ? escaped[i] : plain[i];
     }
-    catch (const std::bad_alloc&) {
-        DiagLog(L"C character conversion preparation failed\n");
-    }
-    catch (const std::length_error&) {
-        DiagLog(L"C character conversion preparation failed\n");
-    }
+    _ReplaceCCharsInUndo(hwnd, replacements);
 }
 
 void EditEscapeCChars(HWND hwnd) {
@@ -3072,24 +3055,16 @@ void EditUpdateTimestamps()
     WCHAR wchReplaceStrg[MIDSZ_BUFFER] = { L'\0' };
     _GetCurrentTimeStamp(wchReplaceStrg, COUNTOF(wchReplaceStrg), true); // DateTimeFormat
 
-    try {
-        EDITFINDREPLACE efrTS_L = INIT_EFR_DATA;
-        efrTS_L.hwnd = Globals.hwndEdit;
-        efrTS_L.fuFlags = (SCFIND_REGEXP | SCFIND_POSIX);
-        efrTS_L.chFindPattern = Settings2.TimeStampRegEx;
-        efrTS_L.chReplaceTemplate = wchReplaceStrg;
+    EDITFINDREPLACE efrTS_L = INIT_EFR_DATA;
+    efrTS_L.hwnd = Globals.hwndEdit;
+    efrTS_L.fuFlags = (SCFIND_REGEXP | SCFIND_POSIX);
+    efrTS_L.chFindPattern = Settings2.TimeStampRegEx;
+    efrTS_L.chReplaceTemplate = wchReplaceStrg;
 
-        if (!SciCall_IsSelectionEmpty()) {
-            EditReplaceAllInSelection(Globals.hwndEdit, &efrTS_L, true);
-        } else {
-            EditReplaceAll(Globals.hwndEdit, &efrTS_L, true);
-        }
-    }
-    catch (const std::bad_alloc&) {
-        DiagLog(L"Timestamp replacement preparation failed\n");
-    }
-    catch (const std::length_error&) {
-        DiagLog(L"Timestamp replacement preparation failed\n");
+    if (!SciCall_IsSelectionEmpty()) {
+        EditReplaceAllInSelection(Globals.hwndEdit, &efrTS_L, true);
+    } else {
+        EditReplaceAll(Globals.hwndEdit, &efrTS_L, true);
     }
 }
 
@@ -3476,28 +3451,21 @@ void EditCutLines(HWND hwnd, const bool bMSBehavSelEmpty)
     DocLn const rect_beg = SciCall_LineFromPosition(SciCall_GetSelectionStart());
     DocLn const rect_end = SciCall_LineFromPosition(SciCall_GetSelectionEnd());
 
-    // collect before changing the clipboard or the document: a failed allocation leaves both untouched
     std::vector<DocLn> lines;
-    try {
-        if (bSelRectangle) {
-            for (DocLn l = rect_beg; l <= rect_end; ++l) {
+    if (bSelRectangle) {
+        for (DocLn l = rect_beg; l <= rect_end; ++l) {
+            lines.push_back(l);
+        }
+    } else {
+        DocPosU const selCount = SciCall_GetSelections();
+        for (DocPosU s = 0; s < selCount; ++s) {
+            DocLn const seln_beg = SciCall_LineFromPosition(SciCall_GetSelectionNStart(s));
+            DocLn const seln_end = SciCall_LineFromPosition(SciCall_GetSelectionNEnd(s));
+            for (DocLn l = seln_beg; l <= seln_end; ++l) {
                 lines.push_back(l);
             }
-        } else {
-            DocPosU const selCount = SciCall_GetSelections();
-            for (DocPosU s = 0; s < selCount; ++s) {
-                DocLn const seln_beg = SciCall_LineFromPosition(SciCall_GetSelectionNStart(s));
-                DocLn const seln_end = SciCall_LineFromPosition(SciCall_GetSelectionNEnd(s));
-                for (DocLn l = seln_beg; l <= seln_end; ++l) {
-                    lines.push_back(l);
-                }
-            }
-            std::sort(lines.begin(), lines.end());
         }
-    }
-    catch (const std::bad_alloc&) {
-        DiagLog(L"Cut lines preparation failed: out of memory\n");
-        return;
+        std::sort(lines.begin(), lines.end());
     }
 
     if (bSelRectangle) {
@@ -4428,15 +4396,9 @@ void EditToggleLineCommentsExtended(LPCWSTR pwszComment, bool bInsertAtStart)
         }
     }
 
-    // at most one position per line: with this capacity, push_back cannot allocate (or throw) while editing
+    // at most one position per line
     std::vector<DocPos> sel_positions;
-    try {
-        sel_positions.reserve((size_t)(iLineEnd - iLineStart + 1));
-    }
-    catch (const std::bad_alloc&) {
-        DiagLog(L"Line comment toggle preparation failed: out of memory\n");
-        return;
-    }
+    sel_positions.reserve((size_t)(iLineEnd - iLineStart + 1));
 
     UndoTransActionBegin();
 
@@ -6344,76 +6306,71 @@ bool EditAutoCompleteWord(HWND hwnd, bool autoInsert)
 
     bool const bDoSortOrder = (SciCall_AutoCGetOrder() == SC_ORDER_PRESORTED);
 
-    try {
-        std::vector<std::string> words;
+    std::vector<std::string> words;
 
-        // --------------------------------------------------------------------------
-        if (Settings.AutoCompleteWords || (autoInsert && !Settings.AutoCLexerKeyWords)) {
-        // --------------------------------------------------------------------------
+    // --------------------------------------------------------------------------
+    if (Settings.AutoCompleteWords || (autoInsert && !Settings.AutoCLexerKeyWords)) {
+    // --------------------------------------------------------------------------
 
-            struct Sci_TextToFindFull ft = { { 0, 0 }, NULL, { 0, 0 } };
-            ft.lpstrText = pRoot;
-            ft.chrg.cpMax = (DocPosCR)iDocEndPos;
+        struct Sci_TextToFindFull ft = { { 0, 0 }, NULL, { 0, 0 } };
+        ft.lpstrText = pRoot;
+        ft.chrg.cpMax = (DocPosCR)iDocEndPos;
 
-            DocPos iPosFind = SciCall_FindTextFull(SCFIND_WORDSTART, &ft);
+        DocPos iPosFind = SciCall_FindTextFull(SCFIND_WORDSTART, &ft);
 
-            while ((iPosFind >= 0) && ((iPosFind + iRootLen) < iDocEndPos)) {
-                DocPos const iWordEndPos = SciCall_WordEndPosition(iPosFind + iRootLen, true);
+        while ((iPosFind >= 0) && ((iPosFind + iRootLen) < iDocEndPos)) {
+            DocPos const iWordEndPos = SciCall_WordEndPosition(iPosFind + iRootLen, true);
 
-                if (iPosFind != (iCurrentPos - iRootLen)) {
-                    DocPos const wordLength = (iWordEndPos - iPosFind);
-                    if (wordLength > iRootLen) {
-                        _InsertAutoCWord(words, SciCall_GetRangePointer(iPosFind, wordLength), (size_t)wordLength, bDoSortOrder);
-                    }
+            if (iPosFind != (iCurrentPos - iRootLen)) {
+                DocPos const wordLength = (iWordEndPos - iPosFind);
+                if (wordLength > iRootLen) {
+                    _InsertAutoCWord(words, SciCall_GetRangePointer(iPosFind, wordLength), (size_t)wordLength, bDoSortOrder);
                 }
-
-                ft.chrg.cpMin = (DocPosCR)iWordEndPos;
-                iPosFind = SciCall_FindTextFull(SCFIND_WORDSTART, &ft);
             }
-        }
 
-        // --------------------------------------------------------------------------
-        if (Settings.AutoCLexerKeyWords || (autoInsert && !Settings.AutoCompleteWords)) {
-        // --------------------------------------------------------------------------
-
-            PKEYWORDLIST const pKeyWordList = Style_GetCurrentLexerPtr()->pKeyWords;
-
-            for (int i = 0; i <= KEYWORDSET_MAX; ++i) {
-                const char* word = pKeyWordList->pszKeyWords[i];
-                do {
-                    DocPosCR wlen = (DocPosCR)iRootLen;
-                    word = _strNextLexKeyWord(word, pRoot, &wlen);
-                    if (word) {
-                        if (wlen > iRootLen) {
-                            _InsertAutoCWord(words, word, (size_t)wlen, bDoSortOrder);
-                        }
-                        word += (wlen ? wlen : 1);
-                    }
-                } while (word && word[0]);
-            }
-        }
-
-        // --------------------------------------------------------------------------
-
-        SciCall_AutoCCancel();
-
-        if (!words.empty()) {
-
-            SciCall_AutoCSetChooseSingle(autoInsert);
-
-            char const sep = ' ';
-            SciCall_AutoCSetSeparator(sep);
-
-            std::string list;
-            for (auto const& word : words) {
-                list += sep;
-                list += word;
-            }
-            SciCall_AutoCShow(iRootLen, list.c_str() + 1); // skip first sep
+            ft.chrg.cpMin = (DocPosCR)iWordEndPos;
+            iPosFind = SciCall_FindTextFull(SCFIND_WORDSTART, &ft);
         }
     }
-    catch (const std::bad_alloc&) {
-        DiagLog(L"Auto-complete word list failed: out of memory\n");
+
+    // --------------------------------------------------------------------------
+    if (Settings.AutoCLexerKeyWords || (autoInsert && !Settings.AutoCompleteWords)) {
+    // --------------------------------------------------------------------------
+
+        PKEYWORDLIST const pKeyWordList = Style_GetCurrentLexerPtr()->pKeyWords;
+
+        for (int i = 0; i <= KEYWORDSET_MAX; ++i) {
+            const char* word = pKeyWordList->pszKeyWords[i];
+            do {
+                DocPosCR wlen = (DocPosCR)iRootLen;
+                word = _strNextLexKeyWord(word, pRoot, &wlen);
+                if (word) {
+                    if (wlen > iRootLen) {
+                        _InsertAutoCWord(words, word, (size_t)wlen, bDoSortOrder);
+                    }
+                    word += (wlen ? wlen : 1);
+                }
+            } while (word && word[0]);
+        }
+    }
+
+    // --------------------------------------------------------------------------
+
+    SciCall_AutoCCancel();
+
+    if (!words.empty()) {
+
+        SciCall_AutoCSetChooseSingle(autoInsert);
+
+        char const sep = ' ';
+        SciCall_AutoCSetSeparator(sep);
+
+        std::string list;
+        for (auto const& word : words) {
+            list += sep;
+            list += word;
+        }
+        SciCall_AutoCShow(iRootLen, list.c_str() + 1); // skip first sep
     }
 
     EditReducedWordSeparatorSet(hwnd, Settings.AccelWordNavigation);

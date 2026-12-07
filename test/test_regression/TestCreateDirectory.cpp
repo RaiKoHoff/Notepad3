@@ -43,12 +43,11 @@ static bool create_directories(const path& p, std::error_code& ec)
 static bool create_directories(const path& p) { return std::filesystem::create_directories(p); }
 }
 
-static bool Path_AppendText(std::wstring& path, LPCWSTR more) {
+static void Path_AppendText(std::wstring& path, LPCWSTR more) {
     if (!path.empty() && path.back() != L'\\') {
         path += L'\\';
     }
     path += more;
-    return true;
 }
 static LPCWSTR Path_FindFileNamePath(LPCWSTR path) {
     LPCWSTR const separator = wcsrchr(path, L'\\');

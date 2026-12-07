@@ -5463,9 +5463,7 @@ void DialogFileBrowse(HWND hwnd)
         if (exe.empty()) { exe.assign(Constants.FileBrowserMiniPath); }
         if (Path_IsRelativePath(exe.c_str())) {
             std::wstring browser(Paths.ModuleDirectory);
-            if (!Path_AppendText(browser, exe.c_str())) {
-                return ERROR_OUTOFMEMORY;
-            }
+            Path_AppendText(browser, exe.c_str());
             if (IsExistingFile(Path_GetFileAttributesPath(browser.c_str()))) { exe.swap(browser); }
         }
         if (!Paths.CurrentFile.empty()) {
@@ -5556,13 +5554,14 @@ static void _PrepareGrepWinArguments(bool portableApps, bool iniExists, LPCWSTR 
 }
 
 // Leaves language unchanged on failure.
-static bool _PrepareGrepWinLanguagePath(std::wstring& language, LPCWSTR directory, bool portableApps)
+static DWORD _PrepareGrepWinLanguagePath(std::wstring& language, LPCWSTR directory, bool portableApps)
 {
-    if (!directory) { return false; }
-    if (!portableApps) { return Path_CanonicalizeText(language, directory) == ERROR_SUCCESS; }
+    assert(directory);
+    if (!portableApps) { return Path_CanonicalizeText(language, directory); }
     std::wstring base(directory);
-    return Path_AppendText(base, L"App") && Path_AppendText(base, L"GrepWin") &&
-        Path_CanonicalizeText(language, base.c_str()) == ERROR_SUCCESS;
+    Path_AppendText(base, L"App");
+    Path_AppendText(base, L"GrepWin");
+    return Path_CanonicalizeText(language, base.c_str());
 }
 
 static DWORD _UpdateGrepWinLanguage(LPCWSTR section, LPCWSTR defaultLanguage, LPCWSTR directory, bool portableApps)
@@ -5577,8 +5576,9 @@ static DWORD _UpdateGrepWinLanguage(LPCWSTR section, LPCWSTR defaultLanguage, LP
         IniSectionDelete(section, L"languagefile", false);
     }
     else if (defaultLanguage) {
-        if (!_PrepareGrepWinLanguagePath(text, directory, portableApps)) {
-            return ERROR_OUTOFMEMORY;
+        DWORD const error = _PrepareGrepWinLanguagePath(text, directory, portableApps);
+        if (error != ERROR_SUCCESS) {
+            return error;
         }
         IniSectionSetString(section, L"languagefile", text.c_str());
     }
@@ -5612,13 +5612,9 @@ void DialogGrepWin(HWND hwnd, LPCWSTR searchPattern)
     options.resize(wcslen(options.c_str()));
     if (exe.empty()) {
         // 1st: side-by-side in module directory
-        std::wstring candidate(Paths.ModuleDirectory);
-        bool const ready = Path_AppendText(candidate, L"grepWin") && Path_AppendText(candidate, Constants.FileSearchGrepWin);
-        if (ready) { exe.swap(candidate); }
-        if (!ready) {
-            InfoBoxLastError(L"DialogGrepWin", ERROR_OUTOFMEMORY);
-            return;
-        }
+        exe.assign(Paths.ModuleDirectory);
+        Path_AppendText(exe, L"grepWin");
+        Path_AppendText(exe, Constants.FileSearchGrepWin);
     }
     // A failed query is reported rather than read as a missing executable or INI file.
     WIN32_FILE_ATTRIBUTE_DATA attributes;
@@ -5629,23 +5625,21 @@ void DialogGrepWin(HWND hwnd, LPCWSTR searchPattern)
     }
     if (!IsExistingFile(attributes.dwFileAttributes)) {
         // 2nd: %APPDATA%\Rizonesoft\Notepad3\grepWin\<exe>
-        bool folderFailed = false;
         std::wstring appdata;
         DWORD const error = Path_GetKnownFolderText(FOLDERID_RoamingAppData, appdata);
-        folderFailed = error == ERROR_OUTOFMEMORY || error == ERROR_INSUFFICIENT_BUFFER;
-        if (error == ERROR_SUCCESS) {
-            folderFailed = !Path_AppendText(appdata, L"Rizonesoft") || !Path_AppendText(appdata, L"Notepad3") ||
-                !Path_AppendText(appdata, L"grepWin") || !Path_AppendText(appdata, Constants.FileSearchGrepWin);
-            if (!folderFailed) {
-                queried = Path_QueryAttributesPath(appdata.c_str(), &attributes);
-                if (queried == ERROR_SUCCESS && IsExistingFile(attributes.dwFileAttributes)) {
-                    exe.swap(appdata);
-                }
-            }
-        }
-        if (folderFailed) {
-            InfoBoxLastError(L"DialogGrepWin", ERROR_OUTOFMEMORY);
+        if (error == ERROR_OUTOFMEMORY || error == ERROR_INSUFFICIENT_BUFFER) {
+            InfoBoxLastError(L"DialogGrepWin", error);
             return;
+        }
+        if (error == ERROR_SUCCESS) {
+            Path_AppendText(appdata, L"Rizonesoft");
+            Path_AppendText(appdata, L"Notepad3");
+            Path_AppendText(appdata, L"grepWin");
+            Path_AppendText(appdata, Constants.FileSearchGrepWin);
+            queried = Path_QueryAttributesPath(appdata.c_str(), &attributes);
+            if (queried == ERROR_SUCCESS && IsExistingFile(attributes.dwFileAttributes)) {
+                exe.swap(appdata);
+            }
         }
         if (queried != ERROR_SUCCESS) {
             InfoBoxLastError(L"DialogGrepWin", queried);
@@ -5676,16 +5670,12 @@ void DialogGrepWin(HWND hwnd, LPCWSTR searchPattern)
 
         // path to grepWin INI-File, based in the executable's directory
         std::wstring grepWinIniPath(grepWinDir);
-        bool iniPathReady = true;
         if (bIsPortableApps) {
             // PortableApps layout: <app-root>\Data\settings\grepwin.ini
-            iniPathReady = Path_AppendText(grepWinIniPath, L"Data") && Path_AppendText(grepWinIniPath, L"settings");
+            Path_AppendText(grepWinIniPath, L"Data");
+            Path_AppendText(grepWinIniPath, L"settings");
         }
-        iniPathReady = iniPathReady && Path_AppendText(grepWinIniPath, L"grepwin.ini");
-        if (!iniPathReady) {
-            InfoBoxLastError(L"DialogGrepWin", ERROR_OUTOFMEMORY);
-            return;
-        }
+        Path_AppendText(grepWinIniPath, L"grepwin.ini");
 
         
         // INI-File sections for cmdln settings
@@ -5749,10 +5739,9 @@ void DialogGrepWin(HWND hwnd, LPCWSTR searchPattern)
             // Notepad3 path (for grepWin's EditorCmd)
             // If grepWin adds a column placeholder, extend /g to use line,column.
             std::wstring editorcmd;
-            bool const editorReady = _PrepareGrepWinEditorCommand(editorcmd);
-            if (!editorReady) {
+            if (!_PrepareGrepWinEditorCommand(editorcmd)) {
                 ResetIniFileCache();
-                InfoBoxLastError(L"DialogGrepWin", ERROR_OUTOFMEMORY);
+                InfoBoxLastError(L"DialogGrepWin", ERROR_PATH_NOT_FOUND);
                 return;
             }
             IniSectionSetString(globalSection, L"editorcmd", editorcmd.c_str());
@@ -5861,8 +5850,11 @@ void DialogAdminExe(HWND hwnd, bool bExecInstaller)
     else if (length) {
         exe.resize(length);
     }
-    else if (!Path_GetAppDirectoryText(exe) || exe.empty() || !Path_AppendText(exe, tool.c_str())) {
-        error = ERROR_OUTOFMEMORY;
+    else if (Path_GetAppDirectoryText(exe) && !exe.empty()) {
+        Path_AppendText(exe, tool.c_str());
+    }
+    else {
+        error = ERROR_PATH_NOT_FOUND;
     }
     if (error == ERROR_SUCCESS) {
         sei.lpFile = exe.c_str();

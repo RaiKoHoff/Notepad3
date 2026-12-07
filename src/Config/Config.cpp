@@ -1012,21 +1012,26 @@ static bool _CheckAndSetIniFile(std::wstring& path)
     if (!result) {
         // Application Data (%APPDATA%)
         std::wstring appdata;
-        if (Path_GetKnownFolderText(FOLDERID_RoamingAppData, appdata) == ERROR_SUCCESS &&
-            Path_AppendText(appdata, L"Rizonesoft") && Path_AppendText(appdata, L"Notepad3") &&
-            Path_AppendText(appdata, wchMore) && _IniFileMayExist(appdata.c_str())) {
-            candidate.swap(appdata);
-            result = true;
+        if (Path_GetKnownFolderText(FOLDERID_RoamingAppData, appdata) == ERROR_SUCCESS) {
+            Path_AppendText(appdata, L"Rizonesoft");
+            Path_AppendText(appdata, L"Notepad3");
+            Path_AppendText(appdata, wchMore);
+            if (_IniFileMayExist(appdata.c_str())) {
+                candidate.swap(appdata);
+                result = true;
+            }
         }
     }
 
     if (!result) {
         // Home (%HOMEPATH%) user's profile dir
         std::wstring profile;
-        if (Path_GetKnownFolderText(FOLDERID_Profile, profile) == ERROR_SUCCESS &&
-            Path_AppendText(profile, wchMore) && _IniFileMayExist(profile.c_str())) {
-            candidate.swap(profile);
-            result = true;
+        if (Path_GetKnownFolderText(FOLDERID_Profile, profile) == ERROR_SUCCESS) {
+            Path_AppendText(profile, wchMore);
+            if (_IniFileMayExist(profile.c_str())) {
+                candidate.swap(profile);
+                result = true;
+            }
         }
     }
 

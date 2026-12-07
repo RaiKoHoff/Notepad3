@@ -85,16 +85,8 @@ LPCWSTR GetFindPattern(void)
 //
 void SetFindPattern(LPCWSTR wchFindPattern)
 {
-    try {
-        std::wstring pattern(wchFindPattern ? wchFindPattern : L"");
-        s_currentFindPattern.swap(pattern);
-    }
-    catch (const std::bad_alloc&) {
-        DiagLog(L"Find pattern update failed: out of memory\n");
-    }
-    catch (const std::length_error&) {
-        DiagLog(L"Find pattern update failed: length limit exceeded\n");
-    }
+    std::wstring pattern(wchFindPattern ? wchFindPattern : L"");
+    s_currentFindPattern.swap(pattern);
 }
 
 //=============================================================================
@@ -103,25 +95,15 @@ void SetFindPattern(LPCWSTR wchFindPattern)
 //
 static bool SetFindPatternMB(LPCSTR chFindPattern)
 {
-    try {
-        LPCSTR const input = chFindPattern ? chFindPattern : "";
-        int const length = MultiByteToWideChar(CP_UTF8, 0, input, -1, NULL, 0);
-        if (length > 0) {
-            std::wstring pattern(static_cast<size_t>(length), L'\0');
-            if (MultiByteToWideChar(CP_UTF8, 0, input, -1, pattern.data(), length) == length) {
-                pattern.resize(static_cast<size_t>(length - 1));
-                s_currentFindPattern.swap(pattern);
-                return true;
-            }
+    LPCSTR const input = chFindPattern ? chFindPattern : "";
+    int const length = MultiByteToWideChar(CP_UTF8, 0, input, -1, NULL, 0);
+    if (length > 0) {
+        std::wstring pattern(static_cast<size_t>(length), L'\0');
+        if (MultiByteToWideChar(CP_UTF8, 0, input, -1, pattern.data(), length) == length) {
+            pattern.resize(static_cast<size_t>(length - 1));
+            s_currentFindPattern.swap(pattern);
+            return true;
         }
-    }
-    catch (const std::bad_alloc&) {
-        DiagLog(L"Find pattern conversion failed: out of memory\n");
-        return false;
-    }
-    catch (const std::length_error&) {
-        DiagLog(L"Find pattern conversion failed: length limit exceeded\n");
-        return false;
     }
     DiagLog(L"Find pattern conversion failed\n");
     return false;
@@ -147,52 +129,44 @@ LPEDITFINDREPLACE FindReplacePrepare(void)
         return NULL;
     }
 
-    try {
-        EDITFINDREPLACE next = dialogOpen ? s_FindReplaceData : Settings.EFR_Data;
-        std::wstring settingsPattern;
-        bool const updatePattern = (!dialogOpen || g_flagMatchText) && !IsFindPatternEmpty();
-        if (updatePattern) {
-            next.chFindPattern = s_currentFindPattern;
-            if (!dialogOpen) {
-                settingsPattern = s_currentFindPattern;
-            }
+    EDITFINDREPLACE next = dialogOpen ? s_FindReplaceData : Settings.EFR_Data;
+    std::wstring settingsPattern;
+    bool const updatePattern = (!dialogOpen || g_flagMatchText) && !IsFindPatternEmpty();
+    if (updatePattern) {
+        next.chFindPattern = s_currentFindPattern;
+        if (!dialogOpen) {
+            settingsPattern = s_currentFindPattern;
         }
-        if (g_flagMatchText) { // cmd line
-            if (g_flagMatchText & 4) {
-                next.fuFlags = (SCFIND_REGEXP | SCFIND_POSIX);
-            } else {
-                // /m without R flag: force text mode (clear regex flags) - fixes #5060
-                next.fuFlags &= ~(SCFIND_REGEXP | SCFIND_POSIX);
-            }
-            if (g_flagMatchText & 8) {
-                next.fuFlags |= SCFIND_MATCHCASE;
-            }
-            if (g_flagMatchText & 16) {
-                next.fuFlags |= SCFIND_DOT_MATCH_ALL;
-            }
-            if (g_flagMatchText & 32) {
-                next.bTransformBS = true;
-            }
-            next.bRegExprSearch = (next.fuFlags & SCFIND_REGEXP);
-            next.bWildcardSearch = false;
-            next.bReplaceClose = false;
-        }
-        if (dialogOpen) {
-            Settings.EFR_Data = std::move(next);
-            return &Settings.EFR_Data;
-        }
-        if (updatePattern) {
-            Settings.EFR_Data.chFindPattern.swap(settingsPattern);
-        }
-        s_FindReplaceData = std::move(next);
-        return &s_FindReplaceData;
     }
-    catch (const std::bad_alloc&) {
+    if (g_flagMatchText) { // cmd line
+        if (g_flagMatchText & 4) {
+            next.fuFlags = (SCFIND_REGEXP | SCFIND_POSIX);
+        } else {
+            // /m without R flag: force text mode (clear regex flags) - fixes #5060
+            next.fuFlags &= ~(SCFIND_REGEXP | SCFIND_POSIX);
+        }
+        if (g_flagMatchText & 8) {
+            next.fuFlags |= SCFIND_MATCHCASE;
+        }
+        if (g_flagMatchText & 16) {
+            next.fuFlags |= SCFIND_DOT_MATCH_ALL;
+        }
+        if (g_flagMatchText & 32) {
+            next.bTransformBS = true;
+        }
+        next.bRegExprSearch = (next.fuFlags & SCFIND_REGEXP);
+        next.bWildcardSearch = false;
+        next.bReplaceClose = false;
     }
-    catch (const std::length_error&) {
+    if (dialogOpen) {
+        Settings.EFR_Data = std::move(next);
+        return &Settings.EFR_Data;
     }
-    DiagLog(L"Find/replace preparation failed\n");
-    return NULL;
+    if (updatePattern) {
+        Settings.EFR_Data.chFindPattern.swap(settingsPattern);
+    }
+    s_FindReplaceData = std::move(next);
+    return &s_FindReplaceData;
 }
 
 
@@ -224,19 +198,7 @@ LPEDITFINDREPLACE FindReplaceUseSelection(void)
             }
             LPCWSTR const text = GetFindPattern();
             if (lpefr->chFindPattern != text) {
-                try {
-                    lpefr->chFindPattern.assign(text);
-                }
-                catch (const std::bad_alloc&) {
-                    FreeMem(szSelection);
-                    DiagLog(L"Find/replace selection preparation failed\n");
-                    return NULL;
-                }
-                catch (const std::length_error&) {
-                    FreeMem(szSelection);
-                    DiagLog(L"Find/replace selection preparation failed\n");
-                    return NULL;
-                }
+                lpefr->chFindPattern.assign(text);
             }
 
             FreeMem(szSelection);
@@ -255,16 +217,8 @@ static bool DuplicateEFR(LPEDITFINDREPLACE dst, CLPCEDITFINDREPLACE src)
     if (dst == src) {
         return true;
     }
-    try {
-        EDITFINDREPLACE copy = *src;
-        *dst = std::move(copy);
-        return true;
-    }
-    catch (const std::bad_alloc&) {
-    }
-    catch (const std::length_error&) {
-    }
-    return false;
+    *dst = *src;
+    return true;
 }
 
 
@@ -319,13 +273,8 @@ static void  _MQ_AppendCmd(CmdMessageQueue_t* const pMsgQCmd, int cycles)
                                    [pMsgQCmd](const CmdMessageQueue_t& mqc) { return _MQ_IsSameCmd(mqc, *pMsgQCmd); });
 
     if (pmqc == MessageQueue.end()) { // NOT found, create new one
-        try {
-            MessageQueue.push_back(*pMsgQCmd);
-            MessageQueue.back().delay = cycles;
-        }
-        catch (const std::bad_alloc&) {
-            DiagLog(L"Find/replace message queue append failed: out of memory\n");
-        }
+        MessageQueue.push_back(*pMsgQCmd);
+        MessageQueue.back().delay = cycles;
     } else {
         if ((pmqc->delay > 0) && (cycles > 0)) {
             pmqc->delay = (pmqc->delay + cycles) >> 1; // median delay
@@ -421,20 +370,14 @@ static bool _ReadFindReplaceText(HWND hwndCtl, std::wstring& text)
 
 static bool _SetFindComboTextMB(HWND hwnd, LPCSTR text)
 {
-    try {
-        int const length = text ? MultiByteToWideChar(Encoding_SciCP, 0, text, -1, NULL, 0) : 0;
-        if (length > 0) {
-            std::wstring wide(static_cast<size_t>(length), L'\0');
-            HWND const control = GetDlgItem(hwnd, IDC_FINDTEXT);
-            if (MultiByteToWideChar(Encoding_SciCP, 0, text, -1, wide.data(), length) == length &&
-                control && SetWindowTextW(control, wide.c_str())) {
-                return true;
-            }
+    int const length = text ? MultiByteToWideChar(Encoding_SciCP, 0, text, -1, NULL, 0) : 0;
+    if (length > 0) {
+        std::wstring wide(static_cast<size_t>(length), L'\0');
+        HWND const control = GetDlgItem(hwnd, IDC_FINDTEXT);
+        if (MultiByteToWideChar(Encoding_SciCP, 0, text, -1, wide.data(), length) == length &&
+            control && SetWindowTextW(control, wide.c_str())) {
+            return true;
         }
-    }
-    catch (const std::bad_alloc&) {
-    }
-    catch (const std::length_error&) {
     }
     DiagLog(L"Find/replace dialog text preparation failed\n");
     return false;
@@ -446,32 +389,22 @@ static bool _SetSearchFlags(HWND hwnd, LPEDITFINDREPLACE lpefr)
 
         HWND const replacementCtl = GetDlgItem(hwnd, IDC_REPLACETEXT);
         bool const bIsFindDlg = (replacementCtl == NULL);
-        bool textReady = false;
-        try {
-            std::wstring findText;
-            std::wstring replaceText;
-            if (_ReadFindReplaceText(GetDlgItem(hwnd, IDC_FINDTEXT), findText) &&
-                (bIsFindDlg || _ReadFindReplaceText(replacementCtl, replaceText))) {
-                bool const findChanged = findText != lpefr->chFindPattern;
-                bool const replaceChanged = !bIsFindDlg && replaceText != lpefr->chReplaceTemplate;
-                if (findChanged) {
-                    lpefr->chFindPattern.swap(findText);
-                }
-                if (replaceChanged) {
-                    lpefr->chReplaceTemplate.swap(replaceText);
-                }
-                lpefr->bStateChanged |= findChanged || replaceChanged;
-                textReady = true;
-            }
-        }
-        catch (const std::bad_alloc&) {
-        }
-        catch (const std::length_error&) {
-        }
-        if (!textReady) {
+        std::wstring findText;
+        std::wstring replaceText;
+        if (!_ReadFindReplaceText(GetDlgItem(hwnd, IDC_FINDTEXT), findText) ||
+            (!bIsFindDlg && !_ReadFindReplaceText(replacementCtl, replaceText))) {
             DiagLog(L"Find/replace dialog synchronization failed\n");
             return false;
         }
+        bool const findChanged = findText != lpefr->chFindPattern;
+        bool const replaceChanged = !bIsFindDlg && replaceText != lpefr->chReplaceTemplate;
+        if (findChanged) {
+            lpefr->chFindPattern.swap(findText);
+        }
+        if (replaceChanged) {
+            lpefr->chReplaceTemplate.swap(replaceText);
+        }
+        lpefr->bStateChanged |= findChanged || replaceChanged;
 
         _SyncFlagOpt(hwnd, IDC_FINDCASE, &lpefr->fuFlags, SCFIND_MATCHCASE, &lpefr->bStateChanged);
         _SyncFlagOpt(hwnd, IDC_FINDWORD, &lpefr->fuFlags, SCFIND_WHOLEWORD, &lpefr->bStateChanged);
@@ -601,64 +534,52 @@ static LPCWSTR _EditGetFindStrg(HWND hwnd, const LPEDITFINDREPLACE lpefr, bool b
         return NULL;
     }
     static std::wstring result;
-    try {
-        std::wstring find = (lpefr->chFindPattern.empty() && bFillEmpty)
-            ? s_currentFindPattern : lpefr->chFindPattern;
+    std::wstring find = (lpefr->chFindPattern.empty() && bFillEmpty)
+        ? s_currentFindPattern : lpefr->chFindPattern;
 
-        if (find.empty() && bFillEmpty) {
-            std::wstring buffer(static_cast<size_t>(FNDRPL_BUFFER) + 1, L'\0');
-            if (Settings.SearchByClipboardIfEmpty) {
-                EditGetClipboardW(buffer.data(), buffer.size());
-            }
-            if (buffer[0] == L'\0') {
-                MRU_Enum(Globals.pMRUfind, 0, buffer.data(), static_cast<int>(buffer.size()));
-            }
-            find.assign(buffer.c_str());
+    if (find.empty() && bFillEmpty) {
+        std::wstring buffer(static_cast<size_t>(FNDRPL_BUFFER) + 1, L'\0');
+        if (Settings.SearchByClipboardIfEmpty) {
+            EditGetClipboardW(buffer.data(), buffer.size());
         }
-        if (find.empty()) {
-            if (failed) {
-                *failed = false;
-            }
-            return NULL;
+        if (buffer[0] == L'\0') {
+            MRU_Enum(Globals.pMRUfind, 0, buffer.data(), static_cast<int>(buffer.size()));
         }
-
-        std::wstring current(find);
-        size_t const length = find.length();
-        if (length >= STRSAFE_MAX_CCH) {
-            DiagLog(L"Find pattern preparation failed: unable to update dialog data\n");
-            return NULL;
-        }
-        std::wstring preparedFind(find);
-        lpefr->chFindPattern.swap(preparedFind);
-        s_currentFindPattern.swap(current);
-
-        if (lpefr->bWildcardSearch) {
-            size_t const capacity = max_s((find.size() * 2) + 2, static_cast<size_t>(FNDRPL_BUFFER)) + 1;
-            find.resize(capacity, L'\0');
-            if (!_EscapeWildcards(find.data(), find.size(), lpefr)) {
-                DiagLog(L"Find pattern preparation failed: wildcard transformation\n");
-                return NULL;
-            }
-            find.resize(wcslen(find.c_str()));
-        }
-
-        bool const bIsRegEx = (lpefr->fuFlags & SCFIND_REGEXP);
-        if (lpefr->bTransformBS && !bIsRegEx) {
-            find.resize(UnSlashW(find.data(), CP_UTF8));
-        }
-        result.swap(find);
+        find.assign(buffer.c_str());
+    }
+    if (find.empty()) {
         if (failed) {
             *failed = false;
         }
-        return result.c_str();
+        return NULL;
     }
-    catch (const std::bad_alloc&) {
-        DiagLog(L"Find pattern preparation failed: out of memory\n");
+
+    if (find.length() >= STRSAFE_MAX_CCH) {
+        DiagLog(L"Find pattern preparation failed: unable to update dialog data\n");
+        return NULL;
     }
-    catch (const std::length_error&) {
-        DiagLog(L"Find pattern preparation failed: length limit exceeded\n");
+    lpefr->chFindPattern = find;
+    s_currentFindPattern = find;
+
+    if (lpefr->bWildcardSearch) {
+        size_t const capacity = max_s((find.size() * 2) + 2, static_cast<size_t>(FNDRPL_BUFFER)) + 1;
+        find.resize(capacity, L'\0');
+        if (!_EscapeWildcards(find.data(), find.size(), lpefr)) {
+            DiagLog(L"Find pattern preparation failed: wildcard transformation\n");
+            return NULL;
+        }
+        find.resize(wcslen(find.c_str()));
     }
-    return NULL;
+
+    bool const bIsRegEx = (lpefr->fuFlags & SCFIND_REGEXP);
+    if (lpefr->bTransformBS && !bIsRegEx) {
+        find.resize(UnSlashW(find.data(), CP_UTF8));
+    }
+    result.swap(find);
+    if (failed) {
+        *failed = false;
+    }
+    return result.c_str();
 }
 
 

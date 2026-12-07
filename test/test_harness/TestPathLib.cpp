@@ -276,11 +276,10 @@ int main()
         { L"\\\\server\\share", L"\\\\SERVER\\share\\file", true }
     };
     for (const auto& c : prefixCases) {
-        bool result = !c.result;
-        CHECK(Path_IsPrefixText(c.prefix, c.target, &result) == ERROR_SUCCESS && result == c.result);
+        CHECK(Path_IsPrefixText(c.prefix, c.target) == c.result);
     }
     path = L"C:\\work\\folder";
-    CHECK(Path_AppendText(path, L"..\\file name.txt"));
+    Path_AppendText(path, L"..\\file name.txt");
     CHECK(path == L"C:\\work\\file name.txt");
     CHECK(wcscmp(Path_FindFileNamePath(path.c_str()), L"file name.txt") == 0);
     CHECK(wcscmp(Path_FindExtensionPath(path.c_str()), L".txt") == 0);
@@ -333,13 +332,14 @@ int main()
         CHECK(path == c.result);
     }
     path = L"C:\\base\\folder";
-    CHECK(Path_AppendText(path, Path_FindFileNamePath(path.c_str())));
+    Path_AppendText(path, Path_FindFileNamePath(path.c_str()));
     CHECK(path == L"C:\\base\\folder\\folder");
     path = L"C:\\folder\\name.longextension";
     Path_RenameExtensionText(path, Path_FindExtensionPath(path.c_str()));
     CHECK(path == L"C:\\folder\\name.longextension");
     path.clear();
-    CHECK(Path_AppendText(path, NULL) && path.empty());
+    Path_AppendText(path, NULL);
+    CHECK(path.empty());
 
     path = L"..\\child\\..\\name";
     CHECK(Path_IsRelativePath(path.c_str()));

@@ -12,7 +12,6 @@ static int warnings;
 static int replacements;
 static bool escaping;
 static int timestampCalls;
-static int timestampDiagnostics;
 static bool timestampSelection;
 static DocPos selectedStart, selectedEnd;
 static void Event(char c) { events[eventCount++] = c; events[eventCount] = '\0'; }
@@ -26,7 +25,6 @@ void TestSetSel(DocPos start, DocPos end) { selectedStart = start; selectedEnd =
 bool Sci_IsMultiOrRectangleSelection(void) { return multiSelection; }
 LONG InfoBoxLng(UINT type, LPCWSTR setting, UINT id, ...)
 { (void)type; (void)setting; (void)id; ++warnings; return 0; }
-void DiagLog(LPCWSTR format, ...) { (void)format; ++timestampDiagnostics; }
 bool TestTimestampReplacement(HWND hwnd, LPCWSTR find, LPCWSTR replacement, UINT flags, bool selection, bool showInfo)
 {
     if (hwnd != (HWND)1 || wcscmp(find, L"timestamp-regular-expression") ||
@@ -307,16 +305,11 @@ static int TestTimestamp(void)
     selectionEmpty = false;
     timestampSelection = true;
     EditUpdateTimestamps();
-    CHECK(timestampCalls == 1 && timestampDiagnostics == 0);
+    CHECK(timestampCalls == 1);
     selectionEmpty = true;
     timestampSelection = false;
     EditUpdateTimestamps();
-    CHECK(timestampCalls == 2 && timestampDiagnostics == 0);
-    for (int failure = 1; failure <= 2; ++failure) {
-        TestFailTimestampAllocation(failure);
-        EditUpdateTimestamps();
-        CHECK(timestampCalls == 2 && timestampDiagnostics == failure);
-    }
+    CHECK(timestampCalls == 2);
     return 0;
 }
 

@@ -16,9 +16,6 @@ GLOBALS_T Globals;
 bool TestSetCurrentFile(LPCWSTR text);
 bool TestSetWorkingDirectory(LPCWSTR text);
 HANDLE g_hndlScintilla = nullptr;
-void TestFailNextNew(void);
-void TestFailNewAt(int at);
-bool TestNewFailed(void);
 #if defined(BACKGROUND_WORKER)
 int TestBackgroundWorker(void);
 #endif
@@ -35,8 +32,7 @@ bool TestCanonicalizeWithDocAnchor(WCHAR* path, size_t capacity);
 #define Path_CanonicalizeWithDocAnchor(path) TestCanonicalizeWithDocAnchor((path), ARRAYSIZE(path))
 
 #define UNEXPECTED() do { fprintf(stderr, "Unexpected application stub: %s\n", __func__); abort(); } while (0)
-static bool allowPathDiagnostics;
-void WINAPI TestOutputDebugStringW(LPCWSTR message) { (void)message; if (!allowPathDiagnostics) UNEXPECTED(); }
+void WINAPI TestOutputDebugStringW(LPCWSTR message) { (void)message; UNEXPECTED(); }
 static int reportedErrors;
 static DWORD reportedError;
 static DWORD queryError;
@@ -202,53 +198,6 @@ static void CheckExtraction(const char* input, DocPos length, DocPos start, DocP
     CHECK(wcscmp(token, expected) == 0);
 }
 
-// Fails each operator new of run in turn: every failure reports once.
-static bool NewFaultsReportOnce(bool (*run)(void))
-{
-    bool reportedOnce = true;
-    allowPathDiagnostics = true;
-    for (int at = 1; at < 100; ++at) {
-        reportedErrors = 0;
-        TestFailNewAt(at);
-        bool const ok = run();
-        if (!TestNewFailed()) {
-            allowPathDiagnostics = false;
-            reportedErrors = 0;
-            return ok && reportedOnce;
-        }
-        reportedOnce = reportedOnce && !ok && reportedErrors == 1 &&
-                       (reportedError == ERROR_OUTOFMEMORY || reportedError == ERROR_INVALID_DATA);
-    }
-    allowPathDiagnostics = false;
-    return false;
-}
-
-static bool RunSelectionForOpen(void)
-{
-    WCHAR selected[MAX_PATH];
-    int line = -1;
-    bool isDir = true;
-    return TestResolveSelectionForOpen(selected, ARRAYSIZE(selected), &line, &isDir);
-}
-
-static LPCWSTR resolveToken;
-static bool RunResolveSelection(void)
-{
-    WCHAR path[MAX_PATH];
-    bool isDir = true;
-    bool const ok = ResolveSelectionToPath(resolveToken, path, &isDir);
-    CHECK(ok || !isDir);
-    return ok;
-}
-
-static bool RunDocAnchor(void)
-{
-    WCHAR path[MAX_PATH] = L"relative.txt";
-    bool const ok = Path_CanonicalizeWithDocAnchor(path);
-    CHECK(ok || wcscmp(path, L"relative.txt") == 0);
-    return ok;
-}
-
 int main(void)
 {
     int argc = 0;
@@ -269,21 +218,18 @@ int main(void)
     documentLength = selectionEnd = (DocPos)strlen(document);
     selectionStart = 0;
     WCHAR extracted[256];
-    TestFailNextNew();
-    CHECK(!TestExtractSelection(extracted, ARRAYSIZE(extracted)));
-    CHECK(extracted[0] == L'\0' && reportedErrors == 1 && reportedError == ERROR_OUTOFMEMORY);
     failRange = true;
     CHECK(!TestExtractSelection(extracted, ARRAYSIZE(extracted)));
-    CHECK(extracted[0] == L'\0' && reportedErrors == 2 && reportedError == ERROR_INVALID_DATA);
+    CHECK(extracted[0] == L'\0' && reportedErrors == 1 && reportedError == ERROR_INVALID_DATA);
     failRange = false;
     conversionCalls = 0;
     failConversionCall = 1;
     CHECK(!TestExtractSelection(extracted, ARRAYSIZE(extracted)));
-    CHECK(extracted[0] == L'\0' && reportedErrors == 3 && reportedError == ERROR_NO_UNICODE_TRANSLATION);
+    CHECK(extracted[0] == L'\0' && reportedErrors == 2 && reportedError == ERROR_NO_UNICODE_TRANSLATION);
     conversionCalls = 0;
     failConversionCall = 2;
     CHECK(!TestExtractSelection(extracted, ARRAYSIZE(extracted)));
-    CHECK(extracted[0] == L'\0' && reportedErrors == 4 && reportedError == ERROR_NO_UNICODE_TRANSLATION);
+    CHECK(extracted[0] == L'\0' && reportedErrors == 3 && reportedError == ERROR_NO_UNICODE_TRANSLATION);
     failConversionCall = 0;
     reportedErrors = 0;
     WCHAR path[128] = L"C:\\folder\\name.c:42:7";
@@ -341,8 +287,6 @@ int main(void)
     CHECK(!TestResolveSelectionForOpen(selected, ARRAYSIZE(selected), &selectedLine, &selectedIsDir));
     CHECK(selectedLine == -1 && reportedErrors == 1 && reportedError == ERROR_INVALID_DATA);
     failRange = false;
-    reportedErrors = 0;
-    CHECK(NewFaultsReportOnce(RunSelectionForOpen));
     reportedErrors = 0;
     bool isDir = true;
     CHECK(ResolveSelectionToPath(exePath, resolved, &isDir));
@@ -427,25 +371,9 @@ int main(void)
     CHECK(Path_CanonicalizeWithDocAnchor(resolved));
     CHECK(wcscmp(resolved, L"C:\\fallback\\relative.txt") == 0);
     CHECK(TestSetWorkingDirectory(workingDirectory));
-    SET_PATH(alias, L"C:\\a-long-document-directory\\file.txt");
-    CHECK(TestSetCurrentFile(alias));
-    SET_PATH(resolved, L"relative.txt");
-    reportedErrors = 0;
-    TestFailNextNew();
-    CHECK(!Path_CanonicalizeWithDocAnchor(resolved));
-    CHECK(reportedErrors == 1 && reportedError == ERROR_OUTOFMEMORY);
-    CHECK(wcscmp(resolved, L"relative.txt") == 0);
-    reportedErrors = 0;
-    TestFailNextNew();
-    CHECK(!ResolveSelectionToPath(L"x", resolved, &isDir));
-    CHECK(!isDir && reportedErrors == 1 && reportedError == ERROR_OUTOFMEMORY);
-    CHECK(wcscmp(resolved, L"x") == 0);
     bool prepared = false;
     reportedErrors = 0;
     CHECK(TestHyperlinkPathPreparation(L"file.txt", &prepared) && prepared && reportedErrors == 0);
-    SET_PATH(alias, L"C:\\d\\file.txt");
-    CHECK(TestSetCurrentFile(alias));
-    CHECK(NewFaultsReportOnce(RunDocAnchor));
     CHECK(TestSetCurrentFile(NULL));
     CHECK(ResolveSelectionToPath(PathFindFileNameW(currentFile), resolved, NULL));
     CHECK(TestComparePaths(resolved, currentFile, workingDirectory, true) == 0);
@@ -457,19 +385,11 @@ int main(void)
     CHECK(!isDir && resolved[0] != L'\0');
     isDir = true;
     CHECK(!ResolveSelectionToPath(L"", resolved, &isDir) && !isDir && resolved[0] == L'\0');
-    SET_PATH(resolved, L"previous output");
-    isDir = true;
-    TestFailNextNew();
-    CHECK(!ResolveSelectionToPath(exePath, resolved, &isDir));
-    CHECK(!isDir && resolved[0] == L'\0');
-    CHECK(reportedErrors == 1 && reportedError == ERROR_OUTOFMEMORY);
     // A failed query reports its error instead of reading as a missing path.
     queryError = ERROR_ACCESS_DENIED;
     CHECK(!ResolveSelectionToPath(exePath, resolved, &isDir));
-    CHECK(reportedErrors == 2 && reportedError == ERROR_ACCESS_DENIED);
+    CHECK(reportedErrors == 1 && reportedError == ERROR_ACCESS_DENIED);
     queryError = 0;
-    resolveToken = exePath;
-    CHECK(NewFaultsReportOnce(RunResolveSelection));
     CHECK(TestSetCurrentFile(NULL));
 
 #if defined(BACKGROUND_WORKER)

@@ -569,8 +569,7 @@ void EditCopyAsRTF(HWND hwnd)
     }
     interleaved.reset();
 
-    // Build RTF. (Outer try/catch in EditCopyAsRTF handles any allocation
-    // failure; we don't need a separate inner guard here.)
+    // Build RTF.
     std::string rtf;
     rtf.reserve(numChars * 2);
     SaveToStreamRTF(rtf, styles.get(), chars.get(), numChars);

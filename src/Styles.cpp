@@ -429,20 +429,14 @@ static bool _BuildThemesDirectoryPath(std::wstring& themesDir)
     if (!*text) {
         return false;
     }
-    try {
-        std::wstring path(Path_DirectoryViewText(text));
-        if (!Path_AppendText(path, L"themes") || path.empty()) {
-            return false;
-        }
-        themesDir.swap(path);
-        return true;
+    std::wstring path(Path_DirectoryViewText(text));
+    Path_AppendText(path, L"themes");
+    if (path.empty()) {
+        return false;
     }
-    catch (const std::bad_alloc&) {}
-    catch (const std::length_error&) {}
-    return false;
+    themesDir.swap(path);
+    return true;
 }
-
-static bool _Style_ExportToFile(LPCWSTR path, bool bForceAll, bool* preparationFailed);
 
 
 // Builds the themes directory path and best-effort creates it on disk so the
@@ -467,15 +461,7 @@ static void _FillThemesMenuTable()
     ThemesItems_Init();
     Theme_Files[0].rid = IDM_THEMES_STD_CFG;
     GetLngString(IDM_THEMES_STD_CFG, Theme_Files[0].szName, COUNTOF(Theme_Files[0].szName));
-    try {
-        Theme_Files[0].styleFilePath = Paths.IniFile;
-    }
-    catch (const std::bad_alloc&) {
-        DiagLog(L"Themes: unable to prepare standard configuration path\n");
-    }
-    catch (const std::length_error&) {
-        DiagLog(L"Themes: unable to prepare standard configuration path\n");
-    }
+    Theme_Files[0].styleFilePath = Paths.IniFile;
     Globals.uCurrentThemeIndex = 0;
 
     unsigned iTheme = 1; // other themes
@@ -521,22 +507,9 @@ static void _FillThemesMenuTable()
         PathCchRemoveExtension(wchFileName, COUNTOF(wchFileName));
         StringCchCopy(Theme_Files[iTheme].szName, COUNTOF(Theme_Files[iTheme].szName), wchFileName);
 
-        try {
-            std::wstring path(themesDir);
-            if (!Path_AppendText(path, file.c_str())) {
-                DiagLog(L"Themes: unable to prepare theme path\n");
-                break;
-            }
-            Theme_Files[iTheme].styleFilePath.swap(path);
-        }
-        catch (const std::bad_alloc&) {
-            DiagLog(L"Themes: unable to prepare theme path\n");
-            break;
-        }
-        catch (const std::length_error&) {
-            DiagLog(L"Themes: unable to prepare theme path\n");
-            break;
-        }
+        std::wstring path(themesDir);
+        Path_AppendText(path, file.c_str());
+        Theme_Files[iTheme].styleFilePath.swap(path);
         Theme_Files[iTheme].rid = (iTheme + IDM_THEMES_STD_CFG);
         if (StringCchCompareXI(Theme_Files[iTheme].szName, Settings.CurrentThemeName) == 0) {
             Globals.uCurrentThemeIndex = iTheme;
@@ -624,12 +597,11 @@ bool Style_DynamicThemesMenuCmd(int cmd)
     }
 
     if (Settings.SaveSettings) {
-        bool preparationFailed = false;
         if (Globals.uCurrentThemeIndex == 0) {
             if (!Flags.bSettingsFileSoftLocked) {
                 Globals.bCanSaveIniFile = CreateIniFile(Paths.IniFile.c_str(), NULL);
                 if (Globals.bCanSaveIniFile) {
-                    _Style_ExportToFile(Paths.IniFile.c_str(), false, &preparationFailed);
+                    Style_ExportToFile(Paths.IniFile.c_str(), false);
                 }
             }
         } else {
@@ -643,13 +615,9 @@ bool Style_DynamicThemesMenuCmd(int cmd)
                     return false;
                 }
                 if (IsExistingFile(attributes.dwFileAttributes)) {
-                    _Style_ExportToFile(current, true, &preparationFailed);
+                    Style_ExportToFile(current, true);
                 }
             }
-        }
-        if (preparationFailed) {
-            InfoBoxLastError(L"Theme path", ERROR_OUTOFMEMORY);
-            return false;
         }
     }
 
@@ -782,30 +750,17 @@ int Style_RgbAlpha(int rgbFore, int rgbBack, int alpha)
 //
 //  Style_Import()
 //
-static bool _PrepareThemeFilter(std::wstring& filter, LPCWSTR context)
+static void _PrepareThemeFilter(std::wstring& filter)
 {
-    try {
-        filter.assign(EXTENSIONS_FILTER_BUFFER + 1, L'\0');
-    }
-    catch (const std::bad_alloc&) {
-        InfoBoxLastError(context, ERROR_OUTOFMEMORY);
-        return false;
-    }
-    catch (const std::length_error&) {
-        InfoBoxLastError(context, ERROR_OUTOFMEMORY);
-        return false;
-    }
+    filter.assign(EXTENSIONS_FILTER_BUFFER + 1, L'\0');
     GetLngString(IDS_MUI_FILTER_INI, filter.data(), (int)filter.size());
     PrepareFilterStr(filter.data());
-    return true;
 }
 
 bool Style_Import(HWND hwnd)
 {
     std::wstring filter;
-    if (!_PrepareThemeFilter(filter, L"Style_Import")) {
-        return false;
-    }
+    _PrepareThemeFilter(filter);
 
     std::wstring themesDir;
     _EnsureThemesDirectory(themesDir);
@@ -1268,9 +1223,7 @@ void Style_SaveSettings(bool bForceSaveSettings)
 bool Style_Export(HWND hwnd)
 {
     std::wstring filter;
-    if (!_PrepareThemeFilter(filter, L"Style_Export")) {
-        return false;
-    }
+    _PrepareThemeFilter(filter);
 
     std::wstring themesDir;
     _EnsureThemesDirectory(themesDir);
@@ -1281,11 +1234,8 @@ bool Style_Export(HWND hwnd)
     if (FileSaveDlg(hwnd, filePath, themesDir.c_str(), filter.c_str(), L"ini",
             FOS_OVERWRITEPROMPT | FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR |
             FOS_DONTADDTORECENT | FOS_SHAREAWARE)) {
-        bool preparationFailed = false;
-        result = _Style_ExportToFile(filePath.c_str(), true, &preparationFailed);
-        if (preparationFailed) {
-            InfoBoxLastError(L"Style_Export", ERROR_OUTOFMEMORY);
-        } else if (!result) {
+        result = Style_ExportToFile(filePath.c_str(), true);
+        if (!result) {
             InfoBoxLng(MB_ICONERROR, NULL, IDS_MUI_EXPORT_FAIL, Path_FindFileNamePath(filePath.c_str()));
         }
     }
@@ -1438,12 +1388,6 @@ bool Style_ToIniSection(bool bForceAll)
 //
 bool Style_ExportToFile(LPCWSTR path, bool bForceAll)
 {
-    return _Style_ExportToFile(path, bForceAll, NULL);
-}
-
-static bool _Style_ExportToFile(LPCWSTR path, bool bForceAll, bool* preparationFailed)
-{
-    if (preparationFailed) { *preparationFailed = false; }
     if (!path) {
         assert("Style_ExportToFile: path must be non-null" && false);
         return false;
@@ -1455,20 +1399,7 @@ static bool _Style_ExportToFile(LPCWSTR path, bool bForceAll, bool* preparationF
         return false;
     }
 
-    std::wstring exportPath;
-    try {
-        exportPath.assign(path);
-    }
-    catch (const std::bad_alloc&) {
-        if (preparationFailed) { *preparationFailed = true; }
-        DiagLog(L"Themes: unable to prepare theme export path\n");
-        return false;
-    }
-    catch (const std::length_error&) {
-        if (preparationFailed) { *preparationFailed = true; }
-        DiagLog(L"Themes: unable to prepare theme export path\n");
-        return false;
-    }
+    std::wstring exportPath(path);
     bool const bIsStdIniFile = (Path_StrgComparePathText(exportPath.c_str(), Paths.IniFile.c_str(), Paths.ModuleDirectory.c_str(), true, Settings.ResolveToUNCPaths) == 0);
 
     // special handling of standard .ini-file
@@ -1480,12 +1411,7 @@ static bool _Style_ExportToFile(LPCWSTR path, bool bForceAll, bool* preparationF
             ok = CloseSettingsFile(__func__, true);
         }
     } else {
-        // Normalization is best-effort: on failure the path stays as given.
-        try {
-            Path_NormalizeText(exportPath, Paths.WorkingDirectory.c_str(), true, false, Settings.ResolveToUNCPaths);
-        }
-        catch (const std::bad_alloc&) {}
-        catch (const std::length_error&) {}
+        Path_NormalizeText(exportPath, Paths.WorkingDirectory.c_str(), true, false, Settings.ResolveToUNCPaths);
         if (!exportPath.empty()) {
             if (!IsExistingFile(Path_GetFileAttributesPath(exportPath.c_str()))) {
                 HANDLE hFile = Path_CreateFilePath(exportPath.c_str(),
@@ -5210,19 +5136,11 @@ INT_PTR CALLBACK Style_CustomizeSchemesDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
 
         // Backup Styles
         stylesBackup.clear();
-        try {
-            for (auto const pLex : g_pLexArray) {
-                stylesBackup.emplace_back(pLex->szExtensions);
-                for (int i = 0; pLex->Styles[i].iStyle != -1; ++i) {
-                    stylesBackup.emplace_back(pLex->Styles[i].szValue);
-                }
+        for (auto const pLex : g_pLexArray) {
+            stylesBackup.emplace_back(pLex->szExtensions);
+            for (int i = 0; pLex->Styles[i].iStyle != -1; ++i) {
+                stylesBackup.emplace_back(pLex->Styles[i].szValue);
             }
-        }
-        catch (const std::bad_alloc&) {
-            // without a backup, Cancel could not undo edits: close before any
-            DiagLog(L"Customize schemes backup failed: out of memory\n");
-            stylesBackup.clear();
-            PostWMCommand(hwnd, IDCANCEL);
         }
 
         hwndTV    = GetDlgItem(hwnd, IDC_STYLELIST);

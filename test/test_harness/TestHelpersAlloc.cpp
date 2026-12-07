@@ -1,6 +1,4 @@
 #include <cstdlib>
-#include <new>
-#include <stdexcept>
 #include <string>
 
 #include "Helpers.h"
@@ -9,26 +7,13 @@ DWORD InfoBoxLastError(LPCWSTR message, DWORD error);
 PATHS_T Paths{};
 bool TestSetCurrentFile(LPCWSTR text)
 {
-    try {
-        Paths.CurrentFile = text ? text : L"";
-        return true;
-    }
-    catch (const std::bad_alloc&) {
-        return false;
-    }
+    Paths.CurrentFile = text ? text : L"";
+    return true;
 }
 bool TestSetWorkingDirectory(LPCWSTR text)
 {
-    try {
-        Paths.WorkingDirectory = text;
-        return true;
-    }
-    catch (const std::bad_alloc&) {
-        return false;
-    }
-    catch (const std::length_error&) {
-        return false;
-    }
+    Paths.WorkingDirectory = text;
+    return true;
 }
 
 DWORD GetWindowsBuildNumber(LPDWORD, LPDWORD) { std::abort(); }
@@ -103,61 +88,12 @@ int TestComparePaths(LPCWSTR first, LPCWSTR second, LPCWSTR base, bool normalize
     return Path_StrgComparePathText(first, second, base, normalize, false);
 }
 
-static bool failNextNew;
-static int failNewAt;
-static int newCalls;
-
-void TestFailNextNew(void)
-{
-    failNextNew = true;
-}
-
-void TestFailNewAt(int at)
-{
-    failNewAt = at;
-    newCalls = 0;
-}
-
-// Disarms the counted fault and reports whether it fired.
-bool TestNewFailed(void)
-{
-    bool const failed = failNewAt == 0;
-    failNewAt = 0;
-    return failed;
-}
-
-// An armed allocation failure is meant for the function under test, not for this copy.
 bool TestCanonicalizeWithDocAnchor(WCHAR* path, size_t capacity)
 {
-    bool const failNew = failNextNew;
-    int const failAt = failNewAt;
-    failNextNew = false;
-    failNewAt = 0;
     std::wstring text(path);
-    failNextNew = failNew;
-    failNewAt = failAt;
     if (!Path_CanonicalizeWithDocAnchorText(text)) {
         return false;
     }
     CopyOut(path, capacity, text);
     return true;
 }
-
-void* operator new(size_t size)
-{
-    if (failNextNew) {
-        failNextNew = false;
-        throw std::bad_alloc();
-    }
-    if (failNewAt && ++newCalls == failNewAt) {
-        failNewAt = 0;
-        throw std::bad_alloc();
-    }
-    if (void* memory = std::malloc(size ? size : 1)) {
-        return memory;
-    }
-    throw std::bad_alloc();
-}
-
-void operator delete(void* memory) noexcept { std::free(memory); }
-void operator delete(void* memory, size_t) noexcept { std::free(memory); }

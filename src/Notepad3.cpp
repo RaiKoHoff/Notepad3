@@ -896,7 +896,7 @@ static DWORD _PrepareStartupArgument(LPCWSTR text)
         std::wstring_view const root = Path_RootViewText(Paths.WorkingDirectory.c_str());
         if (root.empty()) { return ERROR_PATH_NOT_FOUND; }
         value.assign(root);
-        if (!Path_AppendText(value, text)) { return ERROR_OUTOFMEMORY; }
+        Path_AppendText(value, text);
     }
     else {
         value.assign(text);
@@ -3387,10 +3387,7 @@ static bool _SetToolbarBitmapPath(std::wstring& target, LPCWSTR path)
 static void _UpdateToolbarBitmapVariant(LPCWSTR directory, LPCWSTR filename, std::wstring& target, LPCWSTR key)
 {
     std::wstring candidate(directory);
-    if (!Path_AppendText(candidate, filename)) {
-        DiagLog(L"Toolbar bitmap path preparation failed\n");
-        return;
-    }
+    Path_AppendText(candidate, filename);
     WIN32_FILE_ATTRIBUTE_DATA data;
     if (Path_QueryAttributesPath(candidate.c_str(), &data) != ERROR_SUCCESS) {
         DiagLog(L"Toolbar bitmap attribute query failed\n");
@@ -4144,12 +4141,9 @@ static bool _GetDropSnapshotDir(std::wstring& directory)
         return false;
     }
     std::wstring text(wchTemp);
-    if (Path_AppendText(text, DROP_SNAPSHOT_SUBDIR)) {
-        directory.swap(text);
-        return true;
-    }
-    SetLastError(ERROR_OUTOFMEMORY);
-    return false;
+    Path_AppendText(text, DROP_SNAPSHOT_SUBDIR);
+    directory.swap(text);
+    return true;
 }
 
 static bool _PathHasPrefixW(LPCWSTR p, LPCWSTR pfx)
@@ -4182,15 +4176,11 @@ static bool _PathHasPrefixW(LPCWSTR p, LPCWSTR pfx)
     return (p[pfxLen] == L'\\') || (p[pfxLen] == L'/');
 }
 
-// Prefix-checks path against localAppData\more; false when preparing the candidate fails.
-static bool _HasLocalAppDataPrefix(LPCWSTR path, LPCWSTR localAppData, LPCWSTR more, bool* ephemeral)
+static bool _HasLocalAppDataPrefix(LPCWSTR path, LPCWSTR localAppData, LPCWSTR more)
 {
     std::wstring candidate(localAppData);
-    if (!Path_AppendText(candidate, more)) {
-        return false;
-    }
-    *ephemeral = _PathHasPrefixW(path, candidate.c_str());
-    return true;
+    Path_AppendText(candidate, more);
+    return _PathHasPrefixW(path, candidate.c_str());
 }
 
 static DWORD _IsEphemeralPath(LPCWSTR path, bool* ephemeral)
@@ -4213,13 +4203,10 @@ static DWORD _IsEphemeralPath(LPCWSTR path, bool* ephemeral)
     std::wstring localAppData;
     DWORD const error = Path_GetKnownFolderText(FOLDERID_LocalAppData, localAppData);
     if (error != ERROR_SUCCESS) {
-        return error == ERROR_OUTOFMEMORY || error == ERROR_INSUFFICIENT_BUFFER ? ERROR_OUTOFMEMORY : ERROR_SUCCESS;
+        return error == ERROR_OUTOFMEMORY || error == ERROR_INSUFFICIENT_BUFFER ? error : ERROR_SUCCESS;
     }
-    if (!_HasLocalAppDataPrefix(path, localAppData.c_str(), L"Temp", ephemeral) ||
-        (!*ephemeral && !_HasLocalAppDataPrefix(path, localAppData.c_str(), L"Microsoft\\Windows\\INetCache", ephemeral))) {
-        *ephemeral = false;
-        return ERROR_OUTOFMEMORY;
-    }
+    *ephemeral = _HasLocalAppDataPrefix(path, localAppData.c_str(), L"Temp") ||
+        _HasLocalAppDataPrefix(path, localAppData.c_str(), L"Microsoft\\Windows\\INetCache");
     return ERROR_SUCCESS;
 }
 
@@ -4227,7 +4214,6 @@ static bool _BuildSnapshotPath(LPCWSTR orig, UINT idx, std::wstring& snapshot)
 {
     std::wstring directory;
     if (!_GetDropSnapshotDir(directory)) {
-        if (!GetLastError()) { SetLastError(ERROR_OUTOFMEMORY); }
         return false;
     }
     HRESULT const hr = Path_CreateDirectoryExPath(directory.c_str());
@@ -4246,10 +4232,7 @@ static bool _BuildSnapshotPath(LPCWSTR orig, UINT idx, std::wstring& snapshot)
         SetLastError(ERROR_INSUFFICIENT_BUFFER);
         return false;
     }
-    if (!Path_AppendText(directory, wchLeaf)) {
-        SetLastError(ERROR_OUTOFMEMORY);
-        return false;
-    }
+    Path_AppendText(directory, wchLeaf);
     snapshot.swap(directory);
     return true;
 }
@@ -4314,9 +4297,7 @@ static void _PruneOldDropSnapshots(DWORD maxAgeSecs)
             continue;
         }
         std::wstring file(directory);
-        if (!Path_AppendText(file, name.c_str())) {
-            continue;
-        }
+        Path_AppendText(file, name.c_str());
         // Never delete our own currently-loaded snapshot.
         if (Path_StrgComparePathText(file.c_str(), Paths.CurrentFile.c_str(), Paths.ModuleDirectory.c_str(), true, Settings.ResolveToUNCPaths) != 0) {
             Path_DeleteFilePath(file.c_str());

@@ -31,17 +31,12 @@ try {
     }
     $selection = Join-Path $temp ('EditSelection' + [IO.Path]::GetExtension($EditSource))
     $selectionSource = @(
-        '#include "TestEditSupport.h"', '#include <algorithm>', '#include <new>', '#include <random>', '#include <stdexcept>',
-        'static int failTimestampAllocation;',
-        'void* operator new(size_t size) { if (failTimestampAllocation && --failTimestampAllocation == 0) throw std::bad_alloc(); if (void* p = malloc(size ? size : 1)) return p; throw std::bad_alloc(); }',
-        'void operator delete(void* p) noexcept { free(p); }',
-        'void operator delete(void* p, size_t) noexcept { free(p); }',
+        '#include "TestEditSupport.h"', '#include <algorithm>', '#include <random>',
         $sortLine.Value,
         $sortOrder.Value,
         $autoCWordLen.Value,
         'GLOBALS_T Globals = {}; SETTINGS2_T Settings2{};',
         'void TestInitTimestamp(void) { Globals.hwndEdit = (HWND)1; StringCchCopyW(Settings2.TimeStampRegEx, COUNTOF(Settings2.TimeStampRegEx), L"timestamp-regular-expression"); }',
-        'void TestFailTimestampAllocation(int allocation) { failTimestampAllocation = allocation; }',
         'static void _GetCurrentTimeStamp(LPWSTR text, size_t size, bool) { StringCchCopyW(text, size, L"timestamp-replacement-value"); }',
         'bool EditReplaceAllInSelection(HWND hwnd, LPEDITFINDREPLACE data, bool show) { return data->fuFlags ? TestTimestampReplacement(hwnd, data->chFindPattern.c_str(), data->chReplaceTemplate.c_str(), data->fuFlags, true, show) : TestCReplacement(data->chFindPattern.c_str(), data->chReplaceTemplate.c_str()); }',
         'bool EditReplaceAll(HWND hwnd, LPEDITFINDREPLACE data, bool show) { return TestTimestampReplacement(hwnd, data->chFindPattern.c_str(), data->chReplaceTemplate.c_str(), data->fuFlags, false, show); }',

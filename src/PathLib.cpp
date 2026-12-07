@@ -395,7 +395,7 @@ static void _CallWithLongPath(LPCWSTR path, Call call)
     SetLastError(error);
 }
 
-static DWORD _PathCanonicalizeText(std::wstring& path);
+static void _PathCanonicalizeText(std::wstring& path);
 
 static bool _PathIsSeparator(wchar_t ch) { return ch == L'\\' || ch == L'/'; }
 
@@ -408,10 +408,9 @@ static bool _PathIsFullyQualifiedText(LPCWSTR text)
 }
 
 // A fully qualified more replaces path, as in PathCchCombine.
-static DWORD _PathAppendText(std::wstring& path, LPCWSTR more)
+static void _PathAppendText(std::wstring& path, LPCWSTR more)
 {
-    if (!more) { return ERROR_INVALID_PARAMETER; }
-    if (!*more) { return ERROR_SUCCESS; }
+    if (!*more) { return; }
     std::wstring joined;
     if (!_PathIsFullyQualifiedText(more)) {
         joined.assign(path);
@@ -420,10 +419,8 @@ static DWORD _PathAppendText(std::wstring& path, LPCWSTR more)
         }
     }
     joined.append(more);
-    DWORD const error = _PathCanonicalizeText(joined);
-    if (error != ERROR_SUCCESS) { return error; }
+    _PathCanonicalizeText(joined);
     path.swap(joined);
-    return ERROR_SUCCESS;
 }
 
 static bool _PathTextEqualOrdinal(LPCWSTR first, LPCWSTR second, size_t count);
@@ -612,7 +609,7 @@ static void _PathCanonicalizeBuffer(LPWSTR const path)
 // paths into a form that can be compared with other paths for sub-path or identity.
 // Callers that need that ability should convert forward to back slashes before
 // using this function.
-static DWORD _PathCanonicalizeText(std::wstring& path)
+static void _PathCanonicalizeText(std::wstring& path)
 {
     std::wstring candidate(path);
     _PathTrimText(candidate, L'"');
@@ -620,7 +617,6 @@ static DWORD _PathCanonicalizeText(std::wstring& path)
     candidate.resize(wcslen(candidate.c_str()));
     _PrependLongPathPrefixText(candidate);
     path.swap(candidate);
-    return ERROR_SUCCESS;
 }
 // ----------------------------------------------------------------------------
 
@@ -780,9 +776,9 @@ static bool _Path_IsRelativeText(LPCWSTR path, size_t length)
 /*                                                */
 /**************************************************/
 
-bool Path_AppendText(std::wstring& path, LPCWSTR more)
+void Path_AppendText(std::wstring& path, LPCWSTR more)
 {
-    return !more || _PathAppendText(path, more) == ERROR_SUCCESS;
+    if (more) { _PathAppendText(path, more); }
 }
 // ----------------------------------------------------------------------------
 
@@ -1127,19 +1123,17 @@ bool Path_IsRelativePath(LPCWSTR path)
 // ----------------------------------------------------------------------------
 
 
-DWORD Path_IsPrefixText(LPCWSTR prefix, LPCWSTR path, bool* result)
+bool Path_IsPrefixText(LPCWSTR prefix, LPCWSTR path)
 {
-    assert(prefix && path && result);
+    assert(prefix && path);
     std::wstring prefixCopy(prefix ? prefix : L"");
     std::wstring pathCopy(path ? path : L"");
-    DWORD error = _PathCanonicalizeText(prefixCopy);
-    if (error == ERROR_SUCCESS) { error = _PathCanonicalizeText(pathCopy); }
-    if (error != ERROR_SUCCESS) { return error; }
+    _PathCanonicalizeText(prefixCopy);
+    _PathCanonicalizeText(pathCopy);
     size_t const length = prefixCopy.size();
-    *result = length > 0 && pathCopy.size() >= length &&
+    return length > 0 && pathCopy.size() >= length &&
         _PathTextEqualOrdinal(pathCopy.c_str(), prefixCopy.c_str(), length) &&
         (pathCopy.size() == length || pathCopy[length] == L'\\' || prefixCopy.back() == L'\\');
-    return ERROR_SUCCESS;
 }
 // ----------------------------------------------------------------------------
 
@@ -1550,7 +1544,8 @@ bool Path_GetLnkPathText(LPCWSTR link, std::wstring* target)
                         if (!target) {
                             bSucceeded = true;
                         }
-                        else if (!result.empty() && _PathCanonicalizeText(result) == ERROR_SUCCESS) {
+                        else if (!result.empty()) {
+                            _PathCanonicalizeText(result);
                             target->swap(result);
                             bSucceeded = true;
                         }
@@ -1595,7 +1590,7 @@ bool Path_IsDirectoryWritablePath(LPCWSTR path)
         WCHAR name[32] = { L'\0' };
         StringCchPrintfW(name, COUNTOF(name), L"NP3%08lX%08lX.tmp", GetCurrentProcessId(), GetTickCount() + attempt);
         probe.assign(path);
-        if (_PathAppendText(probe, name) != ERROR_SUCCESS) { return false; }
+        _PathAppendText(probe, name);
         HANDLE const hFile = Path_CreateFilePath(probe.c_str(), GENERIC_WRITE, 0, NULL, CREATE_NEW,
                                                  FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, NULL);
         if (IS_VALID_HANDLE(hFile)) {
@@ -1625,11 +1620,8 @@ bool Path_CreateFavLnkPath(LPCWSTR lpszLinkName, LPCWSTR target, LPCWSTR directo
     if (!directory || !target) {
         return false;
     }
-    std::wstring link;
-    link.assign(directory);
-    if (_PathAppendText(link, lpszLinkName) != ERROR_SUCCESS) {
-        return false;
-    }
+    std::wstring link(directory);
+    _PathAppendText(link, lpszLinkName);
     Path_RenameExtensionText(link, L".lnk");
     WIN32_FILE_ATTRIBUTE_DATA data;
     // Save overwrites, so a failed query must not read as "no link yet".
@@ -1818,13 +1810,11 @@ static DWORD _PathCanonicalizeExText(std::wstring& path, LPCWSTR base)
 
     if (!baseText.empty() && Path_IsRelativePath(candidate.c_str())) {
         std::wstring combined(baseText);
-        error = _PathAppendText(combined, candidate.c_str());
-        if (error != ERROR_SUCCESS) { return error; }
+        _PathAppendText(combined, candidate.c_str());
         candidate.swap(combined);
     }
     else {
-        error = _PathCanonicalizeText(candidate);
-        if (error != ERROR_SUCCESS) { return error; }
+        _PathCanonicalizeText(candidate);
     }
     path.swap(candidate);
     return ERROR_SUCCESS;
@@ -1875,7 +1865,7 @@ void Path_NormalizeText(std::wstring& path, LPCWSTR base, bool realPath, bool se
         }
     }
 
-    (void)_PathCanonicalizeText(candidate);
+    _PathCanonicalizeText(candidate);
     (void)Path_GetLongPathNameText(candidate);
 
     if (_IsLnkFileText(candidate.c_str())) {
@@ -1952,8 +1942,7 @@ DWORD Path_RelativePathToText(std::wstring& recv, LPCWSTR from, DWORD attr_from,
     // ensure comparable paths (no relatives(..\)
     std::wstring paths[] = { from, to };
     for (std::wstring& path : paths) {
-        DWORD const error = _PathCanonicalizeText(path);
-        if (error != ERROR_SUCCESS) { return error; }
+        _PathCanonicalizeText(path);
         if (path.empty()) {
             _LogPathFailure(L"Relative path: canonicalization failed\n");
             return ERROR_INVALID_PARAMETER;
@@ -2095,14 +2084,12 @@ DWORD Path_RelativeToAppText(std::wstring& path, bool bSrcIsFile, bool bUnexpand
         return error;
     }
 
-    bool appDoc = false, pathDoc = false, appDesktop = false, pathDesktop = false, appFavorites = false, pathFavorites = false;
-    error = Path_IsPrefixText(documents.c_str(), app.c_str(), &appDoc);
-    if (error == ERROR_SUCCESS) { error = Path_IsPrefixText(documents.c_str(), candidate.c_str(), &pathDoc); }
-    if (error == ERROR_SUCCESS) { error = Path_IsPrefixText(desktop.c_str(), app.c_str(), &appDesktop); }
-    if (error == ERROR_SUCCESS) { error = Path_IsPrefixText(desktop.c_str(), candidate.c_str(), &pathDesktop); }
-    if (error == ERROR_SUCCESS) { error = Path_IsPrefixText(favorites.c_str(), app.c_str(), &appFavorites); }
-    if (error == ERROR_SUCCESS) { error = Path_IsPrefixText(favorites.c_str(), candidate.c_str(), &pathFavorites); }
-    if (error != ERROR_SUCCESS) { return error; }
+    bool const appDoc = Path_IsPrefixText(documents.c_str(), app.c_str());
+    bool const pathDoc = Path_IsPrefixText(documents.c_str(), candidate.c_str());
+    bool const appDesktop = Path_IsPrefixText(desktop.c_str(), app.c_str());
+    bool const pathDesktop = Path_IsPrefixText(desktop.c_str(), candidate.c_str());
+    bool const appFavorites = Path_IsPrefixText(favorites.c_str(), app.c_str());
+    bool const pathFavorites = Path_IsPrefixText(favorites.c_str(), candidate.c_str());
     bool const isRelative = Path_IsRelativePath(candidate.c_str());
     DWORD const attributes = bSrcIsFile ? FILE_ATTRIBUTE_NORMAL : FILE_ATTRIBUTE_DIRECTORY;
     struct FolderMatch { const std::wstring& folder; LPCWSTR token; bool appPrefix; bool pathPrefix; };
@@ -2120,11 +2107,7 @@ DWORD Path_RelativeToAppText(std::wstring& path, bool bSrcIsFile, bool bUnexpand
             if (error != ERROR_SUCCESS) { return error; }
             if (isRelativeTo) {
                 std::wstring tokenized(entry.token);
-                error = _PathAppendText(tokenized, relative.c_str());
-                if (error != ERROR_SUCCESS) {
-                    _LogPathFailure(L"Relative path: token preparation failed\n");
-                    return error;
-                }
+                _PathAppendText(tokenized, relative.c_str());
                 candidate.swap(tokenized);
                 converted = true;
                 break;
@@ -2185,13 +2168,11 @@ DWORD Path_AbsoluteFromAppText(std::wstring& path, bool bExpandEnv)
             _LogPathFailure(L"Absolute path: base preparation failed\n");
             return ERROR_PATH_NOT_FOUND;
         }
-        error = _PathAppendText(base, candidate.c_str());
-        if (error != ERROR_SUCCESS) { return error; }
+        _PathAppendText(base, candidate.c_str());
         candidate.swap(base);
     }
     else {
-        error = _PathCanonicalizeText(candidate);
-        if (error != ERROR_SUCCESS) { return error; }
+        _PathCanonicalizeText(candidate);
     }
     path.swap(candidate);
     return ERROR_SUCCESS;

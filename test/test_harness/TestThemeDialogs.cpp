@@ -1,29 +1,12 @@
 #include <windows.h>
 #include <shobjidl.h>
 #include <string>
-#include <new>
-#include <stdexcept>
 #include <cstdio>
-#include <cstdlib>
 #include <cwchar>
 #include "..\..\src\TypeDefs.h"
 
-static bool failNextNew;
-void* operator new(size_t size) {
-    if (failNextNew) {
-        failNextNew = false;
-        throw std::bad_alloc();
-    }
-    if (void* memory = std::malloc(size ? size : 1)) { return memory; }
-    throw std::bad_alloc();
-}
-void operator delete(void* memory) noexcept { std::free(memory); }
-void operator delete(void* memory, size_t) noexcept { std::free(memory); }
-
 static int failures, opens, saves, imports, exports, errors;
-static DWORD reportedError;
 static bool dialogResult, operationResult, themesExist;
-static bool failPathCopy;
 static bool maximumFilter;
 static bool filterCorrect;
 static int flagsSeen;
@@ -78,24 +61,19 @@ static bool Style_ImportFromFile(LPCWSTR path) {
     ++imports;
     return operationResult;
 }
-static bool _Style_ExportToFile(LPCWSTR path, bool, bool* preparationFailed) {
-    *preparationFailed = failPathCopy;
-    if (failPathCopy) { return false; }
+static bool Style_ExportToFile(LPCWSTR path, bool) {
     wcscpy_s(operationPath, path);
     ++exports;
     return operationResult;
 }
-DWORD InfoBoxLastError(LPCWSTR, DWORD error) { ++errors; reportedError = error; return error; }
 static int InfoBoxLng(UINT, LPCWSTR, int, ...) { ++errors; return 0; }
 #include "ThemeDialogs.inc"
 
 #define CHECK(expr) do { if (!(expr)) { std::printf("line %d: %s\n", __LINE__, #expr); ++failures; } } while (0)
 static void Reset() {
     opens = saves = imports = exports = errors = flagsSeen = 0;
-    reportedError = 0;
     filterCorrect = maximumFilter = false;
     dialogResult = operationResult = themesExist = true;
-    failPathCopy = false;
 }
 int main() {
     Reset();
@@ -118,20 +96,9 @@ int main() {
     CHECK(!Style_Export(nullptr));
     CHECK(saves == 1 && exports == 1 && errors == 1);
     Reset();
-    failPathCopy = true;
-    CHECK(!Style_Export(nullptr));
-    CHECK(saves == 1 && exports == 0 && errors == 1 && reportedError == ERROR_OUTOFMEMORY);
-    Reset();
     maximumFilter = true;
     CHECK(Style_Import(nullptr));
     CHECK(filterCorrect);
-    for (int action = 0; action < 2; ++action) {
-        Reset();
-        failNextNew = true;
-        CHECK(!(action ? Style_Export(nullptr) : Style_Import(nullptr)));
-        CHECK(!failNextNew && errors == 1 && reportedError == ERROR_OUTOFMEMORY);
-        CHECK(opens == 0 && saves == 0 && imports == 0 && exports == 0);
-    }
     std::printf("Theme dialog checks: %d failures\n", failures);
     return failures ? 1 : 0;
 }

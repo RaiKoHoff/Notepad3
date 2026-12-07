@@ -306,18 +306,7 @@ int DirList_Fill(HWND hwnd,LPCWSTR lpszDir,DWORD grfFlags,LPCWSTR lpszFileSpec,
         DiagLog(L"Directory list: empty directory\n");
         return -1;
     }
-    std::wstring directory;
-    try {
-        directory.assign(lpszDir);
-    }
-    catch (const std::bad_alloc&) {
-        DiagLog(L"Directory list: unable to copy directory (out of memory)\n");
-        return -1;
-    }
-    catch (const std::length_error&) {
-        DiagLog(L"Directory list: directory length limit exceeded\n");
-        return -1;
-    }
+    std::wstring directory(lpszDir);
 
     LPDLDATA lpdl = (LPDLDATA)GetProp(hwnd, pDirListProp);
     ListIconTask_Cancel(hwnd);

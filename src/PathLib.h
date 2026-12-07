@@ -37,7 +37,7 @@ void Path_NormalizeText(std::wstring& path, LPCWSTR base, bool realPath, bool se
 [[nodiscard]] DWORD Path_AbsoluteFromAppText(std::wstring& path, bool expand);
 [[nodiscard]] DWORD Path_RelativeToAppText(std::wstring& path, bool sourceIsFile, bool unexpandEnv, bool unexpandMyDocs);
 // Steps of Path_RelativeToAppText, exported for tests.
-[[nodiscard]] DWORD Path_IsPrefixText(LPCWSTR prefix, LPCWSTR path, bool* result);
+bool Path_IsPrefixText(LPCWSTR prefix, LPCWSTR path);
 // recv gets the relative path (*relative true) or, for different roots, the target (*relative false).
 [[nodiscard]] DWORD Path_RelativePathToText(std::wstring& recv, LPCWSTR from, DWORD attr_from, LPCWSTR to, DWORD attr_to, bool* relative);
 // For each known variable whose value starts path up to a separator (or equals it), replaces that value with %VAR%.
@@ -56,8 +56,8 @@ void Path_ReleaseCaches();
 bool Path_CreateFavLnkPath(LPCWSTR linkName, LPCWSTR target, LPCWSTR directory);
 DWORD Path_BrowseDirectoryText(HWND owner, LPCWSTR title, std::wstring& directory);
 // Joins with a backslash where needed and canonicalizes; a fully qualified more (drive root, UNC, \\?\)
-// replaces path. Leaves path unchanged on failure.
-bool Path_AppendText(std::wstring& path, LPCWSTR more);
+// replaces path.
+void Path_AppendText(std::wstring& path, LPCWSTR more);
 // Replaces the extension with ext, adding the dot when missing; an empty ext removes it. Assignment can throw.
 void Path_RenameExtensionText(std::wstring& path, LPCWSTR ext);
 // Appends the names of the files (not directories) in directory; ERROR_SUCCESS after the last entry,

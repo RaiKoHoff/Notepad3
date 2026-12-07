@@ -8,7 +8,7 @@
 #include <string>
 #include <string_view>
 
-static bool failCanonical, failAppend, failRelative, failAbsolute, exists = true, queryFails, loadBitmap = true;
+static bool failCanonical, failRelative, failAbsolute, exists = true, queryFails, loadBitmap = true;
 static int writes, deletes, logs, dialogCalls;
 static bool selectFile = true;
 static bool renderDirty;
@@ -39,12 +39,10 @@ static DWORD Path_RelativeToAppText(std::wstring&, bool, bool, bool)
     return ERROR_SUCCESS;
 }
 static DWORD Path_AbsoluteFromAppText(std::wstring&, bool) { if (failAbsolute) { failAbsolute = false; return ERROR_OUTOFMEMORY; } return ERROR_SUCCESS; }
-static bool Path_AppendText(std::wstring& path, LPCWSTR name)
+static void Path_AppendText(std::wstring& path, LPCWSTR name)
 {
-    if (failAppend) { failAppend = false; return false; }
     path += L"\\";
     path += name;
-    return true;
 }
 static DWORD Path_QueryAttributesPath(LPCWSTR, WIN32_FILE_ATTRIBUTE_DATA* data)
 {
@@ -128,11 +126,6 @@ int main()
         CHECK(dialogCalls == previousCalls + 1 && writes == 0 && deletes == 0 && logs == 1 && Settings.ToolBarTheme == 0);
         CHECK(g_tchToolbarBitmap == previous && g_tchToolbarBitmapHot == previousHot && g_tchToolbarBitmapDisabled == previousDisabled);
     }
-    // A variant that cannot be prepared keeps its setting; the other variant is still updated.
-    writes = deletes = logs = 0;
-    failAppend = true;
-    CHECK(SelectExternalToolBar(nullptr));
-    CHECK(writes == 2 && deletes == 0 && logs == 1 && g_tchToolbarBitmapHot == previousHot && Settings.ToolBarTheme == 2);
     selectFile = false;
     deletes = 0;
     CHECK(!SelectExternalToolBar(nullptr) && deletes == 2);
@@ -145,9 +138,6 @@ int main()
     CHECK(!_SetToolbarBitmapPath(g_tchToolbarBitmap, path.c_str()) && g_tchToolbarBitmap == previous && logs == 1);
     CHECK(_SetToolbarBitmapPath(g_tchToolbarBitmap, path.c_str()) && g_tchToolbarBitmap == path);
     writes = deletes = 0;
-    failAppend = true;
-    _UpdateToolbarBitmapVariant(L"C:\\a_long_directory", L"Hot.bmp", g_tchToolbarBitmapHot, L"BitmapHot");
-    CHECK(writes == 0 && deletes == 0 && g_tchToolbarBitmapHot == previousHot);
     exists = false;
     _UpdateToolbarBitmapVariant(L"C:\\a_long_directory", L"Hot.bmp", g_tchToolbarBitmapHot, L"BitmapHot");
     CHECK(g_tchToolbarBitmapHot.empty() && deletes == 1);

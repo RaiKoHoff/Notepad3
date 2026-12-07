@@ -25,8 +25,6 @@ static bool failGlobalAlloc;
 static LPCWSTR nestedDirectory;
 static int nestedResult;
 static volatile LONG liveGlobalAllocations;
-static int fakeMessages;
-static int diagnosticCount;
 static bool failInsert;
 static int failedInserts;
 static int freedFailedItems;
@@ -36,8 +34,7 @@ static void* failedPidl;
 static bool countRejectedFrees;
 static int rejectedFrees;
 
-void TestFailNextCppAllocation(void);
-void DiagLog(const wchar_t* format, ...) { (void)format; ++diagnosticCount; }
+void DiagLog(const wchar_t* format, ...) { (void)format; }
 void FatalTerminateHandler() noexcept {}
 
 HANDLE WINAPI TestDlapiGetProp(HWND hwnd, LPCWSTR name)
@@ -109,7 +106,6 @@ static HRESULT STDMETHODCALLTYPE OversizedDisplayName(IShellFolder* folder, PCUI
 LRESULT WINAPI TestDlapiSendMessage(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam)
 {
     if (hwnd == (HWND)(UINT_PTR)2) {
-        ++fakeMessages;
         if (message == WM_SETREDRAW && !wParam && nestedDirectory) {
             LPCWSTR directory = nestedDirectory;
             nestedDirectory = NULL;
@@ -435,15 +431,6 @@ static void CheckWindowlessDirectoryList(LPCWSTR directory)
     CHECK(InterlockedCompareExchange(&liveGlobalAllocations, 0, 0) == 0);
     failProperty = false;
     REQUIRE(DirList_Init(list, NULL));
-
-    WCHAR longDirectory[128];
-    wmemset(longDirectory, L'x', ARRAYSIZE(longDirectory) - 1);
-    longDirectory[ARRAYSIZE(longDirectory) - 1] = L'\0';
-    int const previousMessages = fakeMessages;
-    int const previousDiagnostics = diagnosticCount;
-    TestFailNextCppAllocation();
-    CHECK(DirList_Fill(list, longDirectory, 0, NULL, false, false, DS_NAME, false) == -1);
-    CHECK(fakeMessages == previousMessages && diagnosticCount == previousDiagnostics + 1);
 
     WCHAR parent[MAX_PATH];
     REQUIRE(SUCCEEDED(StringCchCopyW(parent, ARRAYSIZE(parent), directory)));

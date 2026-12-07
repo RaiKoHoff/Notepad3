@@ -34,19 +34,6 @@ static void TestDialogSync()
     dialogReplace = longReplace;
     dialogMatchCase = false;
     efr.bStateChanged = false;
-    for (int failure = 1; failure <= 2; ++failure) {
-        int const before = diagnostics;
-        failNew = failure;
-        CHECK(!_SetSearchFlags(reinterpret_cast<HWND>(1), &efr));
-        CHECK(failNew == 0 && diagnostics == before + 1);
-        CHECK(efr.chFindPattern.empty());
-        CHECK(std::wcscmp(efr.chReplaceTemplate.c_str(), L"new replacement") == 0);
-        CHECK((efr.fuFlags & SCFIND_MATCHCASE) && !efr.bStateChanged);
-    }
-    failNewAt = 2;
-    CHECK(!_SetSearchFlags(reinterpret_cast<HWND>(1), &efr));
-    CHECK(failNewAt == 0 && efr.chFindPattern.empty());
-    CHECK(std::wcscmp(efr.chReplaceTemplate.c_str(), L"new replacement") == 0);
     dialogFailRead = IDC_REPLACETEXT;
     CHECK(!_SetSearchFlags(reinterpret_cast<HWND>(1), &efr));
     CHECK(efr.chFindPattern.empty() && !efr.bStateChanged);
@@ -73,12 +60,9 @@ static void TestDialogSync()
     longUtf8[255] = '\0';
     for (int failure = 1; failure <= 2; ++failure) {
         int const before = diagnostics;
-        failNew = failure;
-        CHECK(!_SetFindComboTextMB(reinterpret_cast<HWND>(1), longUtf8));
-        CHECK(failNew == 0 && diagnostics == before + 1);
         failConversionAt = failure;
         CHECK(!_SetFindComboTextMB(reinterpret_cast<HWND>(1), longUtf8));
-        CHECK(failConversionAt == 0 && diagnostics == before + 2);
+        CHECK(failConversionAt == 0 && diagnostics == before + 1);
     }
     dialogSetTextFailure = true;
     CHECK(!_SetFindComboTextMB(reinterpret_cast<HWND>(1), "new"));
@@ -156,43 +140,15 @@ static void TestPreparedFind()
     CHECK(std::wcslen(_EditGetFindStrg(NULL, &efr, true)) == FNDRPL_BUFFER);
     CHECK(mruCapacity == FNDRPL_BUFFER + 1);
 
-    efr.chFindPattern = longText;
-    SetFindPattern(L"previous");
-    for (int failure = 1; failure <= 2; ++failure) {
-        int const before = diagnostics;
-        failNew = failure;
-        preparationFailed = false;
-        CHECK(_EditGetFindStrg(NULL, &efr, false, &preparationFailed) == NULL && preparationFailed);
-        CHECK(failNew == 0 && diagnostics == before + 1);
-        CHECK(std::wcscmp(GetFindPattern(), L"previous") == 0);
-    }
-
     efr.chFindPattern = L"a*b";
     efr.bWildcardSearch = true;
     efr.fuFlags = 0;
-    for (int failure = 1; failure <= 2; ++failure) {
-        int const before = diagnostics;
-        failNew = failure;
-        CHECK(_EditGetFindStrg(NULL, &efr, false) == NULL);
-        CHECK(failNew == 0 && diagnostics == before + 1 && efr.fuFlags == 0);
-        CHECK(std::wcscmp(GetFindPattern(), L"a*b") == 0);
-    }
     int const before = diagnostics;
     failPatternHeap = true;
     CHECK(_EditGetFindStrg(NULL, &efr, false) == NULL);
     CHECK(!failPatternHeap && diagnostics == before + 1 && efr.fuFlags == 0);
     CHECK(std::wcscmp(GetFindPattern(), L"a*b") == 0);
     efr.chFindPattern.clear();
-
-    efr.bWildcardSearch = false;
-    SetFindPattern(longText);
-    efr.chFindPattern.clear();
-    for (int failure = 1; failure <= 3; ++failure) {
-        failNewAt = failure;
-        CHECK(_EditGetFindStrg(NULL, &efr, true) == NULL);
-        CHECK(failNewAt == 0 && efr.chFindPattern.empty());
-        CHECK(std::wcscmp(GetFindPattern(), longText) == 0);
-    }
 }
 
 static void TestReplacementText()
@@ -253,17 +209,6 @@ int main()
     CHECK(IsFindPatternEmpty() && LengthOfFindPattern() == 0);
 
     SetFindPattern(L"previous");
-    wchar_t longPattern[256];
-    std::wmemset(longPattern, L'x', 255);
-    longPattern[255] = L'\0';
-    for (int failure = 1; failure <= 2; ++failure) {
-        int const before = diagnostics;
-        failNew = failure;
-        SetFindPattern(longPattern);
-        CHECK(failNew == 0 && diagnostics == before + 1);
-        CHECK(std::wcscmp(GetFindPattern(), L"previous") == 0);
-    }
-
     for (int failure = 1; failure <= 2; ++failure) {
         int const before = diagnostics;
         failConversionAt = failure;
@@ -281,13 +226,6 @@ int main()
     std::memset(longSelection, 'y', 255);
     longSelection[255] = '\0';
     selectionText = longSelection;
-    for (int failure = 1; failure <= 2; ++failure) {
-        int const before = diagnostics;
-        failNew = failure;
-        CHECK(FindReplaceUseSelection() == NULL);
-        CHECK(failNew == 0 && diagnostics == before + 1 && prepared == 1);
-        CHECK(std::wcscmp(GetFindPattern(), L"selection \u00e9") == 0);
-    }
     failConversionAt = 2;
     CHECK(FindReplaceUseSelection() == NULL);
     CHECK(failConversionAt == 0 && prepared == 1);

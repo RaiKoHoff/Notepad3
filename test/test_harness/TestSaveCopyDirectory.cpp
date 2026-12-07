@@ -4,8 +4,6 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cwchar>
-#include <new>
-#include <stdexcept>
 #include <string>
 #include "..\..\language\common_res.h"
 
@@ -17,18 +15,7 @@ FLAGS_T Flags{};
 SETTINGS_T Settings{};
 SETTINGS2_T Settings2{};
 
-static bool failNew;
-static bool failLength;
 static int logs;
-void* operator new(size_t size)
-{
-    if (failNew) { failNew = false; throw std::bad_alloc(); }
-    if (failLength) { failLength = false; throw std::length_error("injected"); }
-    if (void* memory = std::malloc(size ? size : 1)) { return memory; }
-    throw std::bad_alloc();
-}
-void operator delete(void* memory) noexcept { std::free(memory); }
-void operator delete(void* memory, size_t) noexcept { std::free(memory); }
 void DiagLog(const wchar_t*, ...) { ++logs; }
 
 #include "SaveCopyDirectory.inc"
@@ -305,13 +292,6 @@ int main()
     LPCWSTR const longSavePath = L"C:\\long directory name for save\\long filename for save.txt";
     Paths.CurrentFile = longSavePath;
     atomicPath = longSavePath;
-    for (int kind = 0; kind < 2; ++kind) {
-        int const callsBeforeFailure = tempCalls;
-        int const logsBeforeFailure = logs;
-        if (kind == 0) { failNew = true; } else { failLength = true; }
-        CHECK(!TestAtomicDirectory(atomicPath.c_str()));
-        CHECK(!failNew && !failLength && tempCalls == callsBeforeFailure && logs == logsBeforeFailure + 1);
-    }
     tempSucceeds = true;
     mutateDuringTemp = true;
     CHECK(TestAtomicDirectory(atomicPath.c_str()));

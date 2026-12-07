@@ -3,9 +3,6 @@
 #include <propkey.h>
 #include <strsafe.h>
 #include <cstdio>
-#include <cstdlib>
-#include <new>
-#include <stdexcept>
 #include <string>
 #include "..\..\src\TypeDefs.h"
 #include "TestAppUserModelFakes.h"
@@ -16,33 +13,17 @@ static int propertyCalls;
 static WCHAR recordedCommand[256];
 static WCHAR display[256];
 static WCHAR appID[256];
-static bool injectArgumentFailure;
-static bool failNextNew;
-static bool failPathAllocation;
 static bool missingExecutable;
 static int reportedErrors;
 static DWORD reportedError;
 static LPCWSTR reportedContext;
 static bool reportedAfterRelease;
 
-void* operator new(size_t size) {
-    if (failNextNew) {
-        failNextNew = false;
-        throw std::bad_alloc();
-    }
-    if (void* memory = std::malloc(size ? size : 1)) { return memory; }
-    throw std::bad_alloc();
-}
-void operator delete(void* memory) noexcept { std::free(memory); }
-void operator delete(void* memory, size_t) noexcept { std::free(memory); }
-
 bool StrIsEmpty(LPCWSTR text) { return !text || !*text; }
 int StringCchCompareXI(LPCWSTR a, LPCWSTR b) { return CompareStringOrdinal(a, -1, b, -1, TRUE) - CSTR_EQUAL; }
 bool Path_GetModuleFilePathText(std::wstring& output) {
     if (missingExecutable) { return false; }
-    if (failPathAllocation) { throw std::bad_alloc(); }
     output = L"C:\\Program Files\\Notepad3.exe";
-    if (injectArgumentFailure) { failNextNew = true; }
     return true;
 }
 HRESULT _SetPropertyString(IPropertyStore*, REFPROPERTYKEY key, PCWSTR value) {
@@ -91,25 +72,14 @@ int main()
     propertyCalls = releases = 0;
     storeResult = idResult = S_OK;
     recordedCommand[0] = display[0] = appID[0] = L'\0';
-    injectArgumentFailure = true;
-    HRESULT const result = SetWindowAppUserModelID(hwnd, L"NP3.Test", L"Notepad3");
-    injectArgumentFailure = false;
-    CHECK(result == S_OK && propertyCalls == 2 && recordedCommand[0] == L'\0');
-    CHECK(!failNextNew && reportedErrors == 1 && reportedError == ERROR_OUTOFMEMORY);
-    CHECK(reportedContext && wcscmp(reportedContext, L"AppUserModelID") == 0 && reportedAfterRelease);
-    CHECK(wcscmp(display, L"Notepad3") == 0 && wcscmp(appID, L"NP3.Test") == 0);
-    CHECK(releases == 1);
-    propertyCalls = releases = reportedErrors = 0;
-    failPathAllocation = true;
-    CHECK(SetWindowAppUserModelID(hwnd, L"NP3.Test", L"Notepad3") == S_OK);
-    failPathAllocation = false;
-    CHECK(propertyCalls == 2 && reportedErrors == 1 && reportedError == ERROR_OUTOFMEMORY);
-    CHECK(releases == 1);
-    propertyCalls = releases = reportedErrors = 0;
     missingExecutable = true;
     CHECK(SetWindowAppUserModelID(hwnd, L"NP3.Test", L"Notepad3") == S_OK);
     missingExecutable = false;
-    CHECK(propertyCalls == 2 && reportedErrors == 1 && releases == 1);
+    CHECK(propertyCalls == 2 && recordedCommand[0] == L'\0');
+    CHECK(reportedErrors == 1 && reportedError == ERROR_PATH_NOT_FOUND);
+    CHECK(reportedContext && wcscmp(reportedContext, L"AppUserModelID") == 0 && reportedAfterRelease);
+    CHECK(wcscmp(display, L"Notepad3") == 0 && wcscmp(appID, L"NP3.Test") == 0);
+    CHECK(releases == 1);
     propertyCalls = releases = reportedErrors = 0;
     stubCommandResult = E_OUTOFMEMORY;
     idResult = E_ACCESSDENIED;

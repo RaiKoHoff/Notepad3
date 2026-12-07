@@ -320,20 +320,15 @@ static bool _CheckLanguageDLL(unsigned lng)
 #endif
     WCHAR wchRelPath[SMALL_BUFFER] = { L'\0' };
     StringCchPrintf(wchRelPath, COUNTOF(wchRelPath), L"lng/%s/np3lng.dll.mui", MUI_LanguageDLLs[lng].LocaleName);
-    bool bAvail = false;
-    try {
-        std::wstring path(wchRelPath);
-        // A relative path would be resolved against the current directory.
-        DWORD queried = Path_AbsoluteFromAppText(path, false);
-        WIN32_FILE_ATTRIBUTE_DATA attributes = {};
-        if (queried == ERROR_SUCCESS) { queried = Path_QueryAttributesPath(path.c_str(), &attributes); }
-        if (queried != ERROR_SUCCESS) {
-            DiagLog(L"Language DLL check failed: %lu\n", queried);
-        }
-        bAvail = queried == ERROR_SUCCESS && IsExistingFile(attributes.dwFileAttributes);
+    std::wstring path(wchRelPath);
+    // A relative path would be resolved against the current directory.
+    DWORD queried = Path_AbsoluteFromAppText(path, false);
+    WIN32_FILE_ATTRIBUTE_DATA attributes = {};
+    if (queried == ERROR_SUCCESS) { queried = Path_QueryAttributesPath(path.c_str(), &attributes); }
+    if (queried != ERROR_SUCCESS) {
+        DiagLog(L"Language DLL check failed: %lu\n", queried);
     }
-    catch (const std::bad_alloc&) {}
-    catch (const std::length_error&) {}
+    bool const bAvail = queried == ERROR_SUCCESS && IsExistingFile(attributes.dwFileAttributes);
     MUI_LanguageDLLs[lng].bHasDLL = bAvail;
     return bAvail;
 }
@@ -454,15 +449,11 @@ void LoadLanguageResources(LPCWSTR pLocaleName) {
     } else if ((iLngIndex < MuiLanguages_CountOf()) && MUI_LanguageDLLs[iLngIndex].bHasDLL) {
 
         LANGID const langID = GetLangIdByLocaleName(MUI_LanguageDLLs[iLngIndex].LocaleName);
-        try {
-            // absolute: the default DLL search path holds System32 only (see wWinMain)
-            std::wstring path(L"lng/np3lng.dll");
-            if (Path_AbsoluteFromAppText(path, false) == ERROR_SUCCESS) {
-                Globals.hLngResContainer = LoadMUILibrary(path.c_str(), MUI_LANGUAGE_NAME | MUI_LANGUAGE_EXACT, langID);
-            }
+        // absolute: the default DLL search path holds System32 only (see wWinMain)
+        std::wstring path(L"lng/np3lng.dll");
+        if (Path_AbsoluteFromAppText(path, false) == ERROR_SUCCESS) {
+            Globals.hLngResContainer = LoadMUILibrary(path.c_str(), MUI_LANGUAGE_NAME | MUI_LANGUAGE_EXACT, langID);
         }
-        catch (const std::bad_alloc&) {}
-        catch (const std::length_error&) {}
 
         if (Globals.hLngResContainer) {
             MUI_LanguageDLLs[iLngIndex].bIsActive = true;

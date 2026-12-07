@@ -1,9 +1,7 @@
 #include <cstdio>
 #include <cstdlib>
-#include <cwchar>
 
 #include "Helpers.h"
-void TestFailNextNew(void);
 bool TestWaitFailure(void (*cancel)(void*), void* worker);
 
 static int failures;
@@ -85,14 +83,6 @@ int TestBackgroundWorker(void)
 
     BackgroundWorker_Init(&worker, NULL, NULL);
     CHECK(BackgroundWorker_Continue(&worker) && worker.filePath.empty());
-    BackgroundWorker_Destroy(&worker);
-    WCHAR largePath[256];
-    wmemset(largePath, L'x', 255);
-    largePath[255] = L'\0';
-    TestFailNextNew();
-    BackgroundWorker_Init(&worker, NULL, largePath);
-    CHECK(!BackgroundWorker_Continue(&worker) && worker.filePath.empty());
-    CHECK(!IS_VALID_HANDLE(worker.eventCancel));
     BackgroundWorker_Destroy(&worker);
     return failures;
 }
