@@ -2,7 +2,7 @@
 
 The remaining work and decision gates are in [cpp-migration.md](cpp-migration.md); finished batches are recorded in [cpp-migration-done.md](cpp-migration-done.md#string-migration-progress). Read `AGENTS.md` and the relevant agent-trail guidance before continuing. This handoff is a snapshot, not permission to bypass decision gates.
 
-Snapshot: `cpp_dev_master`, 2026-12-07, HEAD `9f51000cb` plus the uncommitted Visual Assist findings batch. Stages 6 (retire `HPATHL`/`HSTRINGW`/DynStrg) and 7 (internal C++ linkage) are complete in code. Stage 8 is in progress: the fatal out-of-memory plan is complete in code (handler removal and recovery copy; the recovery copy awaits the user's manual GUI test); the C idioms (`nullptr`, plain `struct`/`enum`, named casts) are done in Notepad3 and MiniPath, and `Build\scripts\Test-CppIdioms.ps1` keeps them from returning. Stage 7's linked builds and stage 9 remain.
+Snapshot: `cpp_dev_master`, 2026-12-07, HEAD `f126abf79` plus the uncommitted remaining Visual Assist findings. Stages 6 (retire `HPATHL`/`HSTRINGW`/DynStrg) and 7 (internal C++ linkage) are complete in code. Stage 8 is in progress: the fatal out-of-memory plan is complete in code (handler removal and recovery copy; the recovery copy awaits the user's manual GUI test); the C idioms (`nullptr`, plain `struct`/`enum`, named casts) are done in Notepad3 and MiniPath, and `Build\scripts\Test-CppIdioms.ps1` keeps them from returning. Stage 7's linked builds and stage 9 remain.
 
 ## Next session
 

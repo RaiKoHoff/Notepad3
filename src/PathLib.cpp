@@ -148,8 +148,6 @@
 #include <shlwapi.h>
 #include <filesystem>
 #include <memory>
-#include <new>
-#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -1865,7 +1863,7 @@ void Path_NormalizeText(std::wstring& path, LPCWSTR base, bool realPath, bool se
             std::wstring buffer(PATHLONG_MAX_CCH, L'\0');
             DWORD const length = SearchPathW(nullptr, search.c_str(), nullptr, PATHLONG_MAX_CCH, buffer.data(), nullptr);
             if (length > 0 && length < buffer.size()) {
-                candidate.assign(buffer.c_str());
+                candidate.assign(buffer);
                 found = true;
             }
             else if (length >= buffer.size()) {

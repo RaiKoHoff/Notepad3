@@ -91,7 +91,7 @@ void unicodeStringCpy(char *dest, WCHAR *src, int destSize)
     while ((src[sidx] != 0) && (didx < destLim))
     {
         WCHAR c = src[sidx++];
-        char clow = static_cast<char>(c & 0xff);
+        auto clow = static_cast<char>(c & 0xff);
         if (clow != 0)
         {
             dest[didx++] = clow;    // ignore zeros in the low order part
@@ -467,7 +467,7 @@ bool ReadFileKey(HWND hwnd, bool master)
 int ReadAndDecryptFile(HWND hwnd, HANDLE hFile, size_t fileSize, void** result, size_t *resultlen)
 {
     HANDLE rawhandle = *result;
-    BYTE* rawdata = static_cast<BYTE*>(GlobalLock(rawhandle));
+    auto* rawdata = static_cast<BYTE*>(GlobalLock(rawhandle));
 
     int returnFlag = DECRYPT_SUCCESS;
     bool usedEncryption = false;
@@ -491,7 +491,7 @@ int ReadAndDecryptFile(HWND hwnd, HANDLE hFile, size_t fileSize, void** result, 
         if (bReadOk && (bytesRead > (PREAMBLE_SIZE + AES_MAX_IV_SIZE)))
         {
 
-            long *ldata = reinterpret_cast<long*>(rawdata);
+            auto *ldata = reinterpret_cast<long*>(rawdata);
 
             if (ldata && (ldata[0] == PREAMBLE))
             {
@@ -623,7 +623,7 @@ bool EncryptAndWriteFile(HWND hwnd, HANDLE hFile, BYTE *data, size_t size, size_
         DWORD PREAMBLE_written = 0;
         BYTE precodedata[AES_MAX_IV_SIZE * 2 + KEY_BYTES * 2 + PREAMBLE_SIZE] = { 0 };
         long precode_size = AES_MAX_IV_SIZE + PREAMBLE_SIZE; //precode in standard file format
-        long *PREAMBLE_data = reinterpret_cast<long *>(precodedata);
+        auto *PREAMBLE_data = reinterpret_cast<long *>(precodedata);
         PREAMBLE_data[0] = PREAMBLE;
         PREAMBLE_data[1] = FILEKEY_FORMAT;
 
@@ -701,7 +701,7 @@ bool EncryptAndWriteFile(HWND hwnd, HANDLE hFile, BYTE *data, size_t size, size_
         {
             bool bWriteRes = false;
 
-            BYTE* encdata = static_cast<BYTE*>(HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, size + PAD_SLOP));  // add slop to the end for padding
+            auto* encdata = static_cast<BYTE*>(HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, size + PAD_SLOP));  // add slop to the end for padding
             if (!encdata)
             {
                 return bWriteRes;

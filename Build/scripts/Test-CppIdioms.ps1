@@ -22,7 +22,8 @@ $common = @('UNICODE', '_UNICODE', 'MUI_BASE_LNG_EN_US', 'D_NP3_WIN10_DARK_MODE'
     '_WIN32_WINNT=0x0A00', 'WINVER=0x0A00', 'NTDDI_VERSION=0x0A000006')
 $projects = @(
     @{ Dir = 'src'; Defines = @('STATIC_BUILD'); Include = @('src', 'scintilla\include', 'lexilla', 'lexilla\include')
-       Files = @('src\*.cpp', 'src\StyleLexers\*.cpp', 'src\Config\Config.cpp', 'src\crypto\crypto.cpp', 'src\DarkMode\DarkMode.cpp') },
+       Files = @('src\*.cpp', 'src\StyleLexers\*.cpp', 'src\Config\Config.cpp', 'src\crypto\crypto.cpp', 'src\DarkMode\DarkMode.cpp',
+                   'src\tinyexprcpp\np3tinyexpr.cpp', 'src\uchardet\EncodingDetection.cpp') },
     @{ Dir = 'minipath'; Defines = @('_WINDOWS'); Include = @('minipath\src'); Files = @('minipath\src\*.cpp') }
 )
 $configs = @(

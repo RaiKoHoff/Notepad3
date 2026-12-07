@@ -543,7 +543,7 @@ static LPCWSTR _EditGetFindStrg(HWND hwnd, const LPEDITFINDREPLACE lpefr, bool b
         if (buffer[0] == L'\0') {
             MRU_Enum(Globals.pMRUfind, 0, buffer.data(), static_cast<int>(buffer.size()));
         }
-        find.assign(buffer.c_str());
+        find.assign(buffer);
     }
     if (find.empty()) {
         if (failed) {

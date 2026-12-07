@@ -42,7 +42,6 @@
 #include <commctrl.h>
 #include <objbase.h>     // STDMETHOD — gates PRINTDLGEX / PRINTPAGERANGE in commdlg.h
 #include <commdlg.h>
-#include <string_view>
 
 #include "Helpers.h"
 #include "MuiLanguage.h"

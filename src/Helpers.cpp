@@ -20,7 +20,6 @@
 #include <shellapi.h>
 #include <propkey.h>
 #include <cctype>
-#include <intrin.h>
 #include <cwchar>
 
 #include <algorithm>

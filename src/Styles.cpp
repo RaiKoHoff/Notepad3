@@ -25,8 +25,6 @@
 #include <pathcch.h>
 #include <cstdio>
 
-#include <new>
-#include <stdexcept>
 #include <string>
 #include <vector>
 
