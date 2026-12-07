@@ -137,6 +137,7 @@ void ListIconTask_SetInput(ListIconTask* task, int index, void* input)
 
 static unsigned int WINAPI ListIconTask_Run(LPVOID parameter) noexcept
 {
+    std::set_terminate(FatalTerminateHandler);
     auto* const task = static_cast<ListIconTask*>(parameter);
     HRESULT const com = CoInitializeEx(NULL, COINIT_APARTMENTTHREADED | COINIT_SPEED_OVER_MEMORY);
     for (int i = 0; i < task->count && !InterlockedCompareExchange(&task->cancelled, 0, 0); ++i) {

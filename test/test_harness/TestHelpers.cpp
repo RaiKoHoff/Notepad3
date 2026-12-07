@@ -6,6 +6,9 @@
 #include <wchar.h>
 #include <shlwapi.h>
 #include <wininet.h>
+#include <process.h>
+#include <new>
+#include <stdexcept>
 #include "Helpers.h"
 #include "PathLib.h"
 
@@ -94,6 +97,62 @@ extern "C" LRESULT WINAPI Scintilla_DirectFunction(HANDLE handle, UINT message, 
 
 static int failures;
 #define CHECK(expr) do { if (!(expr)) { fprintf(stderr, "line %d: %s\n", __LINE__, #expr); ++failures; } } while (0)
+
+// FatalTerminateHandler runs in a child process; its message selects the exit code.
+static LPCWSTR fatalText;
+int WINAPI TestMessageBoxW(HWND, LPCWSTR text, LPCWSTR caption, UINT type)
+{
+    fatalText = (wcscmp(caption, L"Notepad3") == 0 && (type & MB_ICONERROR)) ? text : nullptr;
+    return IDOK;
+}
+VOID WINAPI TestRaiseFailFastException(PEXCEPTION_RECORD, PCONTEXT, DWORD)
+{
+    UINT code = 1;
+    if (fatalText && wcsstr(fatalText, L"out of memory")) { code = 42; }
+    else if (fatalText && wcsstr(fatalText, L"internal error")) { code = 43; }
+    ExitProcess(code);
+}
+// Conditional, so the optimizer cannot treat the code after a call as unreachable.
+static void ThrowOutOfMemory() { if (GetCurrentProcessId()) { throw std::bad_alloc(); } }
+static void ThrowLengthError() { if (GetCurrentProcessId()) { throw std::length_error("fatal"); } }
+static void CallNoexcept(void (*call)()) noexcept { call(); }
+static unsigned int WINAPI FatalWorker(LPVOID) noexcept
+{
+    std::set_terminate(FatalTerminateHandler);
+    CallNoexcept(ThrowOutOfMemory);
+    return 0;
+}
+static int RunFatalMode(LPCWSTR mode)
+{
+    if (wcscmp(mode, L"thread") == 0) {
+        HANDLE const thread = reinterpret_cast<HANDLE>(_beginthreadex(NULL, 0, FatalWorker, NULL, 0, NULL));
+        if (thread) { WaitForSingleObject(thread, INFINITE); }
+        return 2;
+    }
+    std::set_terminate(FatalTerminateHandler);
+    if (wcscmp(mode, L"oom") == 0) { CallNoexcept(ThrowOutOfMemory); }
+    if (wcscmp(mode, L"length") == 0) { CallNoexcept(ThrowLengthError); }
+    if (wcscmp(mode, L"direct") == 0) { std::terminate(); }
+    return 3;
+}
+static DWORD RunFatalChild(LPCWSTR mode)
+{
+    WCHAR module[MAX_PATH];
+    WCHAR command[MAX_PATH + 32];
+    if (!GetModuleFileNameW(NULL, module, ARRAYSIZE(module)) ||
+        FAILED(StringCchPrintfW(command, ARRAYSIZE(command), L"\"%s\" --fatal %s", module, mode))) {
+        return 0;
+    }
+    STARTUPINFOW startup = { sizeof(startup) };
+    PROCESS_INFORMATION process = {};
+    if (!CreateProcessW(module, command, NULL, NULL, FALSE, 0, NULL, NULL, &startup, &process)) { return 0; }
+    WaitForSingleObject(process.hProcess, INFINITE);
+    DWORD code = 0;
+    GetExitCodeProcess(process.hProcess, &code);
+    CloseHandle(process.hThread);
+    CloseHandle(process.hProcess);
+    return code;
+}
 #define SET_PATH(buffer, text) CHECK(SUCCEEDED(StringCchCopyW((buffer), ARRAYSIZE(buffer), (text))))
 static WCHAR resolved[PATHLONG_MAX_CCH];
 static WCHAR fallback[PATHLONG_MAX_CCH];
@@ -200,6 +259,12 @@ static bool RunDocAnchor(void)
 
 int main(void)
 {
+    int argc = 0;
+    LPWSTR* const argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+    if (argv && argc == 3 && wcscmp(argv[1], L"--fatal") == 0) {
+        return RunFatalMode(argv[2]);
+    }
+    LocalFree(argv);
     Globals.hndlProcessHeap = GetProcessHeap();
     CheckExtraction("  '<some path.txt>'  \nignored", 29, 0, 29, 0, L"some path.txt");
     CheckExtraction("abc\tdef", 7, 0, 7, 0, L"abc");
@@ -423,6 +488,16 @@ int main(void)
 #if defined(BACKGROUND_WORKER)
     CHECK(TestBackgroundWorker() == 0);
 #endif
+
+    // A bad_alloc reports out of memory; anything else, also no exception, an internal error.
+    CHECK(wcsstr(FatalExceptionMessage(std::make_exception_ptr(std::bad_alloc())), L"out of memory"));
+    CHECK(wcsstr(FatalExceptionMessage(std::make_exception_ptr(std::length_error("x"))), L"internal error"));
+    CHECK(wcsstr(FatalExceptionMessage(nullptr), L"internal error"));
+    // An exception leaving a noexcept function reaches the handler, also on a thread that installed it.
+    CHECK(RunFatalChild(L"oom") == 42);
+    CHECK(RunFatalChild(L"length") == 43);
+    CHECK(RunFatalChild(L"direct") == 43);
+    CHECK(RunFatalChild(L"thread") == 42);
 
     if (failures) return 1;
     puts("Helpers C-caller tests passed.");

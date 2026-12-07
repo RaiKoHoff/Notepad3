@@ -68,6 +68,7 @@ static DWORD TestWaitForMultipleObjects(DWORD, const HANDLE*, BOOL, DWORD);
 static uintptr_t TestBeginThread(void*, unsigned, unsigned (__stdcall*)(void*), void*, unsigned, unsigned*);
 static HANDLE TestCreateEvent(LPSECURITY_ATTRIBUTES, BOOL, BOOL, LPCWSTR);
 static void DiagLog(const wchar_t*, ...);
+static void FatalTerminateHandler() noexcept;
 static void ResetFileObservationData(bool);
 static void InstallFileWatching(bool);
 static void PostWMCommand(HWND, int);

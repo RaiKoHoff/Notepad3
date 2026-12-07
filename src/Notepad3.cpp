@@ -1358,6 +1358,8 @@ int WINAPI wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance, 
 {
     UNREFERENCED_PARAMETER(lpCmdLine);
 
+    std::set_terminate(FatalTerminateHandler);
+
     // load DLLs only from System32 or by full path (DLL planting)
     SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32);
 
@@ -15174,6 +15176,7 @@ static void CALLBACK AtomicSaveTimerProc(HWND hwnd, UINT uMsg, UINT_PTR idEvent,
 
 static unsigned int WINAPI FileChangeObserver(LPVOID parameter) noexcept
 {
+    std::set_terminate(FatalTerminateHandler);
     auto* const run = static_cast<FileWatchRun*>(parameter);
     constexpr DWORD retryInterval = 100;
     HANDLE directoryChange = INVALID_HANDLE_VALUE;

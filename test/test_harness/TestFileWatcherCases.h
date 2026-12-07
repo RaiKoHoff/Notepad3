@@ -47,6 +47,7 @@ static HANDLE TestCreateEvent(LPSECURITY_ATTRIBUTES attributes, BOOL manual, BOO
 }
 
 static void DiagLog(const wchar_t*, ...) { ++diagnostics; }
+static void FatalTerminateHandler() noexcept {}
 static int resets, installs, uninstalls, commands, saveNeeded;
 static void ResetFileObservationData(bool) { ++resets; }
 static void InstallFileWatching(bool install) { ++(install ? installs : uninstalls); }

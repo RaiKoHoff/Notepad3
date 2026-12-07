@@ -17,6 +17,7 @@
 #ifndef _NP3_HELPERS_H_
 #define _NP3_HELPERS_H_
 
+#include <exception>
 #include <string>
 
 #include "TypeDefs.h"
@@ -105,6 +106,12 @@ inline size_t SizeOfMem(LPCVOID lpMem)
 }
 
 // ============================================================================
+
+// Fixed text for an exception that reached std::terminate (none: internal error); allocation-free.
+LPCWSTR FatalExceptionMessage(std::exception_ptr exception) noexcept;
+// std::terminate handler: shows that text and fails fast, keeping the crash report. std::set_terminate
+// is per thread, so wWinMain and each thread entry install it.
+void FatalTerminateHandler() noexcept;
 
 void DiagLog(const wchar_t *fmt, ...);
 

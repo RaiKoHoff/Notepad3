@@ -528,7 +528,6 @@ HGLOBAL AllocClipboardBlock(const void *data, size_t bytes) noexcept
 
 void EditCopyAsRTF(HWND hwnd)
 {
-    try {
     DocPos startPos = SciCall_GetSelectionStart();
     DocPos endPos   = SciCall_GetSelectionEnd();
     if (startPos == endPos) {
@@ -619,8 +618,4 @@ void EditCopyAsRTF(HWND hwnd)
         }
     }
     ::CloseClipboard();
-    } catch (...) {
-        // Swallow std::bad_alloc and any other C++ exceptions so they never
-        // unwind into the C caller (UB on the Win32 C-ABI dispatch path).
-    }
 }

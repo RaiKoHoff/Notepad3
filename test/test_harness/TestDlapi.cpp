@@ -38,6 +38,7 @@ static int rejectedFrees;
 
 void TestFailNextCppAllocation(void);
 void DiagLog(const wchar_t* format, ...) { (void)format; ++diagnosticCount; }
+void FatalTerminateHandler() noexcept {}
 
 HANDLE WINAPI TestDlapiGetProp(HWND hwnd, LPCWSTR name)
 {

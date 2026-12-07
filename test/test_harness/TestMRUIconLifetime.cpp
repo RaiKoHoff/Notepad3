@@ -34,6 +34,7 @@ void operator delete(void* memory) noexcept {
 void operator delete(void* memory, size_t) noexcept { operator delete(memory); }
 
 void DiagLog(const wchar_t*, ...) { ++diagnostics; }
+void FatalTerminateHandler() noexcept {}
 DWORD_PTR WINAPI TestMRUGetFileInfo(LPCWSTR path, DWORD, SHFILEINFOW* info, UINT, UINT) {
     lookupValid = path && wcscmp(path, expectedPath) == 0;
     SetEvent(lookupStarted);

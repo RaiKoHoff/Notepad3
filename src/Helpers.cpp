@@ -2607,6 +2607,34 @@ void CloseApplication()
 }
 
 
+//=============================================================================
+//
+//  FatalExceptionMessage(), FatalTerminateHandler()
+//
+LPCWSTR FatalExceptionMessage(std::exception_ptr exception) noexcept
+{
+    try {
+        if (exception) {
+            std::rethrow_exception(exception);
+        }
+    }
+    catch (const std::bad_alloc&) {
+        return L"Notepad3 ran out of memory and must close.\n\n"
+               L"Unsaved changes are lost; enabled autosave backups keep their last copy.";
+    }
+    catch (...) {}
+    return L"Notepad3 encountered an internal error and must close.\n\n"
+           L"Unsaved changes are lost; enabled autosave backups keep their last copy.";
+}
+
+void FatalTerminateHandler() noexcept
+{
+    MessageBoxW(NULL, FatalExceptionMessage(std::current_exception()), L"Notepad3",
+                MB_OK | MB_ICONERROR | MB_TASKMODAL | MB_SETFOREGROUND);
+    RaiseFailFastException(NULL, NULL, 0);
+}
+
+
 ///////////////////////////////////////////////////////////////////////////////
 
 ///   End of Helpers.c   ///
