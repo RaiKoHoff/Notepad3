@@ -5,8 +5,8 @@
 
 #define _USE_MATH_DEFINES
 
-#include <math.h>
-#include <assert.h>
+#include <cmath>
+#include <cassert>
 #include "Helpers.h"
 #include "Resample.h"
 
@@ -101,8 +101,8 @@ HBITMAP CreateResampledBitmap(HDC     hdc,
         DWORD dwWidth, DWORD dwHeight,
         DWORD dwFilter)
 {
-    double (*pFnFilter)(double);
-    double dRadius;
+    double (*pFnFilter)(double) = nullptr;
+    double dRadius = NAN;
     if (_setResampleFilter(dwFilter, &pFnFilter, &dRadius) == FALSE) {
         SetLastError(E_UNABLE_TO_SET_FILTER);
         return nullptr;
@@ -145,7 +145,7 @@ HBITMAP CreateUserFilterResampledBitmap(HDC     hdc,
 */
 BOOL _setResampleFilter(DWORD dwFilter, PFN_FILTER *ppFnFilter, double *pdRadius)
 {
-    BOOL fResult;
+    BOOL fResult = FALSE;
 
     fResult  = TRUE;
     dwFilter = dwFilter % STOCK_FILTERS;
@@ -225,14 +225,14 @@ HBITMAP _createResampledBitmap(HDC hdc, HBITMAP hBmpSource,
                                DWORD dwWidth, DWORD dwHeight,
                                PFN_FILTER pFnFilter, double dRadius)
 {
-    BOOL fResult;
+    BOOL fResult = FALSE;
 
     BITMAPINFO binfoSource;
-    BYTE *     pbSource;
+    BYTE *     pbSource = nullptr;
 
-    HBITMAP    hBmpTarget;
+    HBITMAP    hBmpTarget = nullptr;
     BITMAPINFO binfoTarget;
-    BYTE *     pbTarget;
+    BYTE *     pbTarget = nullptr;
 
     /* Bare initialization */
     fResult  = FALSE;
@@ -357,43 +357,43 @@ BOOL _resample(BYTE *ibuf, LONG iw, LONG ih, BYTE *obuf, LONG ow, LONG oh, PFN_F
 {
     BOOL fSuccess = FALSE;
 
-    LONG   i, j, n, c;
-    double xScale, yScale;
+    LONG   i = 0, j = 0, n = 0, c = 0;
+    double xScale = NAN, yScale = NAN;
 
     /* Alias (pointer to DWORD) for ibuf */
-    DWORD *ib;
+    DWORD *ib = nullptr;
     /* Alias (pointer to DWORD ) for obuf */
-    DWORD *ob;
+    DWORD *ob = nullptr;
 
     // Temporary values
     DWORD val = 0;
-    int   col; /* This should remain int (a bit tricky stuff) */
+    int   col = 0; /* This should remain int (a bit tricky stuff) */
 
-    double *h_weight; // Weight contribution    [ow][MAX_CONTRIBS]
-    LONG *  h_pixel;  // Pixel that contributes [ow][MAX_CONTRIBS]
-    LONG *  h_count;  // How many contribution for the pixel [ow]
-    double *h_wsum;   // Sum of weights [ow]
+    double *h_weight = nullptr; // Weight contribution    [ow][MAX_CONTRIBS]
+    LONG *  h_pixel = nullptr;  // Pixel that contributes [ow][MAX_CONTRIBS]
+    LONG *  h_count = nullptr;  // How many contribution for the pixel [ow]
+    double *h_wsum = nullptr;   // Sum of weights [ow]
 
-    double *v_weight; // Weight contribution    [oh][MAX_CONTRIBS]
-    LONG *  v_pixel;  // Pixel that contributes [oh][MAX_CONTRIBS]
-    LONG *  v_count;  // How many contribution for the pixel [oh]
-    double *v_wsum;   // Sum of weights [oh]
+    double *v_weight = nullptr; // Weight contribution    [oh][MAX_CONTRIBS]
+    LONG *  v_pixel = nullptr;  // Pixel that contributes [oh][MAX_CONTRIBS]
+    LONG *  v_count = nullptr;  // How many contribution for the pixel [oh]
+    double *v_wsum = nullptr;   // Sum of weights [oh]
 
-    DWORD *tb; // Temporary (intermediate buffer)
+    DWORD *tb = nullptr; // Temporary (intermediate buffer)
 
     double intensity[COLOR_COMPONENTS] = { 0.0, 0.0, 0.0, 0.0 }; // RGBA component intensities
 
-    double center; // Center of current sampling
-    double weight; // Current wight
-    LONG   left;   // Left of current sampling
-    LONG   right;  // Right of current sampling
+    double center = NAN; // Center of current sampling
+    double weight = NAN; // Current wight
+    LONG   left = 0;   // Left of current sampling
+    LONG   right = 0;  // Right of current sampling
 
-    double *p_weight; // Temporary pointer
-    LONG *  p_pixel;  // Temporary pointer
+    double *p_weight = nullptr; // Temporary pointer
+    LONG *  p_pixel = nullptr;  // Temporary pointer
 
-    LONG   MAX_CONTRIBS;  // Almost-const: max number of contribution for current sampling
-    double SCALED_RADIUS; // Almost-const: scaled radius for downsampling operations
-    double FILTER_FACTOR; // Almost-const: filter factor for downsampling operations
+    LONG   MAX_CONTRIBS = 0;  // Almost-const: max number of contribution for current sampling
+    double SCALED_RADIUS = NAN; // Almost-const: scaled radius for downsampling operations
+    double FILTER_FACTOR = NAN; // Almost-const: filter factor for downsampling operations
 
     /* Preliminary (redundant ? ) check */
     if (iw < 1 || ih < 1 || ibuf == nullptr || ow < 1 || oh < 1 || obuf == nullptr) {
@@ -783,7 +783,7 @@ double _Bell(double x)
 */
 double _CubicSpline(double x)
 {
-    double x2;
+    double x2 = NAN;
 
     if (x < 0.0) {
         x = -x;
@@ -804,7 +804,7 @@ double _CubicSpline(double x)
 double _Mitchell(double x)
 {
     const double C = 1.0 / 3.0;
-    double       x2;
+    double       x2 = NAN;
 
     if (x < 0.0) {
         x = -x;
@@ -837,7 +837,7 @@ double _Cosine(double x)
 double _CatmullRom(double x)
 {
     //const double C = 0.5;
-    double       x2;
+    double       x2 = NAN;
     if (x < 0.0) {
         x = -x;
     }
@@ -887,7 +887,7 @@ double _QuadraticBSpline(double x)
 */
 double _CubicConvolution(double x)
 {
-    double x2;
+    double x2 = NAN;
     if (x < 0.0) {
         x = -x;
     }

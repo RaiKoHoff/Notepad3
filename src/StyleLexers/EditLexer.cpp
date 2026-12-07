@@ -1,5 +1,5 @@
 
-#include <assert.h>
+#include <cassert>
 #include "Helpers.h"
 #include "lexers_x/SciXLexer.h"
 

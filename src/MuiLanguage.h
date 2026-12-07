@@ -117,7 +117,7 @@ inline bool IsSameLocale(const WCHAR *ln1, const WCHAR *ln2) {
 bool GetUserPreferredLanguage(LPWSTR pszPrefLocaleName_out, int cchBuffer);
 void LoadLanguageResources(LPCWSTR localeName);
 void FreeLanguageResources();
-void EnsureLanguageDLLsChecked(void);
+void EnsureLanguageDLLsChecked();
 void InitLanguageMenu(HMENU hPopup);
 bool DynamicLanguageMenuCmd(int cmd);
 

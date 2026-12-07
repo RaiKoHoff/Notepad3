@@ -245,7 +245,7 @@ uint32_t DecodeUtf8(const char *p, size_t available, int &width) noexcept
         width = 1;
         return 0;
     }
-    const unsigned char c0 = static_cast<unsigned char>(p[0]);
+    const auto c0 = static_cast<unsigned char>(p[0]);
     if (c0 < 0x80 || available < 2) {
         width = 1;
         return c0;
@@ -335,7 +335,7 @@ void SaveToStreamRTF(std::string &os,
             if (charset == DEFAULT_CHARSET || charset == ANSI_CHARSET) {
                 fmtlen = snprintf(fmtbuf, sizeof(fmtbuf),"{\\f%d\\fnil %s;}", iFont, fontFaceACP);
             } else {
-                fmtlen = snprintf(fmtbuf, sizeof(fmtbuf),"{\\f%d\\fnil\\fcharset%d %s;}", iFont, charset, fontFaceACP);
+                fmtlen = snprintf(fmtbuf, sizeof(fmtbuf),R"({\f%d\fnil\fcharset%d %s;})", iFont, charset, fontFaceACP);
             }
             os += std::string_view{fmtbuf, fmtlen};
         }
@@ -383,7 +383,7 @@ void SaveToStreamRTF(std::string &os,
     os += RTF_FONTDEFCLOSE RTF_COLORDEFOPEN;
     for (int i = 0; i < colorCount; i++) {
         const COLORREF color = colorList[i];
-        fmtlen = snprintf(fmtbuf, sizeof(fmtbuf),"\\red%d\\green%d\\blue%d;",
+        fmtlen = snprintf(fmtbuf, sizeof(fmtbuf),R"(\red%d\green%d\blue%d;)",
                          static_cast<int>(color & 0xff),
                          static_cast<int>((color >> 8) & 0xff),
                          static_cast<int>((color >> 16) & 0xff));
@@ -424,12 +424,12 @@ void SaveToStreamRTF(std::string &os,
     auto emitParagraphOpen = [&](unsigned cbpatIdx) {
         if (cbpatIdx > 0) {
             const int n = snprintf(fmtbuf, sizeof(fmtbuf),
-                                   "\\pard\\cbpat%u\\sb0\\sa0 ", cbpatIdx);
+                                   R"(\pard\cbpat%u\sb0\sa0 )", cbpatIdx);
             if (n > 0) {
                 os.append(fmtbuf, static_cast<size_t>(n));
             }
         } else {
-            os += "\\pard\\sb0\\sa0 ";
+            os += R"(\pard\sb0\sa0 )";
         }
     };
 
@@ -457,7 +457,7 @@ void SaveToStreamRTF(std::string &os,
             if (!Globals.fvCurFile.bTabsAsSpaces) {
                 sv = RTF_TAB;
             } else {
-                const unsigned tabWidth = static_cast<unsigned>(Globals.fvCurFile.iTabWidth);
+                const auto tabWidth = static_cast<unsigned>(Globals.fvCurFile.iTabWidth);
                 const unsigned padding = tabWidth - ((column - 1) % tabWidth);
                 column += padding;
                 os.append(padding, ' ');
@@ -545,7 +545,7 @@ void EditCopyAsRTF(HWND hwnd)
     if (numCharsPos <= 0) {
         return;
     }
-    const size_t numChars = static_cast<size_t>(numCharsPos);
+    const auto numChars = static_cast<size_t>(numCharsPos);
 
     // Make sure styling is computed for the range.
     SciCall_Colourise(startPos, endPos);

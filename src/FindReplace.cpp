@@ -16,8 +16,6 @@
 
 
 #include <algorithm>
-#include <new>
-#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -25,7 +23,7 @@
 
 #include "Helpers.h"
 
-#include <assert.h>
+#include <cassert>
 #include <shlwapi.h>
 #include <commctrl.h>
 
@@ -54,18 +52,18 @@ static bool DuplicateEFR(LPEDITFINDREPLACE dst, CLPCEDITFINDREPLACE src);
 static bool _SetSearchFlags(HWND hwnd, LPEDITFINDREPLACE lpefr);
 static void EditMarkAll(LPCWSTR wchFind, int sFlags, DocPos rangeStart, DocPos rangeEnd, bool bMultiSel);
 static void _TransformReplaceBackslashes(LPSTR pszInput, bool bRegEx, int* iReplaceMsg);
-void FindReplaceInit(void)
+void FindReplaceInit()
 {
     s_currentFindPattern.clear();
 }
 
-void FindReplaceRelease(void)
+void FindReplaceRelease()
 {
     std::wstring{}.swap(s_currentFindPattern);
     ReleaseEFR(&s_FindReplaceData);
 }
 
-bool IsFindPatternEmpty(void)
+bool IsFindPatternEmpty()
 {
     return s_currentFindPattern.empty();
 }
@@ -74,7 +72,7 @@ bool IsFindPatternEmpty(void)
 //
 //  GetFindPattern()
 //
-LPCWSTR GetFindPattern(void)
+LPCWSTR GetFindPattern()
 {
     return s_currentFindPattern.c_str();
 }
@@ -113,7 +111,7 @@ static bool SetFindPatternMB(LPCSTR chFindPattern)
 //
 //  LengthOfFindPattern()
 //
-size_t LengthOfFindPattern(void)
+size_t LengthOfFindPattern()
 {
     return s_currentFindPattern.length();
 }
@@ -122,7 +120,7 @@ size_t LengthOfFindPattern(void)
 //
 // FindReplacePrepare()
 //
-LPEDITFINDREPLACE FindReplacePrepare(void)
+LPEDITFINDREPLACE FindReplacePrepare()
 {
     bool const dialogOpen = IsWindow(Globals.hwndDlgFindReplace);
     if (dialogOpen && !_SetSearchFlags(Globals.hwndDlgFindReplace, &s_FindReplaceData)) {
@@ -174,7 +172,7 @@ LPEDITFINDREPLACE FindReplacePrepare(void)
 //
 // FindReplaceUseSelection()
 //
-LPEDITFINDREPLACE FindReplaceUseSelection(void)
+LPEDITFINDREPLACE FindReplaceUseSelection()
 {
     if (SciCall_IsSelectionEmpty()) {
         EditSelectWordAtPos(SciCall_GetCurrentPos(), true);
@@ -466,7 +464,7 @@ static bool _EscapeWildcards(wchar_t* wchFind, size_t cch, LPEDITFINDREPLACE lpe
     if (cch > (SIZE_MAX / sizeof(wchar_t) - 1) / 2) {
         return false;
     }
-    wchar_t* const wchWildcardEscaped = static_cast<wchar_t*>(AllocMem(((cch<<1) + 1) * sizeof(wchar_t), HEAP_ZERO_MEMORY));
+    auto* const wchWildcardEscaped = static_cast<wchar_t*>(AllocMem(((cch<<1) + 1) * sizeof(wchar_t), HEAP_ZERO_MEMORY));
     if (wchWildcardEscaped) {
 
         size_t iSource = 0;
@@ -922,7 +920,7 @@ static INT_PTR CALLBACK EditFindReplaceDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
     switch (umsg) {
     case WM_INITDIALOG: {
 
-        const FindReplaceDlgInit* const pInit = reinterpret_cast<const FindReplaceDlgInit*>(lParam);
+        const auto* const pInit = reinterpret_cast<const FindReplaceDlgInit*>(lParam);
         s_pEfrData = pInit->pEfrData;
         s_bRestoreFocusedView = pInit->pRestore && pInit->pRestore->bFocusedView;
 
@@ -1268,7 +1266,7 @@ static INT_PTR CALLBACK EditFindReplaceDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
         //if (hCheck == ci.hwndItem || hCheck == ci.hwndList)
         if (hCheck == ci.hwndItem) {
             SetBkMode(hDC, TRANSPARENT);
-            INT_PTR hBrush;
+            INT_PTR hBrush = 0;
             switch (s_anyMatch) {
             case MATCH:
                 //SetTextColor(hDC, green);
@@ -1872,7 +1870,7 @@ static INT_PTR CALLBACK EditFindReplaceDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
         break;
 
     case WM_NOTIFY: {
-        LPNMHDR pnmhdr = reinterpret_cast<LPNMHDR>(lParam);
+        auto pnmhdr = reinterpret_cast<LPNMHDR>(lParam);
         switch (pnmhdr->code) {
         case NM_CLICK:
         case NM_RETURN:
@@ -2206,7 +2204,7 @@ bool EditFindPrev(HWND hwnd, LPEDITFINDREPLACE lpefr, bool bExtendSelection, boo
 }
 
 
-static int GetMarkAllOccSearchFlags(void)
+static int GetMarkAllOccSearchFlags()
 {
     return (Settings.MarkOccurrencesMatchCase ? SCFIND_MATCHCASE : 0) |
            ((Settings.MarkOccurrencesCurrentWord || Settings.MarkOccurrencesMatchWholeWords) ? SCFIND_WHOLEWORD : 0);
@@ -2249,7 +2247,7 @@ void EditMarkAllOccurrences(HWND hwnd, bool bForceClear)
 //
 //  EditSelectionMultiSelectAll()
 //
-void EditSelectionMultiSelectAll(void)
+void EditSelectionMultiSelectAll()
 {
     if (SciCall_GetSelText(nullptr) > 0) {
         SciCall_TargetWholeDocument();

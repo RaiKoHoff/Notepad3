@@ -29,8 +29,8 @@ bool SaveWindowPositionSettings(bool bClearSettings);
 bool SaveAllSettings(bool bForceSaveSettings);
 void CmdSaveSettingsNow();
 
-void InitIniFileSaveMutex(void);
-void CloseIniFileSaveMutex(void);
+void InitIniFileSaveMutex();
+void CloseIniFileSaveMutex();
 
 bool OpenSettingsFile(LPCSTR fctname);
 bool CloseSettingsFile(LPCSTR fctname, bool bSaveSettings);

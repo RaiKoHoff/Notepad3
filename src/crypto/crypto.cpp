@@ -27,7 +27,7 @@ see ecryption-doc.txt for details
 #define NOMINMAX 1
 #include <windows.h>
 #include <shellapi.h>
-#include <time.h>
+#include <ctime>
 
 #include "../src/Dialogs.h"
 #include "../src/Helpers.h"
@@ -91,24 +91,24 @@ void unicodeStringCpy(char *dest, WCHAR *src, int destSize)
     while ((src[sidx] != 0) && (didx < destLim))
     {
         WCHAR c = src[sidx++];
-        char clow = (char)(c & 0xff);
+        char clow = static_cast<char>(c & 0xff);
         if (clow != 0)
         {
             dest[didx++] = clow;    // ignore zeros in the low order part
         }
         if (((c & 0xff00) != 0) && (didx < destLim))		// ignore zeros in the high order part
         {
-            dest[didx++] = (char)((c >> 8) & 0xff);
+            dest[didx++] = static_cast<char>((c >> 8) & 0xff);
         }
     }
-    dest[didx++] = (char)0;
+    dest[didx++] = static_cast<char>(0);
 }
 //=============================================================================
 
 // helper function for set focus to editbox
 void SetDialogFocus(HWND hDlg, HWND hwndControl)
 {
-    PostMessage(hDlg, WM_NEXTDLGCTL, (WPARAM)hwndControl, true);
+    PostMessage(hDlg, WM_NEXTDLGCTL, reinterpret_cast<WPARAM>(hwndControl), true);
 }
 
 
@@ -120,7 +120,7 @@ void SetDialogFocus(HWND hDlg, HWND hwndControl)
 INT_PTR CALLBACK SetKeysDlgProc(HWND hDlg, UINT umsg, WPARAM wParam, LPARAM lParam) noexcept
 {
     UNREFERENCED_PARAMETER(lParam);
-    const WCHAR wDot = (WCHAR)0x25CF;
+    const auto wDot = static_cast<WCHAR>(0x25CF);
 
     switch (umsg)
     {
@@ -159,7 +159,7 @@ INT_PTR CALLBACK SetKeysDlgProc(HWND hDlg, UINT umsg, WPARAM wParam, LPARAM lPar
     return TRUE;
 
     case WM_DPICHANGED:
-        UpdateWindowLayoutForDPI(hDlg, (RECT*)lParam, (UINT)HIWORD(wParam));
+        UpdateWindowLayoutForDPI(hDlg, reinterpret_cast<RECT*>(lParam), static_cast<UINT>(HIWORD(wParam)));
         return TRUE;
 
 //#define WM_CTLCOLORMSGBOX               0x0132
@@ -175,7 +175,7 @@ INT_PTR CALLBACK SetKeysDlgProc(HWND hDlg, UINT umsg, WPARAM wParam, LPARAM lPar
 #ifdef D_NP3_WIN10_DARK_MODE
 
 CASE_WM_CTLCOLOR_SET :
-        return SetDarkModeCtlColors((HDC)wParam, UseDarkMode());
+        return SetDarkModeCtlColors(reinterpret_cast<HDC>(wParam), UseDarkMode());
         break;
 
     case WM_SETTINGCHANGE:
@@ -218,12 +218,12 @@ CASE_WM_CTLCOLOR_SET :
             }
             else
             {
-                SendDlgItemMessage(hDlg, IDC_PWD_EDIT1, EM_SETPASSWORDCHAR, (WPARAM)wDot, 0);
-                SendDlgItemMessage(hDlg, IDC_PWD_EDIT2, EM_SETPASSWORDCHAR, (WPARAM)wDot, 0);
+                SendDlgItemMessage(hDlg, IDC_PWD_EDIT1, EM_SETPASSWORDCHAR, static_cast<WPARAM>(wDot), 0);
+                SendDlgItemMessage(hDlg, IDC_PWD_EDIT2, EM_SETPASSWORDCHAR, static_cast<WPARAM>(wDot), 0);
             }
-            InvalidateRect(hDlg, NULL, TRUE);
+            InvalidateRect(hDlg, nullptr, TRUE);
         }
-        return !0;
+        return TRUE;
         break;
 
         case IDOK:
@@ -318,7 +318,7 @@ INT_PTR CALLBACK GetKeysDlgProc(HWND hDlg, UINT umsg, WPARAM wParam, LPARAM lPar
 {
     UNREFERENCED_PARAMETER(lParam);
 
-    const WCHAR wDot = (WCHAR)0x25CF;
+    const auto wDot = static_cast<WCHAR>(0x25CF);
 
     switch (umsg)
     {
@@ -352,16 +352,16 @@ INT_PTR CALLBACK GetKeysDlgProc(HWND hDlg, UINT umsg, WPARAM wParam, LPARAM lPar
         // Don't use: SetFocus( GetDlgItem( hDlg, IDC_PWD_EDIT3 ) );
         SetDialogFocus(hDlg, GetDlgItem(hDlg, IDC_PWD_EDIT3));
     }
-    return !0;
+    return TRUE;
 
     case WM_DPICHANGED:
-        UpdateWindowLayoutForDPI(hDlg, (RECT*)lParam, (UINT)HIWORD(wParam));
-        return !0;
+        UpdateWindowLayoutForDPI(hDlg, reinterpret_cast<RECT*>(lParam), static_cast<UINT>(HIWORD(wParam)));
+        return TRUE;
 
 #ifdef D_NP3_WIN10_DARK_MODE
 
 CASE_WM_CTLCOLOR_SET:
-        return SetDarkModeCtlColors((HDC)wParam, UseDarkMode());
+        return SetDarkModeCtlColors(reinterpret_cast<HDC>(wParam), UseDarkMode());
         break;
 
     case WM_SETTINGCHANGE:
@@ -403,11 +403,11 @@ CASE_WM_CTLCOLOR_SET:
             }
             else
             {
-                SendDlgItemMessage(hDlg, IDC_PWD_EDIT3, EM_SETPASSWORDCHAR, (WPARAM)wDot, 0);
+                SendDlgItemMessage(hDlg, IDC_PWD_EDIT3, EM_SETPASSWORDCHAR, static_cast<WPARAM>(wDot), 0);
             }
-            InvalidateRect(hDlg, NULL, TRUE);
+            InvalidateRect(hDlg, nullptr, TRUE);
         }
-        return !0;
+        return TRUE;
 
         case IDOK:
         {
@@ -431,7 +431,7 @@ CASE_WM_CTLCOLOR_SET:
             }
             EndDialog(hDlg, IDOK);
         }
-        return !0;
+        return TRUE;
 
         case IDCANCEL:
             EndDialog(hDlg, IDCANCEL);
@@ -447,7 +447,7 @@ CASE_WM_CTLCOLOR_SET:
 bool GetFileKey(HWND hwnd)
 {
     return (IsYesOkay(ThemedDialogBoxParam(Globals.hLngResContainer, MAKEINTRESOURCE(IDD_MUI_PASSWORDS),
-                                           GetParent(hwnd), SetKeysDlgProc, (LPARAM)hwnd)));
+                                           GetParent(hwnd), SetKeysDlgProc, reinterpret_cast<LPARAM>(hwnd))));
 }
 
 // set passphrases for file being input
@@ -455,7 +455,7 @@ bool ReadFileKey(HWND hwnd, bool master)
 {
     masterKeyAvailable = master;
     return (IsYesOkay(ThemedDialogBoxParam(Globals.hLngResContainer, MAKEINTRESOURCE(IDD_MUI_READPW),
-                                           GetParent(hwnd), GetKeysDlgProc, (LPARAM)hwnd)));
+                                           GetParent(hwnd), GetKeysDlgProc, reinterpret_cast<LPARAM>(hwnd))));
 }
 
 
@@ -467,7 +467,7 @@ bool ReadFileKey(HWND hwnd, bool master)
 int ReadAndDecryptFile(HWND hwnd, HANDLE hFile, size_t fileSize, void** result, size_t *resultlen)
 {
     HANDLE rawhandle = *result;
-    BYTE* rawdata = (BYTE*)GlobalLock(rawhandle);
+    BYTE* rawdata = static_cast<BYTE*>(GlobalLock(rawhandle));
 
     int returnFlag = DECRYPT_SUCCESS;
     bool usedEncryption = false;
@@ -477,12 +477,12 @@ int ReadAndDecryptFile(HWND hwnd, HANDLE hFile, size_t fileSize, void** result, 
     while (bRetryPassPhrase)
     {
 
-        SetFilePointer(hFile, 0L, NULL, FILE_BEGIN);
+        SetFilePointer(hFile, 0L, nullptr, FILE_BEGIN);
         returnFlag = DECRYPT_SUCCESS;
         usedEncryption = false;
         bRetryPassPhrase = false;
 
-        bool const bReadOk = ReadFileXL(hFile, (char* const)rawdata, fileSize, &bytesRead);
+        bool const bReadOk = ReadFileXL(hFile, reinterpret_cast<char* const>(rawdata), fileSize, &bytesRead);
 
         returnFlag = bReadOk ? DECRYPT_SUCCESS : DECRYPT_FREAD_FAILED;
 
@@ -491,7 +491,7 @@ int ReadAndDecryptFile(HWND hwnd, HANDLE hFile, size_t fileSize, void** result, 
         if (bReadOk && (bytesRead > (PREAMBLE_SIZE + AES_MAX_IV_SIZE)))
         {
 
-            long *ldata = (long*)rawdata;
+            long *ldata = reinterpret_cast<long*>(rawdata);
 
             if (ldata && (ldata[0] == PREAMBLE))
             {
@@ -573,7 +573,7 @@ int ReadAndDecryptFile(HWND hwnd, HANDLE hFile, size_t fileSize, void** result, 
                             }
                             else
                             {
-                                bRetryPassPhrase = IsRetryContinue(InfoBoxLng(MB_RETRYCANCEL | MB_ICONWARNING, NULL, IDS_MUI_PASS_FAILURE));
+                                bRetryPassPhrase = IsRetryContinue(InfoBoxLng(MB_RETRYCANCEL | MB_ICONWARNING, nullptr, IDS_MUI_PASS_FAILURE));
                                 if (!bRetryPassPhrase)
                                 {
                                     // enable raw encryption read
@@ -623,12 +623,12 @@ bool EncryptAndWriteFile(HWND hwnd, HANDLE hFile, BYTE *data, size_t size, size_
         DWORD PREAMBLE_written = 0;
         BYTE precodedata[AES_MAX_IV_SIZE * 2 + KEY_BYTES * 2 + PREAMBLE_SIZE] = { 0 };
         long precode_size = AES_MAX_IV_SIZE + PREAMBLE_SIZE; //precode in standard file format
-        long *PREAMBLE_data = (long *)precodedata;
+        long *PREAMBLE_data = reinterpret_cast<long *>(precodedata);
         PREAMBLE_data[0] = PREAMBLE;
         PREAMBLE_data[1] = FILEKEY_FORMAT;
 
         static int sequence = 1;  // sequence counter so each time is unique
-        srand(sequence++ ^ (unsigned int)time(NULL));
+        srand(sequence++ ^ static_cast<unsigned int>(time(nullptr)));
         {
             for (int i = 0; i < AES_MAX_IV_SIZE; i++)
             {
@@ -691,7 +691,7 @@ bool EncryptAndWriteFile(HWND hwnd, HANDLE hFile, BYTE *data, size_t size, size_
             }
 
             // write the PREAMBLE, punt if that failed
-            if (!WriteFile(hFile, precodedata, precode_size, &PREAMBLE_written, NULL))
+            if (!WriteFile(hFile, precodedata, precode_size, &PREAMBLE_written, nullptr))
             {
                 *written = PREAMBLE_written;
                 return false;
@@ -701,7 +701,7 @@ bool EncryptAndWriteFile(HWND hwnd, HANDLE hFile, BYTE *data, size_t size, size_
         {
             bool bWriteRes = false;
 
-            BYTE* encdata = (BYTE*)HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, size + PAD_SLOP);  // add slop to the end for padding
+            BYTE* encdata = static_cast<BYTE*>(HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, size + PAD_SLOP));  // add slop to the end for padding
             if (!encdata)
             {
                 return bWriteRes;
@@ -716,17 +716,17 @@ bool EncryptAndWriteFile(HWND hwnd, HANDLE hFile, BYTE *data, size_t size, size_
             enclen += AES_padEncrypt(&fileCypher, &fileEncode, data + enclen, size - enclen, encdata + enclen);
 
             size_t enclen_written = 0;
-            bWriteRes = WriteFileXL(hFile, (const char* const)encdata, enclen, &enclen_written);
+            bWriteRes = WriteFileXL(hFile, reinterpret_cast<const char* const>(encdata), enclen, &enclen_written);
 
             HeapFree(GetProcessHeap(), 0, encdata);             // clean-up
 
-            *written = (size_t)PREAMBLE_written + enclen_written;		// return the file size written
+            *written = static_cast<size_t>(PREAMBLE_written) + enclen_written;		// return the file size written
             return bWriteRes;									// and the file ok status
         }
     }
     else
     {
         // not an encrypted file, write normally
-        return WriteFileXL(hFile, (const char* const)data, size, written);
+        return WriteFileXL(hFile, reinterpret_cast<const char* const>(data), size, written);
     }
 }

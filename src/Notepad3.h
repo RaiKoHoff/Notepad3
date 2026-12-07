@@ -145,7 +145,7 @@ bool FileIO(bool fLoad, LPCWSTR path, EditFileIOStatus* status,
             FileLoadFlags fLoadFlags, FileSaveFlags fSaveFlags, bool bSetSavePoint);
 
 void CALLBACK PasteBoardTimerProc(HWND hwnd, UINT uMsg, UINT_PTR idEvent, DWORD dwTime) noexcept;
-bool          IsPasteBoardActive(void);
+bool          IsPasteBoardActive();
 void          InstallFileWatching(const bool bInstall);
 
 void AutoSaveStart(bool bReset);

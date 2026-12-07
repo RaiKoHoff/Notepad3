@@ -502,7 +502,7 @@ INT_PTR CALLBACK GotoDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) no
 
 
     case WM_GETMINMAXINFO: {
-        LPMINMAXINFO lpmmi = reinterpret_cast<LPMINMAXINFO>(lParam);
+        auto lpmmi = reinterpret_cast<LPMINMAXINFO>(lParam);
         lpmmi->ptMinTrackSize.x = mmiPtMinX;
         lpmmi->ptMinTrackSize.y = mmiPtMaxY;
         lpmmi->ptMaxTrackSize.y = mmiPtMaxY;
@@ -631,7 +631,7 @@ INT_PTR CALLBACK AboutDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) n
 
 
     case WM_NOTIFY: {
-        LPNMHDR pnmhdr = reinterpret_cast<LPNMHDR>(lParam);
+        auto pnmhdr = reinterpret_cast<LPNMHDR>(lParam);
         switch (pnmhdr->code) {
 
         case NM_CLICK:
@@ -1840,7 +1840,7 @@ INT_PTR CALLBACK CopyMoveDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam
     return TRUE;
 
     case WM_GETMINMAXINFO: {
-        LPMINMAXINFO lpmmi = reinterpret_cast<LPMINMAXINFO>(lParam);
+        auto lpmmi = reinterpret_cast<LPMINMAXINFO>(lParam);
         lpmmi->ptMinTrackSize.x = mmiPtMinX;
         lpmmi->ptMinTrackSize.y = mmiPtMaxY;
         lpmmi->ptMaxTrackSize.y = mmiPtMaxY;
@@ -2123,7 +2123,7 @@ INT_PTR CALLBACK OpenWithDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam
     return TRUE;
 
     case WM_GETMINMAXINFO: {
-        LPMINMAXINFO lpmmi = reinterpret_cast<LPMINMAXINFO>(lParam);
+        auto lpmmi = reinterpret_cast<LPMINMAXINFO>(lParam);
         lpmmi->ptMinTrackSize.x = mmiPtMinX;
         lpmmi->ptMinTrackSize.y = mmiPtMaxY;
         //lpmmi->ptMaxTrackSize.y = mmiPtMaxY;
@@ -2132,7 +2132,7 @@ INT_PTR CALLBACK OpenWithDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam
 
 
     case WM_NOTIFY: {
-        LPNMHDR pnmh = reinterpret_cast<LPNMHDR>(lParam);
+        auto pnmh = reinterpret_cast<LPNMHDR>(lParam);
 
         if (pnmh->idFrom == IDC_OPENWITHDIR) {
             switch(pnmh->code) {
@@ -2178,7 +2178,7 @@ INT_PTR CALLBACK OpenWithDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam
 
 
         case IDOK: {
-            LPDLITEM lpdli = reinterpret_cast<LPDLITEM>(GetWindowLongPtr(hwnd,DWLP_USER));
+            auto lpdli = reinterpret_cast<LPDLITEM>(GetWindowLongPtr(hwnd,DWLP_USER));
             lpdli->mask = DLI_FILENAME | DLI_TYPE;
             lpdli->ntype = DLE_NONE;
             DirList_GetItem(GetDlgItem(hwnd,IDC_OPENWITHDIR),(-1),lpdli);
@@ -2958,7 +2958,7 @@ DWORD MsgBoxLastError(LPCWSTR lpszMessage, DWORD dwErrID)
         // Display the error message and exit the process
         size_t const len = wcslen(static_cast<LPCWSTR>(lpMsgBuf)) + wcslen(lpszMessage) + 80;
 
-        LPWSTR lpDisplayBuf = static_cast<LPWSTR>(LocalAlloc(LPTR, len * sizeof(WCHAR)));
+        auto lpDisplayBuf = static_cast<LPWSTR>(LocalAlloc(LPTR, len * sizeof(WCHAR)));
 
         if (lpDisplayBuf) {
             StringCchPrintf(lpDisplayBuf, len, L"Error: '%s' failed with error id %d:\n%s.\n",

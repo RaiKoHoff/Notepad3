@@ -1258,7 +1258,7 @@ inline bool Sci_IsPosValid(const DocPos pos)
 // Read-and-clear SC_STATUS_WARN_REGEX from Scintilla's status field.
 // Set by Editor::FindText/SearchInTarget when the regex engine throws
 // RegexError. Clearing on consume keeps the field clean for the next call.
-inline bool Sci_ConsumeRegexWarnStatus(void)
+inline bool Sci_ConsumeRegexWarnStatus()
 {
     if (SciCall_GetStatus() == SC_STATUS_WARN_REGEX) {
         SciCall_SetStatus(SC_STATUS_OK);
@@ -1269,7 +1269,7 @@ inline bool Sci_ConsumeRegexWarnStatus(void)
 // ----------------------------------------------------------------------------
 
 // Failures such as SC_STATUS_BADALLOC stay set until SCI_SETSTATUS(SC_STATUS_OK).
-inline bool Sci_IsStatusFailure(void)
+inline bool Sci_IsStatusFailure()
 {
     int const status = SciCall_GetStatus();
     return (status > SC_STATUS_OK) && (status < SC_STATUS_WARN_START);

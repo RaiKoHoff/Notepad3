@@ -23,17 +23,17 @@ struct FindReplaceDlgRestore {
     bool bReplace;
 };
 
-void FindReplaceInit(void);
-void FindReplaceRelease(void);
-bool IsFindPatternEmpty(void);
-LPCWSTR GetFindPattern(void);
+void FindReplaceInit();
+void FindReplaceRelease();
+bool IsFindPatternEmpty();
+LPCWSTR GetFindPattern();
 void SetFindPattern(LPCWSTR wchFindPattern);
-size_t LengthOfFindPattern(void);
+size_t LengthOfFindPattern();
 void ReleaseEFR(LPEDITFINDREPLACE efr);
 
 // Returns shared mutable data, or NULL if preparation fails.
-LPEDITFINDREPLACE FindReplacePrepare(void);
-LPEDITFINDREPLACE FindReplaceUseSelection(void);
+LPEDITFINDREPLACE FindReplacePrepare();
+LPEDITFINDREPLACE FindReplaceUseSelection();
 void FindReplaceShowDialog(bool bReplace);
 bool FindReplaceCaptureDialog(FindReplaceDlgRestore* pRestore);
 void FindReplaceRestoreDialog(const FindReplaceDlgRestore* pRestore);
@@ -49,7 +49,7 @@ DocPos EditFindInTarget(LPCWSTR wchFind, int sFlags, DocPos* begin, DocPos* end,
 
 void EditMarkAllOccurrences(HWND hwnd, bool bForceClear);
 void EditClearAllOccurrenceMarkers(HWND hwnd);
-void EditSelectionMultiSelectAll(void);
+void EditSelectionMultiSelectAll();
 void EditSelectionMultiSelectAllEx(HWND hwnd, CLPCEDITFINDREPLACE edFndRpl);
 
 

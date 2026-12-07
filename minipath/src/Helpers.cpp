@@ -98,7 +98,7 @@ int LoadLngStringA(UINT uID, LPSTR lpBuffer, int nBufferMax)
 //
 int FormatLngStringW(LPWSTR lpOutput, int nOutput, UINT uIdFormat, ...)
 {
-    WCHAR* pBuffer = static_cast<WCHAR*>(LocalAlloc(LPTR, sizeof(WCHAR)*nOutput));
+    auto* pBuffer = static_cast<WCHAR*>(LocalAlloc(LPTR, sizeof(WCHAR)*nOutput));
     if (pBuffer) {
         if (LoadLngStringW(uIdFormat, pBuffer, nOutput)) {
             va_list args;
@@ -264,7 +264,7 @@ BOOL BitmapMergeAlpha(HBITMAP hbmp,COLORREF crDest)
         if (bmp.bmBitsPixel == 32) {
 
             int x,y;
-            RGBQUAD *prgba = static_cast<RGBQUAD *>(bmp.bmBits);
+            auto *prgba = static_cast<RGBQUAD *>(bmp.bmBits);
 
             for (y = 0; y < bmp.bmHeight; y++) {
                 for (x = 0; x < bmp.bmWidth; x++) {
@@ -296,7 +296,7 @@ BOOL BitmapAlphaBlend(HBITMAP hbmp,COLORREF crDest,BYTE alpha)
         if (bmp.bmBitsPixel == 32) {
 
             int x,y;
-            RGBQUAD *prgba = static_cast<RGBQUAD *>(bmp.bmBits);
+            auto *prgba = static_cast<RGBQUAD *>(bmp.bmBits);
 
             for (y = 0; y < bmp.bmHeight; y++) {
                 for (x = 0; x < bmp.bmWidth; x++) {
@@ -326,7 +326,7 @@ BOOL BitmapGrayScale(HBITMAP hbmp)
         if (bmp.bmBitsPixel == 32) {
 
             int x,y;
-            RGBQUAD *prgba = static_cast<RGBQUAD *>(bmp.bmBits);
+            auto *prgba = static_cast<RGBQUAD *>(bmp.bmBits);
 
             for (y = 0; y < bmp.bmHeight; y++) {
                 for (x = 0; x < bmp.bmWidth; x++) {
@@ -435,7 +435,7 @@ void MakeBitmapButton(HWND hwnd, int nCtlId, HINSTANCE hInstance, WORD uBmpId)
     HWND hwndCtl = GetDlgItem(hwnd,nCtlId);
     BITMAP bmp;
     BUTTON_IMAGELIST bi;
-    HBITMAP hBmp = static_cast<HBITMAP>(LoadImage(hInstance,MAKEINTRESOURCE(uBmpId),IMAGE_BITMAP,0,0,LR_CREATEDIBSECTION));
+    auto hBmp = static_cast<HBITMAP>(LoadImage(hInstance,MAKEINTRESOURCE(uBmpId),IMAGE_BITMAP,0,0,LR_CREATEDIBSECTION));
     GetObject(hBmp,sizeof(BITMAP),&bmp);
     bi.himl = ImageList_Create(bmp.bmWidth,bmp.bmHeight,ILC_COLOR32|ILC_MASK,1,0);
     ImageList_AddMasked(bi.himl,hBmp,CLR_DEFAULT);
@@ -513,7 +513,7 @@ int Toolbar_GetButtons(HWND hwnd,int cmdBase,LPWSTR lpszButtons,int cchButtons)
 
 int Toolbar_SetButtons(HWND hwnd,int cmdBase,LPCWSTR lpszButtons,void* buttons,int ctbb)
 {
-    LPCTBBUTTON const ptbb = static_cast<LPCTBBUTTON>(buttons);
+    auto const ptbb = static_cast<LPCTBBUTTON>(buttons);
     WCHAR tchButtons[512];
     int i,c;
     int iCmd;
@@ -1170,7 +1170,7 @@ HDROP CreateDropHandle(LPCWSTR lpFileName)
                                 sizeof(DROPFILES) + sizeof(WCHAR) * (wcslen(lpFileName) + 2));
 
     if (hDrop) {
-        LPDROPFILES lpdf = static_cast<LPDROPFILES>(GlobalLock(hDrop));
+        auto lpdf = static_cast<LPDROPFILES>(GlobalLock(hDrop));
         if (lpdf) {
             lpdf->pFiles = sizeof(DROPFILES);
             lpdf->pt.x = 0;
@@ -1444,7 +1444,7 @@ void History_UpdateToolbar(PHISTORY ph,HWND hwnd,int cmdBack,int cmdForward)
 LPMRULIST MRU_Create(LPCWSTR pszRegKey,int iFlags,int iSize)
 {
 
-    LPMRULIST pmru = static_cast<LPMRULIST>(LocalAlloc(LPTR,sizeof(MRULIST)));
+    auto pmru = static_cast<LPMRULIST>(LocalAlloc(LPTR,sizeof(MRULIST)));
     if (pmru) {
         ZeroMemory(pmru, sizeof(MRULIST));
         (void)StringCchCopy(pmru->szRegKey, COUNTOF(pmru->szRegKey), pszRegKey);
@@ -1803,7 +1803,7 @@ DLGTEMPLATE* LoadThemedDialogTemplate(LPCTSTR lpDialogTemplateID, HINSTANCE hIns
         return nullptr;
     }
 
-    size_t const dwTemplateSize = static_cast<size_t>(SizeofResource(hInstance,hRsrc));
+    auto const dwTemplateSize = static_cast<size_t>(SizeofResource(hInstance,hRsrc));
     DLGTEMPLATE* const pTemplate = dwTemplateSize ? static_cast<DLGTEMPLATE*>(LocalAlloc(LPTR, dwTemplateSize + LF_FACESIZE * 2)) : nullptr;
 
     if (!pTemplate) {

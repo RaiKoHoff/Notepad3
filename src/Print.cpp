@@ -474,7 +474,7 @@ static UINT_PTR CALLBACK _LPSetupHookProc(HWND hwnd, UINT uiMsg, WPARAM wParam, 
     switch (uiMsg) {
     case WM_INITDIALOG: {
         WCHAR tch[512];
-        WCHAR *p1, *p2;
+        WCHAR *p1 = nullptr, *p2 = nullptr;
 
         SetDialogIconNP3(hwnd);
         InitWindowCommon(hwnd, true);

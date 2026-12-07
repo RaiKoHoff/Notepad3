@@ -19,13 +19,12 @@
 #include <shlobj.h>
 #include <shellapi.h>
 #include <propkey.h>
-#include <ctype.h>
+#include <cctype>
 #include <intrin.h>
-#include <wchar.h>
+#include <cwchar>
 
 #include <algorithm>
 #include <new>
-#include <stdexcept>
 #include <string>
 
 
@@ -59,7 +58,7 @@ static void _DiagnosticVLog(const wchar_t *fmt, va_list args)
 
 void DiagLog(const wchar_t *fmt, ...)
 {
-    va_list va;
+    va_list va = nullptr;
     va_start(va, fmt);
     _DiagnosticVLog(fmt, va);
     va_end(va);
@@ -68,7 +67,7 @@ void DiagLog(const wchar_t *fmt, ...)
 #if (defined(_DEBUG) || defined(DEBUG)) && !defined(NDEBUG)
 void DbgLog(const wchar_t *fmt, ...)
 {
-    va_list va;
+    va_list va = nullptr;
     va_start(va, fmt);
     _DiagnosticVLog(fmt, va);
     va_end(va);
@@ -195,7 +194,7 @@ bool SetClipboardText(HWND hwnd, LPCWSTR pszTextW, size_t cchTextW)
     bool ok = false;
     HANDLE const hData = GlobalAlloc(GMEM_MOVEABLE | GMEM_ZEROINIT, (cchTextW + 1) * sizeof(WCHAR));
     if (hData) {
-        WCHAR* const pszNew = static_cast<WCHAR*>(GlobalLock(hData));
+        auto* const pszNew = static_cast<WCHAR*>(GlobalLock(hData));
         if (pszNew) {
             StringCchCopy(pszNew, cchTextW + 1, pszTextW);
             GlobalUnlock(hData);
@@ -478,7 +477,7 @@ bool IsUserInAdminGroup()
         DWORD cbSize = 0;
 
         // Determine token type: limited, elevated, or default.
-        TOKEN_ELEVATION_TYPE elevType;
+        TOKEN_ELEVATION_TYPE elevType = TokenElevationTypeDefault;
         if (!GetTokenInformation(hToken, TokenElevationType, &elevType, sizeof(elevType), &cbSize)) {
             Globals.dwLastError = GetLastError();
             pLastErrMsg = L"GetTokenInformation()";
@@ -671,7 +670,7 @@ bool BitmapMergeAlpha(HBITMAP hbmp,COLORREF crDest)
     BITMAP bmp;
     if (GetObject(hbmp,sizeof(BITMAP),&bmp)) {
         if (bmp.bmBitsPixel == 32) {
-            RGBQUAD *prgba = static_cast<RGBQUAD*>(bmp.bmBits);
+            auto *prgba = static_cast<RGBQUAD*>(bmp.bmBits);
             if (prgba) {
                 for (int y = 0; y < bmp.bmHeight; y++) {
                     for (int x = 0; x < bmp.bmWidth; x++) {
@@ -701,7 +700,7 @@ bool BitmapAlphaBlend(HBITMAP hbmp,COLORREF crDest,BYTE alpha)
     BITMAP bmp;
     if (GetObject(hbmp,sizeof(BITMAP),&bmp)) {
         if (bmp.bmBitsPixel == 32) {
-            RGBQUAD *prgba = static_cast<RGBQUAD*>(bmp.bmBits);
+            auto *prgba = static_cast<RGBQUAD*>(bmp.bmBits);
             if (prgba) {
                 for (int y = 0; y < bmp.bmHeight; y++) {
                     for (int x = 0; x < bmp.bmWidth; x++) {
@@ -729,7 +728,7 @@ bool BitmapGrayScale(HBITMAP hbmp)
     BITMAP bmp;
     if (GetObject(hbmp,sizeof(BITMAP),&bmp)) {
         if (bmp.bmBitsPixel == 32) {
-            RGBQUAD *prgba = static_cast<RGBQUAD*>(bmp.bmBits);
+            auto *prgba = static_cast<RGBQUAD*>(bmp.bmBits);
             if (prgba) {
                 for (int y = 0; y < bmp.bmHeight; y++) {
                     for (int x = 0; x < bmp.bmWidth; x++) {
@@ -1036,7 +1035,7 @@ bool StrTrimUTF8(LPSTR psz, LPCSTR pszTrimChars)
     }
     *end = '\0';
 
-    size_t const newLen = static_cast<size_t>(end - start);
+    auto const newLen = static_cast<size_t>(end - start);
     if (start != psz) {
         MoveMemory(psz, start, newLen + 1);
     }
@@ -1069,8 +1068,8 @@ char* StrStrIA_UTF8(const char* pszSource, const char* pszSub)
         const char* a = s;
         const char* b = pszSub;
         while (*a && *b) {
-            unsigned char ca = static_cast<unsigned char>(*a);
-            unsigned char cb = static_cast<unsigned char>(*b);
+            auto ca = static_cast<unsigned char>(*a);
+            auto cb = static_cast<unsigned char>(*b);
             if ((ca >= 'A') && (ca <= 'Z')) { ca += 32; }
             if ((cb >= 'A') && (cb <= 'Z')) { cb += 32; }
             if (ca != cb) { break; }
@@ -1172,7 +1171,7 @@ bool ExtractFirstArgument(LPCWSTR lpArgs, LPWSTR lpArg1, LPWSTR lpArg2, int len)
         bQuoted = true;
     }
 
-    LPWSTR psz;
+    LPWSTR psz = nullptr;
     if (bQuoted) {
         psz = StrChr(lpArg1, L'\"');
         // skip esc'd quotes
@@ -1816,7 +1815,7 @@ size_t UnSlashA(LPSTR pchInOut, UINT cpEdit)
                 char ch[8];
                 char* pch = ch;
                 WCHAR val[2] = L"";
-                int hex;
+                int hex = 0;
                 val[0] = 0;
                 hex = GetHexDigitA(*(s + 1));
                 if (hex >= 0) {
@@ -1907,7 +1906,7 @@ size_t UnSlashW(LPWSTR pchInOut, UINT cpEdit)
                 char ch[8];
                 char* pch = ch;
                 WCHAR val[2] = { L'\0' };
-                int hex;
+                int hex = 0;
                 val[0] = L'\0';
                 hex = GetHexDigitW(*(s + 1));
                 if (hex >= 0) {
@@ -2150,7 +2149,7 @@ void TransformMetaChars(char* pszInput, size_t cch, bool bRegEx, int iEOLMode)
 int Hex2Char(char* ch, int cnt)
 {
     int cch = 0;
-    WCHAR* const wch = static_cast<WCHAR*>(AllocMem(cnt * sizeof(WCHAR), HEAP_ZERO_MEMORY));
+    auto* const wch = static_cast<WCHAR*>(AllocMem(cnt * sizeof(WCHAR), HEAP_ZERO_MEMORY));
     if (wch) {
         int ci  = 0;
         char* p = ch;
@@ -2421,7 +2420,7 @@ size_t ReadVectorFromString(LPCWSTR wchStrg, int iVector[], size_t iCount, int i
     size_t n = 0;
     p = wchTmpBuff;
     while (*p) {
-        int iValue;
+        int iValue = 0;
         if (n < iCount) {
             //if (swscanf_s(p, L"%i", &iValue) == 1) {
             if (StrToIntEx(p, STIF_DEFAULT, &iValue)) {

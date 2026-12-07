@@ -133,12 +133,11 @@
 #define VC_EXTRALEAN 1
 #define WIN32_LEAN_AND_MEAN 1
 #include <windows.h>
-#include <assert.h>
-#include <wchar.h>
-#include <ctype.h>
-#include <limits.h>
+#include <cassert>
+#include <cwchar>
+#include <cctype>
+#include <climits>
 #include <processenv.h>
-#include <stdbool.h>
 #include <strsafe.h>
 #include <fileapi.h>
 
@@ -288,7 +287,7 @@ static std::wstring_view _PathTrimView(std::wstring_view text, wchar_t ch)
 static void _PathTrimText(std::wstring& text, wchar_t ch)
 {
     std::wstring_view const trimmed = _PathTrimView(text, ch);
-    size_t const leading = static_cast<size_t>(trimmed.data() - text.data());
+    auto const leading = static_cast<size_t>(trimmed.data() - text.data());
     text.erase(leading + trimmed.size());
     text.erase(0, leading);
 }
@@ -468,14 +467,13 @@ void Path_UnExpandEnvStringsText(std::wstring& path)
         L"windir",
         L"OneDrive"
     };
-    size_t const env_var_cnt = COUNTOF(env_var_list);
     wchar_t      var_strg[64] = { L'\0' };
 
-    for (size_t i = 0; i < env_var_cnt; ++i) {
-        DWORD const len = GetEnvironmentVariableW(env_var_list[i], nullptr, 0);
+    for (LPCWSTR const name : env_var_list) {
+        DWORD const len = GetEnvironmentVariableW(name, nullptr, 0);
         if (len > 0) {
             std::wstring buf(len, L'\0');
-            DWORD const copied = GetEnvironmentVariableW(env_var_list[i], buf.data(), len);
+            DWORD const copied = GetEnvironmentVariableW(name, buf.data(), len);
             if (!copied || copied >= len) {
                 continue;
             }
@@ -484,7 +482,7 @@ void Path_UnExpandEnvStringsText(std::wstring& path)
                 (path.size() == copied || _PathIsSeparator(path[copied]) || _PathIsSeparator(buf[copied - 1])) &&
                 _PathTextEqualOrdinal(path.c_str(), buf.c_str(), copied);
             if (matches) {
-                StringCchPrintfW(var_strg, COUNTOF(var_strg), L"%%%s%%", env_var_list[i]);
+                StringCchPrintfW(var_strg, COUNTOF(var_strg), L"%%%s%%", name);
                 std::wstring result(var_strg);
                 result.append(path, copied, std::wstring::npos);
                 path.swap(result);
@@ -512,7 +510,7 @@ static void _PathCanonicalizeBuffer(LPWSTR const path)
     size_t const rootLen = (rootEnd != path + cch - 1) ? static_cast<size_t>(rootEnd - path) : 0;
 
     // Move back to the beginning of the string
-    size_t i, j, k;
+    size_t i = 0, j = 0, k = 0;
     i = j = k = (start - path);
 
     // Skip UNC Path
@@ -1400,7 +1398,7 @@ HRESULT Path_CreateDirectoryExPath(LPCWSTR path)
     if (!ec) { // the directory existed
         return HRESULT_FROM_WIN32(ERROR_ALREADY_EXISTS);
     }
-    DWORD const error = static_cast<DWORD>(ec.value());
+    auto const error = static_cast<DWORD>(ec.value());
     if (error == ERROR_ALREADY_EXISTS || error == ERROR_FILE_EXISTS) {
         // also reported for a file at or above the path: only a directory is "already exists"
         return HRESULT_FROM_WIN32(IsExistingDirectory(Path_GetFileAttributesPath(path)) ? ERROR_ALREADY_EXISTS : ERROR_FILE_EXISTS);

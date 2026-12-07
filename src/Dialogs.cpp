@@ -22,11 +22,9 @@
 #include <commdlg.h>
 #include <shlobj.h>
 
-#include <assert.h>
-#include <string.h>
+#include <cassert>
+#include <cstring>
 
-#include <new>
-#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -142,7 +140,7 @@ static INT_PTR CALLBACK _InfoBoxLngDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, 
     switch (umsg) {
     case WM_INITDIALOG: {
         SetWindowLongPtr(hwnd, DWLP_USER, static_cast<LONG_PTR>(lParam));
-        LPINFOBOXLNG const lpMsgBox = reinterpret_cast<LPINFOBOXLNG>(lParam);
+        auto const lpMsgBox = reinterpret_cast<LPINFOBOXLNG>(lParam);
 
         SetDialogIconNP3(hwnd);
         InitWindowCommon(hwnd, true);
@@ -223,11 +221,11 @@ static INT_PTR CALLBACK _InfoBoxLngDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, 
             int const maxTextWidth = origTextWidth + max_i(0, maxDlgWidth - origDlgWidth);
 
             HDC hdc = GetDC(hWndText);
-            HFONT hFont = reinterpret_cast<HFONT>(SendMessage(hWndText, WM_GETFONT, 0, 0));
-            HFONT hOldFont = static_cast<HFONT>(SelectObject(hdc, hFont));
+            auto hFont = reinterpret_cast<HFONT>(SendMessage(hWndText, WM_GETFONT, 0, 0));
+            auto hOldFont = static_cast<HFONT>(SelectObject(hdc, hFont));
 
             // Font line height — used by the descender floor, growStep, and safety margin.
-            int lineHeight;
+            int lineHeight = 0;
             {
                 RECT rcLh = { 0, 0, 0, 0 };
                 DrawText(hdc, L"Mg", -1, &rcLh, DT_CALCRECT | DT_NOPREFIX | DT_SINGLELINE);
@@ -237,7 +235,7 @@ static INT_PTR CALLBACK _InfoBoxLngDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, 
             // naturalWidth: widest authored line. No DT_SINGLELINE (would collapse \n into one
             // huge synthetic line) and no DT_WORDBREAK — only \n acts as a break here, so
             // .right is the longest unbroken line in the source text.
-            int naturalWidth;
+            int naturalWidth = 0;
             {
                 RECT rcNat = { 0, 0, 0, 0 };
                 DrawText(hdc, lpMsgBox->lpstrMessage, -1, &rcNat,
@@ -247,7 +245,7 @@ static INT_PTR CALLBACK _InfoBoxLngDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, 
 
             // Wrapped baseline at template width (DT_WORDBREAK respects \n AND wraps long lines).
             int targetWidth = origTextWidth;
-            int targetHeight;
+            int targetHeight = 0;
             {
                 RECT rcCalc = { 0, 0, targetWidth, 0 };
                 DrawText(hdc, lpMsgBox->lpstrMessage, -1, &rcCalc,
@@ -467,7 +465,7 @@ CASE_WM_CTLCOLOR_SET:
 
 
     case WM_COMMAND: {
-        LPINFOBOXLNG const lpMsgBox = reinterpret_cast<LPINFOBOXLNG>(GetWindowLongPtr(hwnd, DWLP_USER));
+        auto const lpMsgBox = reinterpret_cast<LPINFOBOXLNG>(GetWindowLongPtr(hwnd, DWLP_USER));
         switch (LOWORD(wParam)) {
         // Persistable button set (WRITE side) — must agree with InfoBoxLng() READ switch and IDC_INFOBOXCHECK ENABLE list
         // divergence yields "saved but never replayed" answers.
@@ -562,7 +560,7 @@ LONG InfoBoxLng(UINT uType, LPCWSTR lpstrSetting, UINT uidMsg, ...)
     // Use va_list (not the &uidMsg+1 stack-walk hack): on Windows ARM64 the first 8
     // varargs are in registers X0–X7, not at &uidMsg+1, so the old code read garbage and
     // typically fell through to the no-args branch — leaving literal "%s" in the message.
-    va_list args;
+    va_list args = nullptr;
     va_start(args, uidMsg);
     StringCchVPrintfW(msgBox.lpstrMessage, COUNTOF(wchMessage), wchMessage, args);
     va_end(args);
@@ -688,7 +686,7 @@ DWORD InfoBoxLastError(LPCWSTR lpszMessage, DWORD dwErrID)
 
     if (lpMsgBuf) {
         size_t const len = StringCchLen(static_cast<LPCWSTR>(lpMsgBuf), 0) + StringCchLen(lpszMessage, 0) + 160;
-        LPWSTR const lpDisplayBuf = static_cast<LPWSTR>(AllocMem(len * sizeof(WCHAR), HEAP_ZERO_MEMORY));
+        auto const lpDisplayBuf = static_cast<LPWSTR>(AllocMem(len * sizeof(WCHAR), HEAP_ZERO_MEMORY));
 
         if (lpDisplayBuf) {
             WCHAR msgFormat[128] = { L'\0' };
@@ -937,7 +935,7 @@ static INT_PTR CALLBACK _HelpDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM
     switch (umsg) {
     case WM_INITDIALOG: {
         SetWindowLongPtr(hwnd, DWLP_USER, static_cast<LONG_PTR>(lParam));
-        LPHELPDLG_PARAM const p = reinterpret_cast<LPHELPDLG_PARAM>(lParam);
+        auto const p = reinterpret_cast<LPHELPDLG_PARAM>(lParam);
 
         SetDialogIconNP3(hwnd);
         InitWindowCommon(hwnd, true);
@@ -1102,7 +1100,7 @@ static DWORD CALLBACK _LoadRtfCallback(
     LONG FAR* pcb        // (out) number of bytes transfered
 ) noexcept
 {
-    LPSTR* pstr = reinterpret_cast<LPSTR*>(dwCookie);
+    auto* pstr = reinterpret_cast<LPSTR*>(dwCookie);
     LONG const len = static_cast<LONG>(StringCchLenA(*pstr,0));
 
     if (len < cb) {
@@ -1212,7 +1210,7 @@ INT_PTR CALLBACK AboutDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam
 
         CenterDlgInParent(hwnd, false);
 
-        HFONT const hFont = reinterpret_cast<HFONT>(SendDlgItemMessage(hwnd, IDC_SCI_VERSION, WM_GETFONT, 0, 0));
+        auto const hFont = reinterpret_cast<HFONT>(SendDlgItemMessage(hwnd, IDC_SCI_VERSION, WM_GETFONT, 0, 0));
         if (hFont) {
             LOGFONT lf = { 0 };
             GetObject(hFont, sizeof(LOGFONT), &lf);
@@ -1244,7 +1242,7 @@ INT_PTR CALLBACK AboutDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam
 
         int const width  = ScaleIntByDPI(136, dpi);
         int const height = ScaleIntByDPI(41, dpi);
-        HBITMAP   hBmp   = static_cast<HBITMAP>(LoadImage(Globals.hInstance, MAKEINTRESOURCE(IDR_RIZBITMAP), IMAGE_BITMAP, 0, 0, LR_CREATEDIBSECTION));
+        auto   hBmp   = static_cast<HBITMAP>(LoadImage(Globals.hInstance, MAKEINTRESOURCE(IDR_RIZBITMAP), IMAGE_BITMAP, 0, 0, LR_CREATEDIBSECTION));
         SetBitmapControlResample(hwnd, IDC_RIZONEBMP, hBmp, width, height);
     }
     break;
@@ -1279,10 +1277,10 @@ INT_PTR CALLBACK AboutDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam
 
         int const width  = ScaleIntByDPI(136, dpi);
         int const height = ScaleIntByDPI(41, dpi);
-        HBITMAP   hBmp   = static_cast<HBITMAP>(LoadImage(Globals.hInstance, MAKEINTRESOURCE(IDR_RIZBITMAP), IMAGE_BITMAP, 0, 0, LR_CREATEDIBSECTION));
+        auto   hBmp   = static_cast<HBITMAP>(LoadImage(Globals.hInstance, MAKEINTRESOURCE(IDR_RIZBITMAP), IMAGE_BITMAP, 0, 0, LR_CREATEDIBSECTION));
         SetBitmapControlResample(hwnd, IDC_RIZONEBMP, hBmp, width, height);
 
-        HFONT const hFont = reinterpret_cast<HFONT>(SendDlgItemMessage(hwnd, IDC_SCI_VERSION, WM_GETFONT, 0, 0));
+        auto const hFont = reinterpret_cast<HFONT>(SendDlgItemMessage(hwnd, IDC_SCI_VERSION, WM_GETFONT, 0, 0));
         if (hFont) {
             LOGFONT lf = { 0 };
             GetObject(hFont, sizeof(LOGFONT), &lf);
@@ -1370,7 +1368,7 @@ CASE_WM_CTLCOLOR_SET:
 
 
     case WM_NOTIFY: {
-        LPNMHDR pnmhdr = reinterpret_cast<LPNMHDR>(lParam);
+        auto pnmhdr = reinterpret_cast<LPNMHDR>(lParam);
         switch (pnmhdr->code) {
         case NM_CLICK:
         case NM_RETURN: {
@@ -1386,7 +1384,7 @@ CASE_WM_CTLCOLOR_SET:
         break;
 
         case EN_LINK: { // hyperlink from RichEdit Ctrl
-            ENLINK* penLink = reinterpret_cast<ENLINK *>(lParam);
+            auto* penLink = reinterpret_cast<ENLINK *>(lParam);
             if (penLink->msg == WM_LBUTTONDOWN) {
                 WCHAR hLink[256] = { L'\0' };
                 TEXTRANGE txtRng = {};
@@ -1904,7 +1902,7 @@ CASE_WM_CTLCOLOR_SET:
 
 
     case WM_NOTIFY: {
-        LPNMHDR pnmh = reinterpret_cast<LPNMHDR>(lParam);
+        auto pnmh = reinterpret_cast<LPNMHDR>(lParam);
 
         if (pnmh->idFrom == IDC_OPENWITHDIR) {
             switch(pnmh->code) {
@@ -1954,7 +1952,7 @@ CASE_WM_CTLCOLOR_SET:
         break;
 
         case IDOK: {
-            LPDLITEM lpdli = reinterpret_cast<LPDLITEM>(GetWindowLongPtr(hwnd,DWLP_USER));
+            auto lpdli = reinterpret_cast<LPDLITEM>(GetWindowLongPtr(hwnd,DWLP_USER));
             lpdli->mask = DLI_FILENAME | DLI_TYPE;
             lpdli->ntype = DLE_NONE;
             DirList_GetItem(hwndLV, (-1), lpdli);
@@ -2149,7 +2147,7 @@ CASE_WM_CTLCOLOR_SET:
 
 
     case WM_NOTIFY: {
-        LPNMHDR pnmh = reinterpret_cast<LPNMHDR>(lParam);
+        auto pnmh = reinterpret_cast<LPNMHDR>(lParam);
 
         if (pnmh->idFrom == IDC_FAVORITESDIR) {
             switch(pnmh->code) {
@@ -2199,7 +2197,7 @@ CASE_WM_CTLCOLOR_SET:
         break;
 
         case IDOK: {
-            LPDLITEM lpdli = reinterpret_cast<LPDLITEM>(GetWindowLongPtr(hwnd,DWLP_USER));
+            auto lpdli = reinterpret_cast<LPDLITEM>(GetWindowLongPtr(hwnd,DWLP_USER));
             lpdli->mask = DLI_FILENAME | DLI_TYPE;
             lpdli->ntype = DLE_NONE;
             DirList_GetItem(hwndLV,(-1),lpdli);
@@ -2275,7 +2273,7 @@ static INT_PTR CALLBACK AddToFavDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, LPA
 
         ResizeDlg_InitX(hwnd, Settings.AddToFavDlgSizeX, IDC_RESIZEGRIP);
 
-        LPCWSTR wchNamePth = reinterpret_cast<LPCWSTR>(GetWindowLongPtr(hwnd, DWLP_USER));
+        auto wchNamePth = reinterpret_cast<LPCWSTR>(GetWindowLongPtr(hwnd, DWLP_USER));
 
         SendDlgItemMessage(hwnd, IDC_ADDFAV_FILES, EM_LIMITTEXT, INTERNET_MAX_URL_LENGTH, 0); // max
         SetDlgItemTextW(hwnd, IDC_ADDFAV_FILES, wchNamePth);
@@ -2357,7 +2355,7 @@ CASE_WM_CTLCOLOR_SET:
             break;
 
         case IDOK: {
-            LPWSTR wchNamePth = reinterpret_cast<LPWSTR>(GetWindowLongPtr(hwnd, DWLP_USER));
+            auto wchNamePth = reinterpret_cast<LPWSTR>(GetWindowLongPtr(hwnd, DWLP_USER));
             GetDlgItemText(hwnd, IDC_ADDFAV_FILES, wchNamePth, INTERNET_MAX_URL_LENGTH);
             EndDialog(hwnd, IDOK);
         }
@@ -2420,7 +2418,7 @@ static void FileMRULookupIcon(void* input, bool noFadeHidden, LVITEMW* result)
     bool const unc = Path_IsValidUNCPath(path);
     SHFILEINFO info = {};
     UINT flags = SHGFI_SMALLICON | SHGFI_SYSICONINDEX;
-    DWORD_PTR imageList;
+    DWORD_PTR imageList = 0;
     if (unc || !IsExistingFile(Path_GetFileAttributesPath(path))) {
         flags |= SHGFI_USEFILEATTRIBUTES;
         imageList = SHGetFileInfoW(Path_FindFileNamePath(path), FILE_ATTRIBUTE_NORMAL, &info, sizeof(info), flags);
@@ -3683,7 +3681,7 @@ static INT_PTR CALLBACK LongLineSettingsDlgProc(HWND hwnd, UINT umsg, WPARAM wPa
         }
 #endif
 
-        LPWSTR pszColumnList = reinterpret_cast<LPWSTR>(lParam);
+        auto pszColumnList = reinterpret_cast<LPWSTR>(lParam);
         SetDlgItemText(hwnd, IDC_MULTIEDGELINE, pszColumnList);
         SendDlgItemMessage(hwnd, IDC_MULTIEDGELINE, EM_LIMITTEXT, MIDSZ_BUFFER, 0);
 
@@ -3777,7 +3775,7 @@ CASE_WM_CTLCOLOR_SET:
 
             bool const bOkay = true; // TODO: parse list OK
             if (bOkay) {
-                LPWSTR pszColumnList = reinterpret_cast<LPWSTR>(GetWindowLongPtr(hwnd, DWLP_USER));
+                auto pszColumnList = reinterpret_cast<LPWSTR>(GetWindowLongPtr(hwnd, DWLP_USER));
                 StringCchCopy(pszColumnList, MIDSZ_BUFFER, wchColumnList);
                 Settings.LongLineMode = IsButtonChecked(hwnd, IDC_SHOWEDGELINE) ? EDGE_LINE : EDGE_BACKGROUND;
                 EndDialog(hwnd, IDOK);
@@ -4010,8 +4008,8 @@ static INT_PTR CALLBACK SelectDefEncodingDlgProc(HWND hwnd, UINT umsg, WPARAM wP
         }
 #endif
 
-        PENCODEDLG const pdd  = reinterpret_cast<PENCODEDLG>(lParam);
-        HBITMAP hbmp = static_cast<HBITMAP>(LoadImage(Globals.hInstance, MAKEINTRESOURCE(IDB_ENCODING), IMAGE_BITMAP, 0, 0, LR_CREATEDIBSECTION));
+        auto const pdd  = reinterpret_cast<PENCODEDLG>(lParam);
+        auto hbmp = static_cast<HBITMAP>(LoadImage(Globals.hInstance, MAKEINTRESOURCE(IDB_ENCODING), IMAGE_BITMAP, 0, 0, LR_CREATEDIBSECTION));
         hbmp = ResampleImageBitmap(hwnd, hbmp, -1, -1);
 
         HIMAGELIST himl = ImageList_Create(16, 16, ILC_COLOR32 | ILC_MASK, 0, 0);
@@ -4021,7 +4019,7 @@ static INT_PTR CALLBACK SelectDefEncodingDlgProc(HWND hwnd, UINT umsg, WPARAM wP
         SendDlgItemMessage(hwnd, IDC_ENCODINGLIST, CB_SETEXTENDEDUI, true, 0);
         //SendDlgItemMessage(hwnd, IDC_ENCODINGLIST, CBEM_SETEXTENDEDSTYLE, 0, CBES_EX_TEXTENDELLIPSIS);
 
-        Encoding_AddToComboboxEx(GetDlgItem(hwnd, IDC_ENCODINGLIST), pdd->idEncoding, 0);
+        Encoding_AddToComboboxEx(GetDlgItem(hwnd, IDC_ENCODINGLIST), pdd->idEncoding, false);
 
         Encoding_GetFromComboboxEx(GetDlgItem(hwnd, IDC_ENCODINGLIST), &s_iEnc);
         s_bLoadASCIIasUTF8 = Settings.LoadASCIIasUTF8;
@@ -4060,7 +4058,7 @@ static INT_PTR CALLBACK SelectDefEncodingDlgProc(HWND hwnd, UINT umsg, WPARAM wP
 
     case WM_DESTROY: {
         // A ComboBoxEx does not destroy its image list.
-        HIMAGELIST const himl = reinterpret_cast<HIMAGELIST>(SendDlgItemMessage(hwnd, IDC_ENCODINGLIST, CBEM_GETIMAGELIST, 0, 0));
+        auto const himl = reinterpret_cast<HIMAGELIST>(SendDlgItemMessage(hwnd, IDC_ENCODINGLIST, CBEM_GETIMAGELIST, 0, 0));
         if (himl) {
             ImageList_Destroy(himl);
         }
@@ -4104,7 +4102,7 @@ CASE_WM_CTLCOLOR_SET:
         /// https://docs.microsoft.com/en-us/windows/win32/controls/create-an-owner-drawn-combo-box
         ///
         if (LOWORD(wParam) == IDC_ENCODINGLIST) {
-            const DRAWITEMSTRUCT *const pDIS = reinterpret_cast<const DRAWITEMSTRUCT *const>(lParam);
+            const auto *const pDIS = reinterpret_cast<const DRAWITEMSTRUCT *const>(lParam);
             //HWND const hWndItem = pDIS->hwndItem;
             HDC const hdc = pDIS->hDC;
             //RECT const rc = pDIS->rcItem;
@@ -4158,7 +4156,7 @@ CASE_WM_CTLCOLOR_SET:
         break;
 
         case IDOK: {
-            PENCODEDLG pdd = reinterpret_cast<PENCODEDLG>(GetWindowLongPtr(hwnd, DWLP_USER));
+            auto pdd = reinterpret_cast<PENCODEDLG>(GetWindowLongPtr(hwnd, DWLP_USER));
             if (Encoding_GetFromComboboxEx(GetDlgItem(hwnd, IDC_ENCODINGLIST), &pdd->idEncoding)) {
                 if (pdd->idEncoding < 0) {
                     InfoBoxLng(MB_ICONWARNING, nullptr, IDS_MUI_ERR_ENCODINGNA);
@@ -4195,7 +4193,7 @@ CASE_WM_CTLCOLOR_SET:
 //
 bool SelectDefEncodingDlg(HWND hwnd, cpi_enc_t* pidREncoding)
 {
-    ENCODEDLG dd = { 0 };
+    ENCODEDLG dd = {};
     dd.bRecodeOnly = false;
     dd.idEncoding = *pidREncoding;
 
@@ -4238,7 +4236,7 @@ static INT_PTR CALLBACK SelectEncodingDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,
         }
 #endif
 
-        PENCODEDLG const pdd = reinterpret_cast<PENCODEDLG>(lParam);
+        auto const pdd = reinterpret_cast<PENCODEDLG>(lParam);
         WCHAR emptyColumn[] = L"";
         LVCOLUMN lvc = { LVCF_FMT | LVCF_TEXT, LVCFMT_LEFT, 0, emptyColumn, -1, 0, 0, 0 };
         ResizeDlg_Init(hwnd, pdd->cxDlg, pdd->cyDlg, IDC_RESIZEGRIP);
@@ -4247,7 +4245,7 @@ static INT_PTR CALLBACK SelectEncodingDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,
         InitWindowCommon(hwndLV, true);
         InitListView(hwndLV);
 
-        HBITMAP hbmp = static_cast<HBITMAP>(LoadImage(Globals.hInstance,MAKEINTRESOURCE(IDB_ENCODING),IMAGE_BITMAP,0,0,LR_CREATEDIBSECTION));
+        auto hbmp = static_cast<HBITMAP>(LoadImage(Globals.hInstance,MAKEINTRESOURCE(IDB_ENCODING),IMAGE_BITMAP,0,0,LR_CREATEDIBSECTION));
         hbmp = ResampleImageBitmap(hwnd, hbmp, -1, -1);
 
         // The list view (no LVS_SHAREIMAGELISTS) destroys its image list.
@@ -4279,7 +4277,7 @@ static INT_PTR CALLBACK SelectEncodingDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,
 
 
     case WM_DESTROY: {
-        PENCODEDLG pdd = reinterpret_cast<PENCODEDLG>(GetWindowLongPtr(hwnd, DWLP_USER));
+        auto pdd = reinterpret_cast<PENCODEDLG>(GetWindowLongPtr(hwnd, DWLP_USER));
         ResizeDlg_Destroy(hwnd, &pdd->cxDlg, &pdd->cyDlg);
     }
     return FALSE;
@@ -4362,7 +4360,7 @@ CASE_WM_CTLCOLOR_SET:
 
         switch(LOWORD(wParam)) {
         case IDOK: {
-            PENCODEDLG pdd = reinterpret_cast<PENCODEDLG>(GetWindowLongPtr(hwnd, DWLP_USER));
+            auto pdd = reinterpret_cast<PENCODEDLG>(GetWindowLongPtr(hwnd, DWLP_USER));
             if (Encoding_GetFromListView(hwndLV, &pdd->idEncoding)) {
                 if (pdd->idEncoding < 0) {
                     InfoBoxLng(MB_ICONWARNING, nullptr, IDS_MUI_ERR_ENCODINGNA);
@@ -4395,7 +4393,7 @@ CASE_WM_CTLCOLOR_SET:
 //
 bool SelectEncodingDlg(HWND hwnd, cpi_enc_t* pidREncoding, bool bRecode)
 {
-    ENCODEDLG dd = { 0 };
+    ENCODEDLG dd = {};
     dd.bRecodeOnly = bRecode;
     dd.idEncoding = *pidREncoding;
     dd.cxDlg = bRecode ? Settings.RecodeDlgSizeX : Settings.EncodingDlgSizeX;
@@ -4634,7 +4632,7 @@ CASE_WM_CTLCOLOR_SET:
         switch (LOWORD(wParam)) {
         case IDOK:
         case IDCANCEL: {
-            EditFileIOStatus* status = reinterpret_cast<EditFileIOStatus*>(GetWindowLongPtr(hwnd, DWLP_USER));
+            auto* status = reinterpret_cast<EditFileIOStatus*>(GetWindowLongPtr(hwnd, DWLP_USER));
             const int iEOLMode = static_cast<int>(SendDlgItemMessage(hwnd, IDC_EOLMODELIST, CB_GETCURSEL, 0, 0));
             status->iEOLMode = iEOLMode;
             Settings.WarnInconsistEOLs = IsButtonChecked(hwnd, IDC_WARN_INCONSISTENT_EOLS);
@@ -4780,7 +4778,7 @@ CASE_WM_CTLCOLOR_SET:
     case WM_COMMAND:
         switch (LOWORD(wParam)) {
         case IDOK: {
-            EditFileIOStatus* fioStatus = reinterpret_cast<EditFileIOStatus*>(GetWindowLongPtr(hwnd, DWLP_USER));
+            auto* fioStatus = reinterpret_cast<EditFileIOStatus*>(GetWindowLongPtr(hwnd, DWLP_USER));
             fioStatus->iGlobalIndent = IsButtonChecked(hwnd, IDC_INDENT_BY_TABS) ? I_TAB_LN : I_SPC_LN;
             Settings.WarnInconsistentIndents = IsButtonChecked(hwnd, IDC_WARN_INCONSISTENT_INDENTS);
             EndDialog(hwnd, IDOK);
@@ -4788,7 +4786,7 @@ CASE_WM_CTLCOLOR_SET:
         break;
 
         case IDCANCEL: {
-            EditFileIOStatus* fioStatus = reinterpret_cast<EditFileIOStatus*>(GetWindowLongPtr(hwnd, DWLP_USER));
+            auto* fioStatus = reinterpret_cast<EditFileIOStatus*>(GetWindowLongPtr(hwnd, DWLP_USER));
             fioStatus->iGlobalIndent = I_MIX_LN;
             Settings.WarnInconsistentIndents = IsButtonChecked(hwnd, IDC_WARN_INCONSISTENT_INDENTS);
             EndDialog(hwnd, IDCANCEL);
@@ -4926,7 +4924,7 @@ static INT_PTR CALLBACK AutoSaveBackupSettingsDlgProc(HWND hwnd, UINT umsg, WPAR
             char chInterval[32];
             GetDlgItemTextA(hwnd, IDC_AUTOSAVE_INTERVAL, chInterval, COUNTOF(chInterval));
             auto const result = np3::tinyexpr::evaluate(chInterval, false);
-            float interval = static_cast<float>(result.value);
+            auto interval = static_cast<float>(result.value);
             if (result.error) {
                 WCHAR wch[32];
                 GetDlgItemText(hwnd, IDC_AUTOSAVE_INTERVAL, wch, COUNTOF(wch));
@@ -5470,7 +5468,7 @@ void DialogFileBrowse(HWND hwnd)
         }
         if (!Paths.CurrentFile.empty()) {
             if (!params.empty()) { params.push_back(L' '); }
-            Path_AppendQuotedSpaces(params, Paths.CurrentFile.c_str(), true);
+            Path_AppendQuotedSpaces(params, Paths.CurrentFile, true);
             if (params.size() >= PATHLONG_MAX_CCH) { return ERROR_INSUFFICIENT_BUFFER; }
         }
         SHELLEXECUTEINFO sei = { sizeof(SHELLEXECUTEINFO) };
@@ -6336,7 +6334,7 @@ using LPCRESIZEDLG = const RESIZEDLG*;
 
 void ResizeDlg_InitEx(HWND hwnd, int cxFrame, int cyFrame, int nIdGrip, RSZ_DLG_DIR iDirection)
 {
-    RESIZEDLG* const pm = static_cast<RESIZEDLG*>(AllocMem(sizeof(RESIZEDLG), HEAP_ZERO_MEMORY));
+    auto* const pm = static_cast<RESIZEDLG*>(AllocMem(sizeof(RESIZEDLG), HEAP_ZERO_MEMORY));
     if (pm) {
         pm->direction = iDirection;
         pm->dpi = Scintilla_GetWindowDPI(hwnd);
@@ -6397,7 +6395,7 @@ void ResizeDlg_InitEx(HWND hwnd, int cxFrame, int cyFrame, int nIdGrip, RSZ_DLG_
 
 void ResizeDlg_Destroy(HWND hwnd, int* cxFrame, int* cyFrame)
 {
-    PRESIZEDLG const pm = static_cast<PRESIZEDLG>(GetProp(hwnd, RESIZEDLG_PROP_KEY));
+    auto const pm = static_cast<PRESIZEDLG>(GetProp(hwnd, RESIZEDLG_PROP_KEY));
 
     RECT rc;
     GetWindowRect(hwnd, &rc);
@@ -6413,7 +6411,7 @@ void ResizeDlg_Destroy(HWND hwnd, int* cxFrame, int* cyFrame)
 
 void ResizeDlg_Size(HWND hwnd, LPARAM lParam, int* cx, int* cy)
 {
-    PRESIZEDLG pm = static_cast<PRESIZEDLG>(GetProp(hwnd, RESIZEDLG_PROP_KEY));
+    auto pm = static_cast<PRESIZEDLG>(GetProp(hwnd, RESIZEDLG_PROP_KEY));
     if (pm) {
         const int cxClient = LOWORD(lParam);
         const int cyClient = HIWORD(lParam);
@@ -6437,8 +6435,8 @@ void ResizeDlg_Size(HWND hwnd, LPARAM lParam, int* cx, int* cy)
 
 void ResizeDlg_GetMinMaxInfo(HWND hwnd, LPARAM lParam)
 {
-    LPCRESIZEDLG pm = static_cast<LPCRESIZEDLG>(GetProp(hwnd, RESIZEDLG_PROP_KEY));
-    LPMINMAXINFO lpmmi = reinterpret_cast<LPMINMAXINFO>(lParam);
+    auto pm = static_cast<LPCRESIZEDLG>(GetProp(hwnd, RESIZEDLG_PROP_KEY));
+    auto lpmmi = reinterpret_cast<LPMINMAXINFO>(lParam);
     UINT const dpi = Scintilla_GetWindowDPI(hwnd);
     UINT const old = pm->dpi;
 
@@ -6459,7 +6457,7 @@ void ResizeDlg_GetMinMaxInfo(HWND hwnd, LPARAM lParam)
 
 void ResizeDlg_DPIChanged(HWND hwnd, const RECT* pNewRect, UINT newDpi)
 {
-    PRESIZEDLG pm = static_cast<PRESIZEDLG>(GetProp(hwnd, RESIZEDLG_PROP_KEY));
+    auto pm = static_cast<PRESIZEDLG>(GetProp(hwnd, RESIZEDLG_PROP_KEY));
     if (pm) {
         UINT const oldDpi = pm->dpi;
 
@@ -6489,7 +6487,7 @@ void ResizeDlg_DPIChanged(HWND hwnd, const RECT* pNewRect, UINT newDpi)
 void ResizeDlg_SetAttr(HWND hwnd, int index, int value)
 {
     if (index < MAX_RESIZEDLG_ATTR_COUNT) {
-        PRESIZEDLG pm = static_cast<PRESIZEDLG>(GetProp(hwnd, RESIZEDLG_PROP_KEY));
+        auto pm = static_cast<PRESIZEDLG>(GetProp(hwnd, RESIZEDLG_PROP_KEY));
         pm->attrs[index] = value;
     }
 }
@@ -6497,7 +6495,7 @@ void ResizeDlg_SetAttr(HWND hwnd, int index, int value)
 int ResizeDlg_GetAttr(HWND hwnd, int index)
 {
     if (index < MAX_RESIZEDLG_ATTR_COUNT) {
-        const LPCRESIZEDLG pm = static_cast<LPCRESIZEDLG>(GetProp(hwnd, RESIZEDLG_PROP_KEY));
+        const auto pm = static_cast<LPCRESIZEDLG>(GetProp(hwnd, RESIZEDLG_PROP_KEY));
         return pm->attrs[index];
     }
     return FALSE;
@@ -6508,7 +6506,7 @@ void ResizeDlg_InitY2Ex(HWND hwnd, int cxFrame, int cyFrame, int nIdGrip, int iD
     const int hMin1 = GetDlgCtrlHeight(hwnd, nCtlId1);
     const int hMin2 = GetDlgCtrlHeight(hwnd, nCtlId2);
     ResizeDlg_InitEx(hwnd, cxFrame, cyFrame, nIdGrip, static_cast<RSZ_DLG_DIR>(iDirection));
-    PRESIZEDLG pm = static_cast<PRESIZEDLG>(GetProp(hwnd, RESIZEDLG_PROP_KEY));
+    auto pm = static_cast<PRESIZEDLG>(GetProp(hwnd, RESIZEDLG_PROP_KEY));
     pm->attrs[0] = hMin1;
     pm->attrs[1] = hMin2;
 }
@@ -6521,7 +6519,7 @@ int ResizeDlg_CalcDeltaY2(HWND hwnd, int dy, int cy, int nCtlId1, int nCtlId2)
     if (dy > 0) {
         return MulDiv(dy, cy, 100);
     }
-    const LPCRESIZEDLG pm = static_cast<LPCRESIZEDLG>(GetProp(hwnd, RESIZEDLG_PROP_KEY));
+    const auto pm = static_cast<LPCRESIZEDLG>(GetProp(hwnd, RESIZEDLG_PROP_KEY));
     UINT const dpi = Scintilla_GetWindowDPI(hwnd);
     int const hMinX = MulDiv(pm->attrs[0], dpi, pm->dpi);
     int const hMinY = MulDiv(pm->attrs[1], dpi, pm->dpi);
@@ -6567,7 +6565,7 @@ void ResizeDlgCtl(HWND hwndDlg, int nCtlId, int dx, int dy)
 //
 void SetBitmapControl(HWND hwnd, int nCtrlId, HBITMAP hBmp)
 {
-    HBITMAP const hBmpOld = reinterpret_cast<HBITMAP>(SendDlgItemMessage(hwnd, nCtrlId, STM_SETIMAGE, IMAGE_BITMAP, reinterpret_cast<LPARAM>(hBmp)));
+    auto const hBmpOld = reinterpret_cast<HBITMAP>(SendDlgItemMessage(hwnd, nCtrlId, STM_SETIMAGE, IMAGE_BITMAP, reinterpret_cast<LPARAM>(hBmp)));
     if (hBmpOld && (hBmpOld != hBmp)) {
         DeleteObject(hBmpOld);
     }
@@ -6607,7 +6605,7 @@ void MakeBitmapButton(HWND hwnd, int nCtrlId, WORD uBmpId, int width, int height
         width  = GetDlgCtrlWidth(hwnd, nCtrlId);
         height = GetDlgCtrlHeight(hwnd, nCtrlId);
     }
-    HBITMAP hBmp = static_cast<HBITMAP>(LoadImage(Globals.hInstance, MAKEINTRESOURCE(uBmpId), IMAGE_BITMAP, 0, 0, LR_CREATEDIBSECTION));
+    auto hBmp = static_cast<HBITMAP>(LoadImage(Globals.hInstance, MAKEINTRESOURCE(uBmpId), IMAGE_BITMAP, 0, 0, LR_CREATEDIBSECTION));
     hBmp         = ResampleImageBitmap(hwnd, hBmp, width, height);
 
     HIMAGELIST himlOld = nullptr;
@@ -6975,7 +6973,7 @@ DLGTEMPLATE* LoadThemedDialogTemplate(LPCTSTR lpDialogTemplateID, HINSTANCE hIns
         return nullptr;
     }
 
-    size_t const  dwTemplateSize = static_cast<size_t>(SizeofResource(hInstance, hRsrc));
+    auto const  dwTemplateSize = static_cast<size_t>(SizeofResource(hInstance, hRsrc));
     DLGTEMPLATE* const pTemplate = dwTemplateSize ? static_cast<DLGTEMPLATE*>(AllocMem(dwTemplateSize + LF_FACESIZE * 2, HEAP_ZERO_MEMORY)) : nullptr;
 
     if (!pTemplate) {
@@ -7114,12 +7112,12 @@ HBITMAP ConvertIconToBitmap(const HICON hIcon, int cx, int cy)
     HDC     const hScreenDC = GetDC(nullptr);
     HBITMAP const hbmpTmp   = CreateCompatibleBitmap(hScreenDC, wdc, hdc);
     HDC     const hMemDC    = CreateCompatibleDC(hScreenDC);
-    HBITMAP const hOldBmp   = static_cast<HBITMAP>(SelectObject(hMemDC, hbmpTmp)); // assign
+    auto const hOldBmp   = static_cast<HBITMAP>(SelectObject(hMemDC, hbmpTmp)); // assign
     DrawIconEx(hMemDC, 0, 0, hIcon, wdc, hdc, 0, nullptr, DI_NORMAL /*&~DI_DEFAULTSIZE*/);
     SelectObject(hMemDC, hOldBmp); // restore
 
     UINT    const copyFlags = LR_COPYDELETEORG | LR_COPYRETURNORG | LR_DEFAULTSIZE | LR_CREATEDIBSECTION;
-    HBITMAP const hDibBmp   = static_cast<HBITMAP>(CopyImage(reinterpret_cast<HANDLE>(hbmpTmp), IMAGE_BITMAP, cx, cy, copyFlags));
+    auto const hDibBmp   = static_cast<HBITMAP>(CopyImage(reinterpret_cast<HANDLE>(hbmpTmp), IMAGE_BITMAP, cx, cy, copyFlags));
 
     DeleteDC(hMemDC);
     ReleaseDC(nullptr, hScreenDC);
@@ -7397,7 +7395,7 @@ INT_PTR CALLBACK FontDialogHookProc(
         ResizeDlg_DPIChanged(hdlg, reinterpret_cast<RECT*>(lParam), LOWORD(wParam));
         int const ctl[] = { cmb1, cmb2, cmb3, cmb4, cmb5 };
         for (auto const ctlId : ctl) {
-            HFONT const hFont = reinterpret_cast<HFONT>(SendMessage(GetDlgItem(hdlg, ctlId), WM_GETFONT, 0, 0));
+            auto const hFont = reinterpret_cast<HFONT>(SendMessage(GetDlgItem(hdlg, ctlId), WM_GETFONT, 0, 0));
             SendMessage(GetDlgItem(hdlg, ctlId), WM_SETFONT, reinterpret_cast<WPARAM>(hFont), MAKELPARAM(TRUE, 0));
         }
         return TRUE;
@@ -7497,7 +7495,7 @@ INT_PTR CALLBACK ColorDialogHookProc(
         ResizeDlg_DPIChanged(hdlg, reinterpret_cast<RECT*>(lParam), LOWORD(wParam));
         int const ctl[] = { COLOR_ADD, COLOR_MIX, IDOK, IDCANCEL };
         for (auto const ctlId : ctl) {
-            HFONT const hFont = reinterpret_cast<HFONT>(SendMessage(GetDlgItem(hdlg, ctlId), WM_GETFONT, 0, 0));
+            auto const hFont = reinterpret_cast<HFONT>(SendMessage(GetDlgItem(hdlg, ctlId), WM_GETFONT, 0, 0));
             SendMessage(GetDlgItem(hdlg, ctlId), WM_SETFONT, reinterpret_cast<WPARAM>(hFont), MAKELPARAM(TRUE, 0));
         }
         return TRUE;
@@ -7627,7 +7625,7 @@ static int _ConvertFilterStrToSpec(LPCWSTR lpFilter, COMDLG_FILTERSPEC **ppSpec)
     if (count == 0) {
         return 0;
     }
-    COMDLG_FILTERSPEC *spec = static_cast<COMDLG_FILTERSPEC *>(AllocMem(
+    auto *spec = static_cast<COMDLG_FILTERSPEC *>(AllocMem(
         count * sizeof(COMDLG_FILTERSPEC), HEAP_ZERO_MEMORY));
     if (!spec) {
         return 0;

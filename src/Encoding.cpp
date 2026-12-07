@@ -21,8 +21,8 @@
 
 #include <shellapi.h>
 #include <commctrl.h>
-#include <stdlib.h>
-#include <assert.h>
+#include <cstdlib>
+#include <cassert>
 #include <algorithm>
 
 #include "Encoding.h"
@@ -367,7 +367,7 @@ void Encoding_AddToListView(HWND hwnd, cpi_enc_t idSel, bool bRecodeOnly)
     int iSelItem = -1;
     WCHAR wchBuf[256] = { L'\0' };
 
-    PENCODINGENTRY const pEE = static_cast<PENCODINGENTRY>(AllocMem(Encoding_CountOf() * sizeof(ENCODINGENTRY), HEAP_ZERO_MEMORY));
+    auto const pEE = static_cast<PENCODINGENTRY>(AllocMem(Encoding_CountOf() * sizeof(ENCODINGENTRY), HEAP_ZERO_MEMORY));
     if (pEE) {
         for (cpi_enc_t i = 0; i < Encoding_CountOf(); i++) {
             pEE[i].id = i;
@@ -453,7 +453,7 @@ void Encoding_AddToComboboxEx(HWND hwnd, cpi_enc_t idSel, bool bRecodeOnly)
     int iSelItem = -1;
     WCHAR wchBuf[256] = { L'\0' };
 
-    PENCODINGENTRY const pEE = static_cast<PENCODINGENTRY>(AllocMem(Encoding_CountOf() * sizeof(ENCODINGENTRY), HEAP_ZERO_MEMORY));
+    auto const pEE = static_cast<PENCODINGENTRY>(AllocMem(Encoding_CountOf() * sizeof(ENCODINGENTRY), HEAP_ZERO_MEMORY));
     if (pEE) {
         for (cpi_enc_t i = 0; i < Encoding_CountOf(); i++) {
             pEE[i].id = i;
@@ -788,7 +788,7 @@ bool IsValidUTF8(const char* pTest, size_t nLength, bool* pbIsASCII, bool* pbHas
         12,36,12,12,12,12,12,12,12,12,12,12,
     };
 
-    const unsigned char* pt = reinterpret_cast<const unsigned char*>(pTest);
+    const auto* pt = reinterpret_cast<const unsigned char*>(pTest);
     const unsigned char* const end = pt + nLength;
 
     unsigned int state = UTF8_ACCEPT;
@@ -799,7 +799,7 @@ bool IsValidUTF8(const char* pTest, size_t nLength, bool* pbIsASCII, bool* pbHas
     while (pt < end) {
         // fast path: 8 ASCII bytes at once (only between multi-byte sequences)
         if ((state == UTF8_ACCEPT) && (static_cast<size_t>(end - pt) >= sizeof(uint64_t))) {
-            uint64_t v;
+            uint64_t v = 0;
             memcpy(&v, pt, sizeof(v));
             if ((v & 0x8080808080808080ULL) == 0) {
                 if (((v - 0x0101010101010101ULL) & ~v & 0x8080808080808080ULL) != 0) {
@@ -858,9 +858,9 @@ static const unsigned char _Base64Table[65] =
 
 unsigned char * Encoding_Base64Encode(const unsigned char *src, size_t len, size_t *out_len) {
 
-    unsigned char *out, *pos;
-    const unsigned char *end, *in;
-    size_t olen;
+    unsigned char *out = nullptr, *pos = nullptr;
+    const unsigned char *end = nullptr, *in = nullptr;
+    size_t olen = 0;
 
     olen = len * 4 / 3 + 4; /* 3-byte blocks to 4-byte */
     olen++;                 /* nul termination */
@@ -927,7 +927,7 @@ unsigned char * Encoding_Base64Decode(const unsigned char *src, const size_t len
     size_t const L = ((len + 3) / 4 - pad) * 4;
     size_t const olen = L / 4 * 3 + pad;
     
-    unsigned char * out = static_cast<unsigned char*>(AllocMem(olen, HEAP_ZERO_MEMORY));
+    auto * out = static_cast<unsigned char*>(AllocMem(olen, HEAP_ZERO_MEMORY));
     if (!out) {
         return nullptr;
     }

@@ -35,9 +35,6 @@
 #include <cassert>
 #endif
 
-#include <new>
-#include <memory>
-#include <stdexcept>
 #include <string>
 
 #define VC_EXTRALEAN 1
@@ -257,7 +254,7 @@ static unsigned long _HashIniPath(LPCWSTR path)
     return hash;
 }
 
-void InitIniFileSaveMutex(void)
+void InitIniFileSaveMutex()
 {
     if (Paths.IniFile.empty()) {
         return;
@@ -273,7 +270,7 @@ void InitIniFileSaveMutex(void)
     s_hMtxIniFileSave = CreateMutexW(nullptr, FALSE, szMutexName);
 }
 
-void CloseIniFileSaveMutex(void)
+void CloseIniFileSaveMutex()
 {
     if (IS_VALID_HANDLE(s_hMtxIniFileSave)) {
         CloseHandle(s_hMtxIniFileSave);

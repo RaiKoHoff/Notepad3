@@ -33,7 +33,6 @@
 #include <Uxtheme.h>
 #include <WindowsX.h>
 #include <Vssym32.h>
-#include <climits>
 #endif
 #include <cstdint>
 #include <delayimp.h>
@@ -313,7 +312,7 @@ static void FixDarkScrollBar(bool bDarkMode)
     if (hComctl) {
         auto addr = FindDelayLoadThunkInModule(hComctl, "uxtheme.dll", 49); // OpenNcThemeData
         if (addr) {
-            DWORD oldProtect;
+            DWORD oldProtect = 0;
             if (VirtualProtect(addr, sizeof(IMAGE_THUNK_DATA), PAGE_READWRITE, &oldProtect)) {
                 auto MyOpenThemeData = [](HWND hWnd, LPCWSTR classList) -> HTHEME {
                     if (wcscmp(classList, L"ScrollBar") == 0)
@@ -342,7 +341,7 @@ void SetDarkMode(bool bEnableDarkMode)
 {
     s_UserSetDarkMode = bEnableDarkMode;
 
-    DWORD major, minor;
+    DWORD major = 0, minor = 0;
     DWORD const buildNumber = GetWindowsBuildNumber(&major, &minor);
     if (buildNumber) {
         // undocumented function addresses are only valid for this WinVer build numbers

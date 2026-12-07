@@ -67,7 +67,7 @@ BOOL DirList_Init(HWND hwnd,LPCWSTR pszHeader)
     SHFILEINFO shfi = {};
 
     // Allocate DirListData Property
-    LPDLDATA lpdl = static_cast<LPDLDATA>(GlobalAlloc(GPTR,sizeof(DLDATA)));
+    auto lpdl = static_cast<LPDLDATA>(GlobalAlloc(GPTR,sizeof(DLDATA)));
     if (!lpdl) { return FALSE; }
 
     SetProp(hwnd,pDirListProp,reinterpret_cast<HANDLE>(lpdl));
@@ -132,7 +132,7 @@ BOOL DirList_Init(HWND hwnd,LPCWSTR pszHeader)
 BOOL DirList_Destroy(HWND hwnd)
 {
 
-    LPDLDATA lpdl = static_cast<LPDLDATA>(GetProp(hwnd,pDirListProp));
+    auto lpdl = static_cast<LPDLDATA>(GetProp(hwnd,pDirListProp));
 
     // Release multithreading objects
     DirList_TerminateIconThread(hwnd);
@@ -168,7 +168,7 @@ BOOL DirList_Destroy(HWND hwnd)
 //
 BOOL DirList_StartIconThread(HWND hwnd)
 {
-    LPDLDATA lpdl = static_cast<LPDLDATA>(GetProp(hwnd,pDirListProp));
+    auto lpdl = static_cast<LPDLDATA>(GetProp(hwnd,pDirListProp));
 
     DirList_TerminateIconThread(hwnd);
 
@@ -189,7 +189,7 @@ BOOL DirList_StartIconThread(HWND hwnd)
 BOOL DirList_TerminateIconThread(HWND hwnd)
 {
 
-    LPDLDATA lpdl = static_cast<LPDLDATA>(GetProp(hwnd,pDirListProp));
+    auto lpdl = static_cast<LPDLDATA>(GetProp(hwnd,pDirListProp));
 
     SetEvent(lpdl->hExitThread);
 
@@ -239,7 +239,7 @@ int DirList_Fill(HWND hwnd,LPCWSTR lpszDir,DWORD grfFlags,LPCWSTR lpszFileSpec,
     DL_FILTER dlf;
     SHFILEINFO shfi = {};
 
-    LPDLDATA lpdl = static_cast<LPDLDATA>(GetProp(hwnd,pDirListProp));
+    auto lpdl = static_cast<LPDLDATA>(GetProp(hwnd,pDirListProp));
 
     // Initialize default icons
     SHGetFileInfo(L"Icon",FILE_ATTRIBUTE_DIRECTORY,&shfi,sizeof(SHFILEINFO),
@@ -533,7 +533,7 @@ BOOL DirList_GetDispInfo(HWND hwnd,LPARAM lParam,BOOL bNoFadeHidden)
 
     LV_DISPINFO *lpdi = reinterpret_cast<LV_DISPINFO*>(lParam);
 
-    LPLV_ITEMDATA lplvid = reinterpret_cast<LPLV_ITEMDATA>(lpdi->item.lParam);
+    auto lplvid = reinterpret_cast<LPLV_ITEMDATA>(lpdi->item.lParam);
 
     // SubItem 0 is handled only
     if (lpdi->item.iSubItem != 0) {
@@ -576,7 +576,7 @@ BOOL DirList_DeleteItem(HWND hwnd,LPARAM lParam)
     if (ListView_GetItem(hwnd,&lvi)) {
 
         // Free mem
-        LPLV_ITEMDATA lplvid = reinterpret_cast<LPLV_ITEMDATA>(lvi.lParam);
+        auto lplvid = reinterpret_cast<LPLV_ITEMDATA>(lvi.lParam);
         CoTaskMemFree(lplvid->pidl);
         lplvid->lpsf->Release();
 
@@ -605,8 +605,8 @@ int CALLBACK DirList_CompareProcFw(LPARAM lp1,LPARAM lp2,LPARAM lFlags) noexcept
     HRESULT hr;
     int result;
 
-    LPLV_ITEMDATA lplvid1 = reinterpret_cast<LPLV_ITEMDATA>(lp1);
-    LPLV_ITEMDATA lplvid2 = reinterpret_cast<LPLV_ITEMDATA>(lp2);
+    auto lplvid1 = reinterpret_cast<LPLV_ITEMDATA>(lp1);
+    auto lplvid2 = reinterpret_cast<LPLV_ITEMDATA>(lp2);
 
     hr = (lplvid1->lpsf->CompareIDs(
               lFlags,
@@ -636,8 +636,8 @@ int CALLBACK DirList_CompareProcRw(LPARAM lp1,LPARAM lp2,LPARAM lFlags) noexcept
     HRESULT hr;
     int result;
 
-    LPLV_ITEMDATA lplvid1 = reinterpret_cast<LPLV_ITEMDATA>(lp1);
-    LPLV_ITEMDATA lplvid2 = reinterpret_cast<LPLV_ITEMDATA>(lp2);
+    auto lplvid1 = reinterpret_cast<LPLV_ITEMDATA>(lp1);
+    auto lplvid2 = reinterpret_cast<LPLV_ITEMDATA>(lp2);
 
     hr = (lplvid1->lpsf->CompareIDs(
               lFlags,
@@ -951,7 +951,7 @@ void DirList_DoDragDrop(HWND hwnd,LPARAM lParam)
 BOOL DirList_GetLongPathName(HWND hwnd,LPWSTR lpszLongPath)
 {
     WCHAR tch[MAX_PATH];
-    LPDLDATA lpdl = static_cast<LPDLDATA>(GetProp(hwnd,pDirListProp));
+    auto lpdl = static_cast<LPDLDATA>(GetProp(hwnd,pDirListProp));
     if (SHGetPathFromIDList(lpdl->pidl,tch)) {
         lstrcpy(lpszLongPath,tch);
         return(TRUE);
@@ -1127,7 +1127,7 @@ BOOL DriveBox_Init(HWND hwnd)
     SendMessage(hwnd, CB_SETEXTENDEDUI, TRUE, 0);
 
     SHFILEINFO shfi = {};
-    HIMAGELIST const himl = reinterpret_cast<HIMAGELIST>(SHGetFileInfo(L"C:\\", 0, &shfi, sizeof(SHFILEINFO), SHGFI_SMALLICON | SHGFI_SYSICONINDEX));
+    auto const himl = reinterpret_cast<HIMAGELIST>(SHGetFileInfo(L"C:\\", 0, &shfi, sizeof(SHFILEINFO), SHGFI_SMALLICON | SHGFI_SYSICONINDEX));
     //HIMAGELIST const himl = (HIMAGELIST)SHGetFileInfo(L"C:\\", 0, &shfi, sizeof(SHFILEINFO), SHGFI_LARGEICON | SHGFI_SYSICONINDEX);
     SendMessage(hwnd, CBEM_SETIMAGELIST, 0, reinterpret_cast<LPARAM>(himl));
 

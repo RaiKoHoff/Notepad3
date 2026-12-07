@@ -245,7 +245,7 @@ BOOL GetUserPreferredLanguage(LPWSTR pszPrefLocaleName_out, int cchBuffer)
     DWORD cchLngsBuffer = 0;
     WCHAR wchLngLocalName[LOCALE_NAME_MAX_LENGTH] = { L'\0' };
     if (GetUserPreferredUILanguages(MUI_LANGUAGE_NAME, &numLngs, nullptr, &cchLngsBuffer)) {
-        WCHAR* const pwszLngsBuffer = static_cast<WCHAR*>(LocalAlloc(LPTR, (cchLngsBuffer + 2) * sizeof(WCHAR)));
+        auto* const pwszLngsBuffer = static_cast<WCHAR*>(LocalAlloc(LPTR, (cchLngsBuffer + 2) * sizeof(WCHAR)));
         if (pwszLngsBuffer) {
             if (GetUserPreferredUILanguages(MUI_LANGUAGE_NAME, &numLngs, pwszLngsBuffer, &cchLngsBuffer) && (numLngs > 0)) {
                 // get the first (list ordered by preference)
@@ -715,7 +715,7 @@ static BOOL _MiniPathSaveFileDlg(HWND hwnd, LPWSTR szFile, int cchFile,
             ++count;
         }
         if (count > 0) {
-            COMDLG_FILTERSPEC *spec = static_cast<COMDLG_FILTERSPEC *>(LocalAlloc(LPTR,
+            auto *spec = static_cast<COMDLG_FILTERSPEC *>(LocalAlloc(LPTR,
                 count * sizeof(COMDLG_FILTERSPEC)));
             if (spec) {
                 p = lpFilter;
@@ -975,7 +975,7 @@ CASE_WM_CTLCOLOR_SET:
 
     case WM_DROPFILES: {
         WCHAR szBuf[MAX_PATH+40];
-        HDROP hDrop = reinterpret_cast<HDROP>(wParam);
+        auto hDrop = reinterpret_cast<HDROP>(wParam);
 
         if (IsIconic(hwnd)) {
             ShowWindow(hwnd,SW_RESTORE);
@@ -996,10 +996,10 @@ CASE_WM_CTLCOLOR_SET:
 
 
     case WM_COPYDATA: {
-        PCOPYDATASTRUCT pcds = reinterpret_cast<PCOPYDATASTRUCT>(lParam);
+        auto pcds = reinterpret_cast<PCOPYDATASTRUCT>(lParam);
 
         if (pcds->dwData == DATA_MINIPATH_PATHARG) {
-            LPWSTR lpsz = static_cast<LPWSTR>(LocalAlloc(LPTR,pcds->cbData));
+            auto lpsz = static_cast<LPWSTR>(LocalAlloc(LPTR,pcds->cbData));
             if (lpsz) {
                 CopyMemory(lpsz, pcds->lpData, pcds->cbData);
 
@@ -1368,7 +1368,7 @@ static HBITMAP _LoadBitmapFile(LPCWSTR path)
     if (!PathIsExistingFile(path)) {
         return nullptr;
     }
-    HBITMAP const hbmp = static_cast<HBITMAP>(LoadImage(nullptr, path, IMAGE_BITMAP, 0, 0, LR_CREATEDIBSECTION | LR_LOADFROMFILE));
+    auto const hbmp = static_cast<HBITMAP>(LoadImage(nullptr, path, IMAGE_BITMAP, 0, 0, LR_CREATEDIBSECTION | LR_LOADFROMFILE));
     return hbmp;
 }
 
@@ -1609,7 +1609,7 @@ LRESULT MsgDrawItem(HWND hwnd, WPARAM wParam, LPARAM lParam)
     UNUSED(hwnd);
 
     if (LOWORD(wParam) == IDC_STATUSBAR) { // Statusbar SB_SETTEXT caused parent's WM_DRAWITEM message
-        const DRAWITEMSTRUCT* const pDIS = reinterpret_cast<const DRAWITEMSTRUCT* const>(lParam);
+        const auto* const pDIS = reinterpret_cast<const DRAWITEMSTRUCT* const>(lParam);
 
         int const partId = static_cast<int>(pDIS->itemID);
         if (partId == -1) {
@@ -1649,7 +1649,7 @@ LRESULT MsgDrawItem(HWND hwnd, WPARAM wParam, LPARAM lParam)
 
 #endif
 
-        LPCWSTR const text = reinterpret_cast<LPCWSTR>(pDIS->itemData);
+        auto const text = reinterpret_cast<LPCWSTR>(pDIS->itemData);
         ExtTextOut(hdc, rc.left + 1, rc.top + 1, ETO_OPAQUE | ETO_NUMERICSLOCAL, &rc, text, lstrlen(text), nullptr);
 
         //~EndPaint(hWndItem, &ps);
@@ -1667,7 +1667,7 @@ LRESULT MsgDrawItem(HWND hwnd, WPARAM wParam, LPARAM lParam)
 //
 void MsgThemeChanged(HWND hwnd,WPARAM wParam,LPARAM lParam)
 {
-    HINSTANCE hInstance = reinterpret_cast<HINSTANCE>(static_cast<INT_PTR>(GetWindowLongPtr(hwnd,GWLP_HINSTANCE)));
+    auto hInstance = reinterpret_cast<HINSTANCE>(static_cast<INT_PTR>(GetWindowLongPtr(hwnd,GWLP_HINSTANCE)));
 
     //BOOL const bIsAppThemed = PrivateIsAppThemed();
     //if (Settings.bFullRowSelect)
@@ -1790,7 +1790,7 @@ void MsgInitMenu(HWND hwnd,WPARAM wParam,LPARAM lParam)
 
     int i; // Helper
     DLITEM dli;
-    HMENU hmenu = reinterpret_cast<HMENU>(wParam);
+    auto hmenu = reinterpret_cast<HMENU>(wParam);
 
     i = (ListView_GetSelectedCount(hwndDirList));
     dli.mask = DLI_TYPE;
@@ -2970,7 +2970,7 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
 //
 LRESULT MsgNotify(HWND hwnd,WPARAM wParam,LPARAM lParam)
 {
-    LPNMHDR pnmh = reinterpret_cast<LPNMHDR>(lParam);
+    auto pnmh = reinterpret_cast<LPNMHDR>(lParam);
 
     switch(pnmh->idFrom) {
     case IDC_DIRLIST:
@@ -3129,7 +3129,7 @@ LRESULT MsgNotify(HWND hwnd,WPARAM wParam,LPARAM lParam)
         }
 
         case NM_CUSTOMDRAW: {
-            LPNMTBCUSTOMDRAW const lpNMTBCustomDraw = reinterpret_cast<LPNMTBCUSTOMDRAW>(lParam);
+            auto const lpNMTBCustomDraw = reinterpret_cast<LPNMTBCUSTOMDRAW>(lParam);
             LRESULT res = CDRF_DODEFAULT;
             switch (lpNMTBCustomDraw->nmcd.dwDrawStage) {
             case CDDS_PREPAINT:

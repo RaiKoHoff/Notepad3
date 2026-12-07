@@ -13,13 +13,12 @@
 *                                                                             *
 *******************************************************************************/
 
-#include <stdexcept>
 
 
 #include "Helpers.h"
 
-#include <assert.h>
-#include <locale.h>
+#include <cassert>
+#include <clocale>
 #include <commctrl.h>
 #include <muiload.h>
 
@@ -333,7 +332,7 @@ static bool _CheckLanguageDLL(unsigned lng)
     return bAvail;
 }
 
-void EnsureLanguageDLLsChecked(void)
+void EnsureLanguageDLLsChecked()
 {
     if (s_bFullLngScanDone) {
         return;
@@ -364,7 +363,7 @@ bool GetUserPreferredLanguage(LPWSTR pszPrefLocaleName_out, int cchBuffer)
     DWORD cchLngsBuffer = 0;
     WCHAR wchLngLocalName[LOCALE_NAME_MAX_LENGTH + 1] = { L'\0' };
     if (GetUserPreferredUILanguages(MUI_LANGUAGE_NAME, &numLngs, nullptr, &cchLngsBuffer)) {
-        WCHAR * const pwszLngsBuffer = static_cast<WCHAR*>(AllocMem((cchLngsBuffer + 2) * sizeof(WCHAR), HEAP_ZERO_MEMORY));
+        auto * const pwszLngsBuffer = static_cast<WCHAR*>(AllocMem((cchLngsBuffer + 2) * sizeof(WCHAR), HEAP_ZERO_MEMORY));
         if (pwszLngsBuffer) {
             if (GetUserPreferredUILanguages(MUI_LANGUAGE_NAME, &numLngs, pwszLngsBuffer, &cchLngsBuffer) && (numLngs > 0)) {
                 // get the first (list ordered by preference)
@@ -616,7 +615,7 @@ int LoadLngStringW(UINT uID, LPWSTR lpBuffer, int nBufferMax)
 int LoadLngStringW2MB(UINT uID, LPSTR lpBuffer, int nBufferMax)
 {
     int len = 0;
-    WCHAR * const pBuffer = static_cast<WCHAR *>(AllocMem(sizeof(WCHAR) * nBufferMax, HEAP_ZERO_MEMORY));
+    auto * const pBuffer = static_cast<WCHAR *>(AllocMem(sizeof(WCHAR) * nBufferMax, HEAP_ZERO_MEMORY));
     if (pBuffer) {
         const int nLen = LoadStringW(Globals.hLngResContainer, uID, pBuffer, nBufferMax);
         if (nLen == 0) {
@@ -645,12 +644,12 @@ int LoadLngStringA(UINT uID, LPSTR lpBuffer, int nBufferMax)
 //
 int FormatLngStringW(LPWSTR lpOutput, int nOutput, UINT uIdFormat, ...)
 {
-    WCHAR* const pBuffer = static_cast<WCHAR*>(AllocMem(sizeof(WCHAR) * nOutput, HEAP_ZERO_MEMORY));
+    auto* const pBuffer = static_cast<WCHAR*>(AllocMem(sizeof(WCHAR) * nOutput, HEAP_ZERO_MEMORY));
     if (pBuffer) {
         if (LoadLngStringW(uIdFormat, pBuffer, nOutput)) {
             // va_list, not &uIdFormat+1 — the latter walks the stack and breaks on ARM64
             // where the first 8 varargs are in X0–X7 registers.
-            va_list args;
+            va_list args = nullptr;
             va_start(args, uIdFormat);
             StringCchVPrintfW(lpOutput, nOutput, pBuffer, args);
             va_end(args);
@@ -670,7 +669,7 @@ int FormatLngStringA(LPSTR lpOutput, int nOutput, UINT uIdFormat, ...)
     CHAR* const pBuffer = static_cast<CHAR*>(AllocMem(sizeof(CHAR) * nOutput, HEAP_ZERO_MEMORY));
     if (pBuffer) {
         if (LoadLngStringA(uIdFormat, pBuffer, nOutput)) {
-            va_list args;
+            va_list args = nullptr;
             va_start(args, uIdFormat);
             StringCchVPrintfA(lpOutput, nOutput, pBuffer, args);
             va_end(args);

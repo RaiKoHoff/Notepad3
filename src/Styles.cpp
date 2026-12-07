@@ -16,14 +16,14 @@
 *******************************************************************************/
 #include "Helpers.h"
 
-#include <assert.h>
+#include <cassert>
 #include <commctrl.h>
 #include <commdlg.h>
 #include <shlobj.h>
 #include <shellapi.h>
 #include <shlwapi.h>
 #include <pathcch.h>
-#include <stdio.h>
+#include <cstdio>
 
 #include <new>
 #include <stdexcept>
@@ -1091,7 +1091,7 @@ static void _ReadFromIniCache() {
         int itok = 0;
         if (IniSectionGetString(CustomColors_Section, tch, L"", wch, COUNTOF(wch))) {
             if (wch[0] == L'#') {
-                unsigned int irgb;
+                unsigned int irgb = 0;
                 itok = swscanf_s(CharNext(wch), L"%x", &irgb);
                 if (itok == 1) {
                     g_colorCustom[i] = RGB((irgb & 0xFF0000) >> 16, (irgb & 0xFF00) >> 8, irgb & 0xFF);
@@ -1546,10 +1546,10 @@ void Style_SetNonPrintCharRepresentations(HWND hwnd)
 
     LimitNotifyEvents();
 
-    for (size_t i = 0; i < COUNTOF(s_NonPrintCharRepresentations); ++i) {
-        const char* const utf8 = s_NonPrintCharRepresentations[i].utf8;
+    for (auto const& representation : s_NonPrintCharRepresentations) {
+        const char* const utf8 = representation.utf8;
         if (bEnable) {
-            SciCall_SetRepresentation(utf8, s_NonPrintCharRepresentations[i].abbr);
+            SciCall_SetRepresentation(utf8, representation.abbr);
             SciCall_SetRepresentationAppearance(utf8, appearance);
             SciCall_SetRepresentationColour(utf8, argb);
         } else {
@@ -1684,9 +1684,9 @@ void Style_SetLexer(HWND hwnd, PEDITLEXER pLexNew)
 
     // --------------------------------------------------------------------------
 
-    bool     bFlag;
-    int      iValue;
-    COLORREF dColor;
+    bool     bFlag = false;
+    int      iValue = 0;
+    COLORREF dColor = 0;
     WCHAR    wch[64] = { L'\0' };
     wchStylesBuffer[0] = L'\0';
 
@@ -2319,7 +2319,7 @@ void Style_SetUrlHotSpot(HWND hwnd)
     COLORREF inactiveFG = RGB(0x00, 0x60, 0xB0);
     Style_StrGetColor(lpszStyleHotSpot, BACKGROUND_LAYER, &inactiveFG, nullptr, false);
 
-    int iValue;
+    int iValue = 0;
     Style_StrGetAlpha(lpszStyleHotSpot, &iValue, SC_ALPHA_OPAQUE, true);
     SciCall_IndicSetAlpha(INDIC_NP3_HYPERLINK_U, iValue);
 
@@ -2376,7 +2376,7 @@ void Style_SetReadonly(HWND hwnd, bool bReadonly)
 //
 void Style_SetMultiEdgeLine(const int colVec[], const size_t count)
 {
-    COLORREF rgb;
+    COLORREF rgb = 0;
 
     int const iLongLineLimit = (count > 0) ? colVec[count - 1] : Settings.LongLinesLimit;
     int const mLongLineMode = (count > 1) ? EDGE_MULTILINE : Settings.LongLineMode;
@@ -2518,7 +2518,7 @@ void Style_UpdateLineNumberMargin(const bool bForce)
 static int _GetMarkerMarginWidth(HWND hwnd, LPCWSTR styleStrg, const float fScale)
 {
     UNREFERENCED_PARAMETER(hwnd);
-    float fSize = static_cast<float>(SciCall_TextWidth(STYLE_LINENUMBER, "__")); // 2x underscore
+    auto fSize = static_cast<float>(SciCall_TextWidth(STYLE_LINENUMBER, "__")); // 2x underscore
     Style_StrGetSizeFloatEx(styleStrg, &fSize);
     return lroundf(fSize * fScale);
 }
@@ -2582,8 +2582,8 @@ void Style_SetMargin(HWND hwnd, LPCWSTR lpszStyle) /// iStyle == STYLE_LINENUMBE
 {
     Style_SetStyles(hwnd, STYLE_LINENUMBER, lpszStyle, Style_GetBaseFontSize()); // line numbers
 
-    int      alpha;
-    COLORREF colorRead;
+    int      alpha = 0;
+    COLORREF colorRead = 0;
 
     // background
     if (!Style_StrGetColor(lpszStyle, BACKGROUND_LAYER, &colorRead, nullptr, false)) {
@@ -2658,7 +2658,7 @@ void Style_SetMargin(HWND hwnd, LPCWSTR lpszStyle) /// iStyle == STYLE_LINENUMBE
     SciCall_MarkerSetStrokeWidth(MARKER_NP3_OCCURRENCE, strokeWidth);
 
     // ---  WordBookMarks  ---
-    COLORREF color;
+    COLORREF color = 0;
     for (int m = MARKER_NP3_1; m < MARKER_NP3_BOOKMARK; ++m) {
         SciCall_MarkerDefine(m, (Settings.FocusViewMarkerMode & FVMM_LN_BACKGR) ? SC_MARK_BACKGROUND : SC_MARK_BOOKMARK);
         Style_StrGetColor(WordBookMarks[m], BACKGROUND_LAYER, &color, nullptr, true);
@@ -3024,7 +3024,7 @@ PEDITLEXER Style_WildcardMatchLexer(LPCWSTR lpszFileName)
             }
             if (isPattern) {
                 WCHAR pat[STYLE_EXTENSIONS_BUFFER];
-                size_t copyLen = static_cast<size_t>(eTrim - p);
+                auto copyLen = static_cast<size_t>(eTrim - p);
                 if (copyLen >= COUNTOF(pat)) {
                     copyLen = COUNTOF(pat) - 1;
                 }
@@ -3082,7 +3082,7 @@ bool Style_SetLexerFromFile(HWND hwnd, LPCWSTR path)
     PEDITLEXER pLexSniffed = nullptr;
 
     if ((Globals.fvCurFile.mask & FV_MODE) && Globals.fvCurFile.chMode[0]) {
-        PEDITLEXER pLexMode;
+        PEDITLEXER pLexMode = nullptr;
         WCHAR wchMode[MICRO_BUFFER] = { L'\0' };
         MultiByteToWideCharEx(Encoding_SciCP, 0, Globals.fvCurFile.chMode, -1, wchMode, MICRO_BUFFER);
 
@@ -3881,7 +3881,7 @@ bool Style_StrGetWeightValue(LPCWSTR lpszWeight, int* weight)
 void Style_AppendWeightAttribute(LPWSTR lpszWeight, int cchSize, int fontWeight)
 {
     const WCHAR * pFontWeight = nullptr;
-    int i;
+    int i = 0;
     for (i = FW_IDX_THIN; i <= FW_IDX_ULTRADARK; ++i) {
         if (fontWeight <= FontWeights[i].weight) {
             pFontWeight = FontWeights[i].wname;
@@ -4120,8 +4120,8 @@ bool Style_GetIndicatorType(LPWSTR lpszStyle, int cchSize, int* idx)
 //
 void Style_CopyStyles_IfNotDefined(LPCWSTR lpszStyleSrc, LPWSTR lpszStyleDest, int cchSizeDest) 
 {
-    int iValue;
-    COLORREF dColor;
+    int iValue = 0;
+    COLORREF dColor = 0;
     WCHAR tch[BUFSIZE_STYLE_VALUE] = { L'\0' };
     WCHAR szTmpStyle[BUFSIZE_STYLE_VALUE] = { L'\0' };
 
@@ -4569,11 +4569,11 @@ bool Style_SelectFont(HWND hwnd, LPWSTR lpszStyle, int cchStyle, LPCWSTR sLexerN
 bool Style_SelectColor(HWND hwnd,bool bForeGround,LPWSTR lpszStyle,int cchStyle, bool bPreserveStyles)
 {
     WCHAR szNewStyle[BUFSIZE_STYLE_VALUE] = { L'\0' };
-    COLORREF dColor;
+    COLORREF dColor = 0;
     WCHAR tch[BUFSIZE_STYLE_VALUE] = { L'\0' };
 
     COLOR_LAYER const layer = (bForeGround ? FOREGROUND_LAYER : BACKGROUND_LAYER);
-    COLORREF dRGBResult;
+    COLORREF dRGBResult = 0;
     Style_StrGetColor(lpszStyle, layer, &dRGBResult, nullptr, true);
 
     CHOOSECOLOR cc = { sizeof(CHOOSECOLOR) };
@@ -4819,8 +4819,8 @@ static int CALLBACK _CompareLexersByDisplayName(LPARAM lParam1, LPARAM lParam2, 
 {
     UNREFERENCED_PARAMETER(lParamSort);
 
-    PEDITLEXER const pLexer1 = reinterpret_cast<PEDITLEXER>(lParam1);
-    PEDITLEXER const pLexer2 = reinterpret_cast<PEDITLEXER>(lParam2);
+    auto const pLexer1 = reinterpret_cast<PEDITLEXER>(lParam1);
+    auto const pLexer2 = reinterpret_cast<PEDITLEXER>(lParam2);
     if (pLexer1 == pLexer2) {
         return 0;
     }
@@ -4846,7 +4846,7 @@ static int CALLBACK _CompareLexersByDisplayName(LPARAM lParam1, LPARAM lParam2, 
 
 static HTREEITEM _FindLexerTreeItem(HWND hwndTV, PEDITLEXER pLexer)
 {
-    for (HTREEITEM hItem = TreeView_GetRoot(hwndTV); hItem; hItem = TreeView_GetNextSibling(hwndTV, hItem)) {
+    for (auto hItem = TreeView_GetRoot(hwndTV); hItem; hItem = TreeView_GetNextSibling(hwndTV, hItem)) {
         TVITEM tvi = { 0 };
         tvi.mask = TVIF_PARAM;
         tvi.hItem = hItem;
@@ -4920,7 +4920,7 @@ HTREEITEM Style_AddLexerToTreeView(HWND hwnd,PEDITLEXER plex)
 {
     WCHAR tch[MIDSZ_BUFFER] = { L'\0' };
 
-    HTREEITEM hTreeNode;
+    HTREEITEM hTreeNode = nullptr;
 
     TVINSERTSTRUCT tvis = {};
     tvis.hInsertAfter = TVI_LAST;
@@ -5185,7 +5185,7 @@ INT_PTR CALLBACK Style_CustomizeSchemesDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
         bWarnedNoIniFile = false;
 
         // Set title font
-        HFONT const hFont = reinterpret_cast<HFONT>(SendDlgItemMessage(hwnd, IDC_STYLELABEL, WM_GETFONT, 0, 0));
+        auto const hFont = reinterpret_cast<HFONT>(SendDlgItemMessage(hwnd, IDC_STYLELABEL, WM_GETFONT, 0, 0));
         if (hFont) {
             LOGFONT lf = { 0 };
             GetObject(hFont, sizeof(LOGFONT), &lf);
@@ -5218,7 +5218,7 @@ INT_PTR CALLBACK Style_CustomizeSchemesDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
                               TVSIL_NORMAL);
 
         // Set title font
-        HFONT const hFont = reinterpret_cast<HFONT>(SendDlgItemMessage(hwnd, IDC_STYLELABEL, WM_GETFONT, 0, 0));
+        auto const hFont = reinterpret_cast<HFONT>(SendDlgItemMessage(hwnd, IDC_STYLELABEL, WM_GETFONT, 0, 0));
         if (hFont) {
             LOGFONT lf = { 0 };
             GetObject(hFont, sizeof(LOGFONT), &lf);
@@ -5498,7 +5498,7 @@ CASE_WM_CTLCOLOR_SET:
     case WM_LBUTTONUP: {
         if (fDragging && bIsStyleSelected) {
             //ImageList_EndDrag();
-            HTREEITEM htiTarget = TreeView_GetDropHilight(hwndTV);
+            auto htiTarget = TreeView_GetDropHilight(hwndTV);
             if (htiTarget) {
                 WCHAR tchCopy[StyleEditBufferSize] = {L'\0'};
                 TreeView_SelectDropTarget(hwndTV, nullptr);
@@ -5540,9 +5540,9 @@ CASE_WM_CTLCOLOR_SET:
             }
 
             // collaps current node
-            HTREEITEM hSel = TreeView_GetSelection(hwndTV);
+            auto hSel = TreeView_GetSelection(hwndTV);
             if (hSel) {
-                HTREEITEM hPar = TreeView_GetParent(hwndTV, hSel);
+                auto hPar = TreeView_GetParent(hwndTV, hSel);
                 TreeView_Expand(hwndTV, hSel, TVE_COLLAPSE);
                 if (hPar) {
                     TreeView_Expand(hwndTV, hPar, TVE_COLLAPSE);
@@ -5657,9 +5657,9 @@ CASE_WM_CTLCOLOR_SET:
 
         case IDC_PREVSTYLE: {
             _ApplyDialogItemText(hwnd, pCurrentLexer, pCurrentStyle, iCurStyleIdx, bIsStyleSelected);
-            HTREEITEM hSel = TreeView_GetSelection(hwndTV);
+            auto hSel = TreeView_GetSelection(hwndTV);
             if (hSel) {
-                HTREEITEM hPrev = TreeView_GetPrevVisible(hwndTV, hSel);
+                auto hPrev = TreeView_GetPrevVisible(hwndTV, hSel);
                 if (hPrev) {
                     TreeView_Select(hwndTV, hPrev, TVGN_CARET);
                 }
@@ -5670,9 +5670,9 @@ CASE_WM_CTLCOLOR_SET:
 
         case IDC_NEXTSTYLE: {
             _ApplyDialogItemText(hwnd, pCurrentLexer, pCurrentStyle, iCurStyleIdx, bIsStyleSelected);
-            HTREEITEM hSel = TreeView_GetSelection(hwndTV);
+            auto hSel = TreeView_GetSelection(hwndTV);
             if (hSel) {
-                HTREEITEM hNext = TreeView_GetNextVisible(hwndTV, hSel);
+                auto hNext = TreeView_GetNextVisible(hwndTV, hSel);
                 if (hNext) {
                     TreeView_Select(hwndTV, hNext, TVGN_CARET);
                 }

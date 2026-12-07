@@ -247,14 +247,14 @@ inline DWORD GetNumberOfProcessors()
 
 inline bool Str2Int(LPCWSTR str, int* value)
 {
-    LPWSTR end;
+    LPWSTR end = nullptr;
     *value = static_cast<int>(wcstol(str, &end, 10));
     return (str != end);
 }
 
 inline bool Str2Float(LPCWSTR str, float* value)
 {
-    LPWSTR end;
+    LPWSTR end = nullptr;
     *value = static_cast<float>(wcstod(str, &end));
     return (str != end);
 }
@@ -441,7 +441,7 @@ inline void GetCurrentMonitorResolution(HWND hwnd, int* pCXScreen, int* pCYScree
 // FullHD? =>   0:'==',   -1:'<',   +1:'>'
 inline int IsFullHD(HWND hwnd, int resX, int resY)
 {
-    int cxScreen, cyScreen;
+    int cxScreen = 0, cyScreen = 0;
     GetCurrentMonitorResolution(hwnd, &cxScreen, &cyScreen);
     if (resX <= 0) {
         resX = cxScreen;
