@@ -52,9 +52,6 @@
 
 extern COLORREF  g_colorCustom[16];
 
-// removed from project, not MUI language compatible with ChooseFont()
-//~bool ChooseFontDirectWrite(HWND hwnd, const WCHAR* localeName, UINT dpi, LPCHOOSEFONT lpCF);
-
 // ----------------------------------------------------------------------------
 
 // Array positions are used by saved DefaultScheme values and numeric lexer selection.
@@ -4485,32 +4482,10 @@ bool Style_SelectFont(HWND hwnd, LPWSTR lpszStyle, int cchStyle, LPCWSTR sLexerN
 
     // ------------------------------------------------------------------------
 
-#if TRUE
-
     // ---  open systems Font Selection dialog  ---
     if (!ChooseFont(&cf) || StrIsEmpty(lf.lfFaceName)) {
         return false;
     }
-
-#else
-
-    if (Settings.RenderingTechnology > 0) {
-        UINT const dpi = Scintilla_GetWindowDPI(hwnd);
-        const WCHAR *const localName = Settings2.PreferredLanguageLocaleName;
-        if (!ChooseFontDirectWrite(Globals.hwndMain, localName, dpi, &cf) || StrIsEmpty(lf.lfFaceName)) {
-            return false;
-        }
-        // HACK: to get the full font name instead of font family name
-        // [see: Style_FontDialogHook() WM_INITDIALOG]
-        cf.lCustData = 0;
-        ChooseFont(&cf);
-    } else {
-        if (!ChooseFont(&cf) || StrIsEmpty(lf.lfFaceName)) {
-            return false;
-        }
-    }
-
-#endif
 
     // ---  map back to lpszStyle  ---
 

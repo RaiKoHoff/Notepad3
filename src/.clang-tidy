@@ -5,5 +5,5 @@
 Checks: '-*,google-readability-casting,modernize-use-nullptr,modernize-use-using'
 WarningsAsErrors: '*'
 HeaderFilterRegex: 'src.([A-Za-z0-9_]+|Config.Config|DarkMode.DarkMode|StyleLexers.[A-Za-z0-9_]+)\.h$'
-ExcludeHeaderFilterRegex: '(uchardet|tinyexprcpp|crypto|ChooseFont|win|scintilla|lexilla)[\\/]|SimpleIni\.h$|ConvertUTF\.h$'
+ExcludeHeaderFilterRegex: '(uchardet|tinyexprcpp|crypto|win|scintilla|lexilla)[\\/]|SimpleIni\.h$|ConvertUTF\.h$'
 FormatStyle: none

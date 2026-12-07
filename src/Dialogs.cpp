@@ -7358,12 +7358,6 @@ INT_PTR CALLBACK FontDialogHookProc(
                 SendMessage(hdlg, WM_CHOOSEFONT_SETLOGFONT, 0, reinterpret_cast<LPARAM>(pLogFont));
             }
         }
-        //~else {
-        //~  // HACK: to get the full font name instead of font family name
-        //~  // [see: ChooseFontDirectWrite() PostProcessing]
-        //~  SendMessage(hdlg, WM_CHOOSEFONT_GETLOGFONT, 0, (LPARAM)pChooseFont->lpLogFont);
-        //~  PostMessage(hdlg, WM_CLOSE, 0, 0);
-        //~}
 
         CenterDlgInParent(hdlg, false);
 
