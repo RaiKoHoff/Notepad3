@@ -191,7 +191,7 @@ public:
     {
         EnableDocChangeNotification(_evm);
         SendMessage(Globals.hwndEdit, WM_SETREDRAW, TRUE, 0);
-        InvalidateRect(Globals.hwndEdit, NULL, TRUE);
+        InvalidateRect(Globals.hwndEdit, nullptr, TRUE);
     }
     NotifyEventsGuard(const NotifyEventsGuard&) = delete;
     NotifyEventsGuard& operator=(const NotifyEventsGuard&) = delete;

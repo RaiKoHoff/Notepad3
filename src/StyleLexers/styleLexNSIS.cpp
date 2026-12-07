@@ -62,7 +62,7 @@ KEYWORDLIST KeyWords_NSIS =
     " CENTER EXT dlg_id open print",
     // User slot 3
     "",
-    NULL,
+    nullptr,
 };
 
 

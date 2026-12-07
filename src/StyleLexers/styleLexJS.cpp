@@ -22,7 +22,7 @@ KEYWORDLIST KeyWords_JS =
     "",
     // Task marker and error marker keywords
     "BUG FIXME HACK NOTE TBD TODO UNDONE XXX @@@",
-    NULL,
+    nullptr,
 };
 
 

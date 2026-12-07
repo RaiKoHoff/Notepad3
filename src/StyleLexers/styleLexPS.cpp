@@ -54,7 +54,7 @@ KEYWORDLIST KeyWords_PS =
     "",
 // DocComment keywords
     "",
-    NULL,
+    nullptr,
 };
 
 

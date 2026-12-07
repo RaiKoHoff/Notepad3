@@ -59,7 +59,7 @@ KEYWORDLIST KeyWords_Julia =
     , // 3 Raw string literals
     "raw "
 
-    , NULL
+    , nullptr
 };
 
 

@@ -17,7 +17,7 @@ KEYWORDLIST KeyWords_VBS =
     "",
     // User slot 3
     "",
-    NULL,
+    nullptr,
 };
 
 

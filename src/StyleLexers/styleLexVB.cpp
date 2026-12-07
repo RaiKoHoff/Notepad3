@@ -12,7 +12,7 @@ KEYWORDLIST KeyWords_VB =
     "",
     // User slot 3
     "",
-    NULL,
+    nullptr,
 };
 
 

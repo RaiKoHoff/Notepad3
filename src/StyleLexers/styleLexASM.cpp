@@ -92,7 +92,7 @@ KEYWORDLIST KeyWords_ASM =
     "",
     // User slot 7
     "",
-    NULL,
+    nullptr,
 };
 
 

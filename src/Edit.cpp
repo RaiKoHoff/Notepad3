@@ -207,7 +207,7 @@ void EditInitWordDelimiter(HWND hwnd)
 
     char whitesp[ANSI_CHAR_BUFFER*2] = { '\0' };
     if (StrIsNotEmpty(Settings2.ExtendedWhiteSpaceChars)) {
-        WideCharToMultiByte(Encoding_SciCP, 0, Settings2.ExtendedWhiteSpaceChars, -1, whitesp, (int)COUNTOF(whitesp), NULL, NULL);
+        WideCharToMultiByte(Encoding_SciCP, 0, Settings2.ExtendedWhiteSpaceChars, -1, whitesp, (int)COUNTOF(whitesp), nullptr, nullptr);
     }
 
     // 3rd set accelerated arrays
@@ -240,7 +240,7 @@ void EditInitWordDelimiter(HWND hwnd)
     StringCchCatA(DelimCharsAccel, COUNTOF(DelimCharsAccel), lineEnds);
 
     if (StrIsNotEmpty(Settings2.AutoCompleteFillUpChars)) {
-        WideCharToMultiByte(Encoding_SciCP, 0, Settings2.AutoCompleteFillUpChars, -1, AutoCompleteFillUpChars, (int)COUNTOF(AutoCompleteFillUpChars), NULL, NULL);
+        WideCharToMultiByte(Encoding_SciCP, 0, Settings2.AutoCompleteFillUpChars, -1, AutoCompleteFillUpChars, (int)COUNTOF(AutoCompleteFillUpChars), nullptr, nullptr);
         UnSlashA(AutoCompleteFillUpChars, Encoding_SciCP);
 
         s_ACFillUpCharsHaveNewLn = false;
@@ -256,10 +256,10 @@ void EditInitWordDelimiter(HWND hwnd)
     SciCall_AutoCSetFillups(AutoCompleteFillUpChars);
 
     if (StrIsNotEmpty(Settings2.AutoCompleteWordCharSet)) {
-        WideCharToMultiByte(Encoding_SciCP, 0, Settings2.AutoCompleteWordCharSet, -1, AutoCompleteWordCharSet, (int)COUNTOF(AutoCompleteWordCharSet), NULL, NULL);
+        WideCharToMultiByte(Encoding_SciCP, 0, Settings2.AutoCompleteWordCharSet, -1, AutoCompleteWordCharSet, (int)COUNTOF(AutoCompleteWordCharSet), nullptr, nullptr);
         Globals.bUseLimitedAutoCCharSet = true;
     } else {
-        WideCharToMultiByte(Encoding_SciCP, 0, W_AUTOC_WORD_ANSI1252, -1, AutoCompleteWordCharSet, (int)COUNTOF(AutoCompleteWordCharSet), NULL, NULL);
+        WideCharToMultiByte(Encoding_SciCP, 0, W_AUTOC_WORD_ANSI1252, -1, AutoCompleteWordCharSet, (int)COUNTOF(AutoCompleteWordCharSet), nullptr, nullptr);
         Globals.bUseLimitedAutoCCharSet = false;
     }
 
@@ -340,16 +340,16 @@ void EditSetNewText(HWND hwnd, const char* lpstrText, DocPosU lenText, bool bCle
 static LPCH EditReInterpretText(LPCCH pchSource, const int szSrc, cpi_enc_t fromCP, cpi_enc_t asCP, int *plen_out) {
 
     int cmbch = 0;
-    LPCH pchConvText = NULL;
+    LPCH pchConvText = nullptr;
 
-    int cwch = MultiByteToWideChar(Encoding_GetCodePage(fromCP), 0, pchSource, szSrc, NULL, 0);
+    int cwch = MultiByteToWideChar(Encoding_GetCodePage(fromCP), 0, pchSource, szSrc, nullptr, 0);
     WCHAR* const pwchText = (WCHAR*)AllocMem(((size_t)cwch + 1) * sizeof(WCHAR), HEAP_ZERO_MEMORY);
     if (pwchText) {
         cwch = MultiByteToWideChar(Encoding_GetCodePage(fromCP), 0, pchSource, szSrc, pwchText, cwch);
-        cmbch = WideCharToMultiByte(Encoding_GetCodePage(asCP), 0, pwchText, cwch, NULL, 0, NULL, NULL);
+        cmbch = WideCharToMultiByte(Encoding_GetCodePage(asCP), 0, pwchText, cwch, nullptr, 0, nullptr, nullptr);
         pchConvText = (LPCH)AllocMem((size_t)cmbch + 1, HEAP_ZERO_MEMORY);
         if (pchConvText) {
-            cmbch = WideCharToMultiByte(Encoding_GetCodePage(asCP), 0, pwchText, cwch, pchConvText, cmbch, NULL, NULL);
+            cmbch = WideCharToMultiByte(Encoding_GetCodePage(asCP), 0, pwchText, cwch, pchConvText, cmbch, nullptr, nullptr);
         } else {
             cmbch = 0;
         }
@@ -390,26 +390,26 @@ bool EditConvertText(HWND hwnd, cpi_enc_t encSource, cpi_enc_t encDest)
     const char* const pDoc = SciCall_GetCharacterPointer();
 
     // get text as wide char
-    ptrdiff_t cbwText = MultiByteToWideCharEx(Encoding_SciCP, 0, pDoc, -1, NULL, 0);
+    ptrdiff_t cbwText = MultiByteToWideCharEx(Encoding_SciCP, 0, pDoc, -1, nullptr, 0);
     WCHAR*    pwchText = (WCHAR*)AllocMem(cbwText * sizeof(WCHAR), HEAP_ZERO_MEMORY);
     if (pwchText) {
         MultiByteToWideCharEx(Encoding_SciCP, 0, pDoc, -1, pwchText, cbwText);
         // convert wide char to destination multibyte
         UINT const cpDst = Encoding_GetCodePage(encDest);
-        ptrdiff_t cbText = WideCharToMultiByteEx(cpDst, 0, pwchText, -1, NULL, 0, NULL, NULL);
+        ptrdiff_t cbText = WideCharToMultiByteEx(cpDst, 0, pwchText, -1, nullptr, 0, nullptr, nullptr);
         char*    pchText = (char*)AllocMem(cbText * sizeof(char), HEAP_ZERO_MEMORY);
         if (pchText) {
-            WideCharToMultiByteEx(cpDst, 0, pwchText, -1, pchText, cbText, NULL, NULL);
+            WideCharToMultiByteEx(cpDst, 0, pwchText, -1, pchText, cbText, nullptr, nullptr);
             // re-code to wide char
-            cbwText = MultiByteToWideCharEx(cpDst, 0, pchText, -1, NULL, 0);
+            cbwText = MultiByteToWideCharEx(cpDst, 0, pchText, -1, nullptr, 0);
             pwchText = (WCHAR*)ReAllocGrowMem(pwchText, cbwText * sizeof(WCHAR), HEAP_ZERO_MEMORY);
             if (pwchText) {
                 MultiByteToWideCharEx(cpDst, 0, pchText, -1, pwchText, cbwText);
                 // convert to Scintilla format
-                cbText = WideCharToMultiByteEx(Encoding_SciCP, 0, pwchText, -1, NULL, 0, NULL, NULL);
+                cbText = WideCharToMultiByteEx(Encoding_SciCP, 0, pwchText, -1, nullptr, 0, nullptr, nullptr);
                 pchText = (char*)ReAllocGrowMem(pchText, cbText * sizeof(char), HEAP_ZERO_MEMORY);
                 if (pchText) {
-                    WideCharToMultiByteEx(Encoding_SciCP, 0, pwchText, -1, pchText, cbText, NULL, NULL);
+                    WideCharToMultiByteEx(Encoding_SciCP, 0, pwchText, -1, pchText, cbText, nullptr, nullptr);
                     FreeMem(pwchText);
                     DocLn const  vis1stLine = SciCall_GetFirstVisibleLine();
                     DocPos const curPos = SciCall_GetCurrentPos();
@@ -486,7 +486,7 @@ bool EditSetNewEncoding(HWND hwnd, cpi_enc_t iNewEncoding, bool bSupressWarning)
 //
 bool EditIsRecodingNeeded(WCHAR* pszText, int cchLen)
 {
-    if ((pszText == NULL) || (cchLen < 1)) {
+    if ((pszText == nullptr) || (cchLen < 1)) {
         return false;
     }
 
@@ -506,9 +506,9 @@ bool EditIsRecodingNeeded(WCHAR* pszText, int cchLen)
     BOOL bDefaultCharsUsed = FALSE;
     ptrdiff_t cch = 0;
     if (useNullParams) {
-        cch = WideCharToMultiByteEx(codepage, 0, pszText, cchLen, NULL, 0, NULL, NULL);
+        cch = WideCharToMultiByteEx(codepage, 0, pszText, cchLen, nullptr, 0, nullptr, nullptr);
     } else {
-        cch = WideCharToMultiByteEx(codepage, dwFlags, pszText, cchLen, NULL, 0, NULL, &bDefaultCharsUsed);
+        cch = WideCharToMultiByteEx(codepage, dwFlags, pszText, cchLen, nullptr, 0, nullptr, &bDefaultCharsUsed);
     }
 
     if (useNullParams && (cch == 0)) {
@@ -533,7 +533,7 @@ size_t EditGetSelectedText(LPWSTR pwchBuffer, size_t wchCount)
     if (!pwchBuffer || (wchCount == 0)) {
         return FALSE;
     }
-    size_t const selLen = SciCall_GetSelText(NULL);
+    size_t const selLen = SciCall_GetSelText(nullptr);
     if (0 < selLen) {
         char* const pszText = (char*)AllocMem((selLen + 1), HEAP_ZERO_MEMORY);
         if (pszText) {
@@ -585,14 +585,14 @@ char* EditGetClipboardText(HWND hwnd, bool bCheckEncoding, int* pLineCount, int*
     }
 
     // translate to SCI editor component codepage (default: UTF-8)
-    char* pmch = NULL;
+    char* pmch = nullptr;
     ptrdiff_t mlen = 0;
     bool bConverted = false;
     if (wlen > 0) {
-        mlen = WideCharToMultiByteEx(Encoding_SciCP, 0, pwch, wlen, NULL, 0, NULL, NULL);
+        mlen = WideCharToMultiByteEx(Encoding_SciCP, 0, pwch, wlen, nullptr, 0, nullptr, nullptr);
         pmch = (char*)AllocMem(mlen + 1, HEAP_ZERO_MEMORY);
         if (pmch && (mlen != 0)) {
-            bConverted = (WideCharToMultiByteEx(Encoding_SciCP, 0, pwch, wlen, pmch, SizeOfMem(pmch), NULL, NULL) != 0);
+            bConverted = (WideCharToMultiByteEx(Encoding_SciCP, 0, pwch, wlen, pmch, SizeOfMem(pmch), nullptr, nullptr) != 0);
         }
     } else {
         pmch = (char*)AllocMem(1, HEAP_ZERO_MEMORY);
@@ -712,8 +712,8 @@ bool EditSetClipboardText(HWND hwnd, const char* pszText, size_t cchText)
         return true;
     }
 
-    WCHAR*          pszTextW = NULL;
-    ptrdiff_t const cchTextW = MultiByteToWideChar(Encoding_SciCP, 0, pszText, (int)cchText, NULL, 0);
+    WCHAR*          pszTextW = nullptr;
+    ptrdiff_t const cchTextW = MultiByteToWideChar(Encoding_SciCP, 0, pszText, (int)cchText, nullptr, 0);
     if (cchTextW > 0) {
         pszTextW = (WCHAR*)AllocMem((cchTextW + 1) * sizeof(WCHAR), HEAP_ZERO_MEMORY);
         if (pszTextW) {
@@ -738,7 +738,7 @@ bool EditSetClipboardText(HWND hwnd, const char* pszText, size_t cchText)
 bool EditAppendToClipboard(HWND hwnd, const char* pszText, size_t cchText)
 {
     bool            res = false;
-    ptrdiff_t const cchTextW = MultiByteToWideChar(Encoding_SciCP, 0, pszText, (int)cchText, NULL, 0);
+    ptrdiff_t const cchTextW = MultiByteToWideChar(Encoding_SciCP, 0, pszText, (int)cchText, nullptr, 0);
     WCHAR*          pszTextW = (WCHAR*)AllocMem((cchTextW + 1) * sizeof(WCHAR), HEAP_ZERO_MEMORY);
     if (pszTextW) {
         MultiByteToWideChar(Encoding_SciCP, 0, pszText, (int)cchText, pszTextW, (int)(cchTextW + 1));
@@ -751,7 +751,7 @@ bool EditAppendToClipboard(HWND hwnd, const char* pszText, size_t cchText)
     HWND const hwndParent = GetParent(hwnd);
     if (!OpenClipboard(hwndParent)) {
         FreeMem(pszTextW);
-        pszTextW = NULL;
+        pszTextW = nullptr;
         return res;
     }
 
@@ -821,8 +821,8 @@ bool EditSwapClipboard(HWND hwnd, bool bSkipUnicodeCheck)
     LimitNotifyEvents();
     UndoTransActionBegin();
 
-    char* pszText = NULL;
-    size_t const len = SciCall_GetSelText(NULL);
+    char* pszText = nullptr;
+    size_t const len = SciCall_GetSelText(nullptr);
     if (len > 0) {
         pszText = (char*)AllocMem((len + 1), HEAP_ZERO_MEMORY);
         SciCall_GetSelText(pszText);
@@ -833,7 +833,7 @@ bool EditSwapClipboard(HWND hwnd, bool bSkipUnicodeCheck)
         SciCall_Clear();
     }
     FreeMem(pszText);
-    pszText = NULL;
+    pszText = nullptr;
 
     EndUndoTransAction();
     RestoreNotifyEvents();
@@ -995,7 +995,7 @@ void EditIndentationStatistic(HWND hwnd, EditFileIOStatus* const status)
         int blankCount = 0;
         int subSpcCnt = 0;
         DocPos const indentLen = (lineIndentBeg - lineStartPos);
-        const char* const pIndent = (indentLen > 0) ? SciCall_GetRangePointer(lineStartPos, indentLen) : NULL;
+        const char* const pIndent = (indentLen > 0) ? SciCall_GetRangePointer(lineStartPos, indentLen) : nullptr;
         for (DocPos i = 0; i < indentLen; ++i) {
             char const ch = pIndent[i];
             switch (ch) {
@@ -1079,7 +1079,7 @@ static bool ConvertToSciCPAndSetText(
 
     char* const newData = (char*)AllocMem(cbDataWide * 3 + 16, HEAP_ZERO_MEMORY);
     ptrdiff_t const newCb = WideCharToMultiByteEx(Encoding_SciCP, 0, lpDataWide, cbDataWide,
-                                                  newData, SizeOfMem(newData), NULL, NULL);
+                                                  newData, SizeOfMem(newData), nullptr, nullptr);
     FreeMem(lpDataWide);
 
     if (newCb == 0) {
@@ -1137,10 +1137,10 @@ bool EditLoadFile(
     HANDLE const hFile = Path_CreateFilePath(path,
                                     GENERIC_READ,
                                     FILE_SHARE_READ | FILE_SHARE_WRITE,
-                                    NULL,
+                                    nullptr,
                                     OPEN_EXISTING,
                                     FILE_ATTRIBUTE_NORMAL | FILE_FLAG_SEQUENTIAL_SCAN,
-                                    NULL);
+                                    nullptr);
 
     Globals.dwLastError = GetLastError();
 
@@ -1153,7 +1153,7 @@ bool EditLoadFile(
     // calculate buffer size and limits
 
     LARGE_INTEGER liFileSize = {};
-    bool const hasWriteTime = GetFileTime(hFile, NULL, NULL, &status->loadedFileSnapshot.ftLastWriteTime);
+    bool const hasWriteTime = GetFileTime(hFile, nullptr, nullptr, &status->loadedFileSnapshot.ftLastWriteTime);
     bool const okay = GetFileSizeEx(hFile, &liFileSize);
     ///DWORD const fileSizeMB = (DWORD)liFileSize.HighPart * (DWORD_MAX >> 20) + (liFileSize.LowPart >> 20);
 
@@ -1185,7 +1185,7 @@ bool EditLoadFile(
                 // refuse to handle files of that size
                 WCHAR sizeStr[64] = { L'\0' };
                 StrFormatByteSizeEx(liFileSize.QuadPart, SFBS_FLAGS_ROUND_TO_NEAREST_DISPLAYED_DIGIT, sizeStr, COUNTOF(sizeStr));
-                InfoBoxLng(MB_ICONERROR, NULL, IDS_MUI_ERR_FILE_TOO_LARGE, sizeStr);
+                InfoBoxLng(MB_ICONERROR, nullptr, IDS_MUI_ERR_FILE_TOO_LARGE, sizeStr);
                 CloseHandle(hFile);
                 Encoding_Forced(CPI_NONE);
                 Flags.bHugeFileLoadState = true;
@@ -1268,7 +1268,7 @@ bool EditLoadFile(
     }
     
     if (cbData == 0) {
-        FileVars_GetFromData(NULL, 0, &Globals.fvCurFile); // init-reset
+        FileVars_GetFromData(nullptr, 0, &Globals.fvCurFile); // init-reset
         status->iEOLMode = Settings.DefaultEOLMode;
         EditSetNewText(hwnd, "", 0, false, false);
         SciCall_SetEOLMode(Settings.DefaultEOLMode);
@@ -1282,7 +1282,7 @@ bool EditLoadFile(
         bool const bIsUTF8Sig = IsUTF8Signature(lpData);
         Encoding_Forced(bIsUTF8Sig ? CPI_UTF8SIGN : CPI_UTF8);
 
-        FileVars_GetFromData(NULL, 0, &Globals.fvCurFile); // init-reset
+        FileVars_GetFromData(nullptr, 0, &Globals.fvCurFile); // init-reset
         status->iEncoding = Encoding_Forced(CPI_GET);
         status->iEOLMode = Settings.DefaultEOLMode;
 
@@ -1348,7 +1348,7 @@ bool EditLoadFile(
             bReadSuccess = false;
             goto observe;
         }
-        ptrdiff_t const convCnt = WideCharToMultiByteEx(Encoding_SciCP, 0, lpwStr, (ptrdiff_t)cchWide, lpDataUTF8, SizeOfMem(lpDataUTF8), NULL, NULL);
+        ptrdiff_t const convCnt = WideCharToMultiByteEx(Encoding_SciCP, 0, lpwStr, (ptrdiff_t)cchWide, lpDataUTF8, SizeOfMem(lpDataUTF8), nullptr, nullptr);
         FreeMem(lpwStr);
         if (cchWide && !convCnt) {
             Globals.dwLastError = ERROR_NO_UNICODE_TRANSLATION;
@@ -1460,10 +1460,10 @@ bool EditLoadFile(
             ptrdiff_t const cchWideChar = encDetection.bHasBOM ? (wcharCount - 1) : wcharCount;
             LPCWSTR const   lpwStr = encDetection.bHasBOM ? (LPWSTR)lpData + 1 : (LPWSTR)lpData;
 
-            ptrdiff_t convCnt = WideCharToMultiByteEx(Encoding_SciCP, 0, lpwStr, cchWideChar, lpDataUTF8, SizeOfMem(lpDataUTF8), NULL, NULL);
+            ptrdiff_t convCnt = WideCharToMultiByteEx(Encoding_SciCP, 0, lpwStr, cchWideChar, lpDataUTF8, SizeOfMem(lpDataUTF8), nullptr, nullptr);
 
             if (convCnt == 0) {
-                convCnt = WideCharToMultiByteEx(CP_ACP, 0, lpwStr, cchWideChar, lpDataUTF8, SizeOfMem(lpDataUTF8), NULL, NULL);
+                convCnt = WideCharToMultiByteEx(CP_ACP, 0, lpwStr, cchWideChar, lpDataUTF8, SizeOfMem(lpDataUTF8), nullptr, nullptr);
                 status->bUnicodeErr = true;
             }
 
@@ -1611,10 +1611,10 @@ bool EditSaveFile(
         HANDLE hOrig = Path_CreateFilePath(path,
                                     GENERIC_READ,
                                     FILE_SHARE_READ | FILE_SHARE_WRITE,
-                                    NULL, OPEN_EXISTING,
-                                    FILE_ATTRIBUTE_NORMAL, NULL);
+                                    nullptr, OPEN_EXISTING,
+                                    FILE_ATTRIBUTE_NORMAL, nullptr);
         if (IS_VALID_HANDLE(hOrig)) {
-            bHaveModTime = GetFileTime(hOrig, NULL, NULL, &modTime);
+            bHaveModTime = GetFileTime(hOrig, nullptr, nullptr, &modTime);
             CloseHandle(hOrig);
         }
         // If file doesn't exist yet (new file), that's OK — no modTime to capture
@@ -1644,8 +1644,8 @@ bool EditSaveFile(
         hFile = CreateFileW(wchTempFile,
                             GENERIC_READ | GENERIC_WRITE,
                             0, // exclusive access to temp file
-                            NULL, TRUNCATE_EXISTING,
-                            dwWriteAttributes, NULL);
+                            nullptr, TRUNCATE_EXISTING,
+                            dwWriteAttributes, nullptr);
         Globals.dwLastError = GetLastError();
         if (!IS_VALID_HANDLE(hFile)) {
             // Temp file open failed — fall back to direct write
@@ -1659,8 +1659,8 @@ bool EditSaveFile(
         hFile = Path_CreateFilePath(path,
                             GENERIC_READ | GENERIC_WRITE,
                             FILE_SHARE_READ | FILE_SHARE_WRITE,
-                            NULL, OPEN_ALWAYS,
-                            dwWriteAttributes, NULL);
+                            nullptr, OPEN_ALWAYS,
+                            dwWriteAttributes, nullptr);
         Globals.dwLastError = GetLastError();
 
         // failure could be due to missing attributes (2k/XP)
@@ -1671,8 +1671,8 @@ bool EditSaveFile(
                 hFile = Path_CreateFilePath(path,
                                     GENERIC_READ | GENERIC_WRITE,
                                     FILE_SHARE_READ | FILE_SHARE_WRITE,
-                                    NULL, OPEN_ALWAYS,
-                                    dwWriteAttributes | dwSpecialAttributes, NULL);
+                                    nullptr, OPEN_ALWAYS,
+                                    dwWriteAttributes | dwSpecialAttributes, nullptr);
                 Globals.dwLastError = GetLastError();
             }
         }
@@ -1685,7 +1685,7 @@ bool EditSaveFile(
 
     if (!bHaveModTime) {
         // Capture modTime from the file handle (direct-write path or new file)
-        if (!GetFileTime(hFile, NULL, NULL, &modTime)) {
+        if (!GetFileTime(hFile, nullptr, nullptr, &modTime)) {
             CloseHandle(hFile);
             hFile = INVALID_HANDLE_VALUE;
             if (bUseTempFile) {
@@ -1714,7 +1714,7 @@ bool EditSaveFile(
     } else {
 
         if (Encoding_MaybeUTF8(status->iEncoding)) {
-            const char* bom = NULL;
+            const char* bom = nullptr;
             DocPos bomoffset = 0;
             if (Encoding_IsUTF8_SIGN(status->iEncoding)) {
                 bom = "\xEF\xBB\xBF";
@@ -1739,7 +1739,7 @@ bool EditSaveFile(
             } else { // raw data handling of UTF-8 or >2GB file size
                 DWORD dwBytesWritten = 0;
                 if (bom) {
-                    WriteFile(hFile, bom, (DWORD)bomoffset, &dwBytesWritten, NULL);
+                    WriteFile(hFile, bom, (DWORD)bomoffset, &dwBytesWritten, nullptr);
                 }
                 bWriteSuccess = WriteFileXL(hFile, pchDoc, cbData, &bytesWritten);
                 bytesWritten += (size_t)dwBytesWritten;
@@ -1747,7 +1747,7 @@ bool EditSaveFile(
         }
 
         else if (Encoding_IsUNICODE(status->iEncoding)) { // UTF-16LE/BE_(BOM)
-            const char* bom = NULL;
+            const char* bom = nullptr;
             DocPos bomoffset = 0;
             if (Encoding_IsUNICODE_BOM(status->iEncoding)) {
                 bom = "\xFF\xFE";
@@ -1789,7 +1789,7 @@ bool EditSaveFile(
 
                 // dry conversion run
                 DWORD const dwFlags = Encoding_GetWCMBFlagsByCodePage(uCodePage);
-                size_t const cbSizeNeeded = (size_t)WideCharToMultiByteEx(uCodePage, dwFlags, lpDataWide, cbDataWide, NULL, 0, NULL, NULL);
+                size_t const cbSizeNeeded = (size_t)WideCharToMultiByteEx(uCodePage, dwFlags, lpDataWide, cbDataWide, nullptr, 0, nullptr, nullptr);
                 size_t const cbDataNew = max_s(cbSizeNeeded, cbDataWide);
 
                 char* const lpData = (char*)AllocMem(cbDataNew + 1, HEAP_ZERO_MEMORY);
@@ -1798,10 +1798,10 @@ bool EditSaveFile(
 
                     if (Encoding_IsMBCS(status->iEncoding)) {
                         cbDataConverted = (size_t)WideCharToMultiByteEx(uCodePage, dwFlags, lpDataWide, cbDataWide,
-                                          lpData, SizeOfMem(lpData), NULL, NULL);
+                                          lpData, SizeOfMem(lpData), nullptr, nullptr);
                     } else {
                         cbDataConverted = (size_t)WideCharToMultiByteEx(uCodePage, dwFlags, lpDataWide, cbDataWide,
-                                          lpData, SizeOfMem(lpData), NULL, isUTF_7_or_8 ? NULL : &bCancelDataLoss);
+                                          lpData, SizeOfMem(lpData), nullptr, isUTF_7_or_8 ? nullptr : &bCancelDataLoss);
                     }
 
                     FreeMem(lpDataWide);
@@ -1846,7 +1846,7 @@ bool EditSaveFile(
     }
 
     if (bPreserveTimeStamp && bHaveModTime) {
-        SetFileTime(hFile, NULL, NULL, &modTime);
+        SetFileTime(hFile, nullptr, nullptr, &modTime);
     }
 
     CloseHandle(hFile);
@@ -1946,7 +1946,7 @@ void EditInvertCase(HWND hwnd)
             }
 
             if (bChanged) {
-                int const cbNew = WideCharToMultiByte(Encoding_SciCP, 0, pszTextW, cchTextW, pszText, (int)(selByteLen + 1), NULL, NULL);
+                int const cbNew = WideCharToMultiByte(Encoding_SciCP, 0, pszTextW, cchTextW, pszText, (int)(selByteLen + 1), nullptr, nullptr);
                 SciCall_SetTargetRange(selStart, selEnd);
                 Sci_ReplaceTargetTestChgHist(cbNew, pszText);
             }
@@ -2022,7 +2022,7 @@ void EditTitleCase(HWND hwnd)
             }
 
             if (bChanged) {
-                int const cbNew = WideCharToMultiByte(Encoding_SciCP, 0, pszTextW, cchTextW, pszText, (int)(selByteLen + 1), NULL, NULL);
+                int const cbNew = WideCharToMultiByte(Encoding_SciCP, 0, pszTextW, cchTextW, pszText, (int)(selByteLen + 1), nullptr, nullptr);
                 SciCall_SetTargetRange(selStart, selEnd);
                 Sci_ReplaceTargetTestChgHist(cbNew, pszText);
             }
@@ -2108,7 +2108,7 @@ void EditSentenceCase(HWND hwnd)
             }
 
             if (bChanged) {
-                int const cbNew = WideCharToMultiByte(Encoding_SciCP, 0, pszTextW, cchTextW, pszText, (int)(selByteLen + 1), NULL, NULL);
+                int const cbNew = WideCharToMultiByte(Encoding_SciCP, 0, pszTextW, cchTextW, pszText, (int)(selByteLen + 1), nullptr, nullptr);
                 SciCall_SetTargetRange(selStart, selEnd);
                 Sci_ReplaceTargetTestChgHist(cbNew, pszText);
             }
@@ -2142,13 +2142,13 @@ void EditURLEncode(const bool isPathConvert)
         return;
     }
     if (Sci_IsMultiOrRectangleSelection()) {
-        InfoBoxLng(MB_ICONWARNING, NULL, IDS_MUI_SELRECTORMULTI);
+        InfoBoxLng(MB_ICONWARNING, nullptr, IDS_MUI_SELRECTORMULTI);
         return;
     }
 
     DocPos const iSelStart = SciCall_GetSelectionStart();
     //DocPos const iSelEnd = SciCall_GetSelectionEnd();
-    DocPos const iSelLen = SciCall_GetSelText(NULL);
+    DocPos const iSelLen = SciCall_GetSelText(nullptr);
     bool const bStraightSel = (SciCall_GetAnchor() <= SciCall_GetCurrentPos());
 
     const char* const pszText = (const char*)SciCall_GetRangePointer(iSelStart, iSelLen);
@@ -2160,14 +2160,14 @@ void EditURLEncode(const bool isPathConvert)
 
     size_t const cchEscaped = iSelLen * 3 + 1;
     char* const pszEscaped = (char*)AllocMem(cchEscaped, HEAP_ZERO_MEMORY);
-    if (pszEscaped == NULL) {
+    if (pszEscaped == nullptr) {
         return;
     }
 
     size_t const lenEsc = min_s(cchEscaped, INTERNET_MAX_URL_LENGTH) + 4;
     LPWSTR const pszEscapedW = (LPWSTR)AllocMem(lenEsc * sizeof(WCHAR), HEAP_ZERO_MEMORY);
 
-    if (pszEscapedW == NULL) {
+    if (pszEscapedW == nullptr) {
         FreeMem(pszEscaped);
         return;
     }
@@ -2178,7 +2178,7 @@ void EditURLEncode(const bool isPathConvert)
             StringCchCopy(pszEscapedW, lenEsc, szTextW); // no op
             cchEscapedW = (DWORD)StringCchLen(pszEscapedW, lenEsc - 1);
         }
-        if (StrStr(pszEscapedW, L" ") != NULL) {
+        if (StrStr(pszEscapedW, L" ") != nullptr) {
             // quote paths with spaces in
             StringCchCopy(szTextW, COUNTOF(szTextW), pszEscapedW);
             StringCchPrintf(pszEscapedW, lenEsc, L"\"%s\"", szTextW);
@@ -2189,7 +2189,7 @@ void EditURLEncode(const bool isPathConvert)
     }
 
     int const cchEscapedEnc = WideCharToMultiByte(Encoding_SciCP, 0, pszEscapedW, cchEscapedW,
-                                                  pszEscaped, (int)cchEscaped, NULL, NULL);
+                                                  pszEscaped, (int)cchEscaped, nullptr, nullptr);
 
     UndoTransActionBegin();
 
@@ -2215,19 +2215,19 @@ void EditURLDecode(const bool isPathConvert)
         return;
     }
     if (Sci_IsMultiOrRectangleSelection()) {
-        InfoBoxLng(MB_ICONWARNING, NULL, IDS_MUI_SELRECTORMULTI);
+        InfoBoxLng(MB_ICONWARNING, nullptr, IDS_MUI_SELRECTORMULTI);
         return;
     }
 
     DocPos const iSelStart = SciCall_GetSelectionStart();
     //DocPos const iSelEnd = SciCall_GetSelectionEnd();
-    DocPos const iSelLen = SciCall_GetSelText(NULL);
+    DocPos const iSelLen = SciCall_GetSelText(nullptr);
     bool const bStraightSel = (SciCall_GetAnchor() <= SciCall_GetCurrentPos());
 
     const char* const pszText = SciCall_GetRangePointer(iSelStart, iSelLen);
 
     LPWSTR const pszTextW = (LPWSTR)AllocMem((iSelLen + 1) * sizeof(WCHAR), HEAP_ZERO_MEMORY);
-    if (pszTextW == NULL) {
+    if (pszTextW == nullptr) {
         return;
     }
 
@@ -2235,13 +2235,13 @@ void EditURLDecode(const bool isPathConvert)
 
     size_t const cchUnescaped = iSelLen * 3 + 1;
     char* const pszUnescaped = (char*)AllocMem(cchUnescaped, HEAP_ZERO_MEMORY);
-    if (pszUnescaped == NULL) {
+    if (pszUnescaped == nullptr) {
         FreeMem(pszTextW);
         return;
     }
 
     LPWSTR const pszUnescapedW = (LPWSTR)AllocMem(cchUnescaped * sizeof(WCHAR), HEAP_ZERO_MEMORY);
-    if (pszUnescapedW == NULL) {
+    if (pszUnescapedW == nullptr) {
         FreeMem(pszTextW);
         FreeMem(pszUnescaped);
         return;
@@ -2259,7 +2259,7 @@ void EditURLDecode(const bool isPathConvert)
     }
 
     int const cchUnescapedDec = WideCharToMultiByte(Encoding_SciCP, 0, pszUnescapedW, cchUnescapedW,
-                                pszUnescaped, (int)cchUnescaped, NULL, NULL);
+                                pszUnescaped, (int)cchUnescaped, nullptr, nullptr);
 
     // can URL be found by Hyperlink pattern matching ?
     int matchLen = 0;
@@ -2295,33 +2295,33 @@ void EditReplaceAllChr(const WCHAR chSearch, const WCHAR chReplace) {
         return;
     }
     if (Sci_IsMultiOrRectangleSelection()) {
-        InfoBoxLng(MB_ICONWARNING, NULL, IDS_MUI_SELRECTORMULTI);
+        InfoBoxLng(MB_ICONWARNING, nullptr, IDS_MUI_SELRECTORMULTI);
         return;
     }
 
     DocPos const iSelStart = SciCall_GetSelectionStart();
     DocPos const iSelEnd = SciCall_GetSelectionEnd();
-    DocPos const iSelLen = SciCall_GetSelText(NULL);
+    DocPos const iSelLen = SciCall_GetSelText(nullptr);
     bool const bStraightSel = (SciCall_GetAnchor() <= SciCall_GetCurrentPos());
 
     const char* pchText = SciCall_GetRangePointer(iSelStart, iSelLen);
 
-    int const    reqsize = MultiByteToWideChar(Encoding_SciCP, 0, pchText, (int)iSelLen, NULL, 0);
+    int const    reqsize = MultiByteToWideChar(Encoding_SciCP, 0, pchText, (int)iSelLen, nullptr, 0);
     LPWSTR const pwchText = (LPWSTR)AllocMem(((size_t)reqsize + 1) * sizeof(WCHAR), HEAP_ZERO_MEMORY);
-    if (pwchText == NULL) {
+    if (pwchText == nullptr) {
         return;
     }
     MultiByteToWideChar(Encoding_SciCP, 0, pchText, (int)iSelLen, pwchText, (int)reqsize);
 
     StrReplChr(pwchText, chSearch, chReplace);
 
-    int const cchRepl = WideCharToMultiByte(Encoding_SciCP, 0, pwchText, reqsize, NULL, 0, NULL, NULL);
+    int const cchRepl = WideCharToMultiByte(Encoding_SciCP, 0, pwchText, reqsize, nullptr, 0, nullptr, nullptr);
     char *const pchReplace = (char *)AllocMem(((size_t)cchRepl + 1), HEAP_ZERO_MEMORY);
-    if (pchReplace == NULL) {
+    if (pchReplace == nullptr) {
         FreeMem(pwchText);
         return;
     }
-    WideCharToMultiByte(Encoding_SciCP, 0, pwchText, reqsize, pchReplace, cchRepl, NULL, NULL);
+    WideCharToMultiByte(Encoding_SciCP, 0, pwchText, reqsize, pchReplace, cchRepl, nullptr, nullptr);
 
     UndoTransActionBegin();
 
@@ -2350,7 +2350,7 @@ void EditBase64Code(HWND hwnd, const bool bEncode, cpi_enc_t cpi) {
         return;
     }
     if (Sci_IsMultiOrRectangleSelection()) {
-        InfoBoxLng(MB_ICONWARNING, NULL, IDS_MUI_SELRECTORMULTI);
+        InfoBoxLng(MB_ICONWARNING, nullptr, IDS_MUI_SELRECTORMULTI);
         return;
     }
     bool const bDecode = !bEncode;
@@ -2360,7 +2360,7 @@ void EditBase64Code(HWND hwnd, const bool bEncode, cpi_enc_t cpi) {
     //DocPos const iSelEnd = SciCall_GetSelectionEnd();
     bool const bStraightSel = (SciCall_GetAnchor() <= SciCall_GetCurrentPos());
 
-    size_t iSelLen = SciCall_GetSelText(NULL);
+    size_t iSelLen = SciCall_GetSelText(nullptr);
     char*  pchText = (char*)SciCall_GetRangePointer(iSelStart, (DocPos)iSelLen);
     bool bAllocatedText = false;
 
@@ -2373,7 +2373,7 @@ void EditBase64Code(HWND hwnd, const bool bEncode, cpi_enc_t cpi) {
     if (iSelLen == 0) {
         if (bAllocatedText) {
             FreeMem(pchText);
-            pchText = NULL;
+            pchText = nullptr;
         }
         return;
     }
@@ -2384,7 +2384,7 @@ void EditBase64Code(HWND hwnd, const bool bEncode, cpi_enc_t cpi) {
 
     if (bAllocatedText) {
         FreeMem(pchText);
-        pchText = NULL;
+        pchText = nullptr;
     }
 
     if (bDecode && (codePage != Encoding_SciCP)) {
@@ -2428,7 +2428,7 @@ static void _EditCChars(HWND hwnd, bool escape)
         return;
     }
     if (Sci_IsMultiOrRectangleSelection()) {
-        InfoBoxLng(MB_ICONWARNING, NULL, IDS_MUI_SELRECTORMULTI);
+        InfoBoxLng(MB_ICONWARNING, nullptr, IDS_MUI_SELRECTORMULTI);
         return;
     }
 
@@ -2465,7 +2465,7 @@ void EditChar2Hex(HWND hwnd)
     UNREFERENCED_PARAMETER(hwnd);
 
     if (Sci_IsMultiOrRectangleSelection()) {
-        InfoBoxLng(MB_ICONWARNING, NULL, IDS_MUI_SELRECTORMULTI);
+        InfoBoxLng(MB_ICONWARNING, nullptr, IDS_MUI_SELRECTORMULTI);
         return;
     }
 
@@ -2480,7 +2480,7 @@ void EditChar2Hex(HWND hwnd)
     if (bSelEmpty) {
         SciCall_SetSelection(iCurPos, iAnchorPos);
     }
-    DocPos const count = SciCall_GetSelText(NULL);
+    DocPos const count = SciCall_GetSelText(nullptr);
 
     char const uesc = 'u';
     //???char const uesc = (LEXER == CSHARP) ? 'x' : 'u';  // '\xn[n][n][n]' - variable length version
@@ -2549,13 +2549,13 @@ void EditHex2Char(HWND hwnd)
         return;
     }
     if (Sci_IsMultiOrRectangleSelection()) {
-        InfoBoxLng(MB_ICONWARNING, NULL, IDS_MUI_SELRECTORMULTI);
+        InfoBoxLng(MB_ICONWARNING, nullptr, IDS_MUI_SELRECTORMULTI);
         return;
     }
 
     DocPos const iCurPos = SciCall_GetCurrentPos();
     DocPos const iAnchorPos = SciCall_GetAnchor();
-    DocPos const count = SciCall_GetSelText(NULL);
+    DocPos const count = SciCall_GetSelText(nullptr);
     if (count <= 0) {
         return;
     }
@@ -2589,7 +2589,7 @@ static DocPos _FindEnclosingOpenBrace(DocPos iStartPos, DocPos iEndPos)
 {
     // UTF-8: all bytes of a multi-byte sequence are >= 0x80, so a plain byte scan can't hit a brace.
     // Other code pages (DBCS trail bytes may equal brace chars) must step by character.
-    const char* const pDoc = ((iStartPos > 0) && (SciCall_GetCodePage() == SC_CP_UTF8)) ? SciCall_GetRangePointer(0, iStartPos) : NULL;
+    const char* const pDoc = ((iStartPos > 0) && (SciCall_GetCodePage() == SC_CP_UTF8)) ? SciCall_GetRangePointer(0, iStartPos) : nullptr;
 
     DocPos iPos = iStartPos;
     while (iPos > 0) {
@@ -2751,7 +2751,7 @@ static unsigned int _BumpUInt(unsigned int n, bool bInc)
 static bool _ParseUInt32(const char *s, const char *end, int base, unsigned int *out)
 {
     errno = 0;
-    char *e = NULL;
+    char *e = nullptr;
     unsigned long long const ull = strtoull(s, &e, base);
     if (e != end || errno == ERANGE || ull > UINT_MAX) {
         return false;
@@ -2872,13 +2872,13 @@ void EditModifyNumber(HWND hwnd, bool bIncrease)
     UNREFERENCED_PARAMETER(hwnd);
 
     if (Sci_IsMultiOrRectangleSelection()) {
-        InfoBoxLng(MB_ICONWARNING, NULL, IDS_MUI_SELRECTORMULTI);
+        InfoBoxLng(MB_ICONWARNING, nullptr, IDS_MUI_SELRECTORMULTI);
         return;
     }
     if (SciCall_IsSelectionEmpty()) {
         return;
     }
-    if ((DocPos)SciCall_GetSelText(NULL) > 4096) {
+    if ((DocPos)SciCall_GetSelText(nullptr) > 4096) {
         return;
     }
 
@@ -2988,10 +2988,10 @@ static void _GetCurrentDateTimeString(LPWSTR pwchDateTimeStrg, size_t cchBufLen,
         LPCWSTR const pLocaleName = Settings.PreferredLocale4DateFmt ? Settings2.PreferredLanguageLocaleName : LOCALE_NAME_USER_DEFAULT;
 
         GetLocaleInfoEx(pLocaleName, (bShortFmt ? LOCALE_SSHORTDATE : LOCALE_SLONGDATE), wchFormat, COUNTOF(wchFormat));
-        GetDateFormatEx(pLocaleName, DATE_AUTOLAYOUT, &st, wchFormat, wchDate, COUNTOF(wchDate), NULL);
+        GetDateFormatEx(pLocaleName, DATE_AUTOLAYOUT, &st, wchFormat, wchDate, COUNTOF(wchDate), nullptr);
         StrDelChrW(wchDate, L"\x200E"); // clear off the Left-to-Right Mark (LRM)
 
-        LPCWSTR const tfmt = bShortFmt ? NULL : wchFormat;
+        LPCWSTR const tfmt = bShortFmt ? nullptr : wchFormat;
         if (tfmt) {
             GetLocaleInfoEx(pLocaleName, LOCALE_STIMEFORMAT, wchFormat, COUNTOF(wchFormat));
         }
@@ -3039,7 +3039,7 @@ void EditInsertDateTimeStrg(bool bShortFmt, bool bTimestampFmt)
         StringCchCopyW(wchDateTime, COUNTOF(wchDateTime), bShortFmt ? Settings2.DateTimeFormat : Settings2.DateTimeLongFormat);
         _GetCurrentDateTimeString(wchDateTime, COUNTOF(wchDateTime), bShortFmt);
     }
-    WideCharToMultiByte(Encoding_SciCP, 0, wchDateTime, -1, chTimeStamp, COUNTOF(chTimeStamp), NULL, NULL);
+    WideCharToMultiByte(Encoding_SciCP, 0, wchDateTime, -1, chTimeStamp, COUNTOF(chTimeStamp), nullptr, nullptr);
     EditReplaceSelection(chTimeStamp, false);
 
     //~~~EndUndoTransAction();
@@ -3080,7 +3080,7 @@ void EditTabsToSpaces(int nTabWidth,bool bOnlyIndentingWS)
     }
 
     if (Sci_IsMultiOrRectangleSelection()) {
-        InfoBoxLng(MB_ICONWARNING, NULL, IDS_MUI_SELRECTORMULTI);
+        InfoBoxLng(MB_ICONWARNING, nullptr, IDS_MUI_SELRECTORMULTI);
         return;
     }
 
@@ -3097,14 +3097,14 @@ void EditTabsToSpaces(int nTabWidth,bool bOnlyIndentingWS)
     const char* pszText = SciCall_GetRangePointer(iSelStart, iSelCount);
 
     LPWSTR const pszTextW = (LPWSTR)AllocMem((iSelCount + 1) * sizeof(WCHAR), HEAP_ZERO_MEMORY);
-    if (pszTextW == NULL) {
+    if (pszTextW == nullptr) {
         return;
     }
 
     ptrdiff_t const cchTextW = MultiByteToWideCharEx(Encoding_SciCP,0,pszText,iSelCount,pszTextW,iSelCount+1);
 
     LPWSTR const pszConvW = (LPWSTR)AllocMem(cchTextW*sizeof(WCHAR)*nTabWidth+2, HEAP_ZERO_MEMORY);
-    if (pszConvW == NULL) {
+    if (pszConvW == nullptr) {
         FreeMem(pszTextW);
         return;
     }
@@ -3143,7 +3143,7 @@ void EditTabsToSpaces(int nTabWidth,bool bOnlyIndentingWS)
         if (pszText2) {
 
         ptrdiff_t cchConvM = WideCharToMultiByteEx(Encoding_SciCP,0,pszConvW,cchConvW,
-                             pszText2,SizeOfMem(pszText2),NULL,NULL);
+                             pszText2,SizeOfMem(pszText2),nullptr,nullptr);
 
         if (iCurPos < iAnchorPos) {
             iCurPos = iSelStart;
@@ -3177,7 +3177,7 @@ void EditSpacesToTabs(int nTabWidth,bool bOnlyIndentingWS)
     }
 
     if (Sci_IsMultiOrRectangleSelection()) {
-        InfoBoxLng(MB_ICONWARNING, NULL, IDS_MUI_SELRECTORMULTI);
+        InfoBoxLng(MB_ICONWARNING, nullptr, IDS_MUI_SELRECTORMULTI);
         return;
     }
 
@@ -3193,14 +3193,14 @@ void EditSpacesToTabs(int nTabWidth,bool bOnlyIndentingWS)
     const char* pszText = SciCall_GetRangePointer(iSelStart, iSelCount);
 
     LPWSTR const pszTextW = (LPWSTR)AllocMem((iSelCount + 1) * sizeof(WCHAR), HEAP_ZERO_MEMORY);
-    if (pszTextW == NULL) {
+    if (pszTextW == nullptr) {
         return;
     }
 
     ptrdiff_t const cchTextW = MultiByteToWideCharEx(Encoding_SciCP,0,pszText,iSelCount,pszTextW,iSelCount+1);
 
     LPWSTR pszConvW = (LPWSTR)AllocMem(cchTextW*sizeof(WCHAR)+2, HEAP_ZERO_MEMORY);
-    if (pszConvW == NULL) {
+    if (pszConvW == nullptr) {
         FreeMem(pszTextW);
         return;
     }
@@ -3258,7 +3258,7 @@ void EditSpacesToTabs(int nTabWidth,bool bOnlyIndentingWS)
         if (pszText2) {
 
         ptrdiff_t cchConvM = WideCharToMultiByteEx(Encoding_SciCP,0,pszConvW,cchConvW,
-                             pszText2,SizeOfMem(pszText2),NULL,NULL);
+                             pszText2,SizeOfMem(pszText2),nullptr,nullptr);
 
         if (iAnchorPos > iCurPos) {
             iCurPos = iSelStart;
@@ -3290,7 +3290,7 @@ void EditSpacesToTabs(int nTabWidth,bool bOnlyIndentingWS)
 static void  _EditMoveLines(bool bMoveUp)
 {
     if (Sci_IsMultiSelection()) {
-        InfoBoxLng(MB_ICONWARNING, NULL, IDS_MUI_SELMULTI);
+        InfoBoxLng(MB_ICONWARNING, nullptr, IDS_MUI_SELMULTI);
         return;
     }
 
@@ -3520,7 +3520,7 @@ void EditCopyMultiSelection(HWND hwnd)
         } else {
             // use configured separator (may be empty)
             char chSep[MICRO_BUFFER * 2] = { '\0' };
-            WideCharToMultiByte(Encoding_SciCP, 0, Settings2.CopyMultiSelectionSeparator, -1, chSep, COUNTOF(chSep), NULL, NULL);
+            WideCharToMultiByte(Encoding_SciCP, 0, Settings2.CopyMultiSelectionSeparator, -1, chSep, COUNTOF(chSep), nullptr, nullptr);
             SciCall_SetCopySeparator(chSep);
         }
     }
@@ -3556,10 +3556,10 @@ static void _EditModifyLinesImpl(const PENCLOSESELDATA pEnclData, DocPos iResetP
 
     // No UTF-8 multi-byte character will have a string terminator byte ('\0'), so handle as char 
     if (bHasPrefixPattern) {
-        WideCharToMultiByteEx(Encoding_SciCP, 0, pEnclData->pwsz1, -1, mszPrefix1, COUNTOF(mszPrefix1), NULL, NULL); 
+        WideCharToMultiByteEx(Encoding_SciCP, 0, pEnclData->pwsz1, -1, mszPrefix1, COUNTOF(mszPrefix1), nullptr, nullptr); 
     }
     if (bHasAppendPattern) {
-        WideCharToMultiByteEx(Encoding_SciCP, 0, pEnclData->pwsz2, -1, mszAppend1, COUNTOF(mszAppend1), NULL, NULL);
+        WideCharToMultiByteEx(Encoding_SciCP, 0, pEnclData->pwsz2, -1, mszAppend1, COUNTOF(mszAppend1), nullptr, nullptr);
     }
 
     DocPos const iSelStart = SciCall_GetSelectionStart();
@@ -3604,7 +3604,7 @@ static void _EditModifyLinesImpl(const PENCLOSESELDATA pEnclData, DocPos iResetP
                 p = strstr(q, EXPR_BEG); // next
             }
             else {
-                p = NULL; // err
+                p = nullptr; // err
             }
         }
     }
@@ -3630,7 +3630,7 @@ static void _EditModifyLinesImpl(const PENCLOSESELDATA pEnclData, DocPos iResetP
                 p = strstr(q, EXPR_BEG); // next
             }
             else {
-                p = NULL; // err
+                p = nullptr; // err
             }
         }
     }
@@ -3815,7 +3815,7 @@ static void _EditModifyLinesImpl(const PENCLOSESELDATA pEnclData, DocPos iResetP
 
 void EditModifyLines(const PENCLOSESELDATA pEnclData) {
     if (Sci_IsMultiOrRectangleSelection()) {
-        InfoBoxLng(MB_ICONWARNING, NULL, IDS_MUI_SELRECTORMULTI);
+        InfoBoxLng(MB_ICONWARNING, nullptr, IDS_MUI_SELRECTORMULTI);
         return;
     }
 
@@ -3960,7 +3960,7 @@ static DocPos _LineEndWithoutTrailingBlanks(const DocPos iStartPos, const DocPos
 void EditAlignText(int nMode)
 {
     if (Sci_IsMultiOrRectangleSelection()) {
-        InfoBoxLng(MB_ICONWARNING, NULL, IDS_MUI_SELRECTORMULTI);
+        InfoBoxLng(MB_ICONWARNING, nullptr, IDS_MUI_SELRECTORMULTI);
         return;
     }
 
@@ -4094,7 +4094,7 @@ void EditAlignText(int nMode)
                             }
                         }
 
-                        ptrdiff_t const cch = WideCharToMultiByteEx(Encoding_SciCP, 0, wchNewLineBuf, -1, chNewLineBuf, (int)iBufCount, NULL, NULL) - 1;
+                        ptrdiff_t const cch = WideCharToMultiByteEx(Encoding_SciCP, 0, wchNewLineBuf, -1, chNewLineBuf, (int)iBufCount, nullptr, nullptr) - 1;
 
                         SciCall_SetTargetRange(SciCall_PositionFromLine(iLine), SciCall_GetLineEndPosition(iLine));
                         Sci_ReplaceTargetTestChgHist(cch, chNewLineBuf);
@@ -4132,7 +4132,7 @@ void EditAlignText(int nMode)
                         }
 
                         ptrdiff_t const cch = WideCharToMultiByteEx(Encoding_SciCP, 0, wchNewLineBuf, -1,
-                                              chNewLineBuf, iBufCount, NULL, NULL) - 1;
+                                              chNewLineBuf, iBufCount, nullptr, nullptr) - 1;
 
                         if (cch >= 0) {
                             DocPos iPos = 0;
@@ -4155,7 +4155,7 @@ void EditAlignText(int nMode)
         }
 
     } else {
-        InfoBoxLng(MB_ICONERROR, NULL, IDS_MUI_BUFFERTOOSMALL);
+        InfoBoxLng(MB_ICONERROR, nullptr, IDS_MUI_BUFFERTOOSMALL);
     }
 
     FreeMem(pWords);
@@ -4185,7 +4185,7 @@ void EditAlignText(int nMode)
 void EditEncloseSelection(LPCWSTR pszOpen, LPCWSTR pszClose) {
 
     if (Sci_IsMultiOrRectangleSelection()) {
-        InfoBoxLng(MB_ICONWARNING, NULL, IDS_MUI_SELRECTORMULTI);
+        InfoBoxLng(MB_ICONWARNING, nullptr, IDS_MUI_SELRECTORMULTI);
         return;
     }
 
@@ -4197,10 +4197,10 @@ void EditEncloseSelection(LPCWSTR pszOpen, LPCWSTR pszClose) {
     DocPos const iSelEnd = SciCall_GetSelectionEnd();
 
     if (StrIsNotEmpty(pszOpen)) {
-        WideCharToMultiByteEx(Encoding_SciCP, 0, pszOpen, -1, mszOpen, COUNTOF(mszOpen), NULL, NULL);
+        WideCharToMultiByteEx(Encoding_SciCP, 0, pszOpen, -1, mszOpen, COUNTOF(mszOpen), nullptr, nullptr);
     }
     if (StrIsNotEmpty(pszClose)) {
-        WideCharToMultiByteEx(Encoding_SciCP, 0, pszClose, -1, mszClose, COUNTOF(mszClose), NULL, NULL);
+        WideCharToMultiByteEx(Encoding_SciCP, 0, pszClose, -1, mszClose, COUNTOF(mszClose), nullptr, nullptr);
     }
     DocPos const iLenOpen = (DocPos)StringCchLenA(mszOpen, COUNTOF(mszOpen));
     DocPos const iLenClose = (DocPos)StringCchLenA(mszClose, COUNTOF(mszClose));
@@ -4244,10 +4244,10 @@ void EditToggleLineCommentsSimple(LPCWSTR pwszComment, bool bInsertAtStart, LnCm
 
     if (StrIsNotEmpty(pwszComment)) {
         char mszPostfix[64 * 3] = { '\0' };
-        WideCharToMultiByte(Encoding_SciCP, 0, pwszComment, -1, mszPrefix, COUNTOF(mszPrefix), NULL, NULL);
+        WideCharToMultiByte(Encoding_SciCP, 0, pwszComment, -1, mszPrefix, COUNTOF(mszPrefix), nullptr, nullptr);
         StringCchCopyA(mszComment, COUNTOF(mszComment), mszPrefix);
         if (StrIsNotEmpty(Settings2.LineCommentPostfixStrg)) {
-            WideCharToMultiByte(Encoding_SciCP, 0, Settings2.LineCommentPostfixStrg, -1, mszPostfix, COUNTOF(mszPostfix), NULL, NULL);
+            WideCharToMultiByte(Encoding_SciCP, 0, Settings2.LineCommentPostfixStrg, -1, mszPostfix, COUNTOF(mszPostfix), nullptr, nullptr);
             StringCchCatA(mszComment, COUNTOF(mszComment), mszPostfix);
         }
     }
@@ -4357,10 +4357,10 @@ void EditToggleLineCommentsExtended(LPCWSTR pwszComment, bool bInsertAtStart)
 
     char mszComment[96 * 3] = { '\0' };
     if (StrIsNotEmpty(pwszComment)) {
-        WideCharToMultiByteEx(Encoding_SciCP, 0, pwszComment, -1, mszComment, COUNTOF(mszComment), NULL, NULL);
+        WideCharToMultiByteEx(Encoding_SciCP, 0, pwszComment, -1, mszComment, COUNTOF(mszComment), nullptr, nullptr);
         char mszPostfix[64 * 3] = { '\0' };
         if (StrIsNotEmpty(Settings2.LineCommentPostfixStrg)) {
-            WideCharToMultiByteEx(Encoding_SciCP, 0, Settings2.LineCommentPostfixStrg, -1, mszPostfix, COUNTOF(mszPostfix), NULL, NULL);
+            WideCharToMultiByteEx(Encoding_SciCP, 0, Settings2.LineCommentPostfixStrg, -1, mszPostfix, COUNTOF(mszPostfix), nullptr, nullptr);
             StringCchCatA(mszComment, COUNTOF(mszComment), mszPostfix);
         }
     }
@@ -4915,7 +4915,7 @@ void EditCompressBlanks()
 
     } else if (Sci_IsMultiSelection()) {
         // @@@ not implemented
-        InfoBoxLng(MB_ICONWARNING, NULL, IDS_MUI_SELMULTI);
+        InfoBoxLng(MB_ICONWARNING, nullptr, IDS_MUI_SELMULTI);
     } else { // SC_SEL_LINES | SC_SEL_STREAM
         const DocPos iCurPos = SciCall_GetCurrentPos();
         const DocPos iAnchorPos = SciCall_GetAnchor();
@@ -4924,14 +4924,14 @@ void EditCompressBlanks()
         bool bIsLineStart = true;
         bool bIsLineEnd = true;
 
-        const char* pszIn = NULL;
+        const char* pszIn = nullptr;
         DocPos cch = 0;
         if (bIsSelEmpty) {
             pszIn = (const char*)SciCall_GetCharacterPointer();
             cch = SciCall_GetTextLength();
         } else {
             pszIn = (const char*)SciCall_GetRangePointer(iSelStartPos, iSelLength + 1);
-            cch = SciCall_GetSelText(NULL);
+            cch = SciCall_GetSelText(nullptr);
             bIsLineStart = (iSelStartPos == SciCall_PositionFromLine(iLineStart));
             bIsLineEnd = (iSelEndPos == SciCall_GetLineEndPosition(iLineEnd));
         }
@@ -5015,7 +5015,7 @@ void EditRemoveBlankLines(HWND hwnd, bool bMerge, bool bRemoveWhiteSpace)
     UNREFERENCED_PARAMETER(hwnd);
 
     if (Sci_IsMultiOrRectangleSelection()) {
-        InfoBoxLng(MB_ICONWARNING, NULL, IDS_MUI_SELRECTORMULTI);
+        InfoBoxLng(MB_ICONWARNING, nullptr, IDS_MUI_SELRECTORMULTI);
         return;
     }
 
@@ -5090,7 +5090,7 @@ void EditUniteDuplicateLines(HWND hwnd, bool bRemoveEmptyLines, bool bRemoveLast
     UNREFERENCED_PARAMETER(hwnd);
 
     if (Sci_IsMultiOrRectangleSelection()) {
-        InfoBoxLng(MB_ICONWARNING, NULL, IDS_MUI_SELRECTORMULTI);
+        InfoBoxLng(MB_ICONWARNING, nullptr, IDS_MUI_SELRECTORMULTI);
         return;
     }
 
@@ -5238,7 +5238,7 @@ void EditFocusMarkedLinesCmd(HWND hwnd, bool bCopy, bool bDelete)
                     }
                 }
                 // --- copy collection to clipboard ---
-                int const cchTextW = MultiByteToWideChar(Encoding_SciCP, 0, pchBuffer, -1, NULL, 0);
+                int const cchTextW = MultiByteToWideChar(Encoding_SciCP, 0, pchBuffer, -1, nullptr, 0);
                 if (cchTextW > 0) {
                     bool ok = false;
                     HANDLE const hData = GlobalAlloc(GMEM_MOVEABLE | GMEM_ZEROINIT, ((size_t)cchTextW + 1LL) * sizeof(WCHAR));
@@ -5249,7 +5249,7 @@ void EditFocusMarkedLinesCmd(HWND hwnd, bool bCopy, bool bDelete)
                             GlobalUnlock(hData);
                             if (OpenClipboard(hwnd)) {
                                 EmptyClipboard();
-                                ok = (SetClipboardData(CF_UNICODETEXT, hData) != NULL); // move ownership
+                                ok = (SetClipboardData(CF_UNICODETEXT, hData) != nullptr); // move ownership
                                 CloseClipboard();
                             }
                         }
@@ -5299,7 +5299,7 @@ void EditWrapToColumn(HWND hwnd, DocPosU nColumn)
     UNREFERENCED_PARAMETER(hwnd);
 
     if (Sci_IsMultiOrRectangleSelection()) {
-        InfoBoxLng(MB_ICONWARNING, NULL, IDS_MUI_SELRECTORMULTI);
+        InfoBoxLng(MB_ICONWARNING, nullptr, IDS_MUI_SELRECTORMULTI);
         return;
     }
 
@@ -5336,7 +5336,7 @@ void EditWrapToColumnEx(HWND hwnd, DocPosU nColumn)
     UNREFERENCED_PARAMETER(hwnd);
 
     if (Sci_IsMultiOrRectangleSelection()) {
-        InfoBoxLng(MB_ICONWARNING, NULL, IDS_MUI_SELRECTORMULTI);
+        InfoBoxLng(MB_ICONWARNING, nullptr, IDS_MUI_SELRECTORMULTI);
         return;
     }
 
@@ -5361,7 +5361,7 @@ void EditWrapToColumnEx(HWND hwnd, DocPosU nColumn)
     char* pszText = SciCall_GetRangePointer(iSelStart, iSelCount);
 
     LPWSTR const pszTextW = (LPWSTR)AllocMem((iSelCount+1)*sizeof(WCHAR), HEAP_ZERO_MEMORY);
-    if (pszTextW == NULL) {
+    if (pszTextW == nullptr) {
         return;
     }
 
@@ -5373,7 +5373,7 @@ void EditWrapToColumnEx(HWND hwnd, DocPosU nColumn)
 
     DocPosU const convSize = (cchTextW * sizeof(WCHAR) * 3) + (cchEOL * (iSelCount/nColumn + 1)) + 1;
     LPWSTR const pszConvW = (LPWSTR)AllocMem(convSize, HEAP_ZERO_MEMORY);
-    if (pszConvW == NULL) {
+    if (pszConvW == nullptr) {
         FreeMem(pszTextW);
         return;
     }
@@ -5463,7 +5463,7 @@ void EditWrapToColumnEx(HWND hwnd, DocPosU nColumn)
         pszText = (char*)AllocMem(cchConvW * 3, HEAP_ZERO_MEMORY);
         if (pszText) {
             DocPosU const cchConvM = WideCharToMultiByteEx(Encoding_SciCP, 0, pszConvW, cchConvW,
-                                     pszText, SizeOfMem(pszText), NULL, NULL);
+                                     pszText, SizeOfMem(pszText), nullptr, nullptr);
 
             if (iCurPos < iAnchorPos) {
                 iAnchorPos = iSelStart + cchConvM;
@@ -5496,7 +5496,7 @@ void EditWrapToColumnEx(HWND hwnd, DocPosU nColumn)
 void EditSplitLines(HWND hwnd)
 {
     if (Sci_IsMultiOrRectangleSelection()) {
-        InfoBoxLng(MB_ICONWARNING, NULL, IDS_MUI_SELRECTORMULTI);
+        InfoBoxLng(MB_ICONWARNING, nullptr, IDS_MUI_SELRECTORMULTI);
         return;
     }
 
@@ -5540,7 +5540,7 @@ void EditJoinLinesEx(bool bPreserveParagraphs, bool bCRLF2Space)
     }
 
     if (Sci_IsMultiOrRectangleSelection()) {
-        InfoBoxLng(MB_ICONWARNING, NULL, IDS_MUI_SELRECTORMULTI);
+        InfoBoxLng(MB_ICONWARNING, nullptr, IDS_MUI_SELRECTORMULTI);
         return;
     }
 
@@ -5555,7 +5555,7 @@ void EditJoinLinesEx(bool bPreserveParagraphs, bool bCRLF2Space)
     char* pszText = SciCall_GetRangePointer(iSelStart, iSelLength);
 
     char* const pszJoin = (char*)AllocMem(iSelLength + 1, HEAP_ZERO_MEMORY);
-    if (pszJoin == NULL) {
+    if (pszJoin == nullptr) {
         return;
     }
 
@@ -5794,7 +5794,7 @@ void EditSortLines(HWND hwnd, int iSortFlags)
         }
         StrTrimUTF8(pmsz, "\r\n"); // ignore line-breaks
 
-        int const cchw = MultiByteToWideChar(Encoding_SciCP, 0, pmsz, -1, NULL, 0);
+        int const cchw = MultiByteToWideChar(Encoding_SciCP, 0, pmsz, -1, nullptr, 0);
         if (cchw > 1) {
             DocLn tabs = iTabWidth;
             ptrdiff_t const lnLen = (sizeof(WCHAR) * cchw);
@@ -5864,7 +5864,7 @@ void EditSortLines(HWND hwnd, int iSortFlags)
                 }
             }
             if (!bDropLine) {
-                WideCharToMultiByte(Encoding_SciCP, 0, pLines[i].pwszLine, -1, pmszBuf, (ichlMax + 1), NULL, NULL);
+                WideCharToMultiByte(Encoding_SciCP, 0, pLines[i].pwszLine, -1, pmszBuf, (ichlMax + 1), nullptr, nullptr);
                 StringCchCopyExA(pResEnd, cchResLeft, pmszBuf, &pResEnd, &cchResLeft, 0);
                 StringCchCopyExA(pResEnd, cchResLeft, mszEOL, &pResEnd, &cchResLeft, 0);
             }
@@ -5890,7 +5890,7 @@ void EditSortLines(HWND hwnd, int iSortFlags)
 
     for (DocLn i = 0; i < iLineCount; ++i) {
         FreeMem(pLines[i].pwszLine);
-        pLines[i].pwszLine = NULL;
+        pLines[i].pwszLine = nullptr;
     }
     FreeMem(pLines);
 
@@ -6053,7 +6053,7 @@ void EditGetExcerpt(HWND hwnd, LPWSTR lpszExcerpt, DWORD cchExcerpt)
     }
 
     WCHAR tch[256] = { L'\0' };
-    struct Sci_TextRangeFull tr = { { 0, 0 }, NULL };
+    struct Sci_TextRangeFull tr = { { 0, 0 }, nullptr };
     /*if (iCurPos != iAnchorPos && !Sci_IsMultiOrRectangleSelection()) {*/
     tr.chrg.cpMin = (DocPosCR)SciCall_GetSelectionStart();
     // limit by characters (not bytes) so a multi-byte sequence is never cut in the middle
@@ -6255,7 +6255,7 @@ static __forceinline const char*  _strNextLexKeyWord(const char* strg, const cha
     } else {
         *pwdlen = 0;
     }
-    return (found ? start : NULL);
+    return (found ? start : nullptr);
 }
 
 // ----------------------------------------------
@@ -6312,7 +6312,7 @@ bool EditAutoCompleteWord(HWND hwnd, bool autoInsert)
     if (Settings.AutoCompleteWords || (autoInsert && !Settings.AutoCLexerKeyWords)) {
     // --------------------------------------------------------------------------
 
-        struct Sci_TextToFindFull ft = { { 0, 0 }, NULL, { 0, 0 } };
+        struct Sci_TextToFindFull ft = { { 0, 0 }, nullptr, { 0, 0 } };
         ft.lpstrText = pRoot;
         ft.chrg.cpMax = (DocPosCR)iDocEndPos;
 
@@ -6855,7 +6855,7 @@ static INT_PTR CALLBACK EditModifyLinesDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
     static unsigned id_capture = 0;
 
     //static HFONT   hFontNormal = NULL;
-    static HFONT   hFontHover = NULL;
+    static HFONT   hFontHover = nullptr;
     static HCURSOR hCursorNormal;
     static HCURSOR hCursorHover;
 
@@ -6887,8 +6887,8 @@ static INT_PTR CALLBACK EditModifyLinesDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
             hFontHover = CreateFontIndirectW(&lf);
         }
 
-        hCursorNormal = LoadCursor(NULL, IDC_ARROW);
-        hCursorHover = LoadCursor(NULL,IDC_HAND);
+        hCursorNormal = LoadCursor(nullptr, IDC_ARROW);
+        hCursorHover = LoadCursor(nullptr,IDC_HAND);
         if (!hCursorHover) {
             hCursorHover = LoadCursor(Globals.hInstance, IDC_ARROW);
         }
@@ -6920,7 +6920,7 @@ static INT_PTR CALLBACK EditModifyLinesDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
     case WM_DESTROY:
         //DeleteObject(hFontNormal);
         DeleteObject(hFontHover);
-        hFontHover = NULL;
+        hFontHover = nullptr;
         return FALSE;
 
     case WM_NCACTIVATE:

@@ -25,7 +25,7 @@ KEYWORDLIST KeyWords_PY =
     "tokenize trace traceback tracemalloc tty turtle types unicodedata unittest urllib uu uuid venv warnings "
     "wave weakref webbrowser winreg winsound wsgiref xdrlib xml xmlrpc zipfile zipimport zlib",
     
-    NULL,
+    nullptr,
 };
 
 

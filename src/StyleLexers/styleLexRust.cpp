@@ -20,7 +20,7 @@ KEYWORDLIST KeyWords_Rust =
     "",
     // User slot 6
     "",
-    NULL,
+    nullptr,
 };
 
 

@@ -42,7 +42,7 @@ try {
         if ($proc -lt 0) { throw "Missing ${dialog}DlgProc" }
         $procEnd = $dialogs.IndexOf("bool ${dialog}Dlg(", $proc, [StringComparison]::Ordinal)
         if ($procEnd -lt 0) { throw "Missing end of ${dialog}DlgProc" }
-        $init = $dialogs.IndexOf('if (!DirList_Init(hwndLV, NULL))', $proc, [StringComparison]::Ordinal)
+        $init = $dialogs.IndexOf('if (!DirList_Init(hwndLV, nullptr))', $proc, [StringComparison]::Ordinal)
         if ($init -lt 0 -or $init -ge $procEnd) { throw "Missing $dialog initialization" }
         $initEnd = $dialogs.IndexOf('DirList_StartIconThread(hwndLV);', $init, [StringComparison]::Ordinal)
         if ($initEnd -lt 0 -or $initEnd -ge $procEnd) { throw "Missing $dialog initialization end" }

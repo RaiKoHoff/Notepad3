@@ -3,7 +3,7 @@
 // ----------------------------------------------------------------------------
 
 KEYWORDLIST KeyWords_YAML = { "false n no off on true y yes",
-                              NULL,
+                              nullptr,
                             };
 
 EDITLEXER lexYAML =

@@ -129,9 +129,9 @@ KEYWORDLIST KeyWords_AHK2 = {
     // User Defined
     // User slot 7
     "",
-    NULL,
+    nullptr,
 
-    NULL
+    nullptr
 };
 
 

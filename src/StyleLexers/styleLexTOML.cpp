@@ -6,7 +6,7 @@
 KEYWORDLIST KeyWords_TOML =
 {
     "+inf +nan -inf -nan false inf nan true", // Keyword
-    NULL,
+    nullptr,
 };
 
 

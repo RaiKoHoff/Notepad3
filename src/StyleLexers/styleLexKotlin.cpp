@@ -83,7 +83,7 @@ KEYWORDLIST KeyWords_Kotlin =
     , // 8 KDoc
     "author constructor exception param property receiver return sample see since suppress throws "
 
-    , NULL
+    , nullptr
 };
 
 

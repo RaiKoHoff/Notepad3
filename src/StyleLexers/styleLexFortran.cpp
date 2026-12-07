@@ -72,7 +72,7 @@ KEYWORDLIST KeyWords_Fortran =
     "c_associated c_f_pointer c_f_procpointer c_funloc c_loc c_sizeof"
     " cdabs cdcos cdexp cdlog cdsin cdsqrt cotan cotand dcmplx dconjg dcotan dcotand decode dimag dll_export dll_import doublecomplex dreal dvchk encode find flen getarg getcharqq getcl getdat getenv gettim hfix ibchng identifier imag int1 int2 int4 intc intrup invalop iostat_msg isha ishc ishl jfix lacfar locking locnear map nargs nbreak ndperr ndpexc offset ovefl peekcharqq precfill prompt qabs qacos qacosd qasin qasind qatan qatan2 qatand qcmplx qconjg qcos qcosd qcosh qdim qexp qext qextd qfloat qimag qlog qlog10 qmax1 qmin1 qmod qreal qsign qsin qsind qsinh qsqrt qtan qtand qtanh ran rand randu rewrite segment setdat settim system timer undfl union val virtual zabs zcos zexp zlog zsin zsqrt",
 
-    NULL,
+    nullptr,
 };
 
 
@@ -124,7 +124,7 @@ KEYWORDLIST KeyWords_F77 = {
     // Extended and user defined functions
     "",
 
-    NULL,
+    nullptr,
 };
 
 

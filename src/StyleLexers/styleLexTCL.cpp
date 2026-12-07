@@ -64,7 +64,7 @@ KEYWORDLIST KeyWords_TCL =
     "",
     // User slot 8
     "",
-    NULL,
+    nullptr,
 };
 
 

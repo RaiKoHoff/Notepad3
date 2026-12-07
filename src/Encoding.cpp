@@ -290,7 +290,7 @@ void Encoding_SetLabel(cpi_enc_t iEncoding)
 cpi_enc_t Encoding_MatchW(LPCWSTR pwszTest)
 {
     char tchTest[256] = { '\0' };
-    WideCharToMultiByteEx(CP_ACP, 0, pwszTest, -1, tchTest, COUNTOF(tchTest), NULL, NULL);
+    WideCharToMultiByteEx(CP_ACP, 0, pwszTest, -1, tchTest, COUNTOF(tchTest), nullptr, nullptr);
     return Encoding_MatchA(tchTest);
 }
 // ============================================================================
@@ -660,14 +660,14 @@ void Encoding_SetDefaultFlag(const cpi_enc_t iEncoding)
 
 const WCHAR* Encoding_GetLabel(const cpi_enc_t iEncoding)
 {
-    return (iEncoding >= 0) ? g_Encodings[iEncoding].wchLabel : NULL;
+    return (iEncoding >= 0) ? g_Encodings[iEncoding].wchLabel : nullptr;
 }
 // ----------------------------------------------------------------------------
 
 
 const char* Encoding_GetParseNames(const cpi_enc_t iEncoding)
 {
-    return (iEncoding >= 0) ? g_Encodings[iEncoding].pszParseNames : NULL;
+    return (iEncoding >= 0) ? g_Encodings[iEncoding].pszParseNames : nullptr;
 }
 // ----------------------------------------------------------------------------
 
@@ -819,7 +819,7 @@ bool IsValidUTF8(const char* pTest, size_t nLength, bool* pbIsASCII, bool* pbHas
         if (state == UTF8_REJECT) {
             bValid = false;
             if (!bHasNull && (pt < end)) {
-                bHasNull = (memchr(pt, 0, (size_t)(end - pt)) != NULL); // UTF-16 detection needs this
+                bHasNull = (memchr(pt, 0, (size_t)(end - pt)) != nullptr); // UTF-16 detection needs this
             }
             break;
         }
@@ -865,11 +865,11 @@ unsigned char * Encoding_Base64Encode(const unsigned char *src, size_t len, size
     olen = len * 4 / 3 + 4; /* 3-byte blocks to 4-byte */
     olen++;                 /* nul termination */
     if (olen < len) {
-        return NULL; /* integer overflow */
+        return nullptr; /* integer overflow */
     }
     out = static_cast<unsigned char*>(AllocMem(olen, HEAP_ZERO_MEMORY));
     if (!out) {
-        return NULL;
+        return nullptr;
     }
 
     end = src + len;
@@ -929,7 +929,7 @@ unsigned char * Encoding_Base64Decode(const unsigned char *src, const size_t len
     
     unsigned char * out = static_cast<unsigned char*>(AllocMem(olen, HEAP_ZERO_MEMORY));
     if (!out) {
-        return NULL;
+        return nullptr;
     }
 
     size_t j = 0;

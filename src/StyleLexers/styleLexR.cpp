@@ -68,7 +68,7 @@ KEYWORDLIST KeyWords_R =
 // Unused
     "",
 // ---
-    NULL,
+    nullptr,
 };
 
 

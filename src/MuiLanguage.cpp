@@ -363,7 +363,7 @@ bool GetUserPreferredLanguage(LPWSTR pszPrefLocaleName_out, int cchBuffer)
     ULONG numLngs = 0;
     DWORD cchLngsBuffer = 0;
     WCHAR wchLngLocalName[LOCALE_NAME_MAX_LENGTH + 1] = { L'\0' };
-    if (GetUserPreferredUILanguages(MUI_LANGUAGE_NAME, &numLngs, NULL, &cchLngsBuffer)) {
+    if (GetUserPreferredUILanguages(MUI_LANGUAGE_NAME, &numLngs, nullptr, &cchLngsBuffer)) {
         WCHAR * const pwszLngsBuffer = static_cast<WCHAR*>(AllocMem((cchLngsBuffer + 2) * sizeof(WCHAR), HEAP_ZERO_MEMORY));
         if (pwszLngsBuffer) {
             if (GetUserPreferredUILanguages(MUI_LANGUAGE_NAME, &numLngs, pwszLngsBuffer, &cchLngsBuffer) && (numLngs > 0)) {
@@ -394,7 +394,7 @@ bool GetUserPreferredLanguage(LPWSTR pszPrefLocaleName_out, int cchBuffer)
 void LoadLanguageResources(LPCWSTR pLocaleName) {
 
     FreeLanguageResources(); // reset
-    Globals.hLngResContainer = NULL; // (!) unlink from instance resources
+    Globals.hLngResContainer = nullptr; // (!) unlink from instance resources
 
     unsigned const iInternalLngIndex = max_u(0, GetMUILanguageIndexByLocaleName(MUI_BASE_LNG_ID));
 
@@ -564,7 +564,7 @@ void InitLanguageMenu(HMENU hPopup)
     GetLngString(IDS_USE_LOCALE_DATEFMT, wchMenuItemStrg, COUNTOF(wchMenuItemStrg));
     UINT const flags = MF_STRING | (Settings.PreferredLocale4DateFmt ? MF_CHECKED : MF_UNCHECKED);
     InsertMenu(hPopup, 1, MF_BYPOSITION | flags, IDS_USE_LOCALE_DATEFMT, wchMenuItemStrg);
-    InsertMenu(hPopup, 2, MF_BYPOSITION | MF_SEPARATOR, 0, NULL);
+    InsertMenu(hPopup, 2, MF_BYPOSITION | MF_SEPARATOR, 0, nullptr);
 }
 
 //=============================================================================
@@ -591,7 +591,7 @@ bool DynamicLanguageMenuCmd(int cmd) {
         return false;
     }
 
-    SetMenu(Globals.hwndMain, (Settings.ShowMenubar ? Globals.hMainMenu : NULL));
+    SetMenu(Globals.hwndMain, (Settings.ShowMenubar ? Globals.hMainMenu : nullptr));
     return true;
 }
 
@@ -622,7 +622,7 @@ int LoadLngStringW2MB(UINT uID, LPSTR lpBuffer, int nBufferMax)
         if (nLen == 0) {
             LoadStringW(Globals.hInstance, uID, pBuffer, nBufferMax);
         }
-        len = WideCharToMultiByte(Encoding_SciCP, 0, pBuffer, -1, lpBuffer, nBufferMax, NULL, NULL);
+        len = WideCharToMultiByte(Encoding_SciCP, 0, pBuffer, -1, lpBuffer, nBufferMax, nullptr, nullptr);
         FreeMem(pBuffer);
     }
     return len;

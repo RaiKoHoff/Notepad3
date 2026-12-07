@@ -634,7 +634,7 @@ KEYWORDLIST KeyWords_AU3 =
     "_word_docsaveas _word_doctableread _word_doctablewrite _word_quit",
     // User slot 7
     "",
-    NULL,
+    nullptr,
 };
 
 

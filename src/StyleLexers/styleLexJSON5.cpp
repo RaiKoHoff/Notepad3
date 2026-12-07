@@ -12,7 +12,7 @@ KEYWORDLIST KeyWords_JSON5 =
     "@index @json @language @list @nest @none @null @omitDefault @prefix @propagate @protected "
     "@requireAll @reverse @set @type @value @version @vocab",
 
-    NULL
+    nullptr
 };
 
 

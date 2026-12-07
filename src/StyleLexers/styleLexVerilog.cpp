@@ -66,7 +66,7 @@ static KEYWORDLIST KeyWords_Verilog = {
     // 5 Preprocessor definitions
     "ifdef ifndef else endif",
 
-    NULL,
+    nullptr,
 };
 
 
@@ -155,7 +155,7 @@ static KEYWORDLIST KeyWords_SysVerilog = {
     // 5 Preprocessor definitions
     "ifdef ifndef else endif",
 
-    NULL,
+    nullptr,
 };
 
 

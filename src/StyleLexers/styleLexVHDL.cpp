@@ -86,7 +86,7 @@ static KEYWORDLIST KeyWords_VHDL = {
     "status_no_directory status_no_file status_not_empty status_not_found status_ok sunday "
     "thursday true tuesday warning wednesday write_mode",
 
-    NULL,
+    nullptr,
 };
 
 

@@ -135,7 +135,7 @@ static int _InfoBoxLng_GetDefaultBtnId(UINT uType)
 
 static INT_PTR CALLBACK _InfoBoxLngDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam) noexcept
 {
-    static HICON   hBoxIcon = NULL;
+    static HICON   hBoxIcon = nullptr;
     static UINT dpi = USER_DEFAULT_SCREEN_DPI;
 
     switch (umsg) {
@@ -340,7 +340,7 @@ static INT_PTR CALLBACK _InfoBoxLngDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, 
             }
 
             // Resize text region.
-            SetWindowPos(hWndText, NULL, 0, 0,
+            SetWindowPos(hWndText, nullptr, 0, 0,
                          origTextWidth  + deltaX,
                          origTextHeight + deltaY,
                          SWP_NOMOVE | SWP_NOZORDER);
@@ -357,7 +357,7 @@ static INT_PTR CALLBACK _InfoBoxLngDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, 
                     int const yShift = (rc.top >= textBottomY)
                                            ? (deltaY + extraGap - vReclaim)
                                            : deltaY;
-                    SetWindowPos(hCtl, NULL, rc.left + deltaX, rc.top + yShift, 0, 0,
+                    SetWindowPos(hCtl, nullptr, rc.left + deltaX, rc.top + yShift, 0, 0,
                                  SWP_NOSIZE | SWP_NOZORDER);
                 }
             }
@@ -371,12 +371,12 @@ static INT_PTR CALLBACK _InfoBoxLngDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, 
                     int const yShift = (rc.top >= textBottomY)
                                            ? (deltaY + extraGap - vReclaim)
                                            : deltaY;
-                    SetWindowPos(hChk, NULL, rc.left, rc.top + yShift, 0, 0,
+                    SetWindowPos(hChk, nullptr, rc.left, rc.top + yShift, 0, 0,
                                  SWP_NOSIZE | SWP_NOZORDER);
                 }
             }
 
-            SetWindowPos(hwnd, NULL, 0, 0,
+            SetWindowPos(hwnd, nullptr, 0, 0,
                          origDlgWidth  + deltaX,
                          origDlgHeight + deltaY + netExtra,
                          SWP_NOMOVE | SWP_NOZORDER);
@@ -390,7 +390,7 @@ static INT_PTR CALLBACK _InfoBoxLngDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, 
         }
 
         FreeMem(lpMsgBox->lpstrMessage);
-        lpMsgBox->lpstrMessage = NULL;
+        lpMsgBox->lpstrMessage = nullptr;
 
         CenterDlgInParent(hwnd, true);
         AttentionBeep(lpMsgBox->uType);
@@ -429,7 +429,7 @@ static INT_PTR CALLBACK _InfoBoxLngDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, 
         break;
 
     case WM_DESTROY:
-        SetBitmapControl(hwnd, IDC_INFOBOXICON, NULL);
+        SetBitmapControl(hwnd, IDC_INFOBOXICON, nullptr);
         return TRUE;
 
 
@@ -583,15 +583,15 @@ LONG InfoBoxLng(UINT uType, LPCWSTR lpstrSetting, UINT uidMsg, ...)
     }
 
     if (bLastError) {
-        LPVOID lpMsgBuf = NULL;
+        LPVOID lpMsgBuf = nullptr;
         if (Globals.dwLastError != ERROR_SUCCESS) {
             FormatMessage(
                 FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS,
-                NULL,
+                nullptr,
                 Globals.dwLastError,
                 GetLangIdByLocaleName(Globals.CurrentLngLocaleName),
                 (LPWSTR)&lpMsgBuf, 0,
-                NULL);
+                nullptr);
 
             Globals.dwLastError = ERROR_SUCCESS; // reset;
         }
@@ -600,7 +600,7 @@ LONG InfoBoxLng(UINT uType, LPCWSTR lpstrSetting, UINT uidMsg, ...)
             StringCchCat(msgBox.lpstrMessage, COUNTOF(wchMessage), L"\n\n");
             StringCchCat(msgBox.lpstrMessage, COUNTOF(wchMessage), (LPCWSTR)lpMsgBuf);
             LocalFree(lpMsgBuf);
-            lpMsgBuf = NULL;
+            lpMsgBuf = nullptr;
         }
 
         WCHAR wcht = *CharPrev(msgBox.lpstrMessage, StrEnd(msgBox.lpstrMessage, COUNTOF(wchMessage)));
@@ -674,16 +674,16 @@ DWORD InfoBoxLastError(LPCWSTR lpszMessage, DWORD dwErrID)
         dwErrID = GetLastError();
     }
 
-    LPVOID lpMsgBuf = NULL;
+    LPVOID lpMsgBuf = nullptr;
     FormatMessage(
         FORMAT_MESSAGE_ALLOCATE_BUFFER |
         FORMAT_MESSAGE_FROM_SYSTEM |
         FORMAT_MESSAGE_IGNORE_INSERTS,
-        NULL,
+        nullptr,
         dwErrID,
         GetLangIdByLocaleName(Globals.CurrentLngLocaleName),
         (LPWSTR)&lpMsgBuf,
-        0, NULL);
+        0, nullptr);
 
     if (lpMsgBuf) {
         size_t const len = StringCchLen((LPCWSTR)lpMsgBuf, 0) + StringCchLen(lpszMessage, 0) + 160;
@@ -697,7 +697,7 @@ DWORD InfoBoxLastError(LPCWSTR lpszMessage, DWORD dwErrID)
             INFOBOXLNG msgBox = { 0 };
             msgBox.uType = MB_OK | MB_ICONERROR | (Settings.DialogsLayoutRTL ? MB_RTLREADING : 0);
             msgBox.lpstrMessage = lpDisplayBuf;
-            msgBox.lpstrSetting = NULL;
+            msgBox.lpstrSetting = nullptr;
             msgBox.bDisableCheckBox = true;
 
             HWND const focus = GetFocus();
@@ -771,9 +771,9 @@ static bool GetTrayWndRect(LPRECT lpTrayRect) {
     // TrayNotifyWnd. This provides us a window rect to minimize to. Note, however,
     // that this is not guaranteed to work on future versions of the shell. If we
     // use this method, make sure we have a backup!
-    HWND hShellTrayWnd = FindWindowEx(NULL, NULL, TEXT("Shell_TrayWnd"), NULL);
+    HWND hShellTrayWnd = FindWindowEx(nullptr, nullptr, TEXT("Shell_TrayWnd"), nullptr);
     if (hShellTrayWnd) {
-        HWND hTrayNotifyWnd = FindWindowEx(hShellTrayWnd, NULL, TEXT("TrayNotifyWnd"), NULL);
+        HWND hTrayNotifyWnd = FindWindowEx(hShellTrayWnd, nullptr, TEXT("TrayNotifyWnd"), nullptr);
         if (hTrayNotifyWnd) {
             GetWindowRect(hTrayNotifyWnd, lpTrayRect);
             return true;
@@ -826,7 +826,7 @@ static bool GetTrayWndRect(LPRECT lpTrayRect) {
     // Note that if the 3rd party shell supports the same configuraion as
     // explorer (the icons hosted in NotifyTrayWnd, which is a child window of
     // Shell_TrayWnd), we would already have caught it above
-    hShellTrayWnd = FindWindowEx(NULL, NULL, TEXT("Shell_TrayWnd"), NULL);
+    hShellTrayWnd = FindWindowEx(nullptr, nullptr, TEXT("Shell_TrayWnd"), nullptr);
     if (hShellTrayWnd) {
         GetWindowRect(hShellTrayWnd, lpTrayRect);
         if (lpTrayRect->right - lpTrayRect->left > DEFAULT_RECT_WIDTH) {
@@ -1010,7 +1010,7 @@ INT_PTR DisplayCmdLineHelp(HWND hwnd)
 {
     WCHAR szBody[4096] = { L'\0' };
     GetLngString(IDS_MUI_CMDLINEHELP, szBody, COUNTOF(szBody));
-    HELPDLG_PARAM param = { NULL, szBody };
+    HELPDLG_PARAM param = { nullptr, szBody };
     return ThemedDialogBoxParam(Globals.hLngResContainer, MAKEINTRESOURCE(IDD_MUI_CMDLINEHELP), hwnd, _HelpDlgProc, (LPARAM)&param);
 }
 
@@ -1020,7 +1020,7 @@ INT_PTR DisplayHelpDlgLng(HWND hwnd, UINT uidContent)
     if (!GetLngString(uidContent, szBuf, COUNTOF(szBuf))) {
         return 0;
     }
-    LPCWSTR pszCaption = NULL;
+    LPCWSTR pszCaption = nullptr;
     LPCWSTR pszBodyRaw = szBuf;
     LPWSTR const sep = wcsstr(szBuf, L"\n\n");
     if (sep) {
@@ -1124,9 +1124,9 @@ static DWORD CALLBACK _LoadRtfCallback(
 //
 INT_PTR CALLBACK AboutDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam) noexcept
 {
-    static HFONT hVersionFont = NULL;
+    static HFONT hVersionFont = nullptr;
     static char pAboutResource[8192] = { '\0' };
-    static char* pAboutInfo = NULL;
+    static char* pAboutInfo = nullptr;
     static UINT dpi = USER_DEFAULT_SCREEN_DPI;
 
     switch (umsg) {
@@ -1154,7 +1154,7 @@ INT_PTR CALLBACK AboutDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam
         SetDlgItemText(hwnd, IDC_COMPILER, VERSION_COMPILER);
 
         WCHAR wch[256] = { L'\0' };
-        if (GetDlgItem(hwnd, IDC_WEBPAGE) == NULL) {
+        if (GetDlgItem(hwnd, IDC_WEBPAGE) == nullptr) {
             SetDlgItemText(hwnd, IDC_WEBPAGE2, _W(VERSION_WEBPAGEDISPLAY));
             ShowWindow(GetDlgItem(hwnd, IDC_WEBPAGE2), SW_SHOWNORMAL);
         } else {
@@ -1237,7 +1237,7 @@ INT_PTR CALLBACK AboutDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam
 
         // RichEdit-Ctrl DPI-BUG: it initially uses the DPI setting of
         // the main(1) screen instead it's current parent window screen DPI
-        UINT const dpiPrime = Scintilla_GetWindowDPI(NULL);
+        UINT const dpiPrime = Scintilla_GetWindowDPI(nullptr);
         SendDlgItemMessage(hwnd, IDC_RICHEDITABOUT, EM_SETZOOM, (WPARAM)dpi, (LPARAM)dpiPrime);
 
         int const width  = ScaleIntByDPI(136, dpi);
@@ -1252,10 +1252,10 @@ INT_PTR CALLBACK AboutDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam
         break;
 
     case WM_DESTROY:
-        SetBitmapControl(hwnd, IDC_RIZONEBMP, NULL);
+        SetBitmapControl(hwnd, IDC_RIZONEBMP, nullptr);
         if (hVersionFont) {
             DeleteObject(hVersionFont);
-            hVersionFont = NULL;
+            hVersionFont = nullptr;
         }
         break;
 
@@ -1357,7 +1357,7 @@ CASE_WM_CTLCOLOR_SET:
             if (hicon) {
                 //RECT rc = {0};
                 //MapWindowPoints(GetDlgItem(hwnd, IDC_INFO_GROUPBOX), hwnd, (LPPOINT)&rc, 2);
-                DrawIconEx(hdc, ScaleIntByDPI(10, dpi), ScaleIntByDPI(10, dpi), hicon, dpiWidth, dpiHeight, 0, NULL, DI_NORMAL);
+                DrawIconEx(hdc, ScaleIntByDPI(10, dpi), ScaleIntByDPI(10, dpi), hicon, dpiWidth, dpiHeight, 0, nullptr, DI_NORMAL);
             }
 
             ReleaseDC(hwnd, hdc);
@@ -1374,7 +1374,7 @@ CASE_WM_CTLCOLOR_SET:
         case NM_RETURN: {
             switch (pnmhdr->idFrom) {
             case IDC_WEBPAGE:
-                ShellExecute(hwnd, L"open", L"https://rizonesoft.com", NULL, NULL, SW_SHOWNORMAL);
+                ShellExecute(hwnd, L"open", L"https://rizonesoft.com", nullptr, nullptr, SW_SHOWNORMAL);
                 break;
 
             default:
@@ -1391,7 +1391,7 @@ CASE_WM_CTLCOLOR_SET:
                 txtRng.chrg = penLink->chrg;
                 txtRng.lpstrText = hLink;
                 SendDlgItemMessage(hwnd, IDC_RICHEDITABOUT, EM_GETTEXTRANGE, 0, (LPARAM)&txtRng);
-                ShellExecute(hwnd, L"open", hLink, NULL, NULL, SW_SHOWNORMAL);
+                ShellExecute(hwnd, L"open", hLink, nullptr, nullptr, SW_SHOWNORMAL);
             }
         }
         break;
@@ -1402,7 +1402,7 @@ CASE_WM_CTLCOLOR_SET:
     case WM_SETCURSOR: {
         if ((LOWORD(lParam) == HTCLIENT) &&
                 (GetDlgCtrlID((HWND)wParam) == IDC_RIZONEBMP)) {
-            SetCursor(LoadCursor(NULL, IDC_HAND));
+            SetCursor(LoadCursor(nullptr, IDC_HAND));
             SetWindowLongPtr(hwnd, DWLP_MSGRESULT, (LONG_PTR)true);
             return TRUE;
         }
@@ -1413,7 +1413,7 @@ CASE_WM_CTLCOLOR_SET:
 
         switch (LOWORD(wParam)) {
         case IDC_RIZONEBMP:
-            ShellExecute(hwnd, L"open", _W(VERSION_WEBPAGEDISPLAY), NULL, NULL, SW_SHOWNORMAL);
+            ShellExecute(hwnd, L"open", _W(VERSION_WEBPAGEDISPLAY), nullptr, nullptr, SW_SHOWNORMAL);
             break;
 
         case IDC_COPYVERSTRG: {
@@ -1627,7 +1627,7 @@ CASE_WM_CTLCOLOR_SET:
                 }
                 PrepareFilterStr(filter.data());
 
-                if (FileOpenDlg(hwnd, command, L"", filter.c_str(), NULL,
+                if (FileOpenDlg(hwnd, command, L"", filter.c_str(), nullptr,
                         FOS_FILEMUSTEXIST | FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR |
                         FOS_DONTADDTORECENT | FOS_SHAREAWARE | FOS_NODEREFERENCELINKS)) {
                     if (command.empty()) {
@@ -1663,7 +1663,7 @@ CASE_WM_CTLCOLOR_SET:
             if (length > 0 && length <= CMDLN_LENGTH_LIMIT) {
                 std::wstring command(length + 1, L'\0');
                 GetDlgItemText(hwnd, IDC_COMMANDLINE, command.data(), (int)command.size());
-                ExtractFirstArgument(command.c_str(), command.data(), NULL, (int)command.size());
+                ExtractFirstArgument(command.c_str(), command.data(), nullptr, (int)command.size());
                 bEnableOK = command[0] != L'\0';
             }
             DialogEnableControl(hwnd, IDOK, bEnableOK);
@@ -1719,10 +1719,10 @@ CASE_WM_CTLCOLOR_SET:
                 SHELLEXECUTEINFO sei = { sizeof(SHELLEXECUTEINFO) };
                 sei.fMask = SEE_MASK_DEFAULT;
                 sei.hwnd = hwnd;
-                sei.lpVerb = NULL;
+                sei.lpVerb = nullptr;
                 sei.lpFile = executable;
                 sei.lpParameters = args.c_str();
-                sei.lpDirectory = hasDirectory ? directory.c_str() : NULL;
+                sei.lpDirectory = hasDirectory ? directory.c_str() : nullptr;
                 sei.nShow = SW_SHOWNORMAL;
                 if (bQuickExit) {
                     sei.fMask |= SEE_MASK_NOZONECHECKS;
@@ -1780,7 +1780,7 @@ static bool _BrowseDirectorySetting(HWND hwnd, LPCWSTR title, std::wstring& dire
 
 static INT_PTR CALLBACK OpenWithDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) noexcept
 {
-    static HWND hwndLV = NULL;
+    static HWND hwndLV = nullptr;
 
     switch(umsg) {
     case WM_INITDIALOG: {
@@ -1810,13 +1810,13 @@ static INT_PTR CALLBACK OpenWithDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM
 
         ListView_SetExtendedListViewStyle(hwndLV, /*LVS_EX_FULLROWSELECT|*/ LVS_EX_DOUBLEBUFFER | LVS_EX_LABELTIP);
         ListView_InsertColumn(hwndLV, 0, &lvc);
-        if (!DirList_Init(hwndLV, NULL)) {
+        if (!DirList_Init(hwndLV, nullptr)) {
             DWORD const error = GetLastError();
             EndDialog(hwnd, IDCANCEL);
             InfoBoxLastError(L"OpenWithDlg", error);
             return TRUE;
         }
-        if (DirList_Fill(hwndLV, Settings.OpenWithDir.c_str(), DL_ALLOBJECTS, NULL, false, Flags.NoFadeHidden, DS_NAME, false) < 0) {
+        if (DirList_Fill(hwndLV, Settings.OpenWithDir.c_str(), DL_ALLOBJECTS, nullptr, false, Flags.NoFadeHidden, DS_NAME, false) < 0) {
             EndDialog(hwnd, IDCANCEL);
             return TRUE;
         }
@@ -1841,7 +1841,7 @@ static INT_PTR CALLBACK OpenWithDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM
 
     case WM_DESTROY:
         DirList_Destroy(hwndLV);
-        hwndLV = NULL;
+        hwndLV = nullptr;
         DeleteBitmapButton(hwnd,IDC_GETOPENWITHDIR);
         ResizeDlg_Destroy(hwnd,&Settings.OpenWithDlgSizeX,&Settings.OpenWithDlgSizeY);
         return FALSE;
@@ -1939,7 +1939,7 @@ CASE_WM_CTLCOLOR_SET:
             WCHAR szTitle[MIDSZ_BUFFER] = { L'\0' };
             GetLngString(IDS_MUI_OPENWITH, szTitle, COUNTOF(szTitle));
             if (_BrowseDirectorySetting(hwnd, szTitle, Settings.OpenWithDir, L"OpenWithDlg")) {
-                if (DirList_Fill(hwndLV, Settings.OpenWithDir.c_str(), DL_ALLOBJECTS, NULL, false, Flags.NoFadeHidden, DS_NAME, false) < 0) {
+                if (DirList_Fill(hwndLV, Settings.OpenWithDir.c_str(), DL_ALLOBJECTS, nullptr, false, Flags.NoFadeHidden, DS_NAME, false) < 0) {
                     EndDialog(hwnd, IDCANCEL);
                     return TRUE;
                 }
@@ -1991,7 +1991,7 @@ bool OpenWithDlg(HWND hwnd, LPCWSTR lpstrFile)
     dliOpenWith.mask = DLI_FILENAME;
     dliOpenWith.pthFileName = filename.data();
     WCHAR chDispayName[MAX_PATH_EXPLICIT] = { L'\0' };
-    Path_GetDisplayNamePath(chDispayName, COUNTOF(chDispayName), params.c_str(), NULL, true);
+    Path_GetDisplayNamePath(chDispayName, COUNTOF(chDispayName), params.c_str(), nullptr, true);
     dliOpenWith.strDisplayName = chDispayName;
 
     if (!IsYesOkay(ThemedDialogBoxParam(Globals.hLngResContainer,MAKEINTRESOURCE(IDD_MUI_OPENWITH),
@@ -2013,7 +2013,7 @@ bool OpenWithDlg(HWND hwnd, LPCWSTR lpstrFile)
     sei.hwnd = hwnd;
     sei.lpFile = filename.c_str();
     sei.lpParameters = params.c_str();
-    sei.lpDirectory = currentFile.empty() ? NULL : directory.c_str();
+    sei.lpDirectory = currentFile.empty() ? nullptr : directory.c_str();
     sei.nShow = SW_SHOWNORMAL;
     return ShellExecuteExW(&sei);
 }
@@ -2025,7 +2025,7 @@ bool OpenWithDlg(HWND hwnd, LPCWSTR lpstrFile)
 //
 static INT_PTR CALLBACK FavoritesDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) noexcept
 {
-    static HWND hwndLV = NULL;
+    static HWND hwndLV = nullptr;
 
     switch(umsg) {
     case WM_INITDIALOG: {
@@ -2054,13 +2054,13 @@ static INT_PTR CALLBACK FavoritesDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARA
 
         ListView_SetExtendedListViewStyle(hwndLV,/*LVS_EX_FULLROWSELECT|*/LVS_EX_DOUBLEBUFFER|LVS_EX_LABELTIP);
         ListView_InsertColumn(hwndLV,0,&lvc);
-        if (!DirList_Init(hwndLV, NULL)) {
+        if (!DirList_Init(hwndLV, nullptr)) {
             DWORD const error = GetLastError();
             EndDialog(hwnd, IDCANCEL);
             InfoBoxLastError(L"FavoritesDlg", error);
             return TRUE;
         }
-        if (DirList_Fill(hwndLV,Settings.FavoritesDir.c_str(),DL_ALLOBJECTS,NULL,false,Flags.NoFadeHidden,DS_NAME,false) < 0) {
+        if (DirList_Fill(hwndLV,Settings.FavoritesDir.c_str(),DL_ALLOBJECTS,nullptr,false,Flags.NoFadeHidden,DS_NAME,false) < 0) {
             EndDialog(hwnd, IDCANCEL);
             return TRUE;
         }
@@ -2086,7 +2086,7 @@ static INT_PTR CALLBACK FavoritesDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARA
 
     case WM_DESTROY:
         DirList_Destroy(hwndLV);
-        hwndLV = NULL;
+        hwndLV = nullptr;
         DeleteBitmapButton(hwnd,IDC_GETFAVORITESDIR);
         ResizeDlg_Destroy(hwnd,&Settings.FavoritesDlgSizeX,&Settings.FavoritesDlgSizeY);
         return FALSE;
@@ -2184,7 +2184,7 @@ CASE_WM_CTLCOLOR_SET:
             WCHAR szTitle[SMALL_BUFFER] = { L'\0' };
             GetLngString(IDS_MUI_FAVORITES, szTitle, COUNTOF(szTitle));
             if (_BrowseDirectorySetting(hwnd, szTitle, Settings.FavoritesDir, L"FavoritesDlg")) {
-                if (DirList_Fill(hwndLV,Settings.FavoritesDir.c_str(),DL_ALLOBJECTS,NULL,false,Flags.NoFadeHidden,DS_NAME,false) < 0) {
+                if (DirList_Fill(hwndLV,Settings.FavoritesDir.c_str(),DL_ALLOBJECTS,nullptr,false,Flags.NoFadeHidden,DS_NAME,false) < 0) {
                     EndDialog(hwnd, IDCANCEL);
                     return TRUE;
                 }
@@ -2289,7 +2289,7 @@ static INT_PTR CALLBACK AddToFavDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, LPA
 
 
     case WM_DESTROY:
-        ResizeDlg_Destroy(hwnd, &Settings.AddToFavDlgSizeX, NULL);
+        ResizeDlg_Destroy(hwnd, &Settings.AddToFavDlgSizeX, nullptr);
         return FALSE;
 
 
@@ -2300,14 +2300,14 @@ static INT_PTR CALLBACK AddToFavDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, LPA
 
     case WM_SIZE: {
         int dx = 0;
-        ResizeDlg_Size(hwnd, lParam, &dx, NULL);
+        ResizeDlg_Size(hwnd, lParam, &dx, nullptr);
         HDWP hdwp = BeginDeferWindowPos(4);
         hdwp = DeferCtlPos(hdwp, hwnd, IDOK, dx, 0, SWP_NOSIZE);
         hdwp = DeferCtlPos(hdwp, hwnd, IDCANCEL, dx, 0, SWP_NOSIZE);
         hdwp = DeferCtlPos(hdwp, hwnd, IDC_FAVORITESDESCR, dx, 0, SWP_NOMOVE);
         hdwp = DeferCtlPos(hdwp, hwnd, IDC_ADDFAV_FILES, dx, 0, SWP_NOMOVE);
         EndDeferWindowPos(hdwp);
-        InvalidateRect(GetDlgItem(hwnd, IDC_FAVORITESDESCR), NULL, TRUE);
+        InvalidateRect(GetDlgItem(hwnd, IDC_FAVORITESDESCR), nullptr, TRUE);
     }
     return TRUE;
 
@@ -2380,7 +2380,7 @@ bool AddToFavDlg(HWND hwnd, LPCWSTR targetPath)
     // The modal dialog can dispatch messages that replace the caller's buffer.
     std::wstring const target(targetPath ? targetPath : L"");
     WCHAR szDisplayName[INTERNET_MAX_URL_LENGTH] = { L'\0' };
-    Path_GetDisplayNamePath(szDisplayName, COUNTOF(szDisplayName), target.c_str(), NULL, true);
+    Path_GetDisplayNamePath(szDisplayName, COUNTOF(szDisplayName), target.c_str(), nullptr, true);
 
     INT_PTR const iResult = ThemedDialogBoxParam(
         Globals.hLngResContainer,
@@ -2391,10 +2391,10 @@ bool AddToFavDlg(HWND hwnd, LPCWSTR targetPath)
     if (IsYesOkay(iResult)) {
         StringCchCat(szDisplayName, COUNTOF(szDisplayName), L".lnk");
         if (!Path_CreateFavLnkPath(szDisplayName, target.c_str(), Settings.FavoritesDir.c_str())) {
-            InfoBoxLng(MB_ICONWARNING,NULL,IDS_MUI_FAV_FAILURE);
+            InfoBoxLng(MB_ICONWARNING,nullptr,IDS_MUI_FAV_FAILURE);
             return false;
         }
-        InfoBoxLng(MB_ICONINFORMATION, NULL, IDS_MUI_FAV_SUCCESS);
+        InfoBoxLng(MB_ICONINFORMATION, nullptr, IDS_MUI_FAV_SUCCESS);
         return true;
     }
     return false;
@@ -2408,7 +2408,7 @@ bool AddToFavDlg(HWND hwnd, LPCWSTR targetPath)
 //
 static void* FileMRUCreateIconInput(LPCWSTR path)
 {
-    if (!path) { return NULL; }
+    if (!path) { return nullptr; }
     return new std::wstring(path);
 }
 
@@ -2479,10 +2479,10 @@ static bool _ShellRevealInExplorer(LPCWSTR path, DWORD* preparationError)
     *preparationError = _PathForShell(path, shellPath);
     if (*preparationError != ERROR_SUCCESS) { return false; }
 
-    PIDLIST_ABSOLUTE pidl = NULL;
-    SHParseDisplayName(shellPath.c_str(), NULL, &pidl, SFGAO_BROWSABLE | SFGAO_FILESYSTEM, NULL);
+    PIDLIST_ABSOLUTE pidl = nullptr;
+    SHParseDisplayName(shellPath.c_str(), nullptr, &pidl, SFGAO_BROWSABLE | SFGAO_FILESYSTEM, nullptr);
     if (pidl) {
-        SHOpenFolderAndSelectItems(pidl, 0, NULL, 0);
+        SHOpenFolderAndSelectItems(pidl, 0, nullptr, 0);
         ILFree(pidl);
         return true;
     }
@@ -2503,7 +2503,7 @@ static bool _ShellOpenFolderInExplorer(HWND hwnd, LPCWSTR directory, DWORD* prep
     std::wstring shellPath;
     *preparationError = _PathForShell(directory, shellPath);
     if (*preparationError != ERROR_SUCCESS) { return false; }
-    return ((INT_PTR)ShellExecuteW(hwnd, L"explore", shellPath.c_str(), NULL, NULL, SW_SHOWNORMAL) > 32);
+    return ((INT_PTR)ShellExecuteW(hwnd, L"explore", shellPath.c_str(), nullptr, nullptr, SW_SHOWNORMAL) > 32);
 }
 
 
@@ -2621,14 +2621,14 @@ static void _FileMRU_ContextMenu(HWND hwnd, HWND hwndLV, LPARAM lParam)
     };
     for (auto const& item : items) {
         if (item.idCmd == 0) {
-            AppendMenu(hMenu, MF_SEPARATOR, 0, NULL);
+            AppendMenu(hMenu, MF_SEPARATOR, 0, nullptr);
         } else {
             WCHAR szMenu[128] = { L'\0' };
             GetLngString(item.idStr, szMenu, COUNTOF(szMenu));
             AppendMenu(hMenu, MF_STRING, item.idCmd, szMenu);
         }
     }
-    TrackPopupMenu(hMenu, TPM_LEFTALIGN | TPM_TOPALIGN | TPM_RIGHTBUTTON, pt.x, pt.y, 0, hwnd, NULL);
+    TrackPopupMenu(hMenu, TPM_LEFTALIGN | TPM_TOPALIGN | TPM_RIGHTBUTTON, pt.x, pt.y, 0, hwnd, nullptr);
     DestroyMenu(hMenu);
 }
 
@@ -2850,7 +2850,7 @@ static void _FileMRU_HandleSelection(HWND hwnd, HWND hwndLV, UINT command)
     if (removal) {
         int current = 0;
         if (!MRU_FindPath(Globals.pFileMRU, Paths.CurrentFile.c_str(), &current)) { current = -1; }
-        LONG const answer = IsYesOkay(command) ? InfoBoxLng(MB_YESNO | MB_ICONWARNING, NULL, IDS_MUI_ERR_MRUDLG)
+        LONG const answer = IsYesOkay(command) ? InfoBoxLng(MB_YESNO | MB_ICONWARNING, nullptr, IDS_MUI_ERR_MRUDLG)
                             : ((current == item) ? IDNO : IDYES);
         if (data->closed || data->generation != generation) {
             if (!data->closed) { InfoBoxLastError(L"FileMRUDlg", ERROR_RETRY); }
@@ -2871,7 +2871,7 @@ static INT_PTR CALLBACK FileMRUDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, LPAR
 {
     FileMRUDialogData* const data = (umsg == WM_INITDIALOG)
         ? reinterpret_cast<FileMRUDialogData*>(lParam) : _FileMRU_Data(hwnd);
-    HWND hwndLV = data ? data->list : NULL;
+    HWND hwndLV = data ? data->list : nullptr;
     
     switch (umsg) {
     case WM_INITDIALOG: {
@@ -3051,7 +3051,7 @@ CASE_WM_CTLCOLOR_SET:
                 }
 
                 // Display the menu.
-                TrackPopupMenu(hSplitMenu, TPM_LEFTALIGN | TPM_TOPALIGN, pt.x, pt.y, 0, hwnd, NULL);
+                TrackPopupMenu(hSplitMenu, TPM_LEFTALIGN | TPM_TOPALIGN, pt.x, pt.y, 0, hwnd, nullptr);
                 DestroyMenu(hSplitMenu);
                 return TRUE;
             }
@@ -3153,7 +3153,7 @@ CASE_WM_CTLCOLOR_SET:
 //
 bool FileMRUDlg(HWND hwnd, std::wstring& filePath)
 {
-    FileMRUDialogData data = { &filePath, NULL, 0, false, false };
+    FileMRUDialogData data = { &filePath, nullptr, 0, false, false };
     return (IsYesOkay(ThemedDialogBoxParam(Globals.hLngResContainer, MAKEINTRESOURCE(IDD_MUI_FILEMRU),
                       hwnd, FileMRUDlgProc, (LPARAM)&data)));
 }
@@ -4159,7 +4159,7 @@ CASE_WM_CTLCOLOR_SET:
             PENCODEDLG pdd = (PENCODEDLG)GetWindowLongPtr(hwnd, DWLP_USER);
             if (Encoding_GetFromComboboxEx(GetDlgItem(hwnd, IDC_ENCODINGLIST), &pdd->idEncoding)) {
                 if (pdd->idEncoding < 0) {
-                    InfoBoxLng(MB_ICONWARNING, NULL, IDS_MUI_ERR_ENCODINGNA);
+                    InfoBoxLng(MB_ICONWARNING, nullptr, IDS_MUI_ERR_ENCODINGNA);
                     EndDialog(hwnd, IDCANCEL);
                 } else {
                     Settings.UseDefaultForFileEncoding = IsButtonChecked(hwnd, IDC_USEASREADINGFALLBACK);
@@ -4219,7 +4219,7 @@ bool SelectDefEncodingDlg(HWND hwnd, cpi_enc_t* pidREncoding)
 //
 static INT_PTR CALLBACK SelectEncodingDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) noexcept
 {
-    static HWND hwndLV = NULL;
+    static HWND hwndLV = nullptr;
 
     switch(umsg) {
     case WM_INITDIALOG: {
@@ -4363,7 +4363,7 @@ CASE_WM_CTLCOLOR_SET:
             PENCODEDLG pdd = (PENCODEDLG)GetWindowLongPtr(hwnd, DWLP_USER);
             if (Encoding_GetFromListView(hwndLV, &pdd->idEncoding)) {
                 if (pdd->idEncoding < 0) {
-                    InfoBoxLng(MB_ICONWARNING, NULL, IDS_MUI_ERR_ENCODINGNA);
+                    InfoBoxLng(MB_ICONWARNING, nullptr, IDS_MUI_ERR_ENCODINGNA);
                     EndDialog(hwnd, IDCANCEL);
                 } else {
                     EndDialog(hwnd, IDOK);
@@ -4940,7 +4940,7 @@ static INT_PTR CALLBACK AutoSaveBackupSettingsDlgProc(HWND hwnd, UINT umsg, WPAR
             std::wstring directory(Paths.WorkingDirectory);
             DWORD const error = Path_BrowseDirectoryText(hwnd, szTitle, directory);
             if (error == ERROR_SUCCESS) {
-                InfoBoxLng(MB_ICONINFORMATION, NULL, IDS_MUI_LOADFILE, directory.c_str());
+                InfoBoxLng(MB_ICONINFORMATION, nullptr, IDS_MUI_LOADFILE, directory.c_str());
                 // change dir
             }
             else if (error != ERROR_CANCELLED) {
@@ -5010,7 +5010,7 @@ void RelAdjustRectForDPI(LPRECT rc, const UINT oldDPI, const UINT newDPI) {
 void MapRectClientToWndCoords(HWND hwnd, LPRECT rc)
 {
     // map to screen (left-top as point)
-    MapWindowPoints(hwnd, NULL, (POINT*)rc, 2);
+    MapWindowPoints(hwnd, nullptr, (POINT*)rc, 2);
 
     RECT scrc;
     GetWindowRect(hwnd, &scrc);
@@ -5332,7 +5332,7 @@ void SnapToWinInfoPos(HWND hwnd, const WININFO winInfo, SCREEN_MODE mode, UINT n
         MONITORINFO mi = { sizeof(mi) };
         GetMonitorInfo(MonitorFromWindow(hwnd, MONITOR_DEFAULTTOPRIMARY), &mi);
         SetWindowLong(hwnd, GWL_STYLE, dwStyle & ~dwRmvFScrStyle);
-        WINDOWPLACEMENT const wndpl = WindowPlacementFromInfo(hwnd, NULL, mode, nCmdShow);
+        WINDOWPLACEMENT const wndpl = WindowPlacementFromInfo(hwnd, nullptr, mode, nCmdShow);
         if (HasDrawAnimation() && wndpl.showCmd) {
             DrawAnimatedRects(hwnd, IDANI_CAPTION, &rcCurrent, &wndpl.rcNormalPosition);
         } else {
@@ -5347,7 +5347,7 @@ void SnapToWinInfoPos(HWND hwnd, const WININFO winInfo, SCREEN_MODE mode, UINT n
         Settings.AlwaysOnTop = true;
         s_bPrevFullScreenFlag = true;
     }
-    SetMenu(hwnd, (Settings.ShowMenubar ? Globals.hMainMenu : NULL));
+    SetMenu(hwnd, (Settings.ShowMenubar ? Globals.hMainMenu : nullptr));
     DrawMenuBar(hwnd);
     ShowWindow((HWND)Globals.hwndRebar, (Settings.ShowToolbar ? SW_RESTORE : SW_HIDE));
 
@@ -5396,7 +5396,7 @@ static void _PrepareNewWindowArguments(HWND hwnd, LPCWSTR filePath, WININFO* wi,
     parameters += Flags.bSingleFileInstance ? L" -ns" : L" -n";
 
     if (!Flags.bStickyWindowPosition) { // sticky: new instance takes the frozen INI placement
-        WININFO const _wi = wi ? *wi : GetMyWindowPlacement(hwnd, NULL, Settings2.LaunchInstanceWndPosOffset, Settings2.LaunchInstanceFullVisible);
+        WININFO const _wi = wi ? *wi : GetMyWindowPlacement(hwnd, nullptr, Settings2.LaunchInstanceWndPosOffset, Settings2.LaunchInstanceFullVisible);
         StringCchPrintf(wch, COUNTOF(wch), L" -pos " WINDOWPOS_STRGFORMAT L",%i", _wi.x, _wi.y, _wi.cx, _wi.cy, _wi.dpi, (int)_wi.max, _wi.zoom);
         parameters += wch;
     }
@@ -5423,7 +5423,7 @@ bool DialogNewWindow(HWND hwnd, bool bSaveBeforeOpen, LPCWSTR filePath, WININFO*
     SHELLEXECUTEINFO sei = { sizeof(SHELLEXECUTEINFO) };
     sei.fMask = SEE_MASK_NOASYNC | SEE_MASK_NOZONECHECKS;
     sei.hwnd = hwnd;
-    sei.lpVerb = NULL;
+    sei.lpVerb = nullptr;
     sei.lpFile = executable.c_str();
     sei.lpParameters = parameters.c_str();
     sei.lpDirectory = Paths.WorkingDirectory.c_str();
@@ -5479,7 +5479,7 @@ void DialogFileBrowse(HWND hwnd)
         sei.nShow = SW_SHOWNORMAL;
         ShellExecuteExW(&sei);
         if ((INT_PTR)sei.hInstApp < 32) {
-            InfoBoxLng(MB_ICONWARNING, NULL, IDS_MUI_ERR_BROWSE);
+            InfoBoxLng(MB_ICONWARNING, nullptr, IDS_MUI_ERR_BROWSE);
         }
         return ERROR_SUCCESS;
     }();
@@ -5663,7 +5663,7 @@ void DialogGrepWin(HWND hwnd, LPCWSTR searchPattern)
     }
     else if (!IsExistingFile(exeAttributes.dwFileAttributes)) {
 
-        InfoBoxLng(MB_ICONWARNING, NULL, bIsPortableApps ? IDS_MUI_ERR_GREPWIN_PORTAPPS : IDS_MUI_ERR_GREPWIN);
+        InfoBoxLng(MB_ICONWARNING, nullptr, bIsPortableApps ? IDS_MUI_ERR_GREPWIN_PORTAPPS : IDS_MUI_ERR_GREPWIN);
 
     }
     else {
@@ -5684,7 +5684,7 @@ void DialogGrepWin(HWND hwnd, LPCWSTR searchPattern)
         // create/modify grepWin INI-File
         ResetIniFileCache();
 
-        if (CreateIniFile(grepWinIniPath.c_str(), NULL) && LoadIniFileCache(grepWinIniPath.c_str())) {
+        if (CreateIniFile(grepWinIniPath.c_str(), nullptr) && LoadIniFileCache(grepWinIniPath.c_str())) {
 
             // =================================================================
             // preserve [global] user settings from last call
@@ -5716,7 +5716,7 @@ void DialogGrepWin(HWND hwnd, LPCWSTR searchPattern)
                 }
             }
 
-            LPCWSTR const defaultLanguage = (lngIdx < 0) ? NULL :
+            LPCWSTR const defaultLanguage = (lngIdx < 0) ? nullptr :
                 (bIsPortableApps ? grepWinLangFileNamePortableApps[lngIdx].localename : grepWinLangFileName[lngIdx].localename);
             DWORD const languageError = _UpdateGrepWinLanguage(globalSection, defaultLanguage, grepWinDir.c_str(), bIsPortableApps);
             if (languageError != ERROR_SUCCESS) {
@@ -5808,13 +5808,13 @@ void DialogGrepWin(HWND hwnd, LPCWSTR searchPattern)
         SHELLEXECUTEINFO sei = { sizeof(SHELLEXECUTEINFO) };
         sei.fMask = SEE_MASK_FLAG_NO_UI | SEE_MASK_NOZONECHECKS;
         sei.hwnd = hwnd;
-        sei.lpVerb = NULL;
+        sei.lpVerb = nullptr;
         sei.lpFile = exe.c_str();
         sei.lpParameters = params.c_str();
         sei.lpDirectory = grepWinDir.c_str();
         sei.nShow = SW_SHOWNORMAL;
         if (!ShellExecuteExW(&sei) || (INT_PTR)sei.hInstApp < 32) {
-            InfoBoxLng(MB_ICONWARNING, NULL, bIsPortableApps ? IDS_MUI_ERR_GREPWIN_PORTAPPS : IDS_MUI_ERR_GREPWIN);
+            InfoBoxLng(MB_ICONWARNING, nullptr, bIsPortableApps ? IDS_MUI_ERR_GREPWIN_PORTAPPS : IDS_MUI_ERR_GREPWIN);
         }
     }
 }
@@ -5842,8 +5842,8 @@ void DialogAdminExe(HWND hwnd, bool bExecInstaller)
     DWORD error = ERROR_SUCCESS;
     std::wstring const tool = Settings2.AdministrationTool;
     std::wstring exe(PATHLONG_MAX_CCH, L'\0');
-    DWORD const length = SearchPathW(NULL, tool.c_str(), L".exe",
-                                     PATHLONG_MAX_CCH, exe.data(), NULL);
+    DWORD const length = SearchPathW(nullptr, tool.c_str(), L".exe",
+                                     PATHLONG_MAX_CCH, exe.data(), nullptr);
     if (length >= PATHLONG_MAX_CCH) {
         error = ERROR_INSUFFICIENT_BUFFER;
     }
@@ -6011,7 +6011,7 @@ void SetWindowTitle(HWND hwnd, LPCWSTR filePath, const TITLEPROPS_T properties, 
 
     const WCHAR* const pwszModeIndicator = properties.bFileReadOnly
         ? Settings2.FileReadOnlyIndicator
-        : (properties.bViewOnly ? Settings2.DocViewOnlyIndicator : NULL);
+        : (properties.bViewOnly ? Settings2.DocViewOnlyIndicator : nullptr);
     if (StrIsNotEmpty(pwszModeIndicator)) {
         const size_t cchTitle = StringCchLen(szTitle, COUNTOF(szTitle));
         if (cchTitle > 0 && szTitle[cchTitle - 1] != L' ') {
@@ -6151,7 +6151,7 @@ void ComboBox_SetTextW(HWND hDlg, int nIDDlgItem, LPCWSTR wstr)
 #if 0
 void ComboBox_AddStringMB2W(HWND hDlg, int nIDDlgItem, LPCSTR lpString)
 {
-    int const len = MultiByteToWideChar(CP_UTF8, 0, lpString, -1, NULL, 0) + 1;
+    int const len = MultiByteToWideChar(CP_UTF8, 0, lpString, -1, nullptr, 0) + 1;
     wchar_t* const buf = AllocMem(len * sizeof(wchar_t), HEAP_ZERO_MEMORY);
     MultiByteToWideChar(CP_UTF8, 0, lpString, -1, buf, len);
     ComboBox_AddString(GetDlgItem(hDlg, nIDDlgItem), buf);
@@ -6208,7 +6208,7 @@ void CenterDlgInParent(HWND hDlg, bool bLock)
     GetWindowRect(hDlg, &rcDlg);
     POINT const ptTopLeft = GetCenterOfDlgInParent(&rcDlg, hParentWnd);
 
-    SetWindowPos(hDlg, NULL, ptTopLeft.x, ptTopLeft.y, 0, 0, SWP_NOZORDER | SWP_NOSIZE);
+    SetWindowPos(hDlg, nullptr, ptTopLeft.x, ptTopLeft.y, 0, 0, SWP_NOZORDER | SWP_NOSIZE);
     SetForegroundWindow(hDlg);
     if (bLock) {
         LockSetForegroundWindow(LSFW_LOCK);
@@ -6279,7 +6279,7 @@ void SetDlgPos(HWND hDlg, int xDlg, int yDlg)
     int const x = rcParent.left + MulDiv(xDlg, dpi, USER_DEFAULT_SCREEN_DPI);
     int const y = rcParent.top + MulDiv(yDlg, dpi, USER_DEFAULT_SCREEN_DPI);
 
-    SetWindowPos(hDlg, NULL, clampi(x, xMin, xMax), clampi(y, yMin, yMax), 0, 0, SWP_NOZORDER | SWP_NOSIZE);
+    SetWindowPos(hDlg, nullptr, clampi(x, xMin, xMax), clampi(y, yMin, yMax), 0, 0, SWP_NOZORDER | SWP_NOSIZE);
 }
 
 
@@ -6347,7 +6347,7 @@ void ResizeDlg_InitEx(HWND hwnd, int cxFrame, int cyFrame, int nIdGrip, RSZ_DLG_
         // Apply the target style BEFORE computing sizes so borders match
         const DWORD style = (pm->direction < 0) ? (GetWindowStyle(hwnd) & ~WS_THICKFRAME) : (GetWindowStyle(hwnd) | WS_THICKFRAME);
         SetWindowStyle(hwnd, style);
-        SetWindowPos(hwnd, NULL, 0, 0, 0, 0, SWP_NOZORDER | SWP_NOMOVE | SWP_NOSIZE | SWP_FRAMECHANGED);
+        SetWindowPos(hwnd, nullptr, 0, 0, 0, 0, SWP_NOZORDER | SWP_NOMOVE | SWP_NOSIZE | SWP_FRAMECHANGED);
 
         Scintilla_AdjustWindowRectForDpi((LPWRECT)&rc, style, GetWindowExStyle(hwnd), pm->dpi);
 
@@ -6371,12 +6371,12 @@ void ResizeDlg_InitEx(HWND hwnd, int cxFrame, int cyFrame, int nIdGrip, RSZ_DLG_
 
         SetProp(hwnd, RESIZEDLG_PROP_KEY, (HANDLE)pm);
 
-        SetWindowPos(hwnd, NULL, 0, 0, cxFrame, cyFrame, SWP_NOZORDER | SWP_NOMOVE);
+        SetWindowPos(hwnd, nullptr, 0, 0, cxFrame, cyFrame, SWP_NOZORDER | SWP_NOMOVE);
 
         WCHAR wch[MIDSZ_BUFFER];
         GetMenuString(GetSystemMenu(GetParent(hwnd), FALSE), SC_SIZE, wch, COUNTOF(wch), MF_BYCOMMAND);
         InsertMenu(GetSystemMenu(hwnd, FALSE), SC_CLOSE, MF_BYCOMMAND | MF_STRING | MF_ENABLED, SC_SIZE, wch);
-        InsertMenu(GetSystemMenu(hwnd, FALSE), SC_CLOSE, MF_BYCOMMAND | MF_SEPARATOR, 0, NULL);
+        InsertMenu(GetSystemMenu(hwnd, FALSE), SC_CLOSE, MF_BYCOMMAND | MF_SEPARATOR, 0, nullptr);
 
         if (pm->direction >= 0) {
             pm->hwndGrip = GetDlgItem(hwnd, nIdGrip);
@@ -6386,7 +6386,7 @@ void ResizeDlg_InitEx(HWND hwnd, int cxFrame, int cyFrame, int nIdGrip, RSZ_DLG_
                 GetClientRect(hwnd, &rc);
                 pm->cxClient = rc.right - rc.left;
                 pm->cyClient = rc.bottom - rc.top;
-                SetWindowPos(pm->hwndGrip, NULL, pm->cxClient - pm->cGrip, pm->cyClient - pm->cGrip, pm->cGrip, pm->cGrip, SWP_NOZORDER);
+                SetWindowPos(pm->hwndGrip, nullptr, pm->cxClient - pm->cGrip, pm->cyClient - pm->cGrip, pm->cGrip, pm->cGrip, SWP_NOZORDER);
             }
         }
     }
@@ -6428,7 +6428,7 @@ void ResizeDlg_Size(HWND hwnd, LPARAM lParam, int* cx, int* cy)
         pm->cyClient = MulDiv(cyClient, old, dpi);
         // position size grip absolutely at bottom-right corner
         if (pm->hwndGrip) {
-            SetWindowPos(pm->hwndGrip, NULL, cxClient - pm->cGrip, cyClient - pm->cGrip, pm->cGrip, pm->cGrip, SWP_NOZORDER | SWP_NOACTIVATE);
+            SetWindowPos(pm->hwndGrip, nullptr, cxClient - pm->cGrip, cyClient - pm->cGrip, pm->cGrip, pm->cGrip, SWP_NOZORDER | SWP_NOACTIVATE);
         }
     }
 }
@@ -6540,11 +6540,11 @@ HDWP DeferCtlPos(HDWP hdwp, HWND hwndDlg, int nCtlId, int dx, int dy, UINT uFlag
     HWND const hwndCtl = GetDlgItem(hwndDlg, nCtlId);
     RECT rc;
     GetWindowRect(hwndCtl, &rc);
-    MapWindowPoints(NULL, hwndDlg, (LPPOINT)& rc, 2);
+    MapWindowPoints(nullptr, hwndDlg, (LPPOINT)& rc, 2);
     if (uFlags & SWP_NOSIZE) {
-        return DeferWindowPos(hdwp, hwndCtl, NULL, rc.left + dx, rc.top + dy, 0, 0, SWP_NOZORDER | SWP_NOSIZE);
+        return DeferWindowPos(hdwp, hwndCtl, nullptr, rc.left + dx, rc.top + dy, 0, 0, SWP_NOZORDER | SWP_NOSIZE);
     }
-    return DeferWindowPos(hdwp, hwndCtl, NULL, 0, 0, rc.right - rc.left + dx, rc.bottom - rc.top + dy, SWP_NOZORDER | SWP_NOMOVE);
+    return DeferWindowPos(hdwp, hwndCtl, nullptr, 0, 0, rc.right - rc.left + dx, rc.bottom - rc.top + dy, SWP_NOZORDER | SWP_NOMOVE);
 }
 
 
@@ -6553,9 +6553,9 @@ void ResizeDlgCtl(HWND hwndDlg, int nCtlId, int dx, int dy)
     HWND const hwndCtl = GetDlgItem(hwndDlg, nCtlId);
     RECT rc;
     GetWindowRect(hwndCtl, &rc);
-    MapWindowPoints(NULL, hwndDlg, (LPPOINT)&rc, 2);
-    SetWindowPos(hwndCtl, NULL, 0, 0, rc.right - rc.left + dx, rc.bottom - rc.top + dy, SWP_NOZORDER | SWP_NOMOVE);
-    InvalidateRect(hwndCtl, NULL, TRUE);
+    MapWindowPoints(nullptr, hwndDlg, (LPPOINT)&rc, 2);
+    SetWindowPos(hwndCtl, nullptr, 0, 0, rc.right - rc.left + dx, rc.bottom - rc.top + dy, SWP_NOZORDER | SWP_NOMOVE);
+    InvalidateRect(hwndCtl, nullptr, TRUE);
 }
 
 
@@ -6608,7 +6608,7 @@ void MakeBitmapButton(HWND hwnd, int nCtrlId, WORD uBmpId, int width, int height
     HBITMAP hBmp = (HBITMAP)LoadImage(Globals.hInstance, MAKEINTRESOURCE(uBmpId), IMAGE_BITMAP, 0, 0, LR_CREATEDIBSECTION);
     hBmp         = ResampleImageBitmap(hwnd, hBmp, width, height);
 
-    HIMAGELIST himlOld = NULL;
+    HIMAGELIST himlOld = nullptr;
     BUTTON_IMAGELIST bi = { 0 };
     if (SendMessage(hwndCtrl, BCM_GETIMAGELIST, 0, (LPARAM)&bi)) {
         himlOld = bi.himl;
@@ -6638,7 +6638,7 @@ void MakeBitmapButton(HWND hwnd, int nCtrlId, WORD uBmpId, int width, int height
 void MakeColorPickButton(HWND hwnd, int nCtrlId, HINSTANCE hInstance, COLORREF crColor)
 {
     HWND const hwndCtl = GetDlgItem(hwnd, nCtrlId);
-    HIMAGELIST himlOld = NULL;
+    HIMAGELIST himlOld = nullptr;
     COLORMAP colormap[2] = { {0,0}, {0,0} };
 
     BUTTON_IMAGELIST bi = { 0 };
@@ -6679,7 +6679,7 @@ void MakeColorPickButton(HWND hwnd, int nCtrlId, HINSTANCE hInstance, COLORREF c
     bi.uAlign = BUTTON_IMAGELIST_ALIGN_RIGHT;
 
     SendMessage(hwndCtl, BCM_SETIMAGELIST, 0, (LPARAM)&bi);
-    InvalidateRect(hwndCtl, NULL, TRUE);
+    InvalidateRect(hwndCtl, nullptr, TRUE);
 
     if (himlOld) {
         ImageList_Destroy(himlOld);
@@ -6872,9 +6872,9 @@ bool GetThemedDialogFont(LPWSTR lpFaceName, WORD* wSize)
 
     if (!bSucceed) {
         if (IsAppThemed()) {
-            unsigned const iLogPixelsY = GetCurrentPPI(NULL) - DIALOG_FONT_SIZE_INCR;
+            unsigned const iLogPixelsY = GetCurrentPPI(nullptr) - DIALOG_FONT_SIZE_INCR;
 
-            HTHEME hTheme = OpenThemeData(NULL, L"WINDOWSTYLE;WINDOW");
+            HTHEME hTheme = OpenThemeData(nullptr, L"WINDOWSTYLE;WINDOW");
             if (hTheme) {
                 LOGFONT lf;
                 if (S_OK == GetThemeSysFont(hTheme, TMT_MSGBOXFONT, &lf)) {
@@ -6893,11 +6893,11 @@ bool GetThemedDialogFont(LPWSTR lpFaceName, WORD* wSize)
         }
 
         if (!bSucceed) {
-            unsigned const iLogPixelsY = GetCurrentPPI(NULL) - DIALOG_FONT_SIZE_INCR;
+            unsigned const iLogPixelsY = GetCurrentPPI(nullptr) - DIALOG_FONT_SIZE_INCR;
 
             NONCLIENTMETRICS ncm = { 0 };
             ncm.cbSize = sizeof(NONCLIENTMETRICS) - sizeof(ncm.iPaddedBorderWidth);
-            if (SystemParametersInfoForDpi(SPI_GETNONCLIENTMETRICS, sizeof(NONCLIENTMETRICS), &ncm, 0, Scintilla_GetWindowDPI(NULL))) {
+            if (SystemParametersInfoForDpi(SPI_GETNONCLIENTMETRICS, sizeof(NONCLIENTMETRICS), &ncm, 0, Scintilla_GetWindowDPI(nullptr))) {
                 if (ncm.lfMessageFont.lfHeight < 0) {
                     ncm.lfMessageFont.lfHeight = -ncm.lfMessageFont.lfHeight;
                 }
@@ -6936,7 +6936,7 @@ static inline BYTE* DialogTemplate_GetFontSizeField(const DLGTEMPLATE* pTemplate
 {
 
     bool bDialogEx = DialogTemplate_IsDialogEx(pTemplate);
-    WORD* pw = NULL;
+    WORD* pw = nullptr;
 
     if (bDialogEx) {
         pw = (WORD*)((DLGTEMPLATEEX*)pTemplate + 1);
@@ -6964,22 +6964,22 @@ DLGTEMPLATE* LoadThemedDialogTemplate(LPCTSTR lpDialogTemplateID, HINSTANCE hIns
 {
     HRSRC const hRsrc = FindResource(hInstance, lpDialogTemplateID, RT_DIALOG);
     if (!hRsrc) {
-        return NULL;
+        return nullptr;
     }
 
     HGLOBAL const hRsrcMem = LoadResource(hInstance, hRsrc);
-    DLGTEMPLATE* const pRsrcMem = hRsrcMem ? (DLGTEMPLATE*) LockResource(hRsrcMem) : NULL;
+    DLGTEMPLATE* const pRsrcMem = hRsrcMem ? (DLGTEMPLATE*) LockResource(hRsrcMem) : nullptr;
     if (!pRsrcMem) {
-        return NULL;
+        return nullptr;
     }
 
     size_t const  dwTemplateSize = (size_t)SizeofResource(hInstance, hRsrc);
-    DLGTEMPLATE* const pTemplate = dwTemplateSize ? (DLGTEMPLATE*)AllocMem(dwTemplateSize + LF_FACESIZE * 2, HEAP_ZERO_MEMORY) : NULL;
+    DLGTEMPLATE* const pTemplate = dwTemplateSize ? (DLGTEMPLATE*)AllocMem(dwTemplateSize + LF_FACESIZE * 2, HEAP_ZERO_MEMORY) : nullptr;
 
     if (!pTemplate) {
         UnlockResource(hRsrcMem);
         FreeResource(hRsrcMem);
-        return NULL;
+        return nullptr;
     }
 
     CopyMemory((BYTE*)pTemplate, pRsrcMem, dwTemplateSize);
@@ -7105,22 +7105,22 @@ HBITMAP ConvertIconToBitmap(const HICON hIcon, int cx, int cy)
     int wdc = cx;
     int hdc = cy;
     if ((cx <= 0) || (cy <= 0)) {
-        _GetIconInfo(hIcon, &wdc, &hdc, NULL);
+        _GetIconInfo(hIcon, &wdc, &hdc, nullptr);
         cx = cy = 0;
     }
 
-    HDC     const hScreenDC = GetDC(NULL);
+    HDC     const hScreenDC = GetDC(nullptr);
     HBITMAP const hbmpTmp   = CreateCompatibleBitmap(hScreenDC, wdc, hdc);
     HDC     const hMemDC    = CreateCompatibleDC(hScreenDC);
     HBITMAP const hOldBmp   = (HBITMAP)SelectObject(hMemDC, hbmpTmp); // assign
-    DrawIconEx(hMemDC, 0, 0, hIcon, wdc, hdc, 0, NULL, DI_NORMAL /*&~DI_DEFAULTSIZE*/);
+    DrawIconEx(hMemDC, 0, 0, hIcon, wdc, hdc, 0, nullptr, DI_NORMAL /*&~DI_DEFAULTSIZE*/);
     SelectObject(hMemDC, hOldBmp); // restore
 
     UINT    const copyFlags = LR_COPYDELETEORG | LR_COPYRETURNORG | LR_DEFAULTSIZE | LR_CREATEDIBSECTION;
     HBITMAP const hDibBmp   = (HBITMAP)CopyImage((HANDLE)hbmpTmp, IMAGE_BITMAP, cx, cy, copyFlags);
 
     DeleteDC(hMemDC);
-    ReleaseDC(NULL, hScreenDC);
+    ReleaseDC(nullptr, hScreenDC);
     return hDibBmp;
 }
 
@@ -7229,7 +7229,7 @@ void UpdateWindowLayoutForDPI(HWND hwnd, const RECT *pNewRect, const UINT dpi)
     UINT const uWndFlags = SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED; //~ SWP_NOMOVE | SWP_NOSIZE | SWP_NOREPOSITION
 
     if (pNewRect && (USE_RECT_FOR_WIN_POS || (dpi == 0))) {
-        SetWindowPos(hwnd, NULL, pNewRect->left, pNewRect->top, 
+        SetWindowPos(hwnd, nullptr, pNewRect->left, pNewRect->top, 
             (pNewRect->right - pNewRect->left), (pNewRect->bottom - pNewRect->top), uWndFlags);
     } else {
         RECT rc = { 0 };
@@ -7237,9 +7237,9 @@ void UpdateWindowLayoutForDPI(HWND hwnd, const RECT *pNewRect, const UINT dpi)
         //~MapWindowPoints(NULL, hWnd, (LPPOINT)&rc, 2);
         UINT const _dpi = (dpi < (USER_DEFAULT_SCREEN_DPI >> 2)) ? Scintilla_GetWindowDPI(hwnd) : dpi;
         Scintilla_AdjustWindowRectForDpi((LPWRECT)&rc, GetWindowStyle(hwnd), GetWindowExStyle(hwnd), _dpi);
-        SetWindowPos(hwnd, NULL, rc.left, rc.top, (rc.right - rc.left), (rc.bottom - rc.top), uWndFlags);
+        SetWindowPos(hwnd, nullptr, rc.left, rc.top, (rc.right - rc.left), (rc.bottom - rc.top), uWndFlags);
     }
-    RedrawWindow(hwnd, NULL, NULL, RDW_FRAME | RDW_INVALIDATE | RDW_ERASE | RDW_INTERNALPAINT | RDW_ALLCHILDREN | RDW_UPDATENOW);
+    RedrawWindow(hwnd, nullptr, nullptr, RDW_FRAME | RDW_INVALIDATE | RDW_ERASE | RDW_INTERNALPAINT | RDW_ALLCHILDREN | RDW_UPDATENOW);
 }
 
 
@@ -7297,8 +7297,8 @@ LRESULT SendWMSize(HWND hwnd, RECT* rc)
 //
 void UpdateUI(HWND hwnd)
 {
-    SendWMSize(hwnd, NULL);
-    SetWindowPos(hwnd, NULL, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED);
+    SendWMSize(hwnd, nullptr);
+    SetWindowPos(hwnd, nullptr, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED);
 }
 
 
@@ -7455,9 +7455,9 @@ INT_PTR CALLBACK ColorDialogHookProc(
         const CHOOSECOLOR *const pChooseColor = ((CHOOSECOLOR *)lParam);
         if (pChooseColor && pChooseColor->lCustData) {
             POINT const pt = *(POINT*)pChooseColor->lCustData;
-            SetWindowPos(hdlg, NULL, pt.x, pt.y, 0, 0, (SWP_NOZORDER | SWP_NOSIZE | SWP_HIDEWINDOW) & ~SWP_SHOWWINDOW);
-            WININFO wi = GetMyWindowPlacement(hdlg, NULL, 0, true);
-            SetWindowPos(hdlg, NULL, wi.x, wi.y, wi.cx, wi.cy, SWP_NOZORDER | SWP_NOSIZE | SWP_SHOWWINDOW);
+            SetWindowPos(hdlg, nullptr, pt.x, pt.y, 0, 0, (SWP_NOZORDER | SWP_NOSIZE | SWP_HIDEWINDOW) & ~SWP_SHOWWINDOW);
+            WININFO wi = GetMyWindowPlacement(hdlg, nullptr, 0, true);
+            SetWindowPos(hdlg, nullptr, wi.x, wi.y, wi.cx, wi.cy, SWP_NOZORDER | SWP_NOSIZE | SWP_SHOWWINDOW);
             SetForegroundWindow(hdlg);
         } else {
             CenterDlgInParent(hdlg, false);
@@ -7613,7 +7613,7 @@ static DWORD _ResolveOpenInitialDir(LPCWSTR initialDir, std::wstring& directory)
 //
 static int _ConvertFilterStrToSpec(LPCWSTR lpFilter, COMDLG_FILTERSPEC **ppSpec)
 {
-    *ppSpec = NULL;
+    *ppSpec = nullptr;
     if (!lpFilter || *lpFilter == L'\0') {
         return 0;
     }
@@ -7667,9 +7667,9 @@ static bool _ShowFileOpenDialog(
     bool result = false;
     DWORD error = ERROR_SUCCESS;
 
-    IFileOpenDialog *pfd = NULL;
+    IFileOpenDialog *pfd = nullptr;
     HRESULT hr = CoCreateInstance(
-        CLSID_FileOpenDialog, NULL, CLSCTX_INPROC_SERVER,
+        CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER,
         IID_IFileOpenDialog, (void **)&pfd);
     if (FAILED(hr)) {
         return false;
@@ -7679,7 +7679,7 @@ static bool _ShowFileOpenDialog(
     pfd->GetOptions(&dwOptions);
     pfd->SetOptions(dwOptions | dwFosOptions);
 
-    COMDLG_FILTERSPEC *filterSpec = NULL;
+    COMDLG_FILTERSPEC *filterSpec = nullptr;
     int const filterCount = _ConvertFilterStrToSpec(lpFilter, &filterSpec);
     if (filterCount > 0) {
         pfd->SetFileTypes((UINT)filterCount, filterSpec);
@@ -7690,8 +7690,8 @@ static bool _ShowFileOpenDialog(
     }
 
     if (lpInitialDir && *lpInitialDir) {
-        IShellItem *psiDir = NULL;
-        if (SUCCEEDED(SHCreateItemFromParsingName(lpInitialDir, NULL,
+        IShellItem *psiDir = nullptr;
+        if (SUCCEEDED(SHCreateItemFromParsingName(lpInitialDir, nullptr,
                 IID_IShellItem, (void **)&psiDir))) {
             pfd->SetFolder(psiDir);
             psiDir->Release();
@@ -7708,10 +7708,10 @@ static bool _ShowFileOpenDialog(
     hr = pfd->Show(hwndOwner);
 
     if (SUCCEEDED(hr)) {
-        IShellItem *psiResult = NULL;
+        IShellItem *psiResult = nullptr;
         hr = pfd->GetResult(&psiResult);
         if (SUCCEEDED(hr) && psiResult) {
-            LPWSTR pszPath = NULL;
+            LPWSTR pszPath = nullptr;
             hr = psiResult->GetDisplayName(SIGDN_FILESYSPATH, &pszPath);
             if (SUCCEEDED(hr) && pszPath) {
                 std::wstring selectedPath(pszPath);
@@ -7753,9 +7753,9 @@ static bool _ShowFileSaveDialog(
     bool result = false;
     DWORD error = ERROR_SUCCESS;
 
-    IFileSaveDialog *pfd = NULL;
+    IFileSaveDialog *pfd = nullptr;
     HRESULT hr = CoCreateInstance(
-        CLSID_FileSaveDialog, NULL, CLSCTX_INPROC_SERVER,
+        CLSID_FileSaveDialog, nullptr, CLSCTX_INPROC_SERVER,
         IID_IFileSaveDialog, (void **)&pfd);
     if (FAILED(hr)) {
         return false;
@@ -7765,7 +7765,7 @@ static bool _ShowFileSaveDialog(
     pfd->GetOptions(&dwOptions);
     pfd->SetOptions(dwOptions | dwFosOptions);
 
-    COMDLG_FILTERSPEC *filterSpec = NULL;
+    COMDLG_FILTERSPEC *filterSpec = nullptr;
     int const filterCount = _ConvertFilterStrToSpec(lpFilter, &filterSpec);
     if (filterCount > 0) {
         pfd->SetFileTypes((UINT)filterCount, filterSpec);
@@ -7776,8 +7776,8 @@ static bool _ShowFileSaveDialog(
     }
 
     if (lpInitialDir && *lpInitialDir) {
-        IShellItem *psiDir = NULL;
-        if (SUCCEEDED(SHCreateItemFromParsingName(lpInitialDir, NULL,
+        IShellItem *psiDir = nullptr;
+        if (SUCCEEDED(SHCreateItemFromParsingName(lpInitialDir, nullptr,
                 IID_IShellItem, (void **)&psiDir))) {
             pfd->SetFolder(psiDir);
             psiDir->Release();
@@ -7794,10 +7794,10 @@ static bool _ShowFileSaveDialog(
     hr = pfd->Show(hwndOwner);
 
     if (SUCCEEDED(hr)) {
-        IShellItem *psiResult = NULL;
+        IShellItem *psiResult = nullptr;
         hr = pfd->GetResult(&psiResult);
         if (SUCCEEDED(hr) && psiResult) {
-            LPWSTR pszPath = NULL;
+            LPWSTR pszPath = nullptr;
             hr = psiResult->GetDisplayName(SIGDN_FILESYSPATH, &pszPath);
             if (SUCCEEDED(hr) && pszPath) {
                 std::wstring selectedPath(pszPath);
@@ -7873,7 +7873,7 @@ bool OpenFileDlg(HWND hwnd, std::wstring& filePath, LPCWSTR initialDir)
     }
 
     LPCWSTR defExt = StrIsNotEmpty(szDefExt) ? szDefExt : Settings2.DefaultExtension;
-    LPCWSTR initDir = directory.empty() ? NULL : directory.c_str();
+    LPCWSTR initDir = directory.empty() ? nullptr : directory.c_str();
 
     return _ShowFileOpenDialog(hwnd, filePath, initDir, szFilter, defExt,
                                FOS_FILEMUSTEXIST | FOS_PATHMUSTEXIST |
@@ -7899,7 +7899,7 @@ bool SaveFileDlg(HWND hwnd, std::wstring& filePath, const std::wstring& initialD
     }
 
     LPCWSTR defExt = StrIsNotEmpty(szDefExt) ? szDefExt : Settings2.DefaultExtension;
-    LPCWSTR initDir = directory.empty() ? NULL : directory.c_str();
+    LPCWSTR initDir = directory.empty() ? nullptr : directory.c_str();
 
     return _ShowFileSaveDialog(hwnd, filePath, initDir, szFilter, defExt,
                                FOS_OVERWRITEPROMPT | FOS_PATHMUSTEXIST |
@@ -7920,8 +7920,8 @@ HFONT CreateAndSetFontDlgItemDPI(HWND hdlg, const int idDlgItem, int fontSize, b
     NONCLIENTMETRICSW ncm = {0};
     ncm.cbSize            = sizeof(NONCLIENTMETRICSW);
     if (SystemParametersInfoForDpi(SPI_GETNONCLIENTMETRICS, sizeof(NONCLIENTMETRICSW), &ncm, 0, Scintilla_GetWindowDPI(hdlg))) {
-        HDC const hdcSys = GetDC(NULL);
-        UINT const dpiSys = Scintilla_GetWindowDPI(NULL);
+        HDC const hdcSys = GetDC(nullptr);
+        UINT const dpiSys = Scintilla_GetWindowDPI(nullptr);
         UINT const dpiDlg = Scintilla_GetWindowDPI(hdlg);
         if (fontSize <= 0) {
             fontSize = (ncm.lfMessageFont.lfHeight < 0) ? -ncm.lfMessageFont.lfHeight : ncm.lfMessageFont.lfHeight;
@@ -7941,7 +7941,7 @@ HFONT CreateAndSetFontDlgItemDPI(HWND hdlg, const int idDlgItem, int fontSize, b
         ReleaseDC(hdlg, hdcSys);
         return hFont;
     }
-    return NULL;
+    return nullptr;
 }
 #endif
 
@@ -7951,7 +7951,7 @@ HFONT CreateAndSetFontDlgItemDPI(HWND hdlg, const int idDlgItem, int fontSize, b
 #if FALSE
 void Handle_WM_PAINT(HWND hwnd)
 {
-    static HFONT hVersionFont = NULL;
+    static HFONT hVersionFont = nullptr;
 
     PAINTSTRUCT ps;
 

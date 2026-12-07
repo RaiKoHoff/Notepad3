@@ -27,7 +27,7 @@ KEYWORDLIST KeyWords_KiX =
     "onwow64 pid primarygroup priv productsuite producttype pwage ras result rserver "
     "scriptdir scriptexe scriptname serror sid site startdir syslang ticks time tssession userid userlang wdayno wksta wuserid ydayno year"
     " ipaddress0 ipaddress1 ipaddress2 ipaddress3",
-    NULL,
+    nullptr,
 };
 
 

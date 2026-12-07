@@ -50,7 +50,7 @@ KEYWORDLIST KeyWords_INNO =
     " exit false on true",
     // User slot 5
     "",
-    NULL,
+    nullptr,
 };
 
 

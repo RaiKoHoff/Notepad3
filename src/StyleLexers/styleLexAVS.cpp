@@ -186,7 +186,7 @@ KEYWORDLIST KeyWords_AVS =
     "xsharpenplus xyb_to_xyz xyz_to_lab xyz_to_lms xyz_to_luv xyz_to_rgb xyz_to_xyb xyz_to_ydzdx xyz_to_yxy "
     "y_gamma_to_linear y_linear_to_gamma yadifmodclipin yadifmodclipout yahr yahr2 yahr3 yahrr "
     "yccbccrc_to_rgb ycocg_to_rgb ycocgr_to_rgb ydzdx_to_xyz yuv_to_rgb yuvr_to_rgb yxy_to_xyz",
-    NULL,
+    nullptr,
 };
 
 

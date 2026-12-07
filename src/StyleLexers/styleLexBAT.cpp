@@ -16,7 +16,7 @@ KEYWORDLIST KeyWords_BAT =
     "tracert tree type typeperf ver verify vol wmic xcopy",
     // User slot 1
     "",
-    NULL,
+    nullptr,
 };
 
 

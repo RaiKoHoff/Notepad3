@@ -13,7 +13,7 @@ KEYWORDLIST KeyWords_PAS =
     "self set shl shr softfloat stdcall stored string then threadvar to true try type unit until uses var "
     "virtual while with write xor"
     " add automated contains delayed deprecated dispid dispinterface dynamic experimental final helper implements nodefault package platform readonly reference remove requires sealed static strict unsafe varargs winapi writeonly",
-    NULL,
+    nullptr,
 };
 
 

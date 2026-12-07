@@ -64,7 +64,7 @@ KEYWORDLIST KeyWords_CSS =
     // 8 - Browser-Specific Pseudo-elements
     "^-moz- ^-webkit- ^-o- ^-ms-",
 
-    NULL,
+    nullptr,
 };
 
 

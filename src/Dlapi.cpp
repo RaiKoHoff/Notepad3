@@ -57,7 +57,7 @@ static LRESULT CALLBACK ListIconSubclass(HWND hwnd, UINT msg, WPARAM wParam, LPA
 static ListIconTask* ListIconTask_Current(HWND list)
 {
     DWORD_PTR data = 0;
-    return GetWindowSubclass(list, ListIconSubclass, 0, &data) ? reinterpret_cast<ListIconTask*>(data) : NULL;
+    return GetWindowSubclass(list, ListIconSubclass, 0, &data) ? reinterpret_cast<ListIconTask*>(data) : nullptr;
 }
 
 static void ListIconTask_Release(ListIconTask* task)
@@ -113,13 +113,13 @@ static LRESULT CALLBACK ListIconSubclass(HWND hwnd, UINT msg, WPARAM wParam, LPA
 ListIconTask* ListIconTask_Create(HWND list, bool noFadeHidden, ListIconLookup lookup, ListIconFree release)
 {
     int const count = ListView_GetItemCount(list);
-    if (count <= 0) { return NULL; }
+    if (count <= 0) { return nullptr; }
     auto* const task = static_cast<ListIconTask*>(GlobalAlloc(GPTR, sizeof(ListIconTask)));
-    if (!task) { return NULL; }
+    if (!task) { return nullptr; }
     if (static_cast<size_t>(count) > SIZE_MAX / sizeof(ListIconEntry) ||
         !(task->entries = static_cast<ListIconEntry*>(GlobalAlloc(GPTR, static_cast<size_t>(count) * sizeof(ListIconEntry))))) {
         GlobalFree(task);
-        return NULL;
+        return nullptr;
     }
     task->list = list;
     task->count = count;
@@ -139,14 +139,14 @@ static unsigned int WINAPI ListIconTask_Run(LPVOID parameter) noexcept
 {
     std::set_terminate(FatalTerminateHandler);
     auto* const task = static_cast<ListIconTask*>(parameter);
-    HRESULT const com = CoInitializeEx(NULL, COINIT_APARTMENTTHREADED | COINIT_SPEED_OVER_MEMORY);
+    HRESULT const com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_SPEED_OVER_MEMORY);
     for (int i = 0; i < task->count && !InterlockedCompareExchange(&task->cancelled, 0, 0); ++i) {
         ListIconEntry& entry = task->entries[i];
         if (SUCCEEDED(com) && entry.input) {
             task->lookup(entry.input, task->noFadeHidden, &entry.result);
             entry.result.iItem = i;
             task->release(entry.input);
-            entry.input = NULL;
+            entry.input = nullptr;
         }
         if (InterlockedCompareExchange(&task->cancelled, 0, 0)) { break; }
         InterlockedExchange(&task->ready, i + 1);
@@ -175,7 +175,7 @@ void ListIconTask_Start(ListIconTask* task)
         return;
     }
     InterlockedIncrement(&task->refs);
-    HANDLE const thread = reinterpret_cast<HANDLE>(_beginthreadex(NULL, 0, ListIconTask_Run, task, 0, NULL));
+    HANDLE const thread = reinterpret_cast<HANDLE>(_beginthreadex(nullptr, 0, ListIconTask_Run, task, 0, nullptr));
     if (thread) {
         CloseHandle(thread);
     } else {
@@ -343,9 +343,9 @@ int DirList_Fill(HWND hwnd,LPCWSTR lpszDir,DWORD grfFlags,LPCWSTR lpszFileSpec,
     lvi.iImage = I_IMAGECALLBACK;
 
     // Get Desktop Folder
-    LPSHELLFOLDER lpsf = NULL;
-    LPSHELLFOLDER lpsfDesktop = NULL;
-    PIDLIST_RELATIVE pidl = NULL;
+    LPSHELLFOLDER lpsf = nullptr;
+    LPSHELLFOLDER lpsfDesktop = nullptr;
+    PIDLIST_RELATIVE pidl = nullptr;
     if (NOERROR == SHGetDesktopFolder(&lpsfDesktop)) {
 
         // Convert wszDir into a pidl
@@ -353,7 +353,7 @@ int DirList_Fill(HWND hwnd,LPCWSTR lpszDir,DWORD grfFlags,LPCWSTR lpszFileSpec,
         ULONG dwAttributes = 0;
         if (NOERROR == lpsfDesktop->ParseDisplayName(
                     hwnd,
-                    NULL,
+                    nullptr,
                     directory.data(),
                     &chParsed,
                     &pidl,
@@ -364,14 +364,14 @@ int DirList_Fill(HWND hwnd,LPCWSTR lpszDir,DWORD grfFlags,LPCWSTR lpszFileSpec,
             // Bind pidl to IShellFolder
             if (NOERROR == lpsfDesktop->BindToObject(
                         pidl,
-                        NULL,
+                        nullptr,
                         IID_IShellFolder,
                         (void**)&lpsf))
 
             {
 
                 // Create an Enumeration object for lpsf
-                LPENUMIDLIST lpe = NULL;
+                LPENUMIDLIST lpe = nullptr;
                 if (NOERROR == lpsf->EnumObjects(
                             hwnd,
                             grfFlags,
@@ -380,11 +380,11 @@ int DirList_Fill(HWND hwnd,LPCWSTR lpszDir,DWORD grfFlags,LPCWSTR lpszFileSpec,
                 {
 
                     // Enumerate the contents of lpsf
-                    PITEMID_CHILD pidlEntry = NULL;
+                    PITEMID_CHILD pidlEntry = nullptr;
                     while (NOERROR == lpe->Next(
                                 1,
                                 &pidlEntry,
-                                NULL))
+                                nullptr))
 
                     {
                         bool transferred = false;
@@ -457,7 +457,7 @@ int DirList_Fill(HWND hwnd,LPCWSTR lpszDir,DWORD grfFlags,LPCWSTR lpszFileSpec,
     // Set lpdl
     if (!lpsf && pidl) {
         CoTaskMemFree(pidl);
-        pidl = NULL;
+        pidl = nullptr;
     }
     lpdl->cbidl = IL_GetSize(pidl);
     lpdl->pidl = static_cast<PIDLIST_ABSOLUTE>(pidl); // parsed by the desktop folder, hence absolute
@@ -485,10 +485,10 @@ int DirList_Fill(HWND hwnd,LPCWSTR lpszDir,DWORD grfFlags,LPCWSTR lpszFileSpec,
 static void DirList_LookupIcon(void* input, bool noFadeHidden, LVITEMW* result)
 {
     auto const absolute = static_cast<PCIDLIST_ABSOLUTE>(input);
-    PCUITEMID_CHILD child = NULL;
-    IShellFolder* folder = NULL;
+    PCUITEMID_CHILD child = nullptr;
+    IShellFolder* folder = nullptr;
     if (SUCCEEDED(SHBindToParent(absolute, IID_IShellFolder, reinterpret_cast<void**>(&folder), &child))) {
-        IShellIcon* icons = NULL;
+        IShellIcon* icons = nullptr;
         if (SUCCEEDED(folder->QueryInterface(IID_IShellIcon, reinterpret_cast<void**>(&icons)))) {
             if (icons->GetIconOf(child, GIL_FORSHELL, &result->iImage) == S_OK) {
                 result->mask |= LVIF_IMAGE;
@@ -812,17 +812,17 @@ bool DirList_PropertyDlg(HWND hwnd,int iItem)
             1,                // Number of objects
             &lplvid->pidl,    // pidl
             IID_IContextMenu,
-            NULL,
+            nullptr,
             (void**)&lpcm)) {
         cmi.cbSize = sizeof(CMINVOKECOMMANDINFO);
         cmi.fMask = 0;
         cmi.hwnd = GetParent(hwnd);
         cmi.lpVerb = lpVerb;
-        cmi.lpParameters = NULL;
-        cmi.lpDirectory = NULL;
+        cmi.lpParameters = nullptr;
+        cmi.lpDirectory = nullptr;
         cmi.nShow = SW_SHOWNORMAL;
         cmi.dwHotKey = 0;
-        cmi.hIcon = NULL;
+        cmi.hIcon = nullptr;
 
         if (NOERROR != lpcm->InvokeCommand(&cmi)) {
             bSuccess = false;
@@ -939,7 +939,7 @@ PIDLIST_ABSOLUTE IL_Create(PCIDLIST_ABSOLUTE pidl1,UINT cb1,
     PIDLIST_ABSOLUTE pidl;
 
     if (!pidl2) {
-        return NULL;
+        return nullptr;
     }
 
     if (!cb2) {

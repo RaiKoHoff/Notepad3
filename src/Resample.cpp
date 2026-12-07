@@ -105,7 +105,7 @@ HBITMAP CreateResampledBitmap(HDC     hdc,
     double dRadius;
     if (_setResampleFilter(dwFilter, &pFnFilter, &dRadius) == FALSE) {
         SetLastError(E_UNABLE_TO_SET_FILTER);
-        return NULL;
+        return nullptr;
     }
 
     return _createResampledBitmap(hdc, hBmpSource, dwWidth, dwHeight, pFnFilter, dRadius);
@@ -132,7 +132,7 @@ HBITMAP CreateUserFilterResampledBitmap(HDC     hdc,
 {
     if (!pFnCustomFilter || dRadius < 0.0 || dRadius > MAX_FILTER_RADIUS) {
         SetLastError(E_UNABLE_TO_SET_FILTER);
-        return NULL;
+        return nullptr;
     }
     return _createResampledBitmap(hdc, hBmpSource, dwWidth, dwHeight, pFnCustomFilter, dRadius);
 }
@@ -236,10 +236,10 @@ HBITMAP _createResampledBitmap(HDC hdc, HBITMAP hBmpSource,
 
     /* Bare initialization */
     fResult  = FALSE;
-    pbSource = NULL;
+    pbSource = nullptr;
 
-    hBmpTarget = NULL;
-    pbTarget   = NULL;
+    hBmpTarget = nullptr;
+    pbTarget   = nullptr;
 
     /*<- Bare initialization */
 
@@ -321,18 +321,18 @@ Cleanup:
 
     if (pbSource) {
         FreeMem(pbSource);
-        pbSource = NULL;
+        pbSource = nullptr;
     }
 
     if (pbTarget) {
         FreeMem(pbTarget);
-        pbTarget = NULL;
+        pbTarget = nullptr;
     }
 
     if (fResult == FALSE) {
         if (hBmpTarget) {
             DeleteObject(hBmpTarget);
-            hBmpTarget = NULL;
+            hBmpTarget = nullptr;
         }
     }
 
@@ -396,7 +396,7 @@ BOOL _resample(BYTE *ibuf, LONG iw, LONG ih, BYTE *obuf, LONG ow, LONG oh, PFN_F
     double FILTER_FACTOR; // Almost-const: filter factor for downsampling operations
 
     /* Preliminary (redundant ? ) check */
-    if (iw < 1 || ih < 1 || ibuf == NULL || ow < 1 || oh < 1 || obuf == NULL) {
+    if (iw < 1 || ih < 1 || ibuf == nullptr || ow < 1 || oh < 1 || obuf == nullptr) {
         return FALSE;
     }
 
@@ -412,17 +412,17 @@ BOOL _resample(BYTE *ibuf, LONG iw, LONG ih, BYTE *obuf, LONG ow, LONG oh, PFN_F
     xScale = ((double)ow / iw);
     yScale = ((double)oh / ih);
 
-    h_weight = NULL;
-    h_pixel  = NULL;
-    h_count  = NULL;
-    h_wsum   = NULL;
+    h_weight = nullptr;
+    h_pixel  = nullptr;
+    h_count  = nullptr;
+    h_wsum   = nullptr;
 
-    v_weight = NULL;
-    v_pixel  = NULL;
-    v_count  = NULL;
-    v_wsum   = NULL;
+    v_weight = nullptr;
+    v_pixel  = nullptr;
+    v_count  = nullptr;
+    v_wsum   = nullptr;
 
-    tb = NULL;
+    tb = nullptr;
 
     tb = (DWORD *)AllocMem((size_t)ow * ih * sizeof(DWORD), HEAP_ZERO_MEMORY);
 
@@ -607,41 +607,41 @@ Cleanup: /* CLEANUP */
 
     if (tb) {
         FreeMem(tb);
-        tb = NULL;
+        tb = nullptr;
     }
 
     if (h_weight) {
         FreeMem(h_weight);
-        h_weight = NULL;
+        h_weight = nullptr;
     }
     if (h_pixel) {
         FreeMem(h_pixel);
-        h_pixel = NULL;
+        h_pixel = nullptr;
     }
     if (h_count) {
         FreeMem(h_count);
-        h_count = NULL;
+        h_count = nullptr;
     }
     if (h_wsum) {
         FreeMem(h_wsum);
-        h_wsum = NULL;
+        h_wsum = nullptr;
     }
 
     if (v_weight) {
         FreeMem(v_weight);
-        v_weight = NULL;
+        v_weight = nullptr;
     }
     if (v_pixel) {
         FreeMem(v_pixel);
-        v_pixel = NULL;
+        v_pixel = nullptr;
     }
     if (v_count) {
         FreeMem(v_count);
-        v_count = NULL;
+        v_count = nullptr;
     }
     if (v_wsum) {
         FreeMem(v_wsum);
-        v_wsum = NULL;
+        v_wsum = nullptr;
     }
 
     return fSuccess;

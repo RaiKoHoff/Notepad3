@@ -30,10 +30,10 @@
 
 #define DIALOG_FONT_SIZE_INCR 0  // will increase default dialog font size
 
-#define SetExplorerTheme(hwnd) SetWindowTheme((hwnd), L"Explorer", NULL)
+#define SetExplorerTheme(hwnd) SetWindowTheme((hwnd), L"Explorer", nullptr)
 
 #define UpdateWindowEx(hwnd) /* UpdateWindow(hwnd) */ \
-  RedrawWindow((hwnd), NULL, NULL, RDW_ERASE | RDW_FRAME | RDW_INVALIDATE | RDW_INTERNALPAINT /* | RDW_UPDATENOW */)
+  RedrawWindow((hwnd), nullptr, nullptr, RDW_ERASE | RDW_FRAME | RDW_INVALIDATE | RDW_INTERNALPAINT /* | RDW_UPDATENOW */)
 
 // additional InfoBoxLng() state (MB_CANCELTRYCONTINUE == 0x00000006L)
 #define MB_FILECHANGEDNOTIFY 0x0000000EL

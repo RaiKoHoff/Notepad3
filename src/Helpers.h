@@ -803,8 +803,8 @@ inline bool IsSameCharSequence(const char* pSrc, const char* pCmp, CONST DocPos 
 #endif
 
 
-#undef NULL
-#define NULL nullptr
+#undef nullptr
+#define nullptr nullptr
 
 // ----------------------------------------------------------------------------
 

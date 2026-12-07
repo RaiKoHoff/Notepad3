@@ -22,7 +22,7 @@ KEYWORDLIST KeyWords_PL =
     "tie tied time times truncate uc ucfirst umask undef unless unlink unpack unshift untie until use utime "
     "values vec wait waitpid wantarray warn when while write xor"
     " ADJUST ARGC ARGIND ARGV CONVFMT ENVIRON ERRNO FIELDWIDTHS FILENAME FNR FS IGNORECASE LINT NF NR NULL OFMT OFS ORS PROCINFO RLENGTH RS RSTART RT SUBSEP TEXTDOMAIN __CLASS__ __SUB__ all any asort asorti attributes autodie autouse base bigfloat bigint bignum bigrat bindtextdomain blib builtin bytes catch charnames class compl constant dcgettext dcngettext defer deprecate diagnostics elseif encoding evalbytes experimental fc feature fflush field fields filetest finally function gensub getline gsub import in integer isa less lib locale lshift match meta_notation method mktime mro nextfile ok ops overload overloading parent perlfaq re rshift sigtrap size stable strftime strict strtonum subs systime threads tolower toupper try utf8 vars version vmsish warnings",
-    NULL,
+    nullptr,
 };
 
 

@@ -175,7 +175,7 @@ try {
     if (!$source.Contains('bool DialogNewWindow(')) { throw 'Missing DialogNewWindow' }
     Set-Content -LiteralPath (Join-Path $temp 'NewWindow.inc') -Encoding utf8 -Value ($newWindowFunctions -join "`n")
     $notepadSource = Get-Content -LiteralPath (Join-Path $root 'src\Notepad3.cpp') -Raw
-    $reload =[regex]::Match($notepadSource, '(?m)^\s*if \(FileSave\(FSF_Ask\) && DialogNewWindow\(Globals\.hwndMain, false, Paths\.CurrentFile\.c_str\(\), NULL\)\) \{\s*CloseApplication\(\);\s*\}')
+    $reload =[regex]::Match($notepadSource, '(?m)^\s*if \(FileSave\(FSF_Ask\) && DialogNewWindow\(Globals\.hwndMain, false, Paths\.CurrentFile\.c_str\(\), nullptr\)\) \{\s*CloseApplication\(\);\s*\}')
     if (!$reload.Success) { throw 'Missing conditional new-window reload' }
     Set-Content -LiteralPath (Join-Path $temp 'NewWindowReload.inc') -Encoding utf8 -Value $reload.Value
     $drop = [regex]::Match($notepadSource, '(?m)^\s*if \(DialogNewWindow\(hwnd, sameFile, effective, &wi\)\) \{[\s\S]*?^\s*\} else \{\s*_RegisterDropForDispatch\(effective, entry\.snapshot\);\s*\}')

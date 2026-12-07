@@ -39,7 +39,7 @@ KEYWORDLIST KeyWords_CPP =
     "DEBUG NDEBUG UNICODE _DEBUG _MSC_VER _UNICODE",
 // Task marker and error marker keywords
     "BUG FIXME HACK NOTE TBD TODO UNDONE XXX @@@",
-    NULL,
+    nullptr,
 };
 
 EDITLEXER lexCPP =

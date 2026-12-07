@@ -153,7 +153,7 @@ try {
         'static void TestIniFileOption(LPWSTR lp1, LPWSTR lp2, size_t len) { switch (*CharUpper(lp1)) {',
         $source.Substring($iniOptionStart, $iniOptionEnd - $iniOptionStart),
         'break; } }',
-        'static bool TestStartupNormalize() { HWND hwnd = NULL;',
+        'static bool TestStartupNormalize() { HWND hwnd = nullptr;',
         $source.Substring($lookupStart, $lookupEnd - $lookupStart),
         '} return false; }',
         'static bool TestHandoffWithoutFile(bool bSetForground) { size_t cb = sizeof(np3params);',
@@ -218,16 +218,16 @@ try {
     $loadEnd = $source.IndexOf('        if (lookup == InstanceLookupResult::Found) {', $loadStart, [StringComparison]::Ordinal)
     $startupStart = $source.IndexOf('        InstanceLookupResult const lookup = FindOtherInstance(&hwnd, s_argFilePath.c_str());', [StringComparison]::Ordinal)
     $startupEnd = $source.IndexOf('        if (lookup == InstanceLookupResult::Found) {', $startupStart, [StringComparison]::Ordinal)
-    $dropStart = $source.IndexOf('            HWND hwndSibling = NULL;', $source.IndexOf('LRESULT MsgDropFiles(', [StringComparison]::Ordinal), [StringComparison]::Ordinal)
+    $dropStart = $source.IndexOf('            HWND hwndSibling = nullptr;', $source.IndexOf('LRESULT MsgDropFiles(', [StringComparison]::Ordinal), [StringComparison]::Ordinal)
     if ($loadStart -lt 0 -or $loadEnd -lt 0 -or $startupStart -lt 0 -or $startupEnd -lt 0 -or $dropStart -lt 0) { throw 'Missing instance lookup caller' }
     $dropEnd = [regex]::Match($source.Substring($dropStart), '(?m)^        \}\r?\n    \}\r?\n    // Drop any registered')
     if (!$dropEnd.Success) { throw 'Missing drop instance lookup end' }
     Set-Content -LiteralPath (Join-Path $temp 'InstanceCallers.inc') -Encoding utf8 -Value @(
-        'static bool TestLoadLookup(LPCWSTR path) { std::wstring const openPath(path); HWND hwnd = NULL;',
+        'static bool TestLoadLookup(LPCWSTR path) { std::wstring const openPath(path); HWND hwnd = nullptr;',
         $source.Substring($loadStart, $loadEnd - $loadStart), 'return true; }',
-        'static bool TestStartupLookup(LPCWSTR path) { std::wstring const s_argFilePath(path); HWND hwnd = NULL;',
+        'static bool TestStartupLookup(LPCWSTR path) { std::wstring const s_argFilePath(path); HWND hwnd = nullptr;',
         $source.Substring($startupStart, $startupEnd - $startupStart), 'return false; }',
-        'static void TestDropLookup(const DropEntry& entry, bool bForceNew) { LPCWSTR const effective = entry.eff.c_str(); HWND hwnd = NULL; UINT i = 0; int spawned = 0; int cap = 5; bool warned = false; int offset = 0; bool fullVis = false;',
+        'static void TestDropLookup(const DropEntry& entry, bool bForceNew) { LPCWSTR const effective = entry.eff.c_str(); HWND hwnd = nullptr; UINT i = 0; int spawned = 0; int cap = 5; bool warned = false; int offset = 0; bool fullVis = false;',
         $source.Substring($dropStart, $dropEnd.Index), '}'
     )
     & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl $nativeFlags /std:c++20 /EHsc `"$PSScriptRoot\TestInstanceLookup.cpp`" PathLib.obj /Fe:TestInstanceLookup.exe /link /OPT:REF /NODEFAULTLIB:user32-stub.lib /NODEFAULTLIB:uxtheme-stub.lib shell32.lib shlwapi.lib ole32.lib uuid.lib user32.lib advapi32.lib gdi32.lib"
@@ -449,7 +449,7 @@ try {
     $end = $config.IndexOf('    // --------------------------------------------------------------------------', $start, [StringComparison]::Ordinal)
     if ($start -lt 0 -or $end -lt 0) { throw 'Missing toolbar settings load' }
     $load = $config.Substring($start, $end - $start)
-    $start = $source.IndexOf('    HBITMAP hbmp = NULL;', $source.IndexOf('void CreateBars(', [StringComparison]::Ordinal), [StringComparison]::Ordinal)
+    $start = $source.IndexOf('    HBITMAP hbmp = nullptr;', $source.IndexOf('void CreateBars(', [StringComparison]::Ordinal), [StringComparison]::Ordinal)
     $end = $source.IndexOf('    // use copy for alphablend', $start, [StringComparison]::Ordinal)
     if ($start -lt 0 -or $end -lt 0) { throw 'Missing toolbar default rendering block' }
     $render = $source.Substring($start, $end - $start)

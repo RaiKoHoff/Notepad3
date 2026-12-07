@@ -81,7 +81,7 @@ void DbgLog(const wchar_t *fmt, ...)
 //
 WCHAR* StrCutIW(WCHAR* s,const WCHAR* pattern)
 {
-    WCHAR* p = NULL;
+    WCHAR* p = nullptr;
     do {
         p = StrStrIW(s,pattern);
         if (p) {
@@ -150,7 +150,7 @@ bool StrDelChrW(LPWSTR pszSource, LPCWSTR pCharsToRemove)
 //
 WCHAR* StrNextTokW(WCHAR* strg, const WCHAR* tokens)
 {
-    WCHAR* n = NULL;
+    WCHAR* n = nullptr;
     const WCHAR* t = tokens;
     while (t && *t) {
         WCHAR* const f = StrChrW(strg, *t);
@@ -175,7 +175,7 @@ void GetWinVersionString(LPWSTR szVersionStr, size_t cchVersionStr)
 {
     StringCchCopy(szVersionStr, cchVersionStr, L"OS Version: Windows ");
 
-    DWORD const build = GetWindowsBuildNumber(NULL, NULL);
+    DWORD const build = GetWindowsBuildNumber(nullptr, nullptr);
 
     StringCchCat(szVersionStr, cchVersionStr, IsWindowsServer() ? ((build >= 17134) ? L"Server 2019 " : L"Server 2016 ") :
                                                                   ((build >= 22000) ? L"11 " : L"10 "));
@@ -201,7 +201,7 @@ bool SetClipboardText(HWND hwnd, LPCWSTR pszTextW, size_t cchTextW)
             GlobalUnlock(hData);
             if (OpenClipboard(hwnd)) {
                 EmptyClipboard();
-                ok = (SetClipboardData(CF_UNICODETEXT, hData) != NULL); // move ownership
+                ok = (SetClipboardData(CF_UNICODETEXT, hData) != nullptr); // move ownership
                 CloseClipboard();
             }
         }
@@ -257,7 +257,7 @@ HRESULT SetWindowAppUserModelID(HWND hwnd, PCWSTR AppID, PCWSTR DisplayName)
         return S_OK;
     }
 
-    IPropertyStore* pps = NULL;
+    IPropertyStore* pps = nullptr;
     HRESULT hr = SHGetPropertyStoreForWindow(hwnd, IID_IPropertyStore, (void**)&pps);
     if (SUCCEEDED(hr)) {
         // without relaunch info, the taskbar cannot start a new instance (Shift+Click) for an explicit AppID
@@ -291,7 +291,7 @@ HRESULT SetWindowAppUserModelID(HWND hwnd, PCWSTR AppID, PCWSTR DisplayName)
 //
 HRESULT ClearWindowAppUserModelID(HWND hwnd)
 {
-    IPropertyStore* pps = NULL;
+    IPropertyStore* pps = nullptr;
     HRESULT hr = SHGetPropertyStoreForWindow(hwnd, IID_IPropertyStore, (void**)&pps);
     if (SUCCEEDED(hr)) {
         PROPVARIANT pv;
@@ -323,7 +323,7 @@ static HRESULT _GetAppIDFromStore(IPropertyStore* pps, LPWSTR AppID, size_t cchA
 
 HRESULT GetWindowAppUserModelID(HWND hwnd, LPWSTR AppID, size_t cchAppID)
 {
-    IPropertyStore* pps = NULL;
+    IPropertyStore* pps = nullptr;
     HRESULT hr = SHGetPropertyStoreForWindow(hwnd, IID_IPropertyStore, (void**)&pps);
     if (SUCCEEDED(hr)) {
         hr = _GetAppIDFromStore(pps, AppID, cchAppID);
@@ -345,8 +345,8 @@ HRESULT GetLaunchLinkAppUserModelID(LPWSTR AppID, size_t cchAppID)
     if (!(si.dwFlags & STARTF_TITLEISLINKNAME) || StrIsEmpty(si.lpTitle)) {
         return E_FAIL;
     }
-    IPropertyStore* pps = NULL;
-    HRESULT hr = SHGetPropertyStoreFromParsingName(si.lpTitle, NULL, GPS_DEFAULT, IID_IPropertyStore, (void**)&pps);
+    IPropertyStore* pps = nullptr;
+    HRESULT hr = SHGetPropertyStoreFromParsingName(si.lpTitle, nullptr, GPS_DEFAULT, IID_IPropertyStore, (void**)&pps);
     if (SUCCEEDED(hr)) {
         hr = _GetAppIDFromStore(pps, AppID, cchAppID);
         pps->Release();
@@ -381,7 +381,7 @@ HRESULT GetLaunchLinkAppUserModelID(LPWSTR AppID, size_t cchAppID)
 bool IsProcessElevated()
 {
     bool bIsElevated = false;
-    HANDLE hToken = NULL;
+    HANDLE hToken = nullptr;
     Globals.dwLastError = ERROR_SUCCESS;
     const WCHAR* pLastErrMsg = L"";
 
@@ -404,7 +404,7 @@ bool IsProcessElevated()
 
     if (hToken) {
         CloseHandle(hToken);
-        hToken = NULL;
+        hToken = nullptr;
     }
 
     if (Globals.dwLastError != ERROR_SUCCESS) {
@@ -435,7 +435,7 @@ bool IsUserAdmin()
     BOOL bIsAdmin = AllocateAndInitializeSid(&NtAuthority, 2,
                     SECURITY_BUILTIN_DOMAIN_RID, DOMAIN_ALIAS_RID_ADMINS, 0, 0, 0, 0, 0, 0, &pAdminGroup);
     if (bIsAdmin) {
-        if (!CheckTokenMembership(NULL, pAdminGroup, &bIsAdmin)) {
+        if (!CheckTokenMembership(nullptr, pAdminGroup, &bIsAdmin)) {
             bIsAdmin = false;
         }
         FreeSid(pAdminGroup);
@@ -461,8 +461,8 @@ bool IsUserAdmin()
 bool IsUserInAdminGroup()
 {
     BOOL fInAdminGroup = FALSE;
-    HANDLE hToken = NULL;
-    HANDLE hTokenToCheck = NULL;
+    HANDLE hToken = nullptr;
+    HANDLE hTokenToCheck = nullptr;
 
     Globals.dwLastError = ERROR_SUCCESS;
     const WCHAR* pLastErrMsg = L"";
@@ -509,7 +509,7 @@ bool IsUserInAdminGroup()
         // Create the SID corresponding to the Administrators group.
         BYTE adminSID[SECURITY_MAX_SID_SIZE];
         cbSize = sizeof(adminSID);
-        if (!CreateWellKnownSid(WinBuiltinAdministratorsSid, NULL, &adminSID, &cbSize)) {
+        if (!CreateWellKnownSid(WinBuiltinAdministratorsSid, nullptr, &adminSID, &cbSize)) {
             Globals.dwLastError = GetLastError();
             pLastErrMsg = L"CreateWellKnownSid()";
             break;
@@ -529,11 +529,11 @@ bool IsUserInAdminGroup()
 
     if (hToken) {
         CloseHandle(hToken);
-        hToken = NULL;
+        hToken = nullptr;
     }
     if (hTokenToCheck) {
         CloseHandle(hTokenToCheck);
-        hTokenToCheck = NULL;
+        hTokenToCheck = nullptr;
     }
 
     if (Globals.dwLastError != ERROR_SUCCESS) {
@@ -560,7 +560,7 @@ bool IsUserInAdminGroup()
 bool IsRunAsAdmin()
 {
     BOOL fIsRunAsAdmin = FALSE;
-    PSID pAdministratorsGroup = NULL;
+    PSID pAdministratorsGroup = nullptr;
 
     Globals.dwLastError = ERROR_SUCCESS;
 
@@ -583,7 +583,7 @@ bool IsRunAsAdmin()
 
         // Determine whether the SID of administrators group is enabled in
         // the primary access token of the process.
-        if (!CheckTokenMembership(NULL, pAdministratorsGroup, &fIsRunAsAdmin)) {
+        if (!CheckTokenMembership(nullptr, pAdministratorsGroup, &fIsRunAsAdmin)) {
             Globals.dwLastError = GetLastError();
             //pLastErrMsg = L"CheckTokenMembership()";
             break;
@@ -594,7 +594,7 @@ bool IsRunAsAdmin()
     // Centralized cleanup for all allocated resources.
     if (pAdministratorsGroup) {
         FreeSid(pAdministratorsGroup);
-        pAdministratorsGroup = NULL;
+        pAdministratorsGroup = nullptr;
     }
 
     return (bool)fIsRunAsAdmin;
@@ -609,7 +609,7 @@ void BackgroundWorker_Init(BackgroundWorker* worker, HWND hwnd, LPCWSTR filePath
         }
         worker->hwnd = hwnd;
         // manual (not automatic) reset & initial state: not signaled (TRUE, FALSE)
-        worker->eventCancel = CreateEvent(NULL, TRUE, FALSE, NULL);
+        worker->eventCancel = CreateEvent(nullptr, TRUE, FALSE, nullptr);
         worker->workerThread = INVALID_HANDLE_VALUE;
         if (IS_VALID_HANDLE(worker->eventCancel)) {
             worker->filePath.assign(filePath ? filePath : L"");
@@ -623,7 +623,7 @@ void BackgroundWorker_Start(BackgroundWorker* worker, _beginthreadex_proc_type r
 {
     if (worker && IS_VALID_HANDLE(worker->eventCancel) && !IS_VALID_HANDLE(worker->workerThread) &&
         ResetEvent(worker->eventCancel)) {
-        uintptr_t const thread = _beginthreadex(NULL, 0, routine, property, 0, NULL); // MT(d) static
+        uintptr_t const thread = _beginthreadex(nullptr, 0, routine, property, 0, nullptr); // MT(d) static
         worker->workerThread = thread ? (HANDLE)thread : INVALID_HANDLE_VALUE;
     }
 }
@@ -788,9 +788,9 @@ bool IsFontAvailable(LPCWSTR lpszFontName) {
     StringCchCopy(lf.lfFaceName, LF_FACESIZE, lpszFontName);
     lf.lfCharSet = DEFAULT_CHARSET;
 
-    HDC hDC = GetDC(NULL);
+    HDC hDC = GetDC(nullptr);
     EnumFontFamiliesEx(hDC, &lf, EnumFontFamExProcFound, (LPARAM)&fFound, 0);
-    ReleaseDC(NULL, hDC);
+    ReleaseDC(nullptr, hDC);
 
     return fFound;
 }
@@ -929,7 +929,7 @@ bool ReadFileXL(HANDLE hFile, char* const lpBuffer, const size_t nNumberOfBytesT
     bool bReadOk = false;
     do {
         DWORD const chunk_size = (bytesLeft < (size_t)DWORD_MAX) ? (DWORD)bytesLeft : DWORD_MAX - 1UL;
-        bReadOk = ReadFile(hFile, &lpBuffer[bytesRead], chunk_size, &dwRead, NULL);
+        bReadOk = ReadFile(hFile, &lpBuffer[bytesRead], chunk_size, &dwRead, nullptr);
         bytesRead += (size_t)dwRead;
         bytesLeft -= (size_t)dwRead;
     } while (bReadOk && ((dwRead != 0) && (bytesLeft > 0)));
@@ -951,7 +951,7 @@ bool WriteFileXL(HANDLE hFile, const char* const lpBuffer, const size_t nNumberO
     do {
         DWORD const chunk_size = (bytesLeft < (size_t)DWORD_MAX) ? (DWORD)bytesLeft : DWORD_MAX - 1UL;
 
-        bWriteOk = WriteFile(hFile, &lpBuffer[bytesWritten], chunk_size, &dwWritten, NULL);
+        bWriteOk = WriteFile(hFile, &lpBuffer[bytesWritten], chunk_size, &dwWritten, nullptr);
         bytesWritten += (size_t)dwWritten;
         bytesLeft -= (size_t)dwWritten;
     } while (bWriteOk && ((dwWritten != 0) && (bytesLeft > 0)));
@@ -1060,7 +1060,7 @@ bool StrTrimUTF8(LPSTR psz, LPCSTR pszTrimChars)
 char* StrStrIA_UTF8(const char* pszSource, const char* pszSub)
 {
     if (!pszSource || !pszSub) {
-        return NULL;
+        return nullptr;
     }
     if (!*pszSub) {
         return (char*)pszSource;
@@ -1080,7 +1080,7 @@ char* StrStrIA_UTF8(const char* pszSource, const char* pszSub)
             return (char*)s;
         }
     }
-    return NULL;
+    return nullptr;
 }
 
 
@@ -1296,7 +1296,7 @@ static inline void _StripCommonQuoting(std::wstring& text)
 //
 bool SplitFilePathLineNum(LPWSTR lpszPath, int* lineNum)
 {
-    LPWSTR const lpszSplit = StrRChr(lpszPath, NULL, L':');
+    LPWSTR const lpszSplit = StrRChr(lpszPath, nullptr, L':');
     if (!lpszSplit || !_IsAllDigitsW(lpszSplit + 1)) {
         return false;
     }
@@ -1380,12 +1380,12 @@ bool SplitFilePathLineColNum(LPWSTR lpszPath, int* lineNum, int* colNum)
     }
 
     // Try trailing ":N:M" (line + column). Reject drive-letter colon at pos 1.
-    LPWSTR lastColon = StrRChr(lpszPath, NULL, L':');
+    LPWSTR lastColon = StrRChr(lpszPath, nullptr, L':');
     if (lastColon && lastColon != (lpszPath + 1) && _IsAllDigitsW(lastColon + 1)) {
         int const second = _wtoi(lastColon + 1);
         wchar_t const saved = *lastColon;
         *lastColon = L'\0';
-        LPWSTR prevColon = StrRChr(lpszPath, NULL, L':');
+        LPWSTR prevColon = StrRChr(lpszPath, nullptr, L':');
         if (prevColon && prevColon != (lpszPath + 1) && _IsAllDigitsW(prevColon + 1)) {
             int const first = _wtoi(prevColon + 1);
             if (first > 0 && second > 0) {
@@ -1533,7 +1533,7 @@ bool ExtractSelectionOrTokenAtCaret(std::wstring& token)
             InfoBoxLastError(L"ExtractSelectionOrTokenAtCaret", ERROR_INVALID_DATA);
             return false;
         }
-        int const wlen = MultiByteToWideChar(Encoding_SciCP, 0, pszRange, (int)length, NULL, 0);
+        int const wlen = MultiByteToWideChar(Encoding_SciCP, 0, pszRange, (int)length, nullptr, 0);
         if (wlen <= 0) {
             InfoBoxLastError(L"ExtractSelectionOrTokenAtCaret", GetLastError());
             return false;
@@ -1844,7 +1844,7 @@ size_t UnSlashA(LPSTR pchInOut, UINT cpEdit)
                     }
                     if (val[0]) {
                         val[1] = 0;
-                        WideCharToMultiByte(cpEdit, 0, val, -1, ch, (int)COUNTOF(ch), NULL, NULL);
+                        WideCharToMultiByte(cpEdit, 0, val, -1, ch, (int)COUNTOF(ch), nullptr, nullptr);
                         *o = *pch++;
                         while (*pch) {
                             *++o = *pch++;
@@ -1935,7 +1935,7 @@ size_t UnSlashW(LPWSTR pchInOut, UINT cpEdit)
                     }
                     if (val[0]) {
                         val[1] = L'\0';
-                        WideCharToMultiByte(cpEdit, 0, val, -1, ch, (int)COUNTOF(ch), NULL, NULL);
+                        WideCharToMultiByte(cpEdit, 0, val, -1, ch, (int)COUNTOF(ch), nullptr, nullptr);
                         *o = *pch++;
                         while (*pch) {
                             *++o = (WCHAR)*pch++;
@@ -2186,7 +2186,7 @@ int Hex2Char(char* ch, int cnt)
         }
         wch[cch] = L'\0';
 
-        cch = WideCharToMultiByte(Encoding_SciCP, 0, wch, -1, ch, cnt, NULL, NULL) - 1; // '\0'
+        cch = WideCharToMultiByte(Encoding_SciCP, 0, wch, -1, ch, cnt, nullptr, nullptr) - 1; // '\0'
 
         FreeMem(wch);
     }
@@ -2210,7 +2210,7 @@ ptrdiff_t WideCharToMultiByteEx(
 {
     LPCWCH inPtr = lpWideCharStr;
     ptrdiff_t inBufCnt = cchWideChar;
-    LPSTR outPtr = (cbMultiByte == 0LL) ? NULL : lpMultiByteStr;
+    LPSTR outPtr = (cbMultiByte == 0LL) ? nullptr : lpMultiByteStr;
     ptrdiff_t outBufSiz = cbMultiByte;
     ptrdiff_t bytesConv = 0LL;
 
@@ -2231,7 +2231,7 @@ ptrdiff_t WideCharToMultiByteEx(
             bIsDefCharUse = TRUE;
         }
 
-        int const usedWChr = (inBufCnt > maxBufSize) ? (outPtr ? MultiByteToWideChar(CodePage, dwFlags, outPtr, bytes, NULL, 0) : 0) : (int)inBufCnt;
+        int const usedWChr = (inBufCnt > maxBufSize) ? (outPtr ? MultiByteToWideChar(CodePage, dwFlags, outPtr, bytes, nullptr, 0) : 0) : (int)inBufCnt;
 
         bytesConv += (ptrdiff_t)bytes;
         if (outPtr) {
@@ -2268,7 +2268,7 @@ ptrdiff_t MultiByteToWideCharEx(
     LPCCH inPtr = lpMultiByteStr ? lpMultiByteStr : &strgEnd;
     ptrdiff_t inBufSiz = (cbMultiByte >= 0LL) ? cbMultiByte : -1LL;
 
-    LPWSTR outPtr = (cchWideChar == 0LL) ? NULL : lpWideCharStr;
+    LPWSTR outPtr = (cchWideChar == 0LL) ? nullptr : lpWideCharStr;
     ptrdiff_t outBufCnt = cchWideChar;
     ptrdiff_t wcharConv = 0LL;
 
@@ -2283,7 +2283,7 @@ ptrdiff_t MultiByteToWideCharEx(
             break;
         }
 
-        int const usedMBC = (inBufSiz > maxBufSize) ? (outPtr ? WideCharToMultiByte(CodePage, dwFlags, outPtr, wchars, NULL, 0, NULL, NULL) : 0) : (int)inBufSiz;
+        int const usedMBC = (inBufSiz > maxBufSize) ? (outPtr ? WideCharToMultiByte(CodePage, dwFlags, outPtr, wchars, nullptr, 0, nullptr, nullptr) : 0) : (int)inBufSiz;
 
         wcharConv += (ptrdiff_t)wchars;
         if (outPtr) {
@@ -2582,7 +2582,7 @@ LPCWSTR FatalExceptionMessage(std::exception_ptr exception) noexcept
     return L"Notepad3 encountered an internal error and must close.";
 }
 
-static HWND s_fatalRecoveryWindow = NULL;
+static HWND s_fatalRecoveryWindow = nullptr;
 static UINT s_fatalRecoveryMessage = 0;
 
 void FatalRecovery_SetWindow(HWND hwnd, UINT message) noexcept
@@ -2607,12 +2607,12 @@ void FatalTerminateHandler() noexcept
     DWORD_PTR unsaved = FALSE;
     if (!_FatalRecoveryRequest(FATAL_RECOVERY_QUERY, 0, &unsaved) || !unsaved) {
         StringCchPrintfW(text, COUNTOF(text), L"%s\n\nUnsaved changes are lost; enabled autosave backups keep their last copy.", reason);
-        MessageBoxW(NULL, text, L"Notepad3", MB_OK | type);
-        RaiseFailFastException(NULL, NULL, 0);
+        MessageBoxW(nullptr, text, L"Notepad3", MB_OK | type);
+        RaiseFailFastException(nullptr, nullptr, 0);
         return;
     }
     StringCchPrintfW(text, COUNTOF(text), L"%s\n\nWrite a recovery copy of the unsaved changes?", reason);
-    if (MessageBoxW(NULL, text, L"Notepad3", MB_YESNO | type) == IDYES) {
+    if (MessageBoxW(nullptr, text, L"Notepad3", MB_YESNO | type) == IDYES) {
         WCHAR path[FATAL_RECOVERY_PATH_CCH] = { L'\0' };
         DWORD_PTR error = ERROR_TIMEOUT;
         if (!_FatalRecoveryRequest(FATAL_RECOVERY_WRITE, (LPARAM)path, &error)) {
@@ -2624,9 +2624,9 @@ void FatalTerminateHandler() noexcept
             StringCchPrintfW(text, COUNTOF(text), L"%s\n\nWriting the recovery copy failed (error %lu); unsaved changes are lost.",
                              reason, (unsigned long)error);
         }
-        MessageBoxW(NULL, text, L"Notepad3", MB_OK | type);
+        MessageBoxW(nullptr, text, L"Notepad3", MB_OK | type);
     }
-    RaiseFailFastException(NULL, NULL, 0);
+    RaiseFailFastException(nullptr, nullptr, 0);
 }
 
 

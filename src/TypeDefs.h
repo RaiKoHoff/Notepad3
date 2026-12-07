@@ -303,7 +303,7 @@ typedef struct EDITFINDREPLACE {
 
 typedef const EDITFINDREPLACE* const CLPCEDITFINDREPLACE;
 
-#define INIT_EFR_DATA  { 0, false, false, false, false, false, false, false, true, false, true, NULL, {}, {} }
+#define INIT_EFR_DATA  { 0, false, false, false, false, false, false, false, true, false, true, nullptr, {}, {} }
 
 #define IDMSG_SWITCHTOFIND    300
 #define IDMSG_SWITCHTOREPLACE 301
@@ -910,8 +910,8 @@ extern FOCUSEDVIEW_T FocusedView;
 
 #if defined(BACKGROUND_WORKER)
 typedef struct BackgroundWorker {
-    HWND   hwnd = NULL;
-    HANDLE eventCancel = NULL;
+    HWND   hwnd = nullptr;
+    HANDLE eventCancel = nullptr;
     HANDLE workerThread = INVALID_HANDLE_VALUE;
     std::wstring filePath;
 } BackgroundWorker;

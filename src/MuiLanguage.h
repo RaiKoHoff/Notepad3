@@ -94,7 +94,7 @@ inline UINT GetMUILngResourceID(const unsigned idx) {
 }
 
 inline const WCHAR* GetMUILocaleNameByIndex(const unsigned idx) {
-    return (idx < MuiLanguages_CountOf()) ? MUI_LanguageDLLs[idx].LocaleName : NULL;
+    return (idx < MuiLanguages_CountOf()) ? MUI_LanguageDLLs[idx].LocaleName : nullptr;
 }
 
 inline bool IsMUILanguageActive(const unsigned idx) {

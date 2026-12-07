@@ -25,7 +25,7 @@ KEYWORDLIST KeyWords_APDL =
     "abs acos asin atan atan2 cos cosh exp log log10 max min mod nint sin sinh "
     "sqrt tan tanh valchr chrval strcat strcomp strfind strleng strsub strupper "
     "strlower nx ny nz kx ky kz centrx centry centrz distnd distkp ndnext elnext",
-    NULL,
+    nullptr,
 };
 
 EDITLEXER lexAPDL =

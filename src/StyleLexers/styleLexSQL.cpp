@@ -92,7 +92,7 @@ KEYWORDLIST KeyWords_SQL =
 // User Keywords 4
     ""
     " csv dayofweek days dow hours minutes months orc parquet rc seconds void weeks years",
-    NULL,
+    nullptr,
 };
 
 

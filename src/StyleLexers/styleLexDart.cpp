@@ -34,7 +34,7 @@ KEYWORDLIST KeyWords_Dart =
     , // 5 function
     "identical identityHashCode main print "
 
-    , NULL
+    , nullptr
 };
 
 

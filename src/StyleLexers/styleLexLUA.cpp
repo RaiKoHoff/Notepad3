@@ -40,7 +40,7 @@ KEYWORDLIST KeyWords_LUA =
     "",
 // User keywords 4
     "",
-    NULL,
+    nullptr,
 };
 
 

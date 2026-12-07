@@ -32,7 +32,7 @@ KEYWORDLIST KeyWords_CMAKE =
     "VARIABLES VERSION WATCOM WIN32 WRAP_EXCLUDE WRITE",
     // User slot 2
     "",
-    NULL,
+    nullptr,
 };
 
 

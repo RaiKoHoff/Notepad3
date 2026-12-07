@@ -72,7 +72,7 @@ inline DWORD g_dwScintillaThreadId = 0;
 inline void InitScintillaHandle(HWND hwnd) {
     g_hwndEditWindow = hwnd;
     g_hndlScintilla = (HANDLE)SendMessage(hwnd, SCI_GETDIRECTPOINTER, 0, 0);
-    g_dwScintillaThreadId = GetWindowThreadProcessId(hwnd, NULL);
+    g_dwScintillaThreadId = GetWindowThreadProcessId(hwnd, nullptr);
 }
 
 
@@ -1392,7 +1392,7 @@ inline void Sci_RedrawScrollbars()
 
 inline void Sci_GetSelectionTextN(char* pBuffer, size_t count)
 {
-    size_t const selLen = SciCall_GetSelText(NULL);
+    size_t const selLen = SciCall_GetSelText(nullptr);
     StringCchCopyNA(pBuffer, count, SciCall_GetRangePointer(SciCall_GetSelectionStart(), selLen), selLen);
 }
 

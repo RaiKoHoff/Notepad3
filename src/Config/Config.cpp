@@ -144,12 +144,12 @@ bool CanAccessPath(LPCWSTR path, DWORD genericAccessRights)
 
     bool bRet = false;
     // check security tokens
-    if (!::GetFileSecurityW(path, secInfo, NULL, 0, &length) && (ERROR_INSUFFICIENT_BUFFER == GetLastError())) {
+    if (!::GetFileSecurityW(path, secInfo, nullptr, 0, &length) && (ERROR_INSUFFICIENT_BUFFER == GetLastError())) {
         auto const security = static_cast<PSECURITY_DESCRIPTOR>(AllocMem(length, HEAP_ZERO_MEMORY));
         if (security && ::GetFileSecurityW(path, secInfo, security, length, &length)) {
-            HANDLE hToken = NULL;
+            HANDLE hToken = nullptr;
             if (::OpenProcessToken(::GetCurrentProcess(), TOKEN_IMPERSONATE | TOKEN_QUERY | TOKEN_DUPLICATE | STANDARD_RIGHTS_READ, &hToken)) {
-                HANDLE hImpersonatedToken = NULL;
+                HANDLE hImpersonatedToken = nullptr;
                 if (::DuplicateToken(hToken, SecurityImpersonation, &hImpersonatedToken)) {
                     GENERIC_MAPPING mapping       = {0xFFFFFFFF};
                     PRIVILEGE_SET   privileges    = {0};
@@ -243,7 +243,7 @@ bool ReleaseFileLock(HANDLE hFile, OVERLAPPED& rOvrLpd)
 //
 //  Cross-instance INI save serialization
 //
-static HANDLE s_hMtxIniFileSave = NULL;
+static HANDLE s_hMtxIniFileSave = nullptr;
 
 static unsigned long _HashIniPath(LPCWSTR path)
 {
@@ -264,20 +264,20 @@ void InitIniFileSaveMutex(void)
     }
     if (IS_VALID_HANDLE(s_hMtxIniFileSave)) {
         CloseHandle(s_hMtxIniFileSave);
-        s_hMtxIniFileSave = NULL;
+        s_hMtxIniFileSave = nullptr;
     }
     WCHAR szMutexName[80];
     unsigned long const hash = _HashIniPath(Paths.IniFile.c_str());
     StringCchPrintfW(szMutexName, COUNTOF(szMutexName),
                      L"Local\\Notepad3_INI_%08lX", hash);
-    s_hMtxIniFileSave = CreateMutexW(NULL, FALSE, szMutexName);
+    s_hMtxIniFileSave = CreateMutexW(nullptr, FALSE, szMutexName);
 }
 
 void CloseIniFileSaveMutex(void)
 {
     if (IS_VALID_HANDLE(s_hMtxIniFileSave)) {
         CloseHandle(s_hMtxIniFileSave);
-        s_hMtxIniFileSave = NULL;
+        s_hMtxIniFileSave = nullptr;
     }
 }
 
@@ -423,7 +423,7 @@ bool SaveIniFileCache(LPCWSTR iniPath)
 //
 
 // The depth cannot fail to grow. Openers pass string literals; their names feed only the Debug nesting check.
-static LPCSTR s_OpenStackNames[8] = { NULL };
+static LPCSTR s_OpenStackNames[8] = { nullptr };
 static int    s_iOpenStackDepth = 0;
 static bool   s_bIFCReadOnly = true;
 
@@ -439,7 +439,7 @@ bool OpenSettingsFile(LPCSTR fctname)
 {
     if (!Paths.IniFile.empty()) {
 
-        Globals.bCanSaveIniFile = CreateIniFile(Paths.IniFile.c_str(), NULL);
+        Globals.bCanSaveIniFile = CreateIniFile(Paths.IniFile.c_str(), nullptr);
 
         if (!IsIniFileCached()) {
             ResetIniFileCache();
@@ -922,7 +922,7 @@ void AddFilePathToRecentDocs(LPCWSTR path)
         return;
     }
     std::wstring canonical(path);
-    if (Path_CanonicalizeText(canonical, NULL) != ERROR_SUCCESS) {
+    if (Path_CanonicalizeText(canonical, nullptr) != ERROR_SUCCESS) {
         DiagLog(L"Recent documents: path preparation failed\n");
         return;
     }
@@ -931,10 +931,10 @@ void AddFilePathToRecentDocs(LPCWSTR path)
 #if TRUE
         SHAddToRecentDocs(SHARD_PATHW, canonical.c_str());
 #else
-        (void)CoInitializeEx(NULL, COINIT_APARTMENTTHREADED | COINIT_SPEED_OVER_MEMORY | COINIT_DISABLE_OLE1DDE);
+        (void)CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_SPEED_OVER_MEMORY | COINIT_DISABLE_OLE1DDE);
 
-        IShellItem* pShellItem = NULL;
-        HRESULT const hr = SHCreateItemFromParsingName(szFilePath, NULL, IID_PPV_ARGS(&pShellItem));
+        IShellItem* pShellItem = nullptr;
+        HRESULT const hr = SHCreateItemFromParsingName(szFilePath, nullptr, IID_PPV_ARGS(&pShellItem));
 
         if (SUCCEEDED(hr)) {
             SHARDAPPIDINFO info;
@@ -956,10 +956,10 @@ void AddFilePathToRecentDocs(LPCWSTR path)
 //
 void ClearDestinationsOnRecentDocs()
 {
-    (void)CoInitializeEx(NULL, COINIT_APARTMENTTHREADED | COINIT_SPEED_OVER_MEMORY | COINIT_DISABLE_OLE1DDE);
+    (void)CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_SPEED_OVER_MEMORY | COINIT_DISABLE_OLE1DDE);
 
-    IApplicationDestinations* pDestinations = NULL;
-    HRESULT hr = CoCreateInstance(CLSID_ApplicationDestinations, NULL, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&pDestinations));
+    IApplicationDestinations* pDestinations = nullptr;
+    HRESULT hr = CoCreateInstance(CLSID_ApplicationDestinations, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&pDestinations));
 
     if (SUCCEEDED(hr)) {
         hr = pDestinations->SetAppID(Settings2.AppUserModelID);
@@ -1132,7 +1132,7 @@ static bool _HandleIniFileRedirect(LPCWSTR lpszSecName, LPCWSTR lpszKeyName, std
                 DiagLog(L"Settings: unable to prepare INI redirect\n");
                 break;
             }
-            if (CreateIniFile(redirect.c_str(), NULL)) {
+            if (CreateIniFile(redirect.c_str(), nullptr)) {
                 path.swap(redirect);
             } else {
                 // Creation failed — retain the target as a fallback.
@@ -1238,7 +1238,7 @@ bool CreateIniFile(LPCWSTR iniPath, DWORD* pdwFileSize_out)
     DWORD const queried = Path_QueryAttributesPath(iniPath, &attributes);
     if (queried != ERROR_SUCCESS) {
         WCHAR fileName[MAX_PATH_EXPLICIT] = { L'\0' };
-        Path_GetDisplayNamePath(fileName, COUNTOF(fileName), iniPath, NULL, true);
+        Path_GetDisplayNamePath(fileName, COUNTOF(fileName), iniPath, nullptr, true);
         _ReportIniFileError(L"CreateIniFile", fileName, L"FAILED TO QUERY INI FILE!", queried);
         return false;
     }
@@ -1252,7 +1252,7 @@ bool CreateIniFile(LPCWSTR iniPath, DWORD* pdwFileSize_out)
         } else {
             DWORD const error = GetLastError();
             WCHAR fileName[MAX_PATH_EXPLICIT] = { L'\0' };
-            Path_GetDisplayNamePath(fileName, COUNTOF(fileName), iniPath, NULL, true);
+            Path_GetDisplayNamePath(fileName, COUNTOF(fileName), iniPath, nullptr, true);
             _ReportIniFileError(L"CreateIniFile", fileName, L"FAILED TO CREATE INITIAL INI FILE!", error);
             return false;
         }
@@ -1268,7 +1268,7 @@ bool CreateIniFile(LPCWSTR iniPath, DWORD* pdwFileSize_out)
         } else {
             DWORD const error = GetLastError();
             WCHAR fileName[MAX_PATH_EXPLICIT] = { L'\0' };
-            Path_GetDisplayNamePath(fileName, COUNTOF(fileName), iniPath, NULL, true);
+            Path_GetDisplayNamePath(fileName, COUNTOF(fileName), iniPath, nullptr, true);
             _ReportIniFileError(L"CreateIniFile", fileName, L"FAILED TO READ FILESIZE!", error);
             dwFileSize = INVALID_FILE_SIZE;
         }
@@ -1848,7 +1848,7 @@ void LoadSettings()
 
     _itow_s(Settings.LongLinesLimit, Defaults.MultiEdgeLines, COUNTOF(Defaults.MultiEdgeLines), 10);
     IniSectionGetStringNoQuotes(IniSecSettings, L"MultiEdgeLines", Defaults.MultiEdgeLines, Settings.MultiEdgeLines, COUNTOF(Settings.MultiEdgeLines));
-    size_t const n = NormalizeColumnVector(NULL, Settings.MultiEdgeLines, COUNTOF(Settings.MultiEdgeLines));
+    size_t const n = NormalizeColumnVector(nullptr, Settings.MultiEdgeLines, COUNTOF(Settings.MultiEdgeLines));
     StringCchCopy(Globals.fvCurFile.wchMultiEdgeLines, COUNTOF(Globals.fvCurFile.wchMultiEdgeLines), Settings.MultiEdgeLines);
     if (n > 1) {
         Settings.LongLineMode = EDGE_MULTILINE;
@@ -2549,7 +2549,7 @@ bool SaveWindowPositionSettings(bool bClearSettings)
     }
 
     // set current window position as new initial window
-    WININFO const winInfo = GetMyWindowPlacement(Globals.hwndMain, NULL, 0, false);
+    WININFO const winInfo = GetMyWindowPlacement(Globals.hwndMain, nullptr, 0, false);
 
     int const ResX = GetSystemMetrics(SM_CXVIRTUALSCREEN);
     int const ResY = GetSystemMetrics(SM_CYVIRTUALSCREEN);
@@ -2621,7 +2621,7 @@ bool SaveAllSettings(bool bForceSaveSettings)
     if (ok) {
 
         if (Globals.bIniFileFromScratch) {
-            IniSectionSetString(_W(SAPPNAME), NULL, NULL);
+            IniSectionSetString(_W(SAPPNAME), nullptr, nullptr);
         }
 
         _SaveSettings(bForceSaveSettings);
@@ -2704,7 +2704,7 @@ void CmdSaveSettingsNow()
         }
     }
     if (bCreateFailure) {
-        InfoBoxLng(MB_ICONWARNING, NULL, IDS_MUI_CREATEINI_FAIL);
+        InfoBoxLng(MB_ICONWARNING, nullptr, IDS_MUI_CREATEINI_FAIL);
         return;
     }
     DWORD dwFileAttributes = 0;
@@ -2717,11 +2717,11 @@ void CmdSaveSettingsNow()
         }
         dwFileAttributes = attributes.dwFileAttributes;
         if (dwFileAttributes == INVALID_FILE_ATTRIBUTES) {
-            InfoBoxLng(MB_ICONWARNING, NULL, IDS_MUI_CREATEINI_FAIL);
+            InfoBoxLng(MB_ICONWARNING, nullptr, IDS_MUI_CREATEINI_FAIL);
             return;
         }
         if (dwFileAttributes & FILE_ATTRIBUTE_READONLY) {
-            if (IsYesOkay(InfoBoxLng(MB_YESNO | MB_ICONWARNING, NULL, IDS_MUI_INIFILE_READONLY))) {
+            if (IsYesOkay(InfoBoxLng(MB_YESNO | MB_ICONWARNING, nullptr, IDS_MUI_INIFILE_READONLY))) {
                 Path_SetFileAttributesPath(Paths.IniFile.c_str(), FILE_ATTRIBUTE_NORMAL); // override read-only attrib
                 Globals.bCanSaveIniFile = CanAccessPath(Paths.IniFile.c_str(), GENERIC_WRITE);
             }
@@ -2737,7 +2737,7 @@ void CmdSaveSettingsNow()
         Globals.bCanSaveIniFile = CanAccessPath(Paths.IniFile.c_str(), GENERIC_WRITE);
     } else {
         Globals.dwLastError = GetLastError();
-        InfoBoxLng(MB_ICONWARNING, NULL, IDS_MUI_WRITEINI_FAIL);
+        InfoBoxLng(MB_ICONWARNING, nullptr, IDS_MUI_WRITEINI_FAIL);
         return;
     }
 }
@@ -2769,11 +2769,11 @@ bool MRU_Destroy(LPMRULIST pmru)
         for (int i = 0; i < pmru->iSize; i++) {
             if (pmru->pszItems[i]) {
                 LocalFree(pmru->pszItems[i]);    // StrDup()
-                pmru->pszItems[i] = NULL;
+                pmru->pszItems[i] = nullptr;
             }
             if (pmru->pszBookMarks[i]) {
                 LocalFree(pmru->pszBookMarks[i]);    // StrDup()
-                pmru->pszBookMarks[i] = NULL;
+                pmru->pszBookMarks[i] = nullptr;
             }
         }
         FreeMem(pmru);
@@ -2808,9 +2808,9 @@ bool MRU_Add(LPMRULIST pmru, LPCWSTR pszNew, cpi_enc_t iEnc, DocPos iPos, DocPos
         // Detach the outgoing entry at slot i (deferred free — pszBookMarks parameter
         // may alias pmru->pszBookMarks[i], so we must not free until after StrDup).
         LPWSTR pszOldItem      = pmru->pszItems[i];
-        pmru->pszItems[i]      = NULL;
+        pmru->pszItems[i]      = nullptr;
         LPWSTR pszOldBookMarks = pmru->pszBookMarks[i];
-        pmru->pszBookMarks[i]  = NULL;
+        pmru->pszBookMarks[i]  = nullptr;
 
         for (; i > 0; i--) {
             pmru->pszItems[i] = pmru->pszItems[i - 1];
@@ -2825,7 +2825,7 @@ bool MRU_Add(LPMRULIST pmru, LPCWSTR pszNew, cpi_enc_t iEnc, DocPos iPos, DocPos
         pmru->iEncoding[0] = iEnc;
         pmru->iCaretPos[0] = (Settings.PreserveCaretPos ? iPos : -1);
         pmru->iSelAnchPos[0] = (Settings.PreserveCaretPos ? iSelAnc : -1);
-        pmru->pszBookMarks[0] = (pszBookMarks ? StrDup(pszBookMarks) : NULL);  // LocalAlloc()
+        pmru->pszBookMarks[0] = (pszBookMarks ? StrDup(pszBookMarks) : nullptr);  // LocalAlloc()
         pmru->bDirty[0] = true;
 
         // Now safe to free old pointers (StrDup above made independent copies)
@@ -2878,7 +2878,7 @@ bool MRU_FindPath(LPMRULIST pmru, LPCWSTR path, int* iIndex)
 static bool _MRU_StorePath(LPMRULIST pmru, int i, LPCWSTR text, bool bRelativePath, bool bUnexpandMyDocs,
                           cpi_enc_t iEnc, DocPos iPos, DocPos iSelAnc, LPCWSTR pszBookMarks)
 {
-    LPWSTR newItem = NULL;
+    LPWSTR newItem = nullptr;
     if (bRelativePath) {
         std::wstring relativePath(text);
         if (Path_RelativeToAppText(relativePath, true, true, bUnexpandMyDocs) == ERROR_SUCCESS) {
@@ -2892,7 +2892,7 @@ static bool _MRU_StorePath(LPMRULIST pmru, int i, LPCWSTR text, bool bRelativePa
         return false;
     }
     // The incoming bookmarks may alias the entry being replaced.
-    LPWSTR const newBookMarks = pszBookMarks ? StrDupW(pszBookMarks) : NULL;
+    LPWSTR const newBookMarks = pszBookMarks ? StrDupW(pszBookMarks) : nullptr;
     if (pszBookMarks && !newBookMarks) {
         LocalFree(newItem);
         DiagLog(L"MRU path: bookmark allocation failed\n");
@@ -2989,11 +2989,11 @@ bool MRU_Delete(LPMRULIST pmru, int iIndex)
 
             if (pmru->pszItems[iIndex]) {
                 LocalFree(pmru->pszItems[iIndex]);  // StrDup()
-                pmru->pszItems[iIndex] = NULL;
+                pmru->pszItems[iIndex] = nullptr;
             }
             if (pmru->pszBookMarks[iIndex]) {
                 LocalFree(pmru->pszBookMarks[iIndex]); // StrDup()
-                pmru->pszBookMarks[iIndex] = NULL;
+                pmru->pszBookMarks[iIndex] = nullptr;
             }
             bool bZeroMoved = false;
             for (int i = iIndex; (i < pmru->iSize - 1) && !bZeroMoved; ++i) {
@@ -3003,13 +3003,13 @@ bool MRU_Delete(LPMRULIST pmru, int iIndex)
                 pmru->iSelAnchPos[i] = pmru->iSelAnchPos[i + 1];
                 pmru->pszBookMarks[i] = pmru->pszBookMarks[i + 1];
 
-                bZeroMoved = (NULL == pmru->pszItems[i + 1]);
+                bZeroMoved = (nullptr == pmru->pszItems[i + 1]);
 
-                pmru->pszItems[i + 1] = NULL;
+                pmru->pszItems[i + 1] = nullptr;
                 pmru->iEncoding[i + 1] = 0;
                 pmru->iCaretPos[i + 1] = -1;
                 pmru->iSelAnchPos[i + 1] = -1;
-                pmru->pszBookMarks[i + 1] = NULL;
+                pmru->pszBookMarks[i + 1] = nullptr;
             }
             return true;
         }
@@ -3032,14 +3032,14 @@ bool MRU_Empty(LPMRULIST pmru, bool bExceptLeast, bool bDelete)
                         _MRU_DeleteItemInIniFile(pmru->szRegKey, pmru, i);
                     }
                     LocalFree(pmru->pszItems[i]); // StrDup()
-                    pmru->pszItems[i] = NULL;
+                    pmru->pszItems[i] = nullptr;
                     pmru->iEncoding[i] = 0;
                     pmru->iCaretPos[i] = -1;
                     pmru->iSelAnchPos[i] = -1;
                     pmru->bDirty[i] = false;
                     if (pmru->pszBookMarks[i]) {
                         LocalFree(pmru->pszBookMarks[i]); // StrDup()
-                        pmru->pszBookMarks[i] = NULL;
+                        pmru->pszBookMarks[i] = nullptr;
                     }
                 }
             }
@@ -3054,7 +3054,7 @@ bool MRU_Empty(LPMRULIST pmru, bool bExceptLeast, bool bDelete)
 int MRU_Enum(LPMRULIST pmru, int iIndex, LPWSTR pszItem, int cchItem)
 {
     if (pmru) {
-        if (pszItem == NULL || cchItem == 0) {
+        if (pszItem == nullptr || cchItem == 0) {
             int i = 0;
             while (i < pmru->iSize && pmru->pszItems[i]) {
                 ++i;
@@ -3114,7 +3114,7 @@ bool MRU_Load(LPMRULIST pmru, bool bFileProps)
                     pmru->pszBookMarks[n] = bFileProps ? StrDup(wchBookMarks) : nullptr;
                     if (bFileProps && !pmru->pszBookMarks[n]) {
                         LocalFree(pmru->pszItems[n]);
-                        pmru->pszItems[n] = NULL;
+                        pmru->pszItems[n] = nullptr;
                         complete = false;
                         break;
                     }
@@ -3219,7 +3219,7 @@ bool MRU_MergeSave(LPMRULIST pmru, bool bAddFiles, bool bRelativePath, bool bUne
 
             MRU_Save(pmruBase);
             MRU_Destroy(pmruBase);
-            pmruBase = NULL;
+            pmruBase = nullptr;
 
             CloseSettingsFile(__func__, true);
 

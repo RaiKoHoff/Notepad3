@@ -57,7 +57,7 @@ KEYWORDLIST KeyWords_HTML =
 // SGML and DTD keywords
     ""
     " ATTLIST DOCTYPE ELEMENT ENTITY NOTATION",
-    NULL,
+    nullptr,
 };
 
 

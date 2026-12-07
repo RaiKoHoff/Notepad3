@@ -350,13 +350,13 @@ static bool _LongPathPrefix(LPCWSTR path, std::wstring& prefixed, size_t limit =
     if (view.starts_with(PATHLONG_PREFIX) || (view.starts_with(NETSHARE_PREFIX) && view[2] == L'.')) {
         return false;
     }
-    DWORD const size = GetFullPathNameW(path, 0, NULL, NULL);
+    DWORD const size = GetFullPathNameW(path, 0, nullptr, nullptr);
     if (size == 0) {
         _LogPathFailure(L"Long path: resolution failed\n");
         return false;
     }
     std::wstring full(size, L'\0');
-    DWORD const length = GetFullPathNameW(path, size, full.data(), NULL);
+    DWORD const length = GetFullPathNameW(path, size, full.data(), nullptr);
     if (length == 0 || length >= size) {
         _LogPathFailure(L"Long path: resolution failed\n");
         return false;
@@ -446,7 +446,7 @@ void Path_UnExpandEnvStringsText(std::wstring& path)
     wchar_t      var_strg[64] = { L'\0' };
 
     for (size_t i = 0; i < env_var_cnt; ++i) {
-        DWORD const len = GetEnvironmentVariableW(env_var_list[i], NULL, 0);
+        DWORD const len = GetEnvironmentVariableW(env_var_list[i], nullptr, 0);
         if (len > 0) {
             std::wstring buf(len, L'\0');
             DWORD const copied = GetEnvironmentVariableW(env_var_list[i], buf.data(), len);
@@ -995,7 +995,7 @@ DWORD Path_ExpandToolSetting(std::wstring& command)
 
 static DWORD _ExpandEnvironment(LPCWSTR input, std::wstring& output)
 {
-    DWORD required = ExpandEnvironmentStringsW(input, NULL, 0);
+    DWORD required = ExpandEnvironmentStringsW(input, nullptr, 0);
     if (!required) {
         DWORD const error = GetLastError();
         return error ? error : ERROR_INVALID_DATA;
@@ -1043,7 +1043,7 @@ static bool _EnsureModulePath()
     std::wstring& mod_path = _ModulePathCache();
     if (mod_path.empty()) {
         std::wstring buffer(PATHLONG_MAX_CCH, L'\0');
-        DWORD const length = GetModuleFileNameW(NULL, buffer.data(), PATHLONG_MAX_CCH);
+        DWORD const length = GetModuleFileNameW(nullptr, buffer.data(), PATHLONG_MAX_CCH);
         if (length && length < buffer.size() && buffer[length] == L'\0' && wcslen(buffer.c_str()) == length) {
             // canonicalized without the long-path prefix, which the wrappers add where a call needs it;
             // a prefixed module path would prefix the application directory and every path built from it
@@ -1160,7 +1160,7 @@ static size_t _PathCommonPrefixLength(std::wstring_view first, std::wstring_view
 LPCWSTR Path_FindExtensionPath(LPCWSTR path)
 {
     LPCWSTR const pfile = Path_FindFileNamePath(path);
-    if (!pfile) { return NULL; }
+    if (!pfile) { return nullptr; }
     LPCWSTR const pdot = wcsrchr(pfile, L'.');
     return pdot ? pdot : pfile + wcslen(pfile);
 }
@@ -1304,7 +1304,7 @@ bool Path_ReplaceFilePath(LPCWSTR replaced, LPCWSTR lpszReplacementFile)
 {
     bool res = false;
     _CallWithLongPath(replaced, [&](LPCWSTR longPath) {
-        res = ReplaceFileW(longPath, lpszReplacementFile, NULL, REPLACEFILE_IGNORE_MERGE_ERRORS, NULL, NULL);
+        res = ReplaceFileW(longPath, lpszReplacementFile, nullptr, REPLACEFILE_IGNORE_MERGE_ERRORS, nullptr, nullptr);
     });
     return res;
 }
@@ -1450,7 +1450,7 @@ DWORD Path_GetLongPathNameText(std::wstring& path)
 {
     _PrependLongPathPrefixText(path);
 
-    DWORD const _len = GetLongPathNameW(path.c_str(), NULL, 0);
+    DWORD const _len = GetLongPathNameW(path.c_str(), nullptr, 0);
     if (!_len) {
         DWORD const error = GetLastError();
         return error ? error : ERROR_INVALID_DATA;
@@ -1526,12 +1526,12 @@ bool Path_GetLnkPathText(LPCWSTR link, std::wstring* target)
 
     bool bSucceeded = false;
 
-    IShellLink* psl = NULL;
-    if (SUCCEEDED(CoCreateInstance(CLSID_ShellLink, NULL,
+    IShellLink* psl = nullptr;
+    if (SUCCEEDED(CoCreateInstance(CLSID_ShellLink, nullptr,
             CLSCTX_INPROC_SERVER,
             IID_IShellLink, (void**)&psl))) {
 
-        IPersistFile* ppf = NULL;
+        IPersistFile* ppf = nullptr;
         if (SUCCEEDED(psl->QueryInterface(IID_IPersistFile, (void**)&ppf))) {
 
             if (SUCCEEDED(ppf->Load(link, STGM_READ))) {
@@ -1591,8 +1591,8 @@ bool Path_IsDirectoryWritablePath(LPCWSTR path)
         StringCchPrintfW(name, COUNTOF(name), L"NP3%08lX%08lX.tmp", GetCurrentProcessId(), GetTickCount() + attempt);
         probe.assign(path);
         _PathAppendText(probe, name);
-        HANDLE const hFile = Path_CreateFilePath(probe.c_str(), GENERIC_WRITE, 0, NULL, CREATE_NEW,
-                                                 FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, NULL);
+        HANDLE const hFile = Path_CreateFilePath(probe.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW,
+                                                 FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, nullptr);
         if (IS_VALID_HANDLE(hFile)) {
             CloseHandle(hFile);
             return true;
@@ -1631,12 +1631,12 @@ bool Path_CreateFavLnkPath(LPCWSTR lpszLinkName, LPCWSTR target, LPCWSTR directo
     }
     if (!IsExistingFile(data.dwFileAttributes)) {
 
-        IShellLink* psl = NULL;
-        if (SUCCEEDED(CoCreateInstance(CLSID_ShellLink, NULL,
+        IShellLink* psl = nullptr;
+        if (SUCCEEDED(CoCreateInstance(CLSID_ShellLink, nullptr,
                 CLSCTX_INPROC_SERVER,
                 IID_IShellLink, (void**)&psl)))
         {
-            IPersistFile* ppf = NULL;
+            IPersistFile* ppf = nullptr;
             if (SUCCEEDED(psl->QueryInterface(IID_IPersistFile, (void**)&ppf)))
             {
                 /*MultiByteToWideChar(CP_ACP,MB_PRECOMPOSED,tchLnkFileName,-1,wsz,MAX_PATH_EXPLICIT);*/
@@ -1678,8 +1678,8 @@ bool PTHAPI Path_CreateDeskLnk(LPCWSTR pszDocumentPath, LPCWSTR pszDescription)
     if (SHGetNewLinkInfoW(pszDocumentPath, desktop.c_str(), lnkfile.data(), &fMustCopy, SHGNLI_PREFIXNAME) &&
         lnkfile.find(L'\0') != std::wstring::npos) {
 
-        IShellLink* psl = NULL;
-        if (SUCCEEDED(CoCreateInstance(CLSID_ShellLink, NULL,
+        IShellLink* psl = nullptr;
+        if (SUCCEEDED(CoCreateInstance(CLSID_ShellLink, nullptr,
                 CLSCTX_INPROC_SERVER,
                 IID_IShellLink, (void**)&psl))) {
 
@@ -1691,7 +1691,7 @@ bool PTHAPI Path_CreateDeskLnk(LPCWSTR pszDocumentPath, LPCWSTR pszDescription)
             if (quote) { args += L'"'; }
 
             std::wstring executable;
-            IPersistFile* ppf = NULL;
+            IPersistFile* ppf = nullptr;
             if (Path_GetModuleFilePathText(executable) &&
                 SUCCEEDED(psl->QueryInterface(IID_IPersistFile, (void**)&ppf))) {
                 if (SUCCEEDED(psl->SetPath(executable.c_str())) &&
@@ -1731,9 +1731,9 @@ static DWORD _PathBrowseDirectory(HWND hwndParent, LPCWSTR lpszTitle, LPCWSTR ba
         if (!Path_GetCurrentDirectoryText(initial) || initial.empty()) { return ERROR_PATH_NOT_FOUND; }
     }
 
-    IFileOpenDialog *pfd = NULL;
+    IFileOpenDialog *pfd = nullptr;
     HRESULT hr = CoCreateInstance(
-        CLSID_FileOpenDialog, NULL, CLSCTX_INPROC_SERVER,
+        CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER,
         IID_IFileOpenDialog, (void **)&pfd);
     if (FAILED(hr) || !pfd) {
         return FAILED(hr) ? _Win32ErrorFromHResult(hr) : ERROR_GEN_FAILURE;
@@ -1747,9 +1747,9 @@ static DWORD _PathBrowseDirectory(HWND hwndParent, LPCWSTR lpszTitle, LPCWSTR ba
         pfd->SetTitle(lpszTitle);
     }
 
-    IShellItem *psiDir = NULL;
+    IShellItem *psiDir = nullptr;
     if (!initial.empty()) {
-        if (SUCCEEDED(SHCreateItemFromParsingName(initial.c_str(), NULL,
+        if (SUCCEEDED(SHCreateItemFromParsingName(initial.c_str(), nullptr,
                 IID_IShellItem, (void **)&psiDir)) && psiDir) {
             pfd->SetFolder(psiDir);
             psiDir->Release();
@@ -1760,10 +1760,10 @@ static DWORD _PathBrowseDirectory(HWND hwndParent, LPCWSTR lpszTitle, LPCWSTR ba
 
     DWORD error = _Win32ErrorFromHResult(hr);
     if (SUCCEEDED(hr)) {
-        IShellItem *psiResult = NULL;
+        IShellItem *psiResult = nullptr;
         hr = pfd->GetResult(&psiResult);
         if (SUCCEEDED(hr) && psiResult) {
-            LPWSTR pszPath = NULL;
+            LPWSTR pszPath = nullptr;
             hr = psiResult->GetDisplayName(SIGDN_FILESYSPATH, &pszPath);
             if (SUCCEEDED(hr) && pszPath) {
                 std::wstring selected(pszPath);
@@ -1847,7 +1847,7 @@ void Path_NormalizeText(std::wstring& path, LPCWSTR base, bool realPath, bool se
             search.erase(0, (size_t)(Path_FindFileNamePath(search.c_str()) - search.c_str()));
             bool found = false;
             std::wstring buffer(PATHLONG_MAX_CCH, L'\0');
-            DWORD const length = SearchPathW(NULL, search.c_str(), NULL, PATHLONG_MAX_CCH, buffer.data(), NULL);
+            DWORD const length = SearchPathW(nullptr, search.c_str(), nullptr, PATHLONG_MAX_CCH, buffer.data(), nullptr);
             if (length > 0 && length < buffer.size()) {
                 candidate.assign(buffer.c_str());
                 found = true;
@@ -1887,10 +1887,10 @@ void Path_NormalizeText(std::wstring& path, LPCWSTR base, bool realPath, bool se
             HANDLE const hFile = CreateFileW(candidate.c_str(),
                 FILE_READ_ATTRIBUTES,
                 FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-                NULL,
+                nullptr,
                 OPEN_EXISTING,
                 FILE_FLAG_BACKUP_SEMANTICS,
-                NULL);
+                nullptr);
 
             if (IS_VALID_HANDLE(hFile)) {
                 std::wstring buffer(PATHLONG_MAX_CCH, L'\0');
@@ -2026,8 +2026,8 @@ DWORD Path_RelativePathToText(std::wstring& recv, LPCWSTR from, DWORD attr_from,
 
 DWORD Path_GetKnownFolderText(REFKNOWNFOLDERID rfid, std::wstring& output)
 {
-    PWSTR folder = NULL;
-    HRESULT const hr = SHGetKnownFolderPath(rfid, KF_FLAG_NO_ALIAS, NULL, &folder);
+    PWSTR folder = nullptr;
+    HRESULT const hr = SHGetKnownFolderPath(rfid, KF_FLAG_NO_ALIAS, nullptr, &folder);
     std::unique_ptr<WCHAR, decltype(&CoTaskMemFree)> const knownFolder(folder, CoTaskMemFree);
     if (hr == HRESULT_FROM_WIN32(ERROR_NOT_ENOUGH_MEMORY)) { return ERROR_OUTOFMEMORY; }
     if (FAILED(hr)) { return _Win32ErrorFromHResult(hr); }

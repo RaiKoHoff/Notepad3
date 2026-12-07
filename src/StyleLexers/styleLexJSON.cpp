@@ -16,7 +16,7 @@ KEYWORDLIST KeyWords_JSON =
     ""
     " @base @container @context @graph @id @index @language @list @reverse @set @type @value @vocab",
 
-    NULL
+    nullptr
 };
 
 
