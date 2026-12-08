@@ -453,8 +453,8 @@ BOOL _resample(BYTE *ibuf, LONG iw, LONG ih, BYTE *obuf, LONG ow, LONG oh, PFN_F
 
     /* Pre-calculate weights contribution for a row */
     for (i = 0; i < ow; i++) {
-        p_weight = h_weight + i * MAX_CONTRIBS;
-        p_pixel  = h_pixel + i * MAX_CONTRIBS;
+        p_weight = h_weight + static_cast<ptrdiff_t>(i) * MAX_CONTRIBS;
+        p_pixel  = h_pixel + static_cast<ptrdiff_t>(i) * MAX_CONTRIBS;
 
         h_count[i] = 0;
         h_wsum[i]  = 0.0;
@@ -486,8 +486,8 @@ BOOL _resample(BYTE *ibuf, LONG iw, LONG ih, BYTE *obuf, LONG ow, LONG oh, PFN_F
     for (n = 0; n < ih; n++) {
         /* Here 'n' runs on the vertical coordinate */
         for (i = 0; i < ow; i++) { /* i runs on the horizontal coordinate */
-            p_weight = h_weight + i * MAX_CONTRIBS;
-            p_pixel  = h_pixel + i * MAX_CONTRIBS;
+            p_weight = h_weight + static_cast<ptrdiff_t>(i) * MAX_CONTRIBS;
+            p_pixel  = h_pixel + static_cast<ptrdiff_t>(i) * MAX_CONTRIBS;
 
             for (c = 0; c < COLOR_COMPONENTS; c++) {
                 intensity[c] = 0.0;
@@ -538,8 +538,8 @@ BOOL _resample(BYTE *ibuf, LONG iw, LONG ih, BYTE *obuf, LONG ow, LONG oh, PFN_F
     }
 
     for (i = 0; i < oh; i++) {
-        p_weight = v_weight + i * MAX_CONTRIBS;
-        p_pixel  = v_pixel + i * MAX_CONTRIBS;
+        p_weight = v_weight + static_cast<ptrdiff_t>(i) * MAX_CONTRIBS;
+        p_pixel  = v_pixel + static_cast<ptrdiff_t>(i) * MAX_CONTRIBS;
 
         v_count[i] = 0;
         v_wsum[i]  = 0.0;
@@ -569,8 +569,8 @@ BOOL _resample(BYTE *ibuf, LONG iw, LONG ih, BYTE *obuf, LONG ow, LONG oh, PFN_F
     /* Filter vertically from work to output */
     for (n = 0; n < ow; n++) {
         for (i = 0; i < oh; i++) {
-            p_weight = v_weight + i * MAX_CONTRIBS;
-            p_pixel  = v_pixel + i * MAX_CONTRIBS;
+            p_weight = v_weight + static_cast<ptrdiff_t>(i) * MAX_CONTRIBS;
+            p_pixel  = v_pixel + static_cast<ptrdiff_t>(i) * MAX_CONTRIBS;
 
             for (c = 0; c < COLOR_COMPONENTS; c++) {
                 intensity[c] = 0.0;

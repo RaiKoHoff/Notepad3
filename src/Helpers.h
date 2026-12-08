@@ -110,7 +110,7 @@ using HeapMemPtr = std::unique_ptr<T, FreeMemDeleter>;
 // ============================================================================
 
 // Fixed text for an exception that reached std::terminate (none: internal error); allocation-free.
-LPCWSTR FatalExceptionMessage(std::exception_ptr exception) noexcept;
+LPCWSTR FatalExceptionMessage(std::exception_ptr const& exception) noexcept;
 
 // Requests FatalTerminateHandler sends to the recovery window: QUERY returns whether the document has
 // unsaved changes, WRITE writes the recovery copy into the FATAL_RECOVERY_PATH_CCH buffer at lParam's
@@ -537,7 +537,6 @@ bool ResolveSelectionToPath(LPCWSTR token, std::wstring& output, bool* isDir);
 bool Path_CanonicalizeWithDocAnchorText(std::wstring& path);
 
 bool StrLTrimI(LPWSTR pszSource,LPCWSTR pszTrimChars);
-bool StrRTrimI(LPWSTR pszSource,LPCWSTR pszTrimChars);
 
 bool StrTrimUTF8(LPSTR psz, LPCSTR pszTrimChars);
 char* StrStrIA_UTF8(const char* pszSource, const char* pszSub);

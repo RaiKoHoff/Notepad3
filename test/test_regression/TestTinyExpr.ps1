@@ -19,6 +19,8 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'TinyExpr test build failed' }
     & (Join-Path $temp 'TestTinyExpr.exe')
     if ($LASTEXITCODE -ne 0) { throw 'TinyExpr tests failed' }
+    & (Join-Path $temp 'TestTinyExpr.exe') --oom
+    if ($LASTEXITCODE -ne 42) { throw "TinyExpr out-of-memory check failed (exit $LASTEXITCODE)" }
 
     $edit = Get-Content -LiteralPath (Join-Path $root 'src\Edit.cpp') -Raw
     $start = $edit.IndexOf('#define EXPR_BEG  "${"')

@@ -3,13 +3,52 @@
 #include <clocale>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include <exception>
+#include <new>
 #include <utility>
 
 namespace expr = np3::tinyexpr;
 
 static int failures;
 #define CHECK(condition) do { if (!(condition)) { std::fprintf(stderr, "line %d: %s\n", __LINE__, #condition); ++failures; } } while (0)
+
+static bool failAllocation;
+
+void* operator new(std::size_t size)
+{
+    if (!failAllocation) {
+        if (void* const block = std::malloc(size ? size : 1)) {
+            return block;
+        }
+    }
+    throw std::bad_alloc();
+}
+void operator delete(void* block) noexcept { std::free(block); }
+void operator delete(void* block, std::size_t) noexcept { std::free(block); }
+
+// Child mode: out of memory must reach std::terminate (exit 42), not read as a parse error (exit 3).
+static int RunOutOfMemory()
+{
+    std::set_terminate([] {
+        if (std::exception_ptr const current = std::current_exception()) {
+            try {
+                std::rethrow_exception(current);
+            }
+            catch (const std::bad_alloc&) {
+                std::_Exit(42);
+            }
+            catch (...) {
+            }
+        }
+        std::_Exit(41);
+    });
+    failAllocation = true;
+    const auto result = expr::evaluate("1 + 2");
+    failAllocation = false;
+    return result.error ? 3 : 4;
+}
 
 static void CheckValue(const char* expression, double expected, bool logical)
 {
@@ -31,8 +70,11 @@ static void CheckInvalid(const char* expression, std::intptr_t expectedError)
     CHECK(!result.logical);
 }
 
-int main()
+int main(int argc, char** argv)
 {
+    if (argc == 2 && std::strcmp(argv[1], "--oom") == 0) {
+        return RunOutOfMemory();
+    }
     CHECK(std::setlocale(LC_ALL, "C") != nullptr);
     CHECK(expr::is_expression_start(nullptr));
     for (int c = 0; c <= 255; ++c) {

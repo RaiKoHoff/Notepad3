@@ -13,8 +13,10 @@
 #include <clocale>
 #include <cmath>
 #include <cstring>
+#include <exception>
 #include <limits>
 #include <memory>
+#include <new>
 #include <set>
 #include <string>
 
@@ -412,6 +414,11 @@ Expression Expression::compile(const char* expression, std::span<const Binding> 
         error = 0;
         result.impl_ = std::move(ctx);
     }
+    // out of memory is fatal: the handler leaves the exception current for FatalTerminateHandler;
+    // TinyExpr++ throws for invalid input
+    catch (const std::bad_alloc&) {
+        std::terminate();
+    }
     catch (...) {
     }
     return result;
@@ -424,6 +431,9 @@ double Expression::evaluate() const noexcept
     }
     try {
         return impl_->parser.evaluate();
+    }
+    catch (const std::bad_alloc&) {
+        std::terminate();
     }
     catch (...) {
         return std::numeric_limits<double>::quiet_NaN();
@@ -446,6 +456,9 @@ Evaluation evaluate(const char* expression, bool classify) noexcept
             result.logical = te_expression_is_logical(rewritten);
         }
     }
+    catch (const std::bad_alloc&) {
+        std::terminate();
+    }
     catch (...) {
         return { std::numeric_limits<double>::quiet_NaN(), 1, false };
     }
@@ -459,6 +472,9 @@ bool is_logical(const char* expression) noexcept
     }
     try {
         return te_expression_is_logical(te_cif_preprocess(expression));
+    }
+    catch (const std::bad_alloc&) {
+        std::terminate();
     }
     catch (...) {
         return false;

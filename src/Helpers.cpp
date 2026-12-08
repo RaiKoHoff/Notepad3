@@ -984,26 +984,6 @@ bool StrLTrimI(LPWSTR pszSource,LPCWSTR pszTrimChars)
 
 //=============================================================================
 //
-//  StrRTrimI()
-//
-bool StrRTrimI(LPWSTR pszSource, LPCWSTR pszTrimChars)
-{
-    if (!pszSource || !*pszSource) {
-        return false;
-    }
-    size_t const length = StringCchLenW(pszSource, 0);
-
-    size_t len = length;
-    while ((len > 0) && StrChrI(pszTrimChars, pszSource[--len])) {
-        pszSource[len] = L'\0';
-    }
-
-    return (length != len);
-}
-
-
-//=============================================================================
-//
 //  StrTrimUTF8()
 //
 //  Code-page independent in-place replacement for StrTrimA() on UTF-8 buffers.
@@ -2142,7 +2122,7 @@ void TransformMetaChars(char* pszInput, size_t cch, bool bRegEx, int iEOLMode)
 
 //=============================================================================
 //
-//  Hex2Char() - zero('\0') terminated strings
+//  Hex2Char() - zero('\0') terminated UTF-8 strings
 //  by Zufuliu
 //
 int Hex2Char(char* ch, int cnt)
@@ -2150,23 +2130,25 @@ int Hex2Char(char* ch, int cnt)
     int cch = 0;
     auto* const wch = static_cast<WCHAR*>(AllocMem(cnt * sizeof(WCHAR), HEAP_ZERO_MEMORY));
     if (wch) {
+        MultiByteToWideChar(Encoding_SciCP, 0, ch, -1, wch, cnt);
+        // decoded in place: each escape is longer than the character it yields
         int ci  = 0;
-        char const* p = ch;
+        WCHAR const* p = wch;
         while (*p) {
-            if (*p == '\\') {
+            if (*p == L'\\') {
                 p++;
-                if ((*p == 'x' || *p == 'u') ||
-                        (*p == 'X' || *p == 'U')) {
+                if ((*p == L'x' || *p == L'u') ||
+                        (*p == L'X' || *p == L'U')) {
                     p++;
                     ci      = 0;
                     int ucc = 0;
                     while (*p && (ucc++ < MAX_ESCAPE_HEX_DIGIT)) {
-                        if (*p >= '0' && *p <= '9') {
-                            ci = ci * 16 + (*p++ - '0');
-                        } else if (*p >= 'a' && *p <= 'f') {
-                            ci = ci * 16 + (*p++ - 'a') + 10;
-                        } else if (*p >= 'A' && *p <= 'F') {
-                            ci = ci * 16 + (*p++ - 'A') + 10;
+                        if (*p >= L'0' && *p <= L'9') {
+                            ci = ci * 16 + (*p++ - L'0');
+                        } else if (*p >= L'a' && *p <= L'f') {
+                            ci = ci * 16 + (*p++ - L'a') + 10;
+                        } else if (*p >= L'A' && *p <= L'F') {
+                            ci = ci * 16 + (*p++ - L'A') + 10;
                         } else {
                             break;
                         }
@@ -2566,7 +2548,7 @@ void CloseApplication()
 //
 //  FatalExceptionMessage(), FatalTerminateHandler()
 //
-LPCWSTR FatalExceptionMessage(std::exception_ptr exception) noexcept
+LPCWSTR FatalExceptionMessage(std::exception_ptr const& exception) noexcept
 {
     try {
         if (exception) {

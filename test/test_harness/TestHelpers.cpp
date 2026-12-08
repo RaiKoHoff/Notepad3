@@ -340,6 +340,10 @@ int main(void)
     CHECK(SlashCtrlW(escaped, ARRAYSIZE(escaped), L"a\nb\tc") == 7);
     CHECK(wcscmp(escaped, L"a\\nb\\tc") == 0);
     CHECK(UnSlashCtrlW(escaped) == 5 && wcscmp(escaped, L"a\nb\tc") == 0);
+    char hex[64] = "a\xc3\xa4\\x41\\u00E4\\q";
+    CHECK(Hex2Char(hex, ARRAYSIZE(hex)) == 7 && strcmp(hex, "a\xc3\xa4" "A\xc3\xa4q") == 0); // UTF-8 text passes through
+    CHECK(SUCCEEDED(StringCchCopyA(hex, ARRAYSIZE(hex), "x\\")));
+    CHECK(Hex2Char(hex, ARRAYSIZE(hex)) == 1 && strcmp(hex, "x") == 0);
     WCHAR text[32] = L"oneXXtwoXX";
     CHECK(StrCutIW(text, L"xx") == text && wcscmp(text, L"onetwo") == 0);
     WCHAR cutTail[] = { L'a', L'X', L'X', L'b', L'\0', L'S', L'T' };

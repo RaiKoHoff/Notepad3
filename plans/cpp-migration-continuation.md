@@ -21,12 +21,12 @@ Evidence was collected at `0dd8f4c4a` over the 113 first-party files of Notepad3
 | 7 `std::min`/`max`/`clamp` | Accepted in full | Open |
 | 8 `[[nodiscard]]` | Accepted; `UNREFERENCED_PARAMETER` stays | Open |
 | 9 Result structs | Accepted for two functions | Open |
-| 10 Conversion range check | Accepted; `std::span` for new functions only | Open |
+| 10 Conversion range check | Accepted; `std::span` for new functions only | Open; deferred until the user reviews its [detailed plan](#10-conversion-range-check) |
 | 14 Designated initializers | Convention for new and touched code | Open (convention text) |
 | 15 MiniPath | Separate plan after a read-only inventory | Open |
 | 17 Comparison rule | Added after the triage: finish the ordinal switch, one rule per intent; linguistic order follows the selected Notepad3 language | Open |
 | 12 Settings drift | Table rejected; drift check instead | Done |
-| 16 clang-tidy report | Run once | Done; [follow-ups](#follow-ups-from-the-clang-tidy-report) open |
+| 16 clang-tidy report | Run once | Done; two [follow-ups](#follow-ups-from-the-clang-tidy-report) open |
 | C++23, 11, 13 | Deferred or rejected | See [Decided against](#decided-against) |
 
 Done and committed ahead of stage 9, at the user's request: `Build\scripts\Test-SettingsDrift.ps1` and the deletion of the unused `SAVE_VALUE2_IF_NOT_EQ_DEFAULT2` macro in `src\Config\Config.cpp`.
@@ -125,10 +125,20 @@ Per batch: focused runners for the touched boundaries (`test\RunTests.ps1`, plai
 
 - **Scope:** `WideCharToMultiByteEx` and `MultiByteToWideCharEx` (`src\Helpers.h`) check that their `ptrdiff_t` lengths fit `int` before the cast. `std::span` is the form for new functions that take a buffer and its size; no existing signature changes.
 - **Evidence:** the inline wrappers cast both the input length and the output capacity to `int` without a check; 46 calls use them, 38 in `src\Edit.cpp`. Traced, not reproduced: the code-page load path allocates `cbDataWide * 3 + 16` bytes and passes that size as the output capacity, so from about 716 million characters the cast wraps negative and `WideCharToMultiByte` rejects a conversion whose result would fit.
-- **Behavior (proposed, needs the user's approval with the batch):** an input length above `INT_MAX` returns 0 with `ERROR_INVALID_PARAMETER` and asserts in Debug; an output capacity above `INT_MAX` is clamped to `INT_MAX`, because the API cannot write more and a larger buffer is not an error.
-- **Callers read:** 0 is an existing result of both wrappers (a failed conversion), so the check adds no new state. The load paths test for it and fail the load; the save, selection and line-buffer paths do not test and continue with their zero-filled buffers, as they do today for any failed conversion.
-- **Out of scope:** the disabled chunking implementations under `WC2MB_EX`/`MB2WC_EX` in `src\Helpers.cpp`.
-- **Done when:** both wrappers have the check, and a harness case covers an oversized input length and an oversized output capacity.
+- **State:** deferred by the user until this detailed plan is reviewed; the decisions below are open.
+- **Caller inventory** (42 live calls: 38 in `src\Edit.cpp`, 2 in `src\Encoding.cpp`, 1 each in `src\Notepad3.cpp` and `src\Styles.cpp`; the four in `src\crypto\crypto.cpp` are commented out). Bounds: `EditLoadFile` refuses files of `INT32_MAX` bytes or more, and `EditSaveFile` forces UTF-8 at that size, so load and save inputs fit `int`; selections and documents grown by editing on x64 do not.
+  - **Output capacity above `INT_MAX` while the result fits** (reachable with files that load today): the 8-bit, DBCS and ANSI-fallback load in `ConvertToSciCPAndSetText` (`cbDataWide * 3 + 16`, from about 683 MiB of input), the UTF-16 load (`cbData * 3 + 2`, 683 MiB to about 1.6 GiB), the UTF-32 load (from about 1.33 GiB), and the re-encoding of selections of about 683 MiB in `EditTabsToSpaces`, `EditSpacesToTabs` and `EditWrapToColumnEx`.
+  - **Input length above `INT_MAX`:** the selection conversions of `EditTabsToSpaces`, `EditSpacesToTabs` and `EditWrapToColumnEx` (the whole document without a selection). From 2^31 the `int` is negative and the call fails; from 2^32 it wraps to a smaller positive length, the call succeeds on a prefix, and the command replaces the whole range with that prefix (data loss). Both directions are reachable only with a document over 2 GiB. `EditConvertText` passes -1 over the whole document. `EditGetClipboardText` truncates the clipboard length with its own `static_cast<int>` before the wrapper.
+  - **Callers that mishandle 0** (any failed conversion, not only an oversized one): `EditTabsToSpaces`, `EditSpacesToTabs` and `EditWrapToColumnEx` replace the selection or document with empty text (undoable); the UTF-16 load's `CP_ACP` retry is unchecked and two of `ConvertToSciCPAndSetText`'s four call sites (both ANSI-default conversions in `EditLoadFile`) load an empty document without an error; `EditAlignText` inserts the reused line buffer as NUL-terminated text when `cch` becomes -1; `EditConvertText` allocates 0 bytes after a failed size query, reads it with -1, and passes `SIZE_MAX` to `EditSetNewText` after a failed final query (inferred: the document is cleared with its undo history). The other calls use fixed buffers or short ranges and cannot exceed `int`.
+- **Code points:** a too-small output buffer makes the API fail as a whole (0, `ERROR_INSUFFICIENT_BUFFER`), so clamping the output capacity cannot yield a successful result that ends inside a split UTF-8 sequence or surrogate pair. Unverified: what the API leaves in the buffer on failure (no documentation was read); no caller may use it. A split code point comes only from a cut input length: today's wrap above 2^32, or chunking.
+- **Decisions for the user:**
+  1. **Oversized input (recommended: fail).** Return 0 with `ERROR_INVALID_PARAMETER` and assert in Debug; -1 and other negative lengths pass through unchanged. Chunking, the alternative, must cut only at a boundary: UTF-8 input before a lead byte, UTF-16 input not between surrogate halves, DBCS input after a forward scan with `IsDBCSLeadByteEx`; stateful code pages (UTF-7, ISO-2022 `5022x`, `52936`) cannot be chunked at all. That is a second conversion engine for documents over 2 GiB.
+  2. **Oversized output capacity (recommended: clamp to `INT_MAX`).** By the point above it cannot split a code point, and it turns the 683 MiB to 2 GiB load failures listed above into successful loads.
+  3. **Callers on 0 (recommended: no change to the document).** The selection commands return without replacing the target; the loads report a conversion error instead of an empty document; `EditConvertText` stops before allocating; `EditAlignText` skips the line. Whether the commands show a message is a separate choice; recommended: no new string resource, a status-bar or `InfoBoxLastError` report with the existing error code.
+  4. **Disabled chunking code (recommended: delete).** `src\Helpers.h` `#undef`s `WC2MB_EX`/`MB2WC_EX` right before testing them, so the implementations in `src\Helpers.cpp` never compile; one of them carries a `TODO` about code-point splitting. Keep it only if decision 1 picks chunking.
+- **Order:** the wrapper check and clamp with harness cases first; then the callers by group (selection commands, loads, `EditConvertText`, `EditAlignText`), each with a fault-injected 0 in the harness where one exists (`TestEdit`, `TestNotepad3` extractions) and a GUI check otherwise.
+- **Out of scope:** the 42 direct `MultiByteToWideChar`/`WideCharToMultiByte` calls in `src\Edit.cpp` with `int` lengths (for example `EditGetSelectedText`); they need their own inventory.
+- **Done when:** both wrappers have the check and the clamp with harness cases for an oversized input and an oversized capacity, every caller listed under "mishandle 0" leaves the document unchanged or reports an error on 0, and the decisions are recorded here.
 
 ### 14. Designated initializers
 
@@ -176,11 +186,10 @@ Per batch: focused runners for the touched boundaries (`test\RunTests.ps1`, plai
 
 Small, independent of the items above, and unowned until scheduled:
 
-- **Unread findings:** two `bugprone-signed-char-misuse` in `src\Helpers.cpp` (a `char` read into an `int` in an escape-sequence parser), four `bugprone-inc-dec-in-conditions`, nine `bugprone-assignment-in-if-condition`, and the empty `catch` in `src\tinyexprcpp\np3tinyexpr.cpp`. Read each and fix or dismiss it.
 - **Branch clones:** 27 `bugprone-branch-clone` findings, 16 in `src\Styles.cpp`; read once for copy-paste errors.
 - **Ranges:** six `modernize-use-ranges` and one `readability-use-anyofallof` finding; fix them, then enforce both checks.
-- **Resampler offsets:** eight `LONG` products are used as pointer offsets in `src\Resample.cpp`. They are safe while the output size limits hold; widen the operands to `ptrdiff_t`.
-- **One value parameter:** `performance-unnecessary-value-param` in `src\Helpers.cpp` (a `std::exception_ptr` passed by value).
+
+The unread findings, the resampler offsets and the value parameter are done; the [done log](cpp-migration-done.md) records which findings were dismissed.
 
 ## Decided against
 
