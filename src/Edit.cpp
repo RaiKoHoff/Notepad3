@@ -2156,18 +2156,12 @@ void EditURLEncode(const bool isPathConvert)
     StrTrim(szTextW, L" \r\n\t");
 
     size_t const cchEscaped = iSelLen * 3 + 1;
-    char* const pszEscaped = static_cast<char*>(AllocMem(cchEscaped, HEAP_ZERO_MEMORY));
-    if (pszEscaped == nullptr) {
-        return;
-    }
+    std::string escaped(cchEscaped, '\0');
+    char* const pszEscaped = escaped.data();
 
     size_t const lenEsc = min_s(cchEscaped, INTERNET_MAX_URL_LENGTH) + 4;
-    auto const pszEscapedW = static_cast<LPWSTR>(AllocMem(lenEsc * sizeof(WCHAR), HEAP_ZERO_MEMORY));
-
-    if (pszEscapedW == nullptr) {
-        FreeMem(pszEscaped);
-        return;
-    }
+    std::wstring escapedW(lenEsc, L'\0');
+    LPWSTR const pszEscapedW = escapedW.data();
 
     auto cchEscapedW = static_cast<DWORD>(lenEsc);
     if (isPathConvert) {
@@ -2196,9 +2190,6 @@ void EditURLEncode(const bool isPathConvert)
     Sci_SetStreamSelection(iSelStart, iSelStart + cchEscapedEnc, bStraightSel);
 
     EndUndoTransAction();
-
-    FreeMem(pszEscaped);
-    FreeMem(pszEscapedW);
 }
 
 
@@ -2223,26 +2214,16 @@ void EditURLDecode(const bool isPathConvert)
 
     const char* const pszText = SciCall_GetRangePointer(iSelStart, iSelLen);
 
-    auto const pszTextW = static_cast<LPWSTR>(AllocMem((iSelLen + 1) * sizeof(WCHAR), HEAP_ZERO_MEMORY));
-    if (pszTextW == nullptr) {
-        return;
-    }
+    std::wstring textW(static_cast<size_t>(iSelLen) + 1, L'\0');
+    LPWSTR const pszTextW = textW.data();
 
     /*int cchTextW =*/MultiByteToWideChar(Encoding_SciCP, 0, pszText, static_cast<int>(iSelLen), pszTextW, static_cast<int>(iSelLen + 1));
 
     size_t const cchUnescaped = iSelLen * 3 + 1;
-    char* const pszUnescaped = static_cast<char*>(AllocMem(cchUnescaped, HEAP_ZERO_MEMORY));
-    if (pszUnescaped == nullptr) {
-        FreeMem(pszTextW);
-        return;
-    }
-
-    auto const pszUnescapedW = static_cast<LPWSTR>(AllocMem(cchUnescaped * sizeof(WCHAR), HEAP_ZERO_MEMORY));
-    if (pszUnescapedW == nullptr) {
-        FreeMem(pszTextW);
-        FreeMem(pszUnescaped);
-        return;
-    }
+    std::string unescaped(cchUnescaped, '\0');
+    char* const pszUnescaped = unescaped.data();
+    std::wstring unescapedW(cchUnescaped, L'\0');
+    LPWSTR const pszUnescapedW = unescapedW.data();
 
     auto cchUnescapedW = static_cast<DWORD>(cchUnescaped);
     if (isPathConvert) {
@@ -2274,10 +2255,6 @@ void EditURLDecode(const bool isPathConvert)
 
         EndUndoTransAction();
     }
-
-    FreeMem(pszTextW);
-    FreeMem(pszUnescaped);
-    FreeMem(pszUnescapedW);
 }
 
 
@@ -2304,20 +2281,15 @@ void EditReplaceAllChr(const WCHAR chSearch, const WCHAR chReplace) {
     const char* pchText = SciCall_GetRangePointer(iSelStart, iSelLen);
 
     int const    reqsize = MultiByteToWideChar(Encoding_SciCP, 0, pchText, static_cast<int>(iSelLen), nullptr, 0);
-    auto const pwchText = static_cast<LPWSTR>(AllocMem((static_cast<size_t>(reqsize) + 1) * sizeof(WCHAR), HEAP_ZERO_MEMORY));
-    if (pwchText == nullptr) {
-        return;
-    }
+    std::wstring textW(static_cast<size_t>(reqsize) + 1, L'\0');
+    LPWSTR const pwchText = textW.data();
     MultiByteToWideChar(Encoding_SciCP, 0, pchText, static_cast<int>(iSelLen), pwchText, reqsize);
 
     StrReplChrW(pwchText, chSearch, chReplace);
 
     int const cchRepl = WideCharToMultiByte(Encoding_SciCP, 0, pwchText, reqsize, nullptr, 0, nullptr, nullptr);
-    char *const pchReplace = static_cast<char *>(AllocMem((static_cast<size_t>(cchRepl) + 1), HEAP_ZERO_MEMORY));
-    if (pchReplace == nullptr) {
-        FreeMem(pwchText);
-        return;
-    }
+    std::string replace(static_cast<size_t>(cchRepl) + 1, '\0');
+    char* const pchReplace = replace.data();
     WideCharToMultiByte(Encoding_SciCP, 0, pwchText, reqsize, pchReplace, cchRepl, nullptr, nullptr);
 
     UndoTransActionBegin();
@@ -2326,11 +2298,8 @@ void EditReplaceAllChr(const WCHAR chSearch, const WCHAR chReplace) {
     Sci_ReplaceTargetTestChgHist(cchRepl, pchReplace);
 
     Sci_SetStreamSelection(iSelStart, iSelEnd, bStraightSel);
-    
-    EndUndoTransAction();
 
-    FreeMem(pwchText);
-    FreeMem(pchReplace);
+    EndUndoTransAction();
 }
 
 
@@ -2490,20 +2459,17 @@ void EditChar2Hex(HWND hwnd)
     //}
 
     size_t const alloc = (count + 1) * (2 + MAX_ESCAPE_HEX_DIGIT) + 1;
-    char* const ch = static_cast<char*>(AllocMem(alloc, HEAP_ZERO_MEMORY));
-    auto* const wch = static_cast<WCHAR*>(AllocMem(alloc * sizeof(WCHAR), HEAP_ZERO_MEMORY));
-    if (!ch || !wch) {
-        FreeMem(ch);
-        FreeMem(wch);
-        return;
-    }
+    std::string text(alloc, '\0');
+    char* const ch = text.data();
+    std::wstring textW(alloc, L'\0');
+    WCHAR* const wch = textW.data();
 
     SciCall_GetSelText(ch);
     int const nchars = static_cast<DocPos>(MultiByteToWideChar(Encoding_SciCP, 0, ch, -1, wch, static_cast<int>(alloc))) - 1; // '\0'
     SecureZeroMemory(ch, alloc);
 
     for (int i = 0, j = 0; i < nchars; ++i) {
-        if (wch && wch[i] <= 0xFF) {
+        if (wch[i] <= 0xFF) {
             StringCchPrintfA(&ch[j], (alloc - j), "\\x%02X", (wch[i] & 0xFF));  // \xhh
             j += 4;
         } else {
@@ -2529,9 +2495,6 @@ void EditChar2Hex(HWND hwnd)
     }
 
     EndUndoTransAction();
-
-    FreeMem(ch);
-    FreeMem(wch);
 }
 
 //=============================================================================
@@ -2558,7 +2521,8 @@ void EditHex2Char(HWND hwnd)
     }
 
     size_t const alloc = (count + 1) * (2 + MAX_ESCAPE_HEX_DIGIT) + 1;
-    char* const ch = static_cast<char*>(AllocMem(alloc, HEAP_ZERO_MEMORY));
+    std::string text(alloc, '\0');
+    char* const ch = text.data();
 
     SciCall_GetSelText(ch);
 
@@ -2572,8 +2536,6 @@ void EditHex2Char(HWND hwnd)
         EditSetSelectionEx(iAnchorPos, iAnchorPos + cch, -1, -1);
     }
     EndUndoTransAction();
-
-    FreeMem(ch);
 }
 
 
@@ -3093,18 +3055,13 @@ void EditTabsToSpaces(int nTabWidth,bool bOnlyIndentingWS)
 
     const char* pszText = SciCall_GetRangePointer(iSelStart, iSelCount);
 
-    auto const pszTextW = static_cast<LPWSTR>(AllocMem((iSelCount + 1) * sizeof(WCHAR), HEAP_ZERO_MEMORY));
-    if (pszTextW == nullptr) {
-        return;
-    }
+    std::wstring textW(static_cast<size_t>(iSelCount) + 1, L'\0');
+    LPWSTR const pszTextW = textW.data();
 
     ptrdiff_t const cchTextW = MultiByteToWideCharEx(Encoding_SciCP,0,pszText,iSelCount,pszTextW,iSelCount+1);
 
-    auto const pszConvW = static_cast<LPWSTR>(AllocMem(cchTextW*sizeof(WCHAR)*nTabWidth+2, HEAP_ZERO_MEMORY));
-    if (pszConvW == nullptr) {
-        FreeMem(pszTextW);
-        return;
-    }
+    std::wstring convW(static_cast<size_t>(cchTextW) * nTabWidth + 1, L'\0');
+    LPWSTR const pszConvW = convW.data();
 
     int cchConvW = 0;
 
@@ -3133,14 +3090,10 @@ void EditTabsToSpaces(int nTabWidth,bool bOnlyIndentingWS)
         }
     }
 
-    FreeMem(pszTextW);
-
     if (bModified) {
-        char * const pszText2 = static_cast<char*>(AllocMem(static_cast<size_t>(cchConvW) * 3, HEAP_ZERO_MEMORY));
-        if (pszText2) {
-
+        std::string text2(static_cast<size_t>(cchConvW) * 3, '\0');
         ptrdiff_t const cchConvM = WideCharToMultiByteEx(Encoding_SciCP,0,pszConvW,cchConvW,
-                             pszText2,SizeOfMem(pszText2),nullptr,nullptr);
+                             text2.data(),text2.size(),nullptr,nullptr);
 
         if (iCurPos < iAnchorPos) {
             iCurPos = iSelStart;
@@ -3152,14 +3105,10 @@ void EditTabsToSpaces(int nTabWidth,bool bOnlyIndentingWS)
 
         UndoTransActionBegin();
         SciCall_SetTargetRange(iSelStart, iSelEnd);
-        Sci_ReplaceTargetTestChgHist(cchConvM, pszText2);
+        Sci_ReplaceTargetTestChgHist(cchConvM, text2.c_str());
         EditSetSelectionEx(iAnchorPos, iCurPos, -1, -1);
         EndUndoTransAction();
-
-        } // if pszText2
-        FreeMem(pszText2);
     }
-    FreeMem(pszConvW);
 }
 
 
@@ -3189,18 +3138,13 @@ void EditSpacesToTabs(int nTabWidth,bool bOnlyIndentingWS)
 
     const char* pszText = SciCall_GetRangePointer(iSelStart, iSelCount);
 
-    auto const pszTextW = static_cast<LPWSTR>(AllocMem((iSelCount + 1) * sizeof(WCHAR), HEAP_ZERO_MEMORY));
-    if (pszTextW == nullptr) {
-        return;
-    }
+    std::wstring textW(static_cast<size_t>(iSelCount) + 1, L'\0');
+    LPWSTR const pszTextW = textW.data();
 
     ptrdiff_t const cchTextW = MultiByteToWideCharEx(Encoding_SciCP,0,pszText,iSelCount,pszTextW,iSelCount+1);
 
-    auto pszConvW = static_cast<LPWSTR>(AllocMem(cchTextW*sizeof(WCHAR)+2, HEAP_ZERO_MEMORY));
-    if (pszConvW == nullptr) {
-        FreeMem(pszTextW);
-        return;
-    }
+    std::wstring convW(static_cast<size_t>(cchTextW) + 1, L'\0');
+    LPWSTR const pszConvW = convW.data();
 
     int cchConvW = 0;
 
@@ -3248,14 +3192,10 @@ void EditSpacesToTabs(int nTabWidth,bool bOnlyIndentingWS)
         }
     }
 
-    FreeMem(pszTextW);
-
     if (bModified || cchConvW != cchTextW) {
-        char *pszText2 = static_cast<char*>(AllocMem(static_cast<size_t>(cchConvW) * 3, HEAP_ZERO_MEMORY));
-        if (pszText2) {
-
+        std::string text2(static_cast<size_t>(cchConvW) * 3, '\0');
         ptrdiff_t const cchConvM = WideCharToMultiByteEx(Encoding_SciCP,0,pszConvW,cchConvW,
-                             pszText2,SizeOfMem(pszText2),nullptr,nullptr);
+                             text2.data(),text2.size(),nullptr,nullptr);
 
         if (iAnchorPos > iCurPos) {
             iCurPos = iSelStart;
@@ -3267,15 +3207,10 @@ void EditSpacesToTabs(int nTabWidth,bool bOnlyIndentingWS)
 
         UndoTransActionBegin();
         SciCall_SetTargetRange(iSelStart, iSelEnd);
-        Sci_ReplaceTargetTestChgHist(cchConvM, pszText2);
+        Sci_ReplaceTargetTestChgHist(cchConvM, text2.c_str());
         EditSetSelectionEx(iAnchorPos, iCurPos, -1, -1);
         EndUndoTransAction();
-
-        } // if pszText2
-        FreeMem(pszText2);
     }
-
-    FreeMem(pszConvW);
 }
 
 
@@ -3998,167 +3933,160 @@ void EditAlignText(int nMode)
     }
 
     size_t const iBufCount = (iMaxLength + 3) * 3;
-    char* const chNewLineBuf = static_cast<char*>(AllocMem(iBufCount, HEAP_ZERO_MEMORY));
-    auto* const wchLineBuf = static_cast<WCHAR*>(AllocMem(iBufCount * sizeof(WCHAR), HEAP_ZERO_MEMORY));
-    auto* const wchNewLineBuf = static_cast<WCHAR*>(AllocMem(iBufCount * sizeof(WCHAR), HEAP_ZERO_MEMORY));
-    auto* const pWords = static_cast<PWCHAR*>(AllocMem(iBufCount * sizeof(PWCHAR), HEAP_ZERO_MEMORY));
+    std::string newLine(iBufCount, '\0');
+    std::wstring lineW(iBufCount, L'\0');
+    std::wstring newLineW(iBufCount, L'\0');
+    std::vector<PWCHAR> words(iBufCount, nullptr);
+    char* const chNewLineBuf = newLine.data();
+    WCHAR* const wchLineBuf = lineW.data();
+    WCHAR* const wchNewLineBuf = newLineW.data();
+    PWCHAR* const pWords = words.data();
 
     UndoTransActionBegin();
 
-    if (chNewLineBuf && wchLineBuf && wchNewLineBuf && pWords) {
+    for (DocLn iLine = iLineStart; iLine <= iLineEnd; iLine++) {
+        DocPos const iStartPos = SciCall_PositionFromLine(iLine);
+        DocPos const iEndPos = SciCall_GetLineEndPosition(iLine);
+        DocPos const iIndentPos = SciCall_GetLineIndentPosition(iLine);
 
-        for (DocLn iLine = iLineStart; iLine <= iLineEnd; iLine++) {
-            DocPos const iStartPos = SciCall_PositionFromLine(iLine);
-            DocPos const iEndPos = SciCall_GetLineEndPosition(iLine);
-            DocPos const iIndentPos = SciCall_GetLineIndentPosition(iLine);
+        if ((iIndentPos == iEndPos) && (iEndPos > 0)) {
+            SciCall_SetTargetRange(iStartPos, iEndPos);
+            Sci_ReplaceTargetTestChgHist(0, "");
+        } else {
+            int iWords = 0;
+            int iWordsLength = 0;
+            DocPos const cchLine = SciCall_LineLength(iLine);
+            auto const cwch = static_cast<DocPos>(MultiByteToWideCharEx(Encoding_SciCP, 0,
+                                SciCall_GetRangePointer(iStartPos, cchLine),
+                                cchLine, wchLineBuf, iBufCount));
+            wchLineBuf[cwch] = L'\0';
+            StrTrim(wchLineBuf, L"\r\n\t ");
 
-            if ((iIndentPos == iEndPos) && (iEndPos > 0)) {
-                SciCall_SetTargetRange(iStartPos, iEndPos);
-                Sci_ReplaceTargetTestChgHist(0, "");
-            } else {
-                int iWords = 0;
-                int iWordsLength = 0;
-                DocPos const cchLine = SciCall_LineLength(iLine);
-                auto const cwch = static_cast<DocPos>(MultiByteToWideCharEx(Encoding_SciCP, 0,
-                                    SciCall_GetRangePointer(iStartPos, cchLine),
-                                    cchLine, wchLineBuf, iBufCount));
-                wchLineBuf[cwch] = L'\0';
-                StrTrim(wchLineBuf, L"\r\n\t ");
-
-                WCHAR* p = wchLineBuf;
-                while (*p) {
-                    if ((*p != L' ') && (*p != L'\t')) {
-                        pWords[iWords++] = p++;
+            WCHAR* p = wchLineBuf;
+            while (*p) {
+                if ((*p != L' ') && (*p != L'\t')) {
+                    pWords[iWords++] = p++;
+                    iWordsLength++;
+                    while (*p && (*p != L' ') && (*p != L'\t')) {
+                        p++;
                         iWordsLength++;
-                        while (*p && (*p != L' ') && (*p != L'\t')) {
-                            p++;
-                            iWordsLength++;
-                        }
-                    } else {
-                        *p++ = L'\0';
                     }
+                } else {
+                    *p++ = L'\0';
                 }
+            }
 
-                if (iWords > 0) {
+            if (iWords > 0) {
 
-                    if (nMode == ALIGN_JUSTIFY || nMode == ALIGN_JUSTIFY_EX) {
+                if (nMode == ALIGN_JUSTIFY || nMode == ALIGN_JUSTIFY_EX) {
 
-                        bool bNextLineIsBlank = false;
-                        if (nMode == ALIGN_JUSTIFY_EX) {
-                            if (SciCall_GetLineCount() <= iLine + 1) {
+                    bool bNextLineIsBlank = false;
+                    if (nMode == ALIGN_JUSTIFY_EX) {
+                        if (SciCall_GetLineCount() <= iLine + 1) {
+                            bNextLineIsBlank = true;
+                        } else {
+                            DocPos const iLineEndPos = SciCall_GetLineEndPosition(iLine + 1);
+                            DocPos const iLineIndentPos = SciCall_GetLineIndentPosition(iLine + 1);
+                            if (iLineIndentPos == iLineEndPos) {
                                 bNextLineIsBlank = true;
-                            } else {
-                                DocPos const iLineEndPos = SciCall_GetLineEndPosition(iLine + 1);
-                                DocPos const iLineIndentPos = SciCall_GetLineIndentPosition(iLine + 1);
-                                if (iLineIndentPos == iLineEndPos) {
-                                    bNextLineIsBlank = true;
-                                }
                             }
                         }
+                    }
 
-                        if (iWords > 1 && iWordsLength >= 2 &&
-                                ((nMode != ALIGN_JUSTIFY_EX || !bNextLineIsBlank || iLineStart == iLineEnd) ||
-                                 (bNextLineIsBlank && iWordsLength > (iMaxLength - iMinIndent) * 0.75))) {
-                            int const iGaps = iWords - 1;
-                            DocPos const iSpacesPerGap = (iMaxLength - iMinIndent - iWordsLength) / iGaps;
-                            DocPos const iExtraSpaces = (iMaxLength - iMinIndent - iWordsLength) % iGaps;
+                    if (iWords > 1 && iWordsLength >= 2 &&
+                            ((nMode != ALIGN_JUSTIFY_EX || !bNextLineIsBlank || iLineStart == iLineEnd) ||
+                             (bNextLineIsBlank && iWordsLength > (iMaxLength - iMinIndent) * 0.75))) {
+                        int const iGaps = iWords - 1;
+                        DocPos const iSpacesPerGap = (iMaxLength - iMinIndent - iWordsLength) / iGaps;
+                        DocPos const iExtraSpaces = (iMaxLength - iMinIndent - iWordsLength) % iGaps;
 
-                            DocPos const length = iMaxLength * 3;
-                            StringCchCopy(wchNewLineBuf, iBufCount, pWords[0]);
-                            p = StrEndW(wchNewLineBuf, iBufCount);
+                        DocPos const length = iMaxLength * 3;
+                        StringCchCopy(wchNewLineBuf, iBufCount, pWords[0]);
+                        p = StrEndW(wchNewLineBuf, iBufCount);
 
-                            for (int i = 1; i < iWords; i++) {
-                                for (int j = 0; j < iSpacesPerGap; j++) {
-                                    *p++ = L' ';
-                                    *p = 0;
-                                }
-                                if (i > iGaps - iExtraSpaces) {
-                                    *p++ = L' ';
-                                    *p = 0;
-                                }
-                                StringCchCat(p, (length - StringCchLenW(wchNewLineBuf, iBufCount)), pWords[i]);
-                                p = StrEndW(p, 0);
-                            }
-                        } else {
-                            StringCchCopy(wchNewLineBuf, iBufCount, pWords[0]);
-                            p = StrEndW(wchNewLineBuf, iBufCount);
-
-                            for (int i = 1; i < iWords; i++) {
+                        for (int i = 1; i < iWords; i++) {
+                            for (int j = 0; j < iSpacesPerGap; j++) {
                                 *p++ = L' ';
                                 *p = 0;
-                                StringCchCat(p, (iBufCount - StringCchLenW(wchNewLineBuf, iBufCount)), pWords[i]);
-                                p = StrEndW(p, 0);
                             }
-                        }
-
-                        ptrdiff_t const cch = WideCharToMultiByteEx(Encoding_SciCP, 0, wchNewLineBuf, -1, chNewLineBuf, static_cast<int>(iBufCount), nullptr, nullptr) - 1;
-
-                        SciCall_SetTargetRange(SciCall_PositionFromLine(iLine), SciCall_GetLineEndPosition(iLine));
-                        Sci_ReplaceTargetTestChgHist(cch, chNewLineBuf);
-                        SciCall_SetLineIndentation(iLine, iMinIndent);
-                    } else {
-                        chNewLineBuf[0] = '\0';
-                        wchNewLineBuf[0] = L'\0';
-                        p = wchNewLineBuf;
-
-                        DocPos const iExtraSpaces = iMaxLength - iMinIndent - iWordsLength - iWords + 1;
-                        if (nMode == ALIGN_RIGHT) {
-                            for (int i = 0; i < iExtraSpaces; i++) {
+                            if (i > iGaps - iExtraSpaces) {
                                 *p++ = L' ';
+                                *p = 0;
                             }
-                            *p = 0;
-                        }
-
-                        DocPos iOddSpaces = iExtraSpaces % 2;
-                        if (nMode == ALIGN_CENTER) {
-                            for (int i = 1; i < iExtraSpaces - iOddSpaces; i += 2) {
-                                *p++ = L' ';
-                            }
-                            *p = 0;
-                        }
-                        for (int i = 0; i < iWords; i++) {
-                            StringCchCat(p, (iBufCount - StringCchLenW(wchNewLineBuf, iBufCount)), pWords[i]);
-                            if (i < iWords - 1) {
-                                StringCchCat(p, (iBufCount - StringCchLenW(wchNewLineBuf, iBufCount)), L" ");
-                            }
-                            if (nMode == ALIGN_CENTER && iWords > 1 && iOddSpaces > 0 && i + 1 >= iWords / 2) {
-                                StringCchCat(p, (iBufCount - StringCchLenW(wchNewLineBuf, iBufCount)), L" ");
-                                iOddSpaces--;
-                            }
+                            StringCchCat(p, (length - StringCchLenW(wchNewLineBuf, iBufCount)), pWords[i]);
                             p = StrEndW(p, 0);
                         }
+                    } else {
+                        StringCchCopy(wchNewLineBuf, iBufCount, pWords[0]);
+                        p = StrEndW(wchNewLineBuf, iBufCount);
 
-                        ptrdiff_t const cch = WideCharToMultiByteEx(Encoding_SciCP, 0, wchNewLineBuf, -1,
-                                              chNewLineBuf, iBufCount, nullptr, nullptr) - 1;
+                        for (int i = 1; i < iWords; i++) {
+                            *p++ = L' ';
+                            *p = 0;
+                            StringCchCat(p, (iBufCount - StringCchLenW(wchNewLineBuf, iBufCount)), pWords[i]);
+                            p = StrEndW(p, 0);
+                        }
+                    }
 
-                        if (cch >= 0) {
-                            DocPos iPos = 0;
-                            if (nMode == ALIGN_RIGHT || nMode == ALIGN_CENTER) {
-                                SciCall_SetLineIndentation(iLine, iMinIndent);
-                                iPos = SciCall_GetLineIndentPosition(iLine);
-                            } else {
-                                iPos = SciCall_PositionFromLine(iLine);
-                            }
-                            SciCall_SetTargetRange(iPos, SciCall_GetLineEndPosition(iLine));
-                            Sci_ReplaceTargetTestChgHist(cch, chNewLineBuf);
+                    ptrdiff_t const cch = WideCharToMultiByteEx(Encoding_SciCP, 0, wchNewLineBuf, -1, chNewLineBuf, static_cast<int>(iBufCount), nullptr, nullptr) - 1;
 
-                            if (nMode == ALIGN_LEFT) {
-                                SciCall_SetLineIndentation(iLine, iMinIndent);
-                            }
+                    SciCall_SetTargetRange(SciCall_PositionFromLine(iLine), SciCall_GetLineEndPosition(iLine));
+                    Sci_ReplaceTargetTestChgHist(cch, chNewLineBuf);
+                    SciCall_SetLineIndentation(iLine, iMinIndent);
+                } else {
+                    chNewLineBuf[0] = '\0';
+                    wchNewLineBuf[0] = L'\0';
+                    p = wchNewLineBuf;
+
+                    DocPos const iExtraSpaces = iMaxLength - iMinIndent - iWordsLength - iWords + 1;
+                    if (nMode == ALIGN_RIGHT) {
+                        for (int i = 0; i < iExtraSpaces; i++) {
+                            *p++ = L' ';
+                        }
+                        *p = 0;
+                    }
+
+                    DocPos iOddSpaces = iExtraSpaces % 2;
+                    if (nMode == ALIGN_CENTER) {
+                        for (int i = 1; i < iExtraSpaces - iOddSpaces; i += 2) {
+                            *p++ = L' ';
+                        }
+                        *p = 0;
+                    }
+                    for (int i = 0; i < iWords; i++) {
+                        StringCchCat(p, (iBufCount - StringCchLenW(wchNewLineBuf, iBufCount)), pWords[i]);
+                        if (i < iWords - 1) {
+                            StringCchCat(p, (iBufCount - StringCchLenW(wchNewLineBuf, iBufCount)), L" ");
+                        }
+                        if (nMode == ALIGN_CENTER && iWords > 1 && iOddSpaces > 0 && i + 1 >= iWords / 2) {
+                            StringCchCat(p, (iBufCount - StringCchLenW(wchNewLineBuf, iBufCount)), L" ");
+                            iOddSpaces--;
+                        }
+                        p = StrEndW(p, 0);
+                    }
+
+                    ptrdiff_t const cch = WideCharToMultiByteEx(Encoding_SciCP, 0, wchNewLineBuf, -1,
+                                          chNewLineBuf, iBufCount, nullptr, nullptr) - 1;
+
+                    if (cch >= 0) {
+                        DocPos iPos = 0;
+                        if (nMode == ALIGN_RIGHT || nMode == ALIGN_CENTER) {
+                            SciCall_SetLineIndentation(iLine, iMinIndent);
+                            iPos = SciCall_GetLineIndentPosition(iLine);
+                        } else {
+                            iPos = SciCall_PositionFromLine(iLine);
+                        }
+                        SciCall_SetTargetRange(iPos, SciCall_GetLineEndPosition(iLine));
+                        Sci_ReplaceTargetTestChgHist(cch, chNewLineBuf);
+
+                        if (nMode == ALIGN_LEFT) {
+                            SciCall_SetLineIndentation(iLine, iMinIndent);
                         }
                     }
                 }
             }
         }
-
-    } else {
-        InfoBoxLng(MB_ICONERROR, nullptr, IDS_MUI_BUFFERTOOSMALL);
     }
-
-    FreeMem(pWords);
-    FreeMem(wchNewLineBuf);
-    FreeMem(wchLineBuf);
-    FreeMem(chNewLineBuf);
 
     if (iAnchorPos > iCurPos) {
         iCurPos = SciCall_FindColumn(iLineStart, iCurCol);
@@ -4475,12 +4403,7 @@ static DocPos _AppendSpaces(HWND hwnd, DocLn iLineStart, DocLn iLineEnd, DocPos 
 
     DocPos      spcCount = 0;
 
-    auto      size = static_cast<size_t>(iMaxColumn);
-    char* const pmszPadStr = static_cast<char*>(AllocMem(size + 1, HEAP_ZERO_MEMORY));
-    if (!pmszPadStr) {
-        return spcCount;
-    }
-    FillMemory(pmszPadStr, size, ' ');
+    std::string const padStr(static_cast<size_t>(iMaxColumn), ' ');
 
     for (DocLn iLine = iLineStart; iLine <= iLineEnd; ++iLine) {
 
@@ -4497,16 +4420,11 @@ static DocPos _AppendSpaces(HWND hwnd, DocLn iLineStart, DocLn iLineEnd, DocPos 
 
         const DocPos iPadLen = (iMaxColumn - iCol);
 
-        pmszPadStr[iPadLen] = '\0'; // slice
-
         SciCall_SetTargetRange(iPos, iPos);
-        SciCall_ReplaceTarget(-1, pmszPadStr); // pad
+        SciCall_ReplaceTarget(iPadLen, padStr.c_str()); // pad
 
-        pmszPadStr[iPadLen] = ' '; // reset
         spcCount += iPadLen;
     }
-
-    FreeMem(pmszPadStr);
 
     return spcCount;
 }
@@ -4538,57 +4456,51 @@ void EditPadWithSpaces(HWND hwnd, bool bSkipEmpty) {
 
         // lots of spaces
         DocPos const spBufSize = max_p(iAnchorColumn, iCaretColumn);
-        char * const pSpaceBuffer = static_cast<char *>(AllocMem((spBufSize + 1) * sizeof(char), HEAP_ZERO_MEMORY));
+        std::vector<char> spaces(static_cast<size_t>(spBufSize) + 1, ' ');
+        spaces[static_cast<size_t>(spBufSize)] = '\0';
+        char* const pSpaceBuffer = spaces.data();
 
-        auto * const pVspAVec = static_cast<DocPos *>(AllocMem(iLineCount * sizeof(DocPos), HEAP_ZERO_MEMORY));
-        auto * const pVspCVec = static_cast<DocPos *>(AllocMem(iLineCount * sizeof(DocPos), HEAP_ZERO_MEMORY));
+        std::vector<DocPos> vspA(static_cast<size_t>(iLineCount));
+        std::vector<DocPos> vspC(static_cast<size_t>(iLineCount));
+        DocPos* const pVspAVec = vspA.data();
+        DocPos* const pVspCVec = vspC.data();
 
-        if (pSpaceBuffer && pVspAVec && pVspCVec) {
-
-            FillMemory(pSpaceBuffer, spBufSize * sizeof(char), ' ');
-
-            for (DocLn i = 0; i < iLineCount; ++i) {
-                pVspAVec[i] = SciCall_GetSelectionNAnchorVirtualSpace(i);
-                pVspCVec[i] = SciCall_GetSelectionNCaretVirtualSpace(i);
-            }
-
-            DocPos i = 0;
-            DocPos iSpcCount = 0;
-            DocLn const iLnIncr = (iRcAnchorLine <= iRcCaretLine) ? (static_cast<DocLn>(+1)) : (static_cast<DocLn>(-1));
-            DocLn iLine = iRcAnchorLine - iLnIncr;
-            do {
-                iLine += iLnIncr;
-                DocPos const iInsPos = SciCall_GetLineEndPosition(iLine);
-                DocPos const cntVSp = bSelLeft2Right ? pVspCVec[i++] : pVspAVec[i++];
-                bool const bSkip = (bSkipEmpty && (iInsPos <= SciCall_PositionFromLine(iLine)));
-
-                if ((cntVSp > 0) && !bSkip) {
-                    pSpaceBuffer[cntVSp] = '\0';
-                    SciCall_InsertText(iInsPos, pSpaceBuffer);
-                    pSpaceBuffer[cntVSp] = ' ';
-                    iSpcCount += cntVSp;
-                }
-            } while ((iLine != iRcCaretLine) && (i < iLineCount));
-
-            if (iRcAnchorLine <= iRcCaretLine) {
-                if (bSelLeft2Right) {
-                    EditSetSelectionEx(selAnchorMainPos + pVspAVec[0], selCaretMainPos + iSpcCount, 0, 0);
-                } else {
-                    EditSetSelectionEx(selAnchorMainPos + pVspAVec[0], selCaretMainPos + pVspCVec[iLineCount - 1] + iSpcCount - pVspAVec[iLineCount - 1], 0, 0);
-                }
-            } else {
-                if (bSelLeft2Right) {
-                    EditSetSelectionEx(selAnchorMainPos + pVspAVec[0] + iSpcCount - pVspCVec[0], selCaretMainPos + pVspCVec[iLineCount - 1], 0, 0);
-                } else {
-                    EditSetSelectionEx(selAnchorMainPos + iSpcCount, selCaretMainPos + pVspCVec[iLineCount - 1], 0, 0);
-                }
-            }
+        for (DocLn i = 0; i < iLineCount; ++i) {
+            pVspAVec[i] = SciCall_GetSelectionNAnchorVirtualSpace(i);
+            pVspCVec[i] = SciCall_GetSelectionNCaretVirtualSpace(i);
         }
 
-        FreeMem(pSpaceBuffer);
-        FreeMem(pVspCVec);
-        FreeMem(pVspAVec);
+        DocPos i = 0;
+        DocPos iSpcCount = 0;
+        DocLn const iLnIncr = (iRcAnchorLine <= iRcCaretLine) ? (static_cast<DocLn>(+1)) : (static_cast<DocLn>(-1));
+        DocLn iLine = iRcAnchorLine - iLnIncr;
+        do {
+            iLine += iLnIncr;
+            DocPos const iInsPos = SciCall_GetLineEndPosition(iLine);
+            DocPos const cntVSp = bSelLeft2Right ? pVspCVec[i++] : pVspAVec[i++];
+            bool const bSkip = (bSkipEmpty && (iInsPos <= SciCall_PositionFromLine(iLine)));
 
+            if ((cntVSp > 0) && !bSkip) {
+                pSpaceBuffer[cntVSp] = '\0';
+                SciCall_InsertText(iInsPos, pSpaceBuffer);
+                pSpaceBuffer[cntVSp] = ' ';
+                iSpcCount += cntVSp;
+            }
+        } while ((iLine != iRcCaretLine) && (i < iLineCount));
+
+        if (iRcAnchorLine <= iRcCaretLine) {
+            if (bSelLeft2Right) {
+                EditSetSelectionEx(selAnchorMainPos + pVspAVec[0], selCaretMainPos + iSpcCount, 0, 0);
+            } else {
+                EditSetSelectionEx(selAnchorMainPos + pVspAVec[0], selCaretMainPos + pVspCVec[iLineCount - 1] + iSpcCount - pVspAVec[iLineCount - 1], 0, 0);
+            }
+        } else {
+            if (bSelLeft2Right) {
+                EditSetSelectionEx(selAnchorMainPos + pVspAVec[0] + iSpcCount - pVspCVec[0], selCaretMainPos + pVspCVec[iLineCount - 1], 0, 0);
+            } else {
+                EditSetSelectionEx(selAnchorMainPos + iSpcCount, selCaretMainPos + pVspCVec[iLineCount - 1], 0, 0);
+            }
+        }
     } else { // SC_SEL_LINES | SC_SEL_STREAM
 
         const DocPos iCurPos = SciCall_GetCurrentPos();
@@ -5115,9 +5027,8 @@ void EditUniteDuplicateLines(HWND hwnd, bool bRemoveEmptyLines, bool bRemoveLast
     assert(iStartLine < iEndLine);
 
     DocPos const iMaxLineLen = Sci_GetRangeMaxLineLength(iStartLine, iEndLine) + 1;
-    char* const pCurrentLine = static_cast<char*>(AllocMem(iMaxLineLen, HEAP_ZERO_MEMORY));
-    if (!pCurrentLine)
-        return;
+    std::string currentLine(static_cast<size_t>(iMaxLineLen), '\0');
+    char* const pCurrentLine = currentLine.data();
 
     UndoTransActionBegin();
 
@@ -5131,7 +5042,7 @@ void EditUniteDuplicateLines(HWND hwnd, bool bRemoveEmptyLines, bool bRemoveLast
             DocPos const iCurLnLen = Sci_GetNetLineLength(iCurLine);
 
             // range-pointer may move during line deletion, so copy current line for const comparison
-            StringCchCopyNA(pCurrentLine, SizeOfMem(pCurrentLine), SciCall_GetRangePointer(iBegCurLine, iCurLnLen + 1), iCurLnLen);
+            StringCchCopyNA(pCurrentLine, currentLine.size(), SciCall_GetRangePointer(iBegCurLine, iCurLnLen + 1), iCurLnLen);
             pCurrentLine[iCurLnLen] = '\0';
 
             DocLn iPrevLine = iCurLine;
@@ -5176,8 +5087,6 @@ void EditUniteDuplicateLines(HWND hwnd, bool bRemoveEmptyLines, bool bRemoveLast
     }
 
     EndUndoTransAction();
-
-    FreeMem(pCurrentLine);
 }
 
 
@@ -5302,12 +5211,8 @@ void EditWrapToColumn(HWND hwnd, DocPosU nColumn)
 
     int width_pix = 0;
     if (nColumn > 0) {
-        size_t const size = static_cast<size_t>(nColumn) + 1LL;
-        char const   spc = ' ';
-        char* const  pTxt = static_cast<char* const>(AllocMem(size + 1, HEAP_ZERO_MEMORY));
-        memset(pTxt, spc, size);
-        width_pix = SciCall_TextWidth(STYLE_DEFAULT, pTxt);
-        FreeMem(pTxt);
+        std::string const spaces(static_cast<size_t>(nColumn) + 1, ' ');
+        width_pix = SciCall_TextWidth(STYLE_DEFAULT, spaces.c_str());
     }
 
     UndoTransActionBegin();
@@ -5551,10 +5456,8 @@ void EditJoinLinesEx(bool bPreserveParagraphs, bool bCRLF2Space)
 
     char const* pszText = SciCall_GetRangePointer(iSelStart, iSelLength);
 
-    char* const pszJoin = static_cast<char*>(AllocMem(iSelLength + 1, HEAP_ZERO_MEMORY));
-    if (pszJoin == nullptr) {
-        return;
-    }
+    std::string join(static_cast<size_t>(iSelLength) + 1, '\0');
+    char* const pszJoin = join.data();
 
     char szEOL[3] = { '\0' };
     int const cchEOL = Sci_GetCurrentEOL_A(szEOL);
@@ -5601,7 +5504,6 @@ void EditJoinLinesEx(bool bPreserveParagraphs, bool bCRLF2Space)
 
         EndUndoTransAction();
     }
-    FreeMem(pszJoin);
 }
 
 
@@ -6065,28 +5967,26 @@ void EditGetExcerpt(HWND hwnd, LPWSTR lpszExcerpt, DWORD cchExcerpt)
     tr.chrg.cpMax = min_p(tr.chrg.cpMax, Sci_GetDocEndPosition());
 
     size_t const len = (static_cast<size_t>(tr.chrg.cpMax) - static_cast<size_t>(tr.chrg.cpMin));
-    char*  const pszText  = static_cast<char*>(AllocMem(len+1LL, HEAP_ZERO_MEMORY));
-    auto const pszTextW = static_cast<LPWSTR>(AllocMem((len+1LL) * sizeof(WCHAR), HEAP_ZERO_MEMORY));
+    std::string text(len + 1, '\0');
+    std::wstring textW(len + 1, L'\0');
 
     DWORD cch = 0;
-    if (pszText && pszTextW) {
-        tr.lpstrText = pszText;
-        DocPos const rlen = SciCall_GetTextRangeFull(&tr);
-        MultiByteToWideCharEx(Encoding_SciCP, 0, pszText, rlen, pszTextW, len);
+    tr.lpstrText = text.data();
+    DocPos const rlen = SciCall_GetTextRangeFull(&tr);
+    MultiByteToWideCharEx(Encoding_SciCP, 0, text.data(), rlen, textW.data(), len);
 
-        for (WCHAR const* p = pszTextW; *p && cch < COUNTOF(tch)-1; p++) {
-            if (*p == L'\r' || *p == L'\n' || *p == L'\t' || *p == L' ') {
-                tch[cch++] = L' ';
-                while (*(p+1) == L'\r' || *(p+1) == L'\n' || *(p+1) == L'\t' || *(p+1) == L' ') {
-                    p++;
-                }
-            } else {
-                tch[cch++] = *p;
+    for (WCHAR const* p = textW.c_str(); *p && cch < COUNTOF(tch)-1; p++) {
+        if (*p == L'\r' || *p == L'\n' || *p == L'\t' || *p == L' ') {
+            tch[cch++] = L' ';
+            while (*(p+1) == L'\r' || *(p+1) == L'\n' || *(p+1) == L'\t' || *(p+1) == L' ') {
+                p++;
             }
+        } else {
+            tch[cch++] = *p;
         }
-        tch[cch++] = L'\0';
-        StrTrim(tch,L" ");
     }
+    tch[cch++] = L'\0';
+    StrTrim(tch,L" ");
 
     if (cch == 1) {
         StringCchCopy(tch,COUNTOF(tch),L" ... ");
@@ -6098,9 +5998,6 @@ void EditGetExcerpt(HWND hwnd, LPWSTR lpszExcerpt, DWORD cchExcerpt)
         tch[cchExcerpt-4] = L'.';
     }
     StringCchCopyN(lpszExcerpt, cchExcerpt, tch, cchExcerpt);
-
-    FreeMem(pszText);
-    FreeMem(pszTextW);
 }
 
 
