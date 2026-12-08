@@ -107,6 +107,8 @@ struct StyleDefinition {
     WCHAR     fontWide[LF_FACESIZE];
     char      fontFace[LF_FACESIZE];
     uint16_t  backIndex;
+
+    bool operator==(const StyleDefinition &) const noexcept = default;
 };
 
 static_assert(__is_standard_layout(StyleDefinition));
@@ -176,7 +178,7 @@ DocumentStyledText GetDocumentStyledText(uint8_t (&styleMap)[STYLE_MAX + 1],
         GetStyleDefinitionFor(style, def);
         unsigned idx = 0;
         for (; idx < styleCount; idx++) {
-            if (memcmp(&def, &styleList[idx], sizeof(StyleDefinition)) == 0) {
+            if (def == styleList[idx]) {
                 memset(def.fontFace, 0, sizeof(def.fontFace));
                 break;
             }

@@ -15,7 +15,7 @@ Evidence was collected at `0dd8f4c4a` over the 113 first-party files of Notepad3
 | 1 Win32 buffer helpers | Accepted: helpers for the commonest families, no sweep | Open |
 | 2 Worker state | Accepted: `std::atomic` only | Open, low priority |
 | 3 Enumerations | Accepted: constants and closed sets; flag enumerations stay | Open |
-| 4 Byte-wise operation guard | Accepted | Open |
+| 4 Byte-wise operation guard | Accepted | Done |
 | 5 `constinit` | Trial compile only | Open |
 | 6 Macros to functions | Accepted in full, four groups | Open |
 | 7 `std::min`/`max`/`clamp` | Accepted in full | Open |
@@ -81,6 +81,7 @@ Per batch: focused runners for the touched boundaries (`test\RunTests.ps1`, plai
 - **Current result:** with `--system-headers`, the 166 runs report no undefined memory manipulation and one memory comparison (`StyleDefinition` in `src\EditRTF.cpp`). The flag also surfaces 9 `modernize-use-auto` findings inside SDK headers.
 - **Steps:** give `StyleDefinition` a defaulted `operator==` and use it. Add a second clang-tidy pass to `Test-CppIdioms.ps1` that runs only the two memory checks with `--system-headers` (`--checks=-*,...` on the command line replaces the configured set, so the SDK noise of the other checks stays out). Add `modernize-use-starts-ends-with` to both `.clang-tidy` files.
 - **Done when:** the gate passes on the sources, and fails on a fixture that calls `ZeroMemory` on a struct owning a `std::wstring`. `Test-CppIdioms.ps1` has no test script; the fixture goes into a `Build\scripts\tests\Test-CppIdioms.Tests.ps1` beside `Test-Docs.Tests.ps1`, which is new test tooling and needs the user's approval with the batch.
+- **Done** (user-approved test script): see the batch entry in the done list.
 
 ### 5. `constinit` trial
 
