@@ -146,6 +146,7 @@
 #include <shobjidl.h>
 #include <shellapi.h>
 #include <shlwapi.h>
+#include <algorithm>
 #include <filesystem>
 #include <memory>
 #include <string>
@@ -197,11 +198,6 @@ LPCWSTR const PATH_CSIDL_FAVORITES   = L"%CSIDL:FAVORITES%";
 static bool StrIsEmptyW(LPCWSTR s)
 {
     return (!s || (*s == L'\0'));
-}
-
-static size_t min_s(const size_t x, const size_t y)
-{
-    return (x > y) ? y : x;
 }
 
 // ----------------------------------------------------------------------------
@@ -1117,7 +1113,7 @@ bool Path_IsPrefixText(LPCWSTR prefix, LPCWSTR path)
 
 static size_t _PathCommonPrefixLength(std::wstring_view first, std::wstring_view second)
 {
-    size_t const limit = min_s(first.size(), second.size());
+    size_t const limit = std::min<size_t>(first.size(), second.size());
     size_t cnt = 0;
     while (cnt < limit && _PathTextEqualOrdinal(&first[cnt], &second[cnt], 1)) { ++cnt; }
     return cnt;
@@ -1950,7 +1946,7 @@ DWORD Path_RelativePathToText(std::wstring& recv, LPCWSTR from, DWORD attr_from,
     LPCWSTR const hto_buf = paths[1].c_str();
     size_t const hfrom_len = paths[0].size();
     size_t const hto_len = paths[1].size();
-    size_t const max_cmp = min_s(hfrom_len, hto_len);
+    size_t const max_cmp = std::min<size_t>(hfrom_len, hto_len);
     size_t i = 0;
     for (i = 0; i < max_cmp; ++i) {
         if (!_PathTextEqualOrdinal(&hfrom_buf[i], &hto_buf[i], 1)) {

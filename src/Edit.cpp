@@ -924,7 +924,7 @@ void EditDetectEOLMode(LPCSTR lpData, size_t cbData, EditFileIOStatus* const sta
     }
 
     // values must kept in same order as SC_EOL_CRLF(0), SC_EOL_CR(1), SC_EOL_LF(2)
-    DocLn const linesMax = max_ln(max_ln(lineCountCRLF, lineCountCR), lineCountLF);
+    DocLn const linesMax = std::max<DocLn>(std::max<DocLn>(lineCountCRLF, lineCountCR), lineCountLF);
     DocLn linesCount[3] = { 0, 0, 0 };
     linesCount[SC_EOL_CRLF] = lineCountCRLF;
     linesCount[SC_EOL_CR] = lineCountCR;
@@ -1771,7 +1771,7 @@ bool EditSaveFile(
                 // dry conversion run
                 DWORD const dwFlags = Encoding_GetWCMBFlagsByCodePage(uCodePage);
                 auto const cbSizeNeeded = static_cast<size_t>(WideCharToMultiByteEx(uCodePage, dwFlags, lpDataWide.get(), cbDataWide, nullptr, 0, nullptr, nullptr));
-                size_t const cbDataNew = max_s(cbSizeNeeded, cbDataWide);
+                size_t const cbDataNew = std::max<size_t>(cbSizeNeeded, cbDataWide);
 
                 HeapMemPtr<char[]> const lpData(static_cast<char*>(AllocMem(cbDataNew + 1, HEAP_ZERO_MEMORY)));
                 if (lpData) {
@@ -2141,7 +2141,7 @@ void EditURLEncode(const bool isPathConvert)
     std::string escaped(cchEscaped, '\0');
     char* const pszEscaped = escaped.data();
 
-    size_t const lenEsc = min_s(cchEscaped, INTERNET_MAX_URL_LENGTH) + 4;
+    size_t const lenEsc = std::min<size_t>(cchEscaped, INTERNET_MAX_URL_LENGTH) + 4;
     std::wstring escapedW(lenEsc, L'\0');
     LPWSTR const pszEscapedW = escapedW.data();
 
@@ -3572,7 +3572,7 @@ static void _EditModifyLinesImpl(const PENCLOSESELDATA pEnclData, DocPos iResetP
                 vmin *= -1ll;
                 if (vmax < 0ll)
                     vmax *= -1ll;
-                vmax = max_ln(vmax, vmin);
+                vmax = std::max<DocLn>(vmax, vmin);
             }
             for (DocLn i = vmax; i >= 10ll; i = i / 10ll) {
                 ++iNumWidthPre;
@@ -3613,7 +3613,7 @@ static void _EditModifyLinesImpl(const PENCLOSESELDATA pEnclData, DocPos iResetP
                 vmin *= -1ll;
                 if (vmax < 0ll)
                     vmax *= -1ll;
-                vmax = max_ln(vmax, vmin);
+                vmax = std::max<DocLn>(vmax, vmin);
             }
             for (DocLn i = vmax; i >= 10ll; i = i / 10ll) {
                 ++iNumWidthPost;
@@ -3898,8 +3898,8 @@ void EditAlignText(int nMode)
             iLineEndPos = _LineEndWithoutTrailingBlanks(iLineStartPos, iLineEndPos);
             const DocPos iEndCol = SciCall_GetColumn(iLineEndPos);
 
-            iMinIndent = min_i(iMinIndent, iIndentCol);
-            iMaxLength = max_p(iMaxLength, iEndCol);
+            iMinIndent = std::min<int>(iMinIndent, iIndentCol);
+            iMaxLength = std::max<DocPos>(iMaxLength, iEndCol);
         }
     }
 
@@ -4175,7 +4175,7 @@ void EditToggleLineCommentsSimple(LPCWSTR pwszComment, bool bInsertAtStart, LnCm
             const DocPos iLineIndentPos = SciCall_GetLineIndentPosition(iLine);
             if (iLineIndentPos != iLineEndPos) {
                 const DocPos iIndentColumn = SciCall_GetColumn(iLineIndentPos);
-                iCommentCol = min_p(iCommentCol, iIndentColumn);
+                iCommentCol = std::min<DocPos>(iCommentCol, iIndentColumn);
             }
         }
     }
@@ -4287,7 +4287,7 @@ void EditToggleLineCommentsExtended(LPCWSTR pwszComment, bool bInsertAtStart)
             const DocPos iLineIndentPos = SciCall_GetLineIndentPosition(iLine);
             if (iLineIndentPos != iLineEndPos) {
                 const DocPos iIndentColumn = SciCall_GetColumn(iLineIndentPos);
-                iCommentCol = min_p(iCommentCol, iIndentColumn);
+                iCommentCol = std::min<DocPos>(iCommentCol, iIndentColumn);
             }
         }
     }
@@ -4426,7 +4426,7 @@ void EditPadWithSpaces(HWND hwnd, bool bSkipEmpty) {
         DocLn const iLineCount = abs_p(iRcCaretLine - iRcAnchorLine) + 1;
 
         // lots of spaces
-        DocPos const spBufSize = max_p(iAnchorColumn, iCaretColumn);
+        DocPos const spBufSize = std::max<DocPos>(iAnchorColumn, iCaretColumn);
         std::vector<char> spaces(static_cast<size_t>(spBufSize) + 1, ' ');
         spaces[static_cast<size_t>(spBufSize)] = '\0';
         char* const pSpaceBuffer = spaces.data();
@@ -4488,7 +4488,7 @@ void EditPadWithSpaces(HWND hwnd, bool bSkipEmpty) {
         if (iStartLine < iEndLine) {
             DocPos iMaxColumn = 0;
             for (DocLn iLine = iStartLine; iLine <= iEndLine; ++iLine) {
-                iMaxColumn = max_p(iMaxColumn, SciCall_GetColumn(SciCall_GetLineEndPosition(iLine)));
+                iMaxColumn = std::max<DocPos>(iMaxColumn, SciCall_GetColumn(SciCall_GetLineEndPosition(iLine)));
             }
             if (iMaxColumn > 0) {
                 const DocPos iSpcCount = _AppendSpaces(hwnd, iStartLine, iEndLine, iMaxColumn, bSkipEmpty);
@@ -5163,7 +5163,7 @@ void EditFocusMarkedLinesCmd(HWND hwnd, bool bCopy, bool bDelete)
         EndUndoTransAction();
     }
 
-    SciCall_GotoLine(min_ln(curLn, Sci_GetLastDocLineNumber()));
+    SciCall_GotoLine(std::min<DocLn>(curLn, Sci_GetLastDocLineNumber()));
 }
 
 
@@ -5214,7 +5214,7 @@ void EditWrapToColumnEx(HWND hwnd, DocPosU nColumn)
     }
 
     DocPosU const tabWidth = SciCall_GetTabWidth();
-    nColumn = clamppu(nColumn, tabWidth, LONG_LINES_MARKER_LIMIT);
+    nColumn = ClampAnyBounds<DocPosU>(nColumn, tabWidth, LONG_LINES_MARKER_LIMIT);
 
     DocPosU iCurPos = SciCall_GetCurrentPos();
     DocPosU iAnchorPos = SciCall_GetAnchor();
@@ -5381,7 +5381,7 @@ void EditSplitLines(HWND hwnd)
         case EDGE_MULTILINE: {
             int n = 0;
             for (n = 0; (n < EDGELINE_NUM_LIMIT) && (SciCall_GetMultiEdgeColumn(n) > 0); ++n) {}
-            DocPos const wrapColumn = SciCall_GetMultiEdgeColumn(clampi(n-1, 0, EDGELINE_NUM_LIMIT - 1));
+            DocPos const wrapColumn = SciCall_GetMultiEdgeColumn(std::clamp<int>(n-1, 0, EDGELINE_NUM_LIMIT - 1));
             if (wrapColumn >= 0) {
                 EditWrapToColumn(hwnd, wrapColumn);
             }
@@ -5598,10 +5598,10 @@ void EditSortLines(HWND hwnd, int iSortFlags)
 
     DocPos const iCurCol = SciCall_GetColumn(iCurPos);
     DocPos const iAnchorCol = SciCall_GetColumn(iAnchorPos);
-    DocLn const iSortColumn = bIsMultiSel ? min_p(iCurCol, iAnchorCol) : static_cast<UINT>(SciCall_GetColumn(iCurPos));
+    DocLn const iSortColumn = bIsMultiSel ? std::min<DocPos>(iCurCol, iAnchorCol) : static_cast<UINT>(SciCall_GetColumn(iCurPos));
 
-    DocLn const iLineStart = bIsMultiSel ? min_ln(iRcCurLine, iRcAnchorLine) : SciCall_LineFromPosition(iSelStart);
-    DocLn const _lnend = bIsMultiSel ? max_ln(iRcCurLine, iRcAnchorLine) : SciCall_LineFromPosition(iSelEnd);
+    DocLn const iLineStart = bIsMultiSel ? std::min<DocLn>(iRcCurLine, iRcAnchorLine) : SciCall_LineFromPosition(iSelStart);
+    DocLn const _lnend = bIsMultiSel ? std::max<DocLn>(iRcCurLine, iRcAnchorLine) : SciCall_LineFromPosition(iSelEnd);
     DocLn const iLineEnd = (iSelEnd <= SciCall_PositionFromLine(_lnend)) ? (_lnend - 1) : _lnend;
     if (iLineEnd <= iLineStart) {
         if (bSelEmpty) {
@@ -5646,7 +5646,7 @@ void EditSortLines(HWND hwnd, int iSortFlags)
 
         int const cchm = static_cast<int>(SciCall_LineLength(iLn));
         cchTotal += cchm;
-        ichlMax = max_i(ichlMax, cchm);
+        ichlMax = std::max<int>(ichlMax, cchm);
 
         SciCall_GetLine_Safe(iLn, pmsz);
 
@@ -5861,12 +5861,12 @@ void EditJumpTo(DocLn iNewLine, DocPos iNewCol)
         iNewLine = 1;
     }
 
-    iNewLine = (min_ln(iNewLine, iMaxLine) - 1);
+    iNewLine = (std::min<DocLn>(iNewLine, iMaxLine) - 1);
     DocPos const iLineEndPos = SciCall_GetLineEndPosition(iNewLine);
 
     // Column minimum is 1
     DocPos const colOffset = Globals.bZeroBasedColumnIndex ? 0 : 1;
-    iNewCol = clampp((iNewCol - colOffset), 0, iLineEndPos);
+    iNewCol = ClampAnyBounds<DocPos>((iNewCol - colOffset), 0, iLineEndPos);
 
     Sci_GotoPosChooseCaret(SciCall_FindColumn(iNewLine, iNewCol));
 }
@@ -5924,14 +5924,14 @@ void EditGetExcerpt(HWND hwnd, LPWSTR lpszExcerpt, DWORD cchExcerpt)
     // limit by characters (not bytes) so a multi-byte sequence is never cut in the middle
     // (SCI_POSITIONRELATIVE yields 0 when the offset passes the document end)
     DocPos const posLimit = SciCall_PositionRelative(tr.chrg.cpMin, COUNTOF(tch));
-    tr.chrg.cpMax = (posLimit > tr.chrg.cpMin) ? min_p(posLimit, SciCall_GetSelectionEnd()) : SciCall_GetSelectionEnd();
+    tr.chrg.cpMax = (posLimit > tr.chrg.cpMin) ? std::min<DocPos>(posLimit, SciCall_GetSelectionEnd()) : SciCall_GetSelectionEnd();
     /*}
     else {
       int iLine = SciCall_LineFromPosition(iCurPos);
       tr.chrg.cpMin = SciCall_PositionFromLine(iLine);
-      tr.chrg.cpMax = min_cr(SciCall_GetLineEndPosition(iLine),(LONG)(tr.chrg.cpMin + COUNTOF(tchBuf2)));
+      tr.chrg.cpMax = std::min<DocPosCR>(SciCall_GetLineEndPosition(iLine),(LONG)(tr.chrg.cpMin + COUNTOF(tchBuf2)));
     }*/
-    tr.chrg.cpMax = min_p(tr.chrg.cpMax, Sci_GetDocEndPosition());
+    tr.chrg.cpMax = std::min<DocPos>(tr.chrg.cpMax, Sci_GetDocEndPosition());
 
     size_t const len = (static_cast<size_t>(tr.chrg.cpMax) - static_cast<size_t>(tr.chrg.cpMin));
     std::string text(len + 1, '\0');
@@ -6230,7 +6230,7 @@ bool EditAutoCompleteWord(HWND hwnd, bool autoInsert)
 void EditUpdateVisibleIndicators()
 {
     DocLn const iStartLine = SciCall_DocLineFromVisible(SciCall_GetFirstVisibleLine());
-    DocLn const iEndLine = min_ln((iStartLine + SciCall_LinesOnScreen()), Sci_GetLastDocLineNumber());
+    DocLn const iEndLine = std::min<DocLn>((iStartLine + SciCall_LinesOnScreen()), Sci_GetLastDocLineNumber());
     EditUpdateIndicators(SciCall_PositionFromLine(iStartLine), SciCall_GetLineEndPosition(iEndLine), false);
 }
 
@@ -6483,7 +6483,7 @@ static bool _HighlightIfBrace(const HWND hwnd, const DocPos iPos)
             int const col1 = static_cast<int>(SciCall_GetColumn(iPos));
             int const col2 = static_cast<int>(SciCall_GetColumn(iBrace2));
             SciCall_BraceHighLight(iPos, iBrace2);
-            SciCall_SetHighLightGuide(min_i(col1, col2));
+            SciCall_SetHighLightGuide(std::min<int>(col1, col2));
         } else {
             SciCall_BraceBadLight(iPos);
             SciCall_SetHighLightGuide(0);
@@ -6542,19 +6542,19 @@ static INT_PTR CALLBACK EditLinenumDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPA
         WCHAR wchNum[64];
         WCHAR wchLineCaption[96];
         WCHAR wchColumnCaption[96];
-        StringCchPrintf(wchNum, COUNTOF(wchNum), DOCPOSFMTW, clampp(iMaxLnNum, 0, INT32_MAX));
+        StringCchPrintf(wchNum, COUNTOF(wchNum), DOCPOSFMTW, std::clamp<DocPos>(iMaxLnNum, 0, INT32_MAX));
         FormatNumberStr(wchNum, COUNTOF(wchNum), 0);
         FormatLngStringW(wchLineCaption, COUNTOF(wchLineCaption), IDS_MUI_GOTO_LINE, wchNum);
 
-        StringCchPrintf(wchNum, COUNTOF(wchNum), DOCPOSFMTW, clampp(max_p(iLineEndPos, static_cast<DocPos>(Settings.LongLinesLimit)), 0, INT32_MAX));
+        StringCchPrintf(wchNum, COUNTOF(wchNum), DOCPOSFMTW, std::clamp<DocPos>(std::max<DocPos>(iLineEndPos, static_cast<DocPos>(Settings.LongLinesLimit)), 0, INT32_MAX));
         FormatNumberStr(wchNum, COUNTOF(wchNum), 0);
         FormatLngStringW(wchColumnCaption, COUNTOF(wchColumnCaption), IDS_MUI_GOTO_COLUMN, wchNum);
 
         SetDlgItemText(hwnd, IDC_LINE_TEXT, wchLineCaption);
         SetDlgItemText(hwnd, IDC_COLUMN_TEXT, wchColumnCaption);
 
-        SetDlgItemInt(hwnd, IDC_LINENUM, static_cast<int>(clampp(iCurLine, 0, INT_MAX)), false);
-        SetDlgItemInt(hwnd, IDC_COLNUM, static_cast<int>(clampp(iCurColumn, 0, INT_MAX)), false);
+        SetDlgItemInt(hwnd, IDC_LINENUM, static_cast<int>(std::clamp<DocPos>(iCurLine, 0, INT_MAX)), false);
+        SetDlgItemInt(hwnd, IDC_COLNUM, static_cast<int>(std::clamp<DocPos>(iCurColumn, 0, INT_MAX)), false);
         SendDlgItemMessage(hwnd,IDC_LINENUM,EM_LIMITTEXT,80,0);
         SendDlgItemMessage(hwnd,IDC_COLNUM,EM_LIMITTEXT,80,0);
         CenterDlgInParent(hwnd, false);
@@ -7292,7 +7292,7 @@ CASE_WM_CTLCOLOR_SET:
             BOOL fTranslated = FALSE;
             UINT const iTimes = GetDlgItemInt(hwnd, 102, &fTranslated, FALSE);
             if (fTranslated) {
-                pData->repeat = clampu(iTimes, 1, UINT_MAX);
+                pData->repeat = std::clamp<unsigned>(iTimes, 1, UINT_MAX);
             }
             EndDialog(hwnd,IDOK);
         }
@@ -7637,7 +7637,7 @@ void  EditSetBookmarkList(HWND hwnd, LPCWSTR pszBookMarks)
         if (!p2) {
             p2 = StrEndW(p1,0);
         }
-        StringCchCopyNW(lnNum, COUNTOF(lnNum), p1, min_s(static_cast<size_t>(p2 - p1), 16));
+        StringCchCopyNW(lnNum, COUNTOF(lnNum), p1, std::min<size_t>(static_cast<size_t>(p2 - p1), 16));
         DocLn iLine = 0;
         if (swscanf_s(lnNum, DOCPOSFMTW, &iLine) == 1) {
             if (iLine <= iLineMax) {

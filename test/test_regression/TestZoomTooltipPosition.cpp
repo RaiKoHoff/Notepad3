@@ -1,5 +1,6 @@
 #include <windows.h>
 #include <strsafe.h>
+#include <algorithm>
 #include <climits>
 #include <cstddef>
 #include <cstdio>
@@ -49,16 +50,6 @@ static bool monitorInfoValid = true;
 static const char* SciCall_GetDirectPointer()
 {
     return &editorInstance;
-}
-
-static long max_l(long x, long y)
-{
-    return x > y ? x : y;
-}
-
-static long min_l(long x, long y)
-{
-    return x < y ? x : y;
 }
 
 static int ScaleIntToDPI(HWND, int value) { return MulDiv(value, testDpi, USER_DEFAULT_SCREEN_DPI); }

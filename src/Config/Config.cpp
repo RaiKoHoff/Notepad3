@@ -1405,7 +1405,7 @@ void LoadSettings()
     Flags.NoFadeHidden = IniSectionGetBool(IniSecSettings2, L"NoFadeHidden", DefaultFlags.NoFadeHidden);
 
     Flags.ToolbarLook = IniSectionGetInt(IniSecSettings2, L"ToolbarLook", DefaultFlags.ToolbarLook);
-    Flags.ToolbarLook = clampi(Flags.ToolbarLook, 0, 2);
+    Flags.ToolbarLook = std::clamp<int>(Flags.ToolbarLook, 0, 2);
 
     Flags.SimpleIndentGuides = IniSectionGetBool(IniSecSettings2, L"SimpleIndentGuides", DefaultFlags.SimpleIndentGuides);
     Flags.NoHTMLGuess = IniSectionGetBool(IniSecSettings2, L"NoHTMLGuess", DefaultFlags.NoHTMLGuess);
@@ -1459,10 +1459,10 @@ void LoadSettings()
         IniSectionDelete(IniSecSettings2, deprecatedKeyFCI, true); // deprecated wrong (typo) name
         bDirtyFlag = true;
     }
-    LONG64 const adpDefaultFCI = (max_ll(autoReload, dfci) == NOTSETFCI) ? defaultFCI : 
-        clampll(max_ll(autoReload, dfci), MIN_FC_POLL_INTERVAL, MAX_FC_POLL_INTERVAL);
+    LONG64 const adpDefaultFCI = (std::max<long long>(autoReload, dfci) == NOTSETFCI) ? defaultFCI : 
+        std::clamp<long long>(std::max<long long>(autoReload, dfci), MIN_FC_POLL_INTERVAL, MAX_FC_POLL_INTERVAL);
 
-    Settings2.FileCheckInterval = clampll(IniSectionGetLongLong(IniSecSettings2, correctKeyFCI, adpDefaultFCI), MIN_FC_POLL_INTERVAL, MAX_FC_POLL_INTERVAL);
+    Settings2.FileCheckInterval = std::clamp<long long>(IniSectionGetLongLong(IniSecSettings2, correctKeyFCI, adpDefaultFCI), MIN_FC_POLL_INTERVAL, MAX_FC_POLL_INTERVAL);
 
     if (Settings2.FileCheckInterval == defaultFCI) {
         IniSectionDelete(IniSecSettings2, correctKeyFCI, true); // is default
@@ -1475,7 +1475,7 @@ void LoadSettings()
     
     FileWatching.FileCheckInterval = Settings2.FileCheckInterval;
 
-    Settings2.FileWatchingMethod = clampi(IniSectionGetInt(IniSecSettings2, L"FileWatchingMethod", 0), 0, 2);
+    Settings2.FileWatchingMethod = std::clamp<int>(IniSectionGetInt(IniSecSettings2, L"FileWatchingMethod", 0), 0, 2);
 
     IniSectionGetString(IniSecSettings2, L"FileChangedIndicator", L"[@]", Settings2.FileChangedIndicator, COUNTOF(Settings2.FileChangedIndicator));
 
@@ -1485,7 +1485,7 @@ void LoadSettings()
 
     IniSectionGetString(IniSecSettings2, L"DocViewOnlyIndicator", L"(VO)", Settings2.DocViewOnlyIndicator, COUNTOF(Settings2.DocViewOnlyIndicator));
 
-    Settings2.UndoTransactionTimeout = clampul(IniSectionGetInt(IniSecSettings2, L"UndoTransactionTimeout", 0UL), 0UL, 86400000UL);
+    Settings2.UndoTransactionTimeout = std::clamp<unsigned long>(IniSectionGetInt(IniSecSettings2, L"UndoTransactionTimeout", 0UL), 0UL, 86400000UL);
 
     // Settings2 SciDirectWriteTech deprecated
     Defaults.RenderingTechnology = IniSectionGetInt(IniSecSettings2, L"SciDirectWriteTech", -111);
@@ -1495,7 +1495,7 @@ void LoadSettings()
             IniSectionDelete(IniSecSettings2, L"SciDirectWriteTech", false); // old deprecated
             bDirtyFlag = true;
         }
-        Defaults.RenderingTechnology = clampi(Defaults.RenderingTechnology, SC_TECHNOLOGY_DEFAULT, SC_TECHNOLOGY_DIRECTWRITEDC);
+        Defaults.RenderingTechnology = std::clamp<int>(Defaults.RenderingTechnology, SC_TECHNOLOGY_DEFAULT, SC_TECHNOLOGY_DIRECTWRITEDC);
     }
     else {
 #if defined(_M_ARM64)
@@ -1514,9 +1514,9 @@ void LoadSettings()
         IniSectionDelete(IniSecSettings2, L"EnableBidirectionalSupport", false);
         bDirtyFlag = true;
     }
-    Defaults.Bidirectional = (clampi(Defaults.Bidirectional, SC_BIDIRECTIONAL_DISABLED, SC_BIDIRECTIONAL_R2L) > 0) ? SC_BIDIRECTIONAL_R2L : SC_BIDIRECTIONAL_DISABLED;
+    Defaults.Bidirectional = (std::clamp<int>(Defaults.Bidirectional, SC_BIDIRECTIONAL_DISABLED, SC_BIDIRECTIONAL_R2L) > 0) ? SC_BIDIRECTIONAL_R2L : SC_BIDIRECTIONAL_DISABLED;
 
-    Settings2.IMEInteraction = clampi(IniSectionGetInt(IniSecSettings2, L"IMEInteraction", -1), -1, SC_IME_INLINE);
+    Settings2.IMEInteraction = std::clamp<int>(IniSectionGetInt(IniSecSettings2, L"IMEInteraction", -1), -1, SC_IME_INLINE);
     // Korean IME use inline mode by default
     if (Settings2.IMEInteraction == -1) { // auto detection once
         // ScintillaWin::KoreanIME()
@@ -1524,24 +1524,24 @@ void LoadSettings()
         Settings2.IMEInteraction = ((codePage == 949 || codePage == 1361) ? SC_IME_INLINE : SC_IME_WINDOWED);
     }
 
-    Settings2.LaunchInstanceWndPosOffset = clampi(IniSectionGetInt(IniSecSettings2, L"LaunchInstanceWndPosOffset", 28), -10000, 10000);
+    Settings2.LaunchInstanceWndPosOffset = std::clamp<int>(IniSectionGetInt(IniSecSettings2, L"LaunchInstanceWndPosOffset", 28), -10000, 10000);
     Settings2.LaunchInstanceFullVisible = IniSectionGetBool(IniSecSettings2, L"LaunchInstanceFullVisible", true);
-    Settings2.MaxFileDropInstances = clampi(IniSectionGetInt(IniSecSettings2, L"MaxFileDropInstances", 20), -1, 100);
+    Settings2.MaxFileDropInstances = std::clamp<int>(IniSectionGetInt(IniSecSettings2, L"MaxFileDropInstances", 20), -1, 100);
     if (Settings2.MaxFileDropInstances < 0) {
         Settings2.MaxFileDropInstances = INT_MAX;
     }
 
-    Settings2.SciFontQuality = clampi(IniSectionGetInt(IniSecSettings2, L"SciFontQuality", SC_EFF_QUALITY_LCD_OPTIMIZED), SC_EFF_QUALITY_DEFAULT, SC_EFF_QUALITY_LCD_OPTIMIZED);
+    Settings2.SciFontQuality = std::clamp<int>(IniSectionGetInt(IniSecSettings2, L"SciFontQuality", SC_EFF_QUALITY_LCD_OPTIMIZED), SC_EFF_QUALITY_DEFAULT, SC_EFF_QUALITY_LCD_OPTIMIZED);
 
-    Settings2.UpdateDelayMarkAllOccurrences = clampi(IniSectionGetInt(IniSecSettings2, L"UpdateDelayMarkAllOccurrences", USER_TIMER_MINIMUM << 2), (USER_TIMER_MINIMUM << 1), 10000);
+    Settings2.UpdateDelayMarkAllOccurrences = std::clamp<int>(IniSectionGetInt(IniSecSettings2, L"UpdateDelayMarkAllOccurrences", USER_TIMER_MINIMUM << 2), (USER_TIMER_MINIMUM << 1), 10000);
 
     Settings2.DenyVirtualSpaceAccess = IniSectionGetBool(IniSecSettings2, L"DenyVirtualSpaceAccess", false);
 
     Settings2.UseOldStyleBraceMatching = IniSectionGetBool(IniSecSettings2, L"UseOldStyleBraceMatching", false);
 
-    Settings2.CurrentLineHorizontalSlop = clampi(IniSectionGetInt(IniSecSettings2, L"CurrentLineHorizontalSlop", 40), 0, 240);
+    Settings2.CurrentLineHorizontalSlop = std::clamp<int>(IniSectionGetInt(IniSecSettings2, L"CurrentLineHorizontalSlop", 40), 0, 240);
 
-    Settings2.CurrentLineVerticalSlop = clampi(IniSectionGetInt(IniSecSettings2, L"CurrentLineVerticalSlop", 5), 0, 100);
+    Settings2.CurrentLineVerticalSlop = std::clamp<int>(IniSectionGetInt(IniSecSettings2, L"CurrentLineVerticalSlop", 5), 0, 100);
 
     Settings2.NoCopyLineOnEmptySelection = IniSectionGetBool(IniSecSettings2, L"NoCopyLineOnEmptySelection", false);
 
@@ -1559,17 +1559,17 @@ void LoadSettings()
         bDirtyFlag = true;
     }
 
-    int const iAnsiCPBonusSet = clampi(IniSectionGetInt(IniSecSettings2, L"LocaleAnsiCodePageAnalysisBonus", 20), 0, 100);
+    int const iAnsiCPBonusSet = std::clamp<int>(IniSectionGetInt(IniSecSettings2, L"LocaleAnsiCodePageAnalysisBonus", 20), 0, 100);
     Settings2.LocaleAnsiCodePageAnalysisBonus = static_cast<float>(iAnsiCPBonusSet) / 100.0f;
 
-    Settings2.UchardetLanguageFilter = clampi(IniSectionGetInt(IniSecSettings2, L"UchardetLanguageFilter", 0x1F), 0, 0x1F);
+    Settings2.UchardetLanguageFilter = std::clamp<int>(IniSectionGetInt(IniSecSettings2, L"UchardetLanguageFilter", 0x1F), 0, 0x1F);
 
-    Settings2.FileLoadWarningMB = clampi(IniSectionGetInt(IniSecSettings2, L"FileLoadWarningMB", 4), 0, 2048);
-    Settings2.FileVarScanBytes = clampi(IniSectionGetInt(IniSecSettings2, L"FileVarScanBytes", LARGE_BUFFER), MIDSZ_BUFFER, XHUGE_BUFFER);
+    Settings2.FileLoadWarningMB = std::clamp<int>(IniSectionGetInt(IniSecSettings2, L"FileLoadWarningMB", 4), 0, 2048);
+    Settings2.FileVarScanBytes = std::clamp<int>(IniSectionGetInt(IniSecSettings2, L"FileVarScanBytes", LARGE_BUFFER), MIDSZ_BUFFER, XHUGE_BUFFER);
 
-    Settings2.OpacityLevel = clampi(IniSectionGetInt(IniSecSettings2, L"OpacityLevel", 75), 10, 100);
+    Settings2.OpacityLevel = std::clamp<int>(IniSectionGetInt(IniSecSettings2, L"OpacityLevel", 75), 10, 100);
 
-    Settings2.FindReplaceOpacityLevel = clampi(IniSectionGetInt(IniSecSettings2, L"FindReplaceOpacityLevel", 50), 10, 100);
+    Settings2.FindReplaceOpacityLevel = std::clamp<int>(IniSectionGetInt(IniSecSettings2, L"FindReplaceOpacityLevel", 50), 10, 100);
 
     _LoadToolSetting(Settings2.FileBrowserPath, IniSecSettings2, L"filebrowser.exe");
     _LoadToolSetting(Settings2.GrepWinPath, IniSecSettings2, L"grepWin.exe");
@@ -1614,18 +1614,18 @@ void LoadSettings()
 
     Settings2.AtomicFileSave = IniSectionGetBool(IniSecSettings2, L"AtomicFileSave", true);
 
-    Settings2.ExitOnESCSkipLevel = clampi(IniSectionGetInt(IniSecSettings2, L"ExitOnESCSkipLevel", Default_ExitOnESCSkipLevel), 0, 2);
+    Settings2.ExitOnESCSkipLevel = std::clamp<int>(IniSectionGetInt(IniSecSettings2, L"ExitOnESCSkipLevel", Default_ExitOnESCSkipLevel), 0, 2);
 
-    Settings2.ZoomTooltipTimeout = clampi(IniSectionGetInt(IniSecSettings2, L"ZoomTooltipTimeout", 3200), 0, 10000);
+    Settings2.ZoomTooltipTimeout = std::clamp<int>(IniSectionGetInt(IniSecSettings2, L"ZoomTooltipTimeout", 3200), 0, 10000);
 
     Settings2.ZoomTooltipPosition = IniSectionGetInt(IniSecSettings2, L"ZoomTooltipPosition", ZOOM_TOOLTIP_UPPER_LEFT);
     if (Settings2.ZoomTooltipPosition < ZOOM_TOOLTIP_UPPER_LEFT || Settings2.ZoomTooltipPosition > ZOOM_TOOLTIP_MOUSE) {
         Settings2.ZoomTooltipPosition = ZOOM_TOOLTIP_UPPER_LEFT;
     }
 
-    Settings2.WrapAroundTooltipTimeout = clampi(IniSectionGetInt(IniSecSettings2, L"WrapAroundTooltipTimeout", 2000), 0, 10000);
+    Settings2.WrapAroundTooltipTimeout = std::clamp<int>(IniSectionGetInt(IniSecSettings2, L"WrapAroundTooltipTimeout", 2000), 0, 10000);
 
-    Settings2.LargeIconScalePrecent = clampi(IniSectionGetInt(IniSecSettings2, L"LargeIconScalePrecent", 150), 100, 1000);
+    Settings2.LargeIconScalePrecent = std::clamp<int>(IniSectionGetInt(IniSecSettings2, L"LargeIconScalePrecent", 150), 100, 1000);
 
     IniSectionGetStringNoQuotes(IniSecSettings2, L"HyperlinkShellExURLWithApp", L"", pPathBuffer, PATHLONG_MAX_CCH);
     Settings2.HyperlinkShellExURLWithApp.assign(pPathBuffer);
@@ -1653,9 +1653,9 @@ void LoadSettings()
     if (Settings2.PasteBoardSeparator[0] != L'\x01') {
         UnSlashW(Settings2.PasteBoardSeparator, Encoding_SciCP);  // interpret \n, \t, \xHH, etc.
     }
-    Settings2.PasteBoardDebounceMs = clampi(IniSectionGetInt(IniSecSettings2, L"PasteBoardDebounceMs", 200), 0, 5000);
+    Settings2.PasteBoardDebounceMs = std::clamp<int>(IniSectionGetInt(IniSecSettings2, L"PasteBoardDebounceMs", 200), 0, 5000);
     Settings2.PasteBoardAddTimestamp = IniSectionGetBool(IniSecSettings2, L"PasteBoardAddTimestamp", false);
-    Settings2.PasteBoardInitialShowMs = clampi(IniSectionGetInt(IniSecSettings2, L"PasteBoardInitialShowMs", 1500), 500, 5000);
+    Settings2.PasteBoardInitialShowMs = std::clamp<int>(IniSectionGetInt(IniSecSettings2, L"PasteBoardInitialShowMs", 1500), 500, 5000);
 
     for (size_t i = 0; i < COUNTOF(Settings2.CodeFontPrefPrioList); ++i) {
         if (i < COUNTOF(g_CodeFontPrioList))
@@ -1750,17 +1750,17 @@ void LoadSettings()
 
 #define GET_INT_VALUE_FROM_INISECTION(VARNAME, DEFAULT, MIN, MAX) \
   Defaults.VARNAME = DEFAULT;                                     \
-  Settings.VARNAME = clampi(IniSectionGetInt(IniSecSettings, _W(_STRG(VARNAME)), Defaults.VARNAME), MIN, MAX)
+  Settings.VARNAME = std::clamp<int>(IniSectionGetInt(IniSecSettings, _W(_STRG(VARNAME)), Defaults.VARNAME), MIN, MAX)
 
 #define GET_CAST_INT_VALUE_FROM_INISECTION(CAST, VARNAME, DEFAULT, MIN, MAX) \
   Defaults.VARNAME = static_cast<CAST>(DEFAULT);                             \
-  Settings.VARNAME = static_cast<CAST>(clampi(IniSectionGetInt(IniSecSettings, _W(_STRG(VARNAME)), Defaults.VARNAME), MIN, MAX))
+  Settings.VARNAME = static_cast<CAST>(std::clamp<int>(IniSectionGetInt(IniSecSettings, _W(_STRG(VARNAME)), Defaults.VARNAME), MIN, MAX))
 
 // encoding: internal<->external mapping
 #define GET_ENC_VALUE_FROM_INISECTION(VARNAME, DEFAULT, MIN, MAX)    \
   Defaults.VARNAME = (cpi_enc_t)DEFAULT;                             \
   int const defEncMap = Encoding_MapIniSetting(false, (int)DEFAULT); \
-  int const setEncNoMap = clampi(IniSectionGetInt(IniSecSettings, _W(_STRG(VARNAME)), defEncMap), (int)MIN, (int)MAX); \
+  int const setEncNoMap = std::clamp<int>(IniSectionGetInt(IniSecSettings, _W(_STRG(VARNAME)), defEncMap), (int)MIN, (int)MAX); \
   Settings.VARNAME = (cpi_enc_t)Encoding_MapIniSetting(true, setEncNoMap)
 
 
@@ -1770,7 +1770,7 @@ void LoadSettings()
     constexpr const WCHAR* const dmhlctrst = L"DarkModeHiglightContrast";
     int const deprecatedDmHlC = IniSectionGetInt(IniSecSettings2, dmhlctrst, 0);
     if (deprecatedDmHlC != 0) {
-        Settings.DarkModeHiglightContrast = clampi(deprecatedDmHlC, 0, 6000);
+        Settings.DarkModeHiglightContrast = std::clamp<int>(deprecatedDmHlC, 0, 6000);
         IniSectionDelete(IniSecSettings2, dmhlctrst, true);
         bDirtyFlag = true;
     }
@@ -1854,7 +1854,7 @@ void LoadSettings()
 
     Defaults.WordWrapSymbols = 2;
     int const iWS = IniSectionGetInt(IniSecSettings, L"WordWrapSymbols", Defaults.WordWrapSymbols);
-    Settings.WordWrapSymbols = clampi(iWS % 10, 0, 2) + clampi((iWS % 100 - iWS % 10) / 10, 0, 2) * 10;
+    Settings.WordWrapSymbols = std::clamp<int>(iWS % 10, 0, 2) + std::clamp<int>((iWS % 100 - iWS % 10) / 10, 0, 2) * 10;
 
     GET_BOOL_VALUE_FROM_INISECTION(ShowWordWrapSymbols, true);
     GET_BOOL_VALUE_FROM_INISECTION(MatchBraces, true);
@@ -1918,7 +1918,7 @@ void LoadSettings()
     constexpr const WCHAR* const arcl_s2 = L"AnalyzeReliableConfidenceLevel";
     int const deprecatedARCL = IniSectionGetInt(IniSecSettings2, arcl_s2, -1);
     if (deprecatedARCL >= 0) {
-        Settings.AnalyzeReliableConfidenceLevel = clampi(deprecatedARCL, 0, 100);
+        Settings.AnalyzeReliableConfidenceLevel = std::clamp<int>(deprecatedARCL, 0, 100);
         IniSectionDelete(IniSecSettings2, arcl_s2, true);
         bDirtyFlag = true;
     }
@@ -1936,22 +1936,22 @@ void LoadSettings()
     int const prtFontSize = 10;
     int const zoomScale = MulDiv(baseZoom, prtFontSize, f2int(GLOBAL_INITIAL_FONTSIZE));
     Defaults.PrintZoom = (Globals.iCfgVersionRead < CFG_VER_0001) ? (zoomScale / 10) : zoomScale;
-    int iPrintZoom = clampi(IniSectionGetInt(IniSecSettings, L"PrintZoom", Defaults.PrintZoom), 0, NP3_MAX_ZOOM_PERCENT);
+    int iPrintZoom = std::clamp<int>(IniSectionGetInt(IniSecSettings, L"PrintZoom", Defaults.PrintZoom), 0, NP3_MAX_ZOOM_PERCENT);
     if (Globals.iCfgVersionRead < CFG_VER_0001) {
         iPrintZoom = 100 + (iPrintZoom - 10) * 10;
     }
-    Settings.PrintZoom = clampi(iPrintZoom, NP3_MIN_ZOOM_PERCENT, NP3_MAX_ZOOM_PERCENT);
+    Settings.PrintZoom = std::clamp<int>(iPrintZoom, NP3_MIN_ZOOM_PERCENT, NP3_MAX_ZOOM_PERCENT);
 
     GetLocaleInfoEx(LOCALE_NAME_USER_DEFAULT, LOCALE_IMEASURE, tchKeyName, COUNTOF(tchKeyName));
     LONG const _margin = (tchKeyName[0] == L'0') ? 2000L : 1000L; // Metric system. L'1' is US System
     Defaults.PrintMargin.left = _margin;
-    Settings.PrintMargin.left = clampi(IniSectionGetInt(IniSecSettings, L"PrintMarginLeft", Defaults.PrintMargin.left), 0, 40000);
+    Settings.PrintMargin.left = std::clamp<int>(IniSectionGetInt(IniSecSettings, L"PrintMarginLeft", Defaults.PrintMargin.left), 0, 40000);
     Defaults.PrintMargin.top = _margin;
-    Settings.PrintMargin.top = clampi(IniSectionGetInt(IniSecSettings, L"PrintMarginTop", Defaults.PrintMargin.top), 0, 40000);
+    Settings.PrintMargin.top = std::clamp<int>(IniSectionGetInt(IniSecSettings, L"PrintMarginTop", Defaults.PrintMargin.top), 0, 40000);
     Defaults.PrintMargin.right = _margin;
-    Settings.PrintMargin.right = clampi(IniSectionGetInt(IniSecSettings, L"PrintMarginRight", Defaults.PrintMargin.right), 0, 40000);
+    Settings.PrintMargin.right = std::clamp<int>(IniSectionGetInt(IniSecSettings, L"PrintMarginRight", Defaults.PrintMargin.right), 0, 40000);
     Defaults.PrintMargin.bottom = _margin;
-    Settings.PrintMargin.bottom = clampi(IniSectionGetInt(IniSecSettings, L"PrintMarginBottom", Defaults.PrintMargin.bottom), 0, 40000);
+    Settings.PrintMargin.bottom = std::clamp<int>(IniSectionGetInt(IniSecSettings, L"PrintMarginBottom", Defaults.PrintMargin.bottom), 0, 40000);
 
     if (Globals.iCfgVersionRead < CFG_VER_0005) {
         constexpr const WCHAR* const fwm = L"FileWatchingMode";
@@ -1989,7 +1989,7 @@ void LoadSettings()
     GET_BOOL_VALUE_FROM_INISECTION(ReplaceByClipboardTag, true);
     GET_BOOL_VALUE_FROM_INISECTION(ResolveToUNCPaths, false);
 
-    ///~Settings2.IMEInteraction = clampi(IniSectionGetInt(IniSecSettings, L"IMEInteraction", Settings2.IMEInteraction), SC_IME_WINDOWED, SC_IME_INLINE);
+    ///~Settings2.IMEInteraction = std::clamp<int>(IniSectionGetInt(IniSecSettings, L"IMEInteraction", Settings2.IMEInteraction), SC_IME_WINDOWED, SC_IME_INLINE);
 
     // see TBBUTTON  s_tbbMainWnd[] for initial/reset set of buttons
     StringCchCopy(Defaults.ToolbarButtons, COUNTOF(Defaults.ToolbarButtons), (Globals.iCfgVersionRead < CFG_VER_0002) ? TBBUTTON_DEFAULT_IDS_OLD : TBBUTTON_DEFAULT_IDS);
@@ -2072,7 +2072,7 @@ void LoadSettings()
 
     Defaults.ToolBarTheme = -1;
     Settings.ToolBarTheme = IniSectionGetInt(IniSecWindow, tchHighDpiToolBar, Defaults.ToolBarTheme);
-    Settings.ToolBarTheme = clampi(Settings.ToolBarTheme, -1, !g_tchToolbarBitmap.empty() ? 2 : 1);
+    Settings.ToolBarTheme = ClampAnyBounds<int>(Settings.ToolBarTheme, -1, !g_tchToolbarBitmap.empty() ? 2 : 1);
 
     StringCchPrintf(tchHighDpiToolBar, COUNTOF(tchHighDpiToolBar), L"%ix%i DpiScaleToolBar", ResX, ResY);
     Defaults.DpiScaleToolBar = false;
@@ -2110,7 +2110,7 @@ void LoadSettings()
         if (Globals.iCfgVersionRead < CFG_VER_0001) {
             winInfo.zoom = (winInfo.zoom + 10) * 10;
         }
-        winInfo.zoom = clampi(winInfo.zoom, NP3_MIN_ZOOM_PERCENT, NP3_MAX_ZOOM_PERCENT);
+        winInfo.zoom = std::clamp<int>(winInfo.zoom, NP3_MIN_ZOOM_PERCENT, NP3_MAX_ZOOM_PERCENT);
         winInfo.dpi = IniSectionGetInt(IniSecWindow, tchDPI, USER_DEFAULT_SCREEN_DPI);
 
         int const offset = Settings2.LaunchInstanceWndPosOffset;
@@ -2131,10 +2131,10 @@ void LoadSettings()
 
     // ---  override by resolution specific settings  ---
     StringCchPrintf(tchKeyName, COUNTOF(tchKeyName), L"%ix%i RenderingTechnology", ResX, ResY);
-    Settings.RenderingTechnology = clampi(IniSectionGetInt(IniSecWindow, tchKeyName, Settings.RenderingTechnology), 0, 3);
+    Settings.RenderingTechnology = std::clamp<int>(IniSectionGetInt(IniSecWindow, tchKeyName, Settings.RenderingTechnology), 0, 3);
 
     StringCchPrintf(tchKeyName, COUNTOF(tchKeyName), L"%ix%i SciFontQuality", ResX, ResY);
-    Settings2.SciFontQuality = clampi(IniSectionGetInt(IniSecWindow, tchKeyName, Settings2.SciFontQuality), SC_EFF_QUALITY_DEFAULT, SC_EFF_QUALITY_LCD_OPTIMIZED);
+    Settings2.SciFontQuality = std::clamp<int>(IniSectionGetInt(IniSecWindow, tchKeyName, Settings2.SciFontQuality), SC_EFF_QUALITY_DEFAULT, SC_EFF_QUALITY_LCD_OPTIMIZED);
 
     // ------------------------------------------------------------------------
 
@@ -2747,7 +2747,7 @@ LPMRULIST MRU_Create(LPCWSTR pszRegKey, int iFlags, int iSize)
     if (pmru) {
         pmru->szRegKey = pszRegKey;
         pmru->iFlags = iFlags;
-        pmru->iSize = min_i(iSize, MRU_MAXITEMS);
+        pmru->iSize = std::min<int>(iSize, MRU_MAXITEMS);
     }
     return(pmru);
 }
@@ -2784,7 +2784,7 @@ bool MRU_Add(LPMRULIST pmru, LPCWSTR pszNew, cpi_enc_t iEnc, DocPos iPos, DocPos
                 break;
             }
         }
-        i = min_i(i, pmru->iSize - 1);
+        i = std::min<int>(i, pmru->iSize - 1);
         // The arguments may alias the entry being replaced.
         std::wstring item(pszNew);
         std::wstring bookMarks(pszBookMarks ? pszBookMarks : L"");
@@ -2855,7 +2855,7 @@ static bool _MRU_StorePath(LPMRULIST pmru, int i, LPCWSTR text, bool bRelativePa
     }
     // The incoming bookmarks may alias the entry being replaced.
     std::wstring bookMarks(pszBookMarks ? pszBookMarks : L"");
-    i = min_i(i, pmru->iSize - 1);
+    i = std::min<int>(i, pmru->iSize - 1);
 
     for (; i > 0; --i) {
         pmru->items[i] = std::move(pmru->items[i - 1]);

@@ -259,7 +259,7 @@ static void  _MQ_AppendCmd(CmdMessageQueue_t* const pMsgQCmd, int cycles)
 {
     if (!pMsgQCmd) { return; }
 
-    cycles = clampi(cycles, 0, _MQ_ms2cycl(60000));
+    cycles = std::clamp<int>(cycles, 0, _MQ_ms2cycl(60000));
 
     auto const pmqc = std::ranges::find_if(MessageQueue,
                                            [pMsgQCmd](const CmdMessageQueue_t& mqc) { return _MQ_IsSameCmd(mqc, *pMsgQCmd); });
@@ -555,7 +555,7 @@ static LPCWSTR _EditGetFindStrg(HWND hwnd, const LPEDITFINDREPLACE lpefr, bool b
     s_currentFindPattern = find;
 
     if (lpefr->bWildcardSearch) {
-        size_t const capacity = max_s((find.size() * 2) + 2, static_cast<size_t>(FNDRPL_BUFFER)) + 1;
+        size_t const capacity = std::max<size_t>((find.size() * 2) + 2, static_cast<size_t>(FNDRPL_BUFFER)) + 1;
         find.resize(capacity, L'\0');
         if (!_EscapeWildcards(find.data(), find.size(), lpefr)) {
             DiagLog(L"Find pattern preparation failed: wildcard transformation\n");
@@ -593,7 +593,7 @@ static char* _GetReplaceString(HWND hwnd, CLPCEDITFINDREPLACE lpefr, int* iRepla
         if (bytes <= 0) {
             return nullptr;
         }
-        int const cch = max_i(bytes, 256);
+        int const cch = std::max<int>(bytes, 256);
         pszReplace = static_cast<char*>(AllocMem(cch, HEAP_ZERO_MEMORY));
         if (pszReplace) {
             if (!WideCharToMultiByte(CP_UTF8, 0, lpefr->chReplaceTemplate.c_str(), -1, pszReplace, cch, nullptr, nullptr)) {
@@ -869,8 +869,8 @@ static void _RestoreFindReplaceDlgPosition(HWND hwnd, const RECT* pPreviousRect)
         if (!GetWindowRect(hwnd, &rc)) {
             return;
         }
-        LONG const x = max_l(mi.rcWork.left, min_l(pPreviousRect->left, mi.rcWork.right - (rc.right - rc.left)));
-        LONG const y = max_l(mi.rcWork.top, min_l(pPreviousRect->top, mi.rcWork.bottom - (rc.bottom - rc.top)));
+        LONG const x = std::max<long>(mi.rcWork.left, std::min<long>(pPreviousRect->left, mi.rcWork.right - (rc.right - rc.left)));
+        LONG const y = std::max<long>(mi.rcWork.top, std::min<long>(pPreviousRect->top, mi.rcWork.bottom - (rc.bottom - rc.top)));
         if (rc.left == x && rc.top == y) {
             break;
         }
@@ -2042,7 +2042,7 @@ bool EditFindNext(HWND hwnd, const LPEDITFINDREPLACE lpefr, bool bExtendSelectio
             Globals.iSelectionMarkNumber = 0;
             DocPos const _start = start;
             //DocPos const _end = end;
-            end = min_p(start, iDocEndPos);
+            end = std::min<DocPos>(start, iDocEndPos);
             start = 0LL;
             iPos = _FindInTarget(wchFind, sFlags, &start, &end, false, FRMOD_WRAPED);
 
@@ -2072,7 +2072,7 @@ bool EditFindNext(HWND hwnd, const LPEDITFINDREPLACE lpefr, bool bExtendSelectio
     if (bExtendSelection) {
         DocPos const iSelPos = SciCall_GetCurrentPos();
         DocPos const iSelAnchor = SciCall_GetAnchor();
-        EditSetSelectionEx(min_p(iSelAnchor, iSelPos), end, -1, -1);
+        EditSetSelectionEx(std::min<DocPos>(iSelAnchor, iSelPos), end, -1, -1);
     } else {
         EditSetSelectionEx(iPos, end, -1, -1);
     }
@@ -2143,7 +2143,7 @@ bool EditFindPrev(HWND hwnd, LPEDITFINDREPLACE lpefr, bool bExtendSelection, boo
             Globals.iSelectionMarkNumber = Globals.iMarkOccurrencesCount + 1;
             DocPos const _start = start;
             //DocPos const _end = end;
-            end = max_p(start, 0LL);
+            end = std::max<DocPos>(start, 0LL);
             start = iDocEndPos;
             iPos = _FindInTarget(wchFind, sFlags, &start, &end, false, FRMOD_WRAPED);
 
@@ -2173,7 +2173,7 @@ bool EditFindPrev(HWND hwnd, LPEDITFINDREPLACE lpefr, bool bExtendSelection, boo
     if (bExtendSelection) {
         DocPos const iSelPos = SciCall_GetCurrentPos();
         DocPos const iSelAnchor = SciCall_GetAnchor();
-        EditSetSelectionEx(max_p(iSelPos, iSelAnchor), iPos, -1, -1);
+        EditSetSelectionEx(std::max<DocPos>(iSelPos, iSelAnchor), iPos, -1, -1);
     } else {
         EditSetSelectionEx(end, iPos, -1, -1);
     }
@@ -2229,7 +2229,7 @@ void EditMarkAllOccurrences(HWND hwnd, bool bForceClear)
 
         // get visible lines for update
         DocLn const iStartLine = SciCall_DocLineFromVisible(SciCall_GetFirstVisibleLine());
-        DocLn const iEndLine = min_ln((iStartLine + SciCall_LinesOnScreen()), Sci_GetLastDocLineNumber());
+        DocLn const iEndLine = std::min<DocLn>((iStartLine + SciCall_LinesOnScreen()), Sci_GetLastDocLineNumber());
         DocPos const iPosStart = SciCall_PositionFromLine(iStartLine);
         DocPos const iPosEnd = SciCall_GetLineEndPosition(iEndLine);
 
@@ -2618,8 +2618,8 @@ static void EditMarkAll(LPCWSTR wchFind, int sFlags, DocPos rangeStart, DocPos r
         DocPos const iSelEnd = SciCall_GetSelectionEnd();
 
         DocPos const iTextEnd = Sci_GetDocEndPosition();
-        rangeStart = max_p(0, rangeStart);
-        rangeEnd = min_p(rangeEnd, iTextEnd);
+        rangeStart = std::max<DocPos>(0, rangeStart);
+        rangeEnd = std::min<DocPos>(rangeEnd, iTextEnd);
 
         DocPos start = rangeStart;
         DocPos end = rangeEnd;
@@ -2646,7 +2646,7 @@ static void EditMarkAll(LPCWSTR wchFind, int sFlags, DocPos rangeStart, DocPos r
             }
             ++count;
             if (!found && ((iSelStart <= end) && (start <= iSelEnd))) {
-                // intersect = (max_p(iSelStart, start) < min_p(iSelEnd, end))
+                // intersect = (std::max<DocPos>(iSelStart, start) < std::min<DocPos>(iSelEnd, end))
                 found = count;
             }
             start = end;

@@ -388,7 +388,7 @@ static DWORD _WriteRecoveryCopy(LPWSTR path) noexcept
     DWORD error = ERROR_SUCCESS;
     DocPos written = 0;
     while (written < length && error == ERROR_SUCCESS) {
-        auto const chunk = static_cast<DWORD>(min_p(length - written, static_cast<DocPos>(0x40000000)));
+        auto const chunk = static_cast<DWORD>(std::min<DocPos>(length - written, static_cast<DocPos>(0x40000000)));
         DWORD done = 0;
         if (!WriteFile(file, text + written, chunk, &done, nullptr)) {
             error = GetLastError();
@@ -524,7 +524,7 @@ static void _MQ_AppendCmd(CmdMessageQueue_t* const pMsgQCmd, LONG64 cycles)
 {
     if (!pMsgQCmd) { return; }
 
-    cycles = clampll(cycles, 0, _MQ_ms2cycl(60000));
+    cycles = std::clamp<long long>(cycles, 0, _MQ_ms2cycl(60000));
 
     auto const pmqc = std::ranges::find_if(MessageQueue,
                                            [pMsgQCmd](const CmdMessageQueue_t& mqc) { return _MQ_IsSameCmd(mqc, *pMsgQCmd); });
@@ -3065,7 +3065,7 @@ static void  _InitializeSciEditCtrl(HWND hwndEditCtrl)
     Settings.Bidirectional = SciCall_GetBidirectional();
 
     if (SciCall_SupportsFeature(SC_SUPPORTS_THREAD_SAFE_MEASURE_WIDTHS)) {
-        SciCall_SetLayoutThreads(max_dw(2, GetNumberOfProcessors())); // MultiThreading Layout (SCI v5.2.0)
+        SciCall_SetLayoutThreads(static_cast<int>(std::max<DWORD>(2, GetNumberOfProcessors()))); // MultiThreading Layout (SCI v5.2.0)
     }
     //~SciCall_SetPhasesDraw(SC_PHASES_TWO);   // (= default)
     SciCall_SetPhasesDraw(SC_PHASES_MULTIPLE);
@@ -6115,7 +6115,7 @@ static bool _HandleFileCommands(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lPar
         if (hasSelection && !isDir) {
             FileLoadFlags const fLoad = fLoadFlags & ~FLF_New;
             if (FileLoad(selected.c_str(), fLoad, 0, 0) && lineNum > 0) {
-                SciCall_PostMsg(SCI_GOTOLINE, static_cast<WPARAM>(clampi(lineNum - 1, 0, INT_MAX)), 0);
+                SciCall_PostMsg(SCI_GOTOLINE, static_cast<WPARAM>(std::clamp<int>(lineNum - 1, 0, INT_MAX)), 0);
             }
         }
         else if (hasSelection && isDir) {
@@ -6963,14 +6963,14 @@ void EditOpenFileFromSelection(HWND hwnd)
         if (bReuseWindow) {
             success = FileLoad(path.c_str(), fLoadFlags, 0, 0);
             if (success && lineNum > 0) {
-                int const ln = clampi(lineNum - 1, 0, INT_MAX);
+                int const ln = std::clamp<int>(lineNum - 1, 0, INT_MAX);
                 SciCall_PostMsg(SCI_GOTOLINE, static_cast<WPARAM>(ln), 0);
             }
         }
         else {
             WCHAR wchParams[64];
             StringCchPrintf(wchParams, COUNTOF(wchParams), L"%s /g %i",
-                            Flags.bSingleFileInstance ? L"/ns" : L"/n", clampi(lineNum, 0, INT_MAX));
+                            Flags.bSingleFileInstance ? L"/ns" : L"/n", std::clamp<int>(lineNum, 0, INT_MAX));
             success = LaunchNewInstance(Globals.hwndMain, wchParams, path.c_str());
         }
     }
@@ -7120,7 +7120,7 @@ static bool _HandleEditLineManipulation(HWND hwnd, UINT umsg, WPARAM wParam, LPA
     case IDM_EDIT_COLUMNWRAP: {
         UINT uWrpCol = Globals.iWrapCol;
         if (ColumnWrapDlg(hwnd, IDD_MUI_COLUMNWRAP, &uWrpCol)) {
-            Globals.iWrapCol = clampi(static_cast<int>(uWrpCol), SciCall_GetTabWidth(), LONG_LINES_MARKER_LIMIT);
+            Globals.iWrapCol = ClampAnyBounds<int>(static_cast<int>(uWrpCol), SciCall_GetTabWidth(), LONG_LINES_MARKER_LIMIT);
             EditWrapToColumnEx(Globals.hwndEdit, Globals.iWrapCol);
         }
     }
@@ -8879,7 +8879,7 @@ static bool _HandleCmdCommands(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lPara
               Settings.LongLinesLimit++;
             else
               Settings.LongLinesLimit--;
-            Globals.fvCurFile.iLongLinesLimit = clampi(Settings.LongLinesLimit, 0, LONG_LINES_MARKER_LIMIT);
+            Globals.fvCurFile.iLongLinesLimit = std::clamp<int>(Settings.LongLinesLimit, 0, LONG_LINES_MARKER_LIMIT);
             SciCall_SetEdgeColumn(Settings.LongLinesLimit);
             //Globals.fvCurFile.iLongLinesLimit = Settings.LongLinesLimit;
           }
@@ -9787,7 +9787,7 @@ bool HandleHotSpotURLClicked(const DocPos position, const HYPERLINK_OPS operatio
 
         DocPos const firstPos = SciCall_IndicatorStart(INDIC_NP3_HYPERLINK, position);
         DocPos const lastPos = SciCall_IndicatorEnd(INDIC_NP3_HYPERLINK, position);
-        DocPos const length = min_p(lastPos - firstPos, INTERNET_MAX_URL_LENGTH);
+        DocPos const length = std::min<DocPos>(lastPos - firstPos, INTERNET_MAX_URL_LENGTH);
 
         if (length < 4) {
             return false;
@@ -9831,7 +9831,7 @@ bool HandleHotSpotURLClicked(const DocPos position, const HYPERLINK_OPS operatio
             // Use Col-aware splitter so (N), :N:M, ,N suffixes are all stripped
             // — bare-path indicators include these forms.
             SplitFilePathLineColNum(szTextW, &lineNum, nullptr);
-            lineNum = clampi(lineNum, 0, INT_MAX);
+            lineNum = std::clamp<int>(lineNum, 0, INT_MAX);
 
             // A bare Windows path that didn't go through PathCreateFromUrlW.
             // Detected by the file-ref indicator regex (HYPLNK_REGEX_FILEREF).
@@ -9901,7 +9901,7 @@ bool HandleHotSpotURLClicked(const DocPos position, const HYPERLINK_OPS operatio
                     }
                 }
                 if (bReuseWindow && success && (lineNum >= 0)) {
-                    lineNum = clampi(lineNum - 1, 0, INT_MAX);
+                    lineNum = std::clamp<int>(lineNum - 1, 0, INT_MAX);
                     //~SciCall_GotoLine((DocLn)lineNum);
                     SciCall_PostMsg(SCI_GOTOLINE, static_cast<WPARAM>(lineNum), 0);
                 }
@@ -10161,7 +10161,7 @@ static void _HandleAutoCloseTags()
     DocLn const  vis1stLine = SciCall_GetFirstVisibleLine();
     DocPos const iCurPos = SciCall_GetCurrentPos();
     DocPos const iHelper = iCurPos - maxSearchBackward;
-    DocPos const iStartPos = max_p(0, iHelper);
+    DocPos const iStartPos = std::max<DocPos>(0, iHelper);
     DocPos const iSize = iCurPos - iStartPos;
 
     if (iSize >= 3) {
@@ -10485,7 +10485,7 @@ inline static LRESULT _MsgNotifyLean(const SCNotification* const scn, bool* bMod
             LONG64 const timeout = Settings2.UndoTransactionTimeout;
             if (timeout != 0LL) {
                 if (!bInUndoRedoStep) {
-                    _DelaySplitUndoTransaction(max_ll(_MQ_IMMEDIATE, timeout));
+                    _DelaySplitUndoTransaction(std::max<long long>(_MQ_IMMEDIATE, timeout));
                 }
             }
         }
@@ -10650,7 +10650,7 @@ static LRESULT _MsgNotifyFromEdit(HWND hwnd, const SCNotification* const scn)
                 // visible-hotspot refresh when that change lies entirely below
                 // the visible viewport (it cannot affect on-screen indicators).
                 DocPos const chgPos = scn->position;
-                DocLn const iLastVisLn = min_ln(SciCall_DocLineFromVisible(SciCall_GetFirstVisibleLine()) + SciCall_LinesOnScreen(), Sci_GetLastDocLineNumber());
+                DocLn const iLastVisLn = std::min<DocLn>(SciCall_DocLineFromVisible(SciCall_GetFirstVisibleLine()) + SciCall_LinesOnScreen(), Sci_GetLastDocLineNumber());
                 DocPos const iLastVisPos = SciCall_GetLineEndPosition(iLastVisLn);
                 if ((chgPos < 0) || (chgPos <= iLastVisPos)) {
                     _DelayUpdateVisibleIndicators(_MQ_FAST);
@@ -11388,7 +11388,7 @@ static void ParseCmdLnOption(LPWSTR lp1, LPWSTR lp2, const size_t len)
                     }
                     wi.max = !!iMaximize;
                     if (itok == 7) { // optional zoom (File > New Window)
-                        wi.zoom = clampi(iZoom, NP3_MIN_ZOOM_PERCENT, NP3_MAX_ZOOM_PERCENT);
+                        wi.zoom = std::clamp<int>(iZoom, NP3_MIN_ZOOM_PERCENT, NP3_MAX_ZOOM_PERCENT);
                     }
                     g_IniWinInfo = wi; // set window placement
                 }
@@ -13871,7 +13871,7 @@ bool RelaunchMultiInst()
         std::wstring sourceCommand(GetCommandLine());
         size_t maxFileLength = 0;
         for (int i = 0; i < s_cFileList; i++) {
-            maxFileLength = max_s(maxFileLength, s_fileList[i].size());
+            maxFileLength = std::max<size_t>(maxFileLength, s_fileList[i].size());
         }
         constexpr size_t positionCapacity = 80;
         constexpr size_t extraCapacity = positionCapacity + COUNTOF(L" /n - ") + 1;
@@ -14122,7 +14122,7 @@ static int ZoomPercentToSciLevel(int percent)
 
 void NP3_ApplyZoom(int percent)
 {
-    percent = clampi(percent, NP3_MIN_ZOOM_PERCENT, NP3_MAX_ZOOM_PERCENT);
+    percent = std::clamp<int>(percent, NP3_MIN_ZOOM_PERCENT, NP3_MAX_ZOOM_PERCENT);
     Globals.iZoomPercent = percent;
     SciCall_SetZoom(ZoomPercentToSciLevel(percent));
 }
@@ -14138,7 +14138,7 @@ void NP3_ZoomIn()
     } else {
         percent += 50;
     }
-    percent = min_i(percent, NP3_MAX_ZOOM_PERCENT);
+    percent = std::min<int>(percent, NP3_MAX_ZOOM_PERCENT);
     int newLevel = ZoomPercentToSciLevel(percent);
     if (newLevel <= curLevel) {
         newLevel = curLevel + 1;
@@ -14152,7 +14152,7 @@ void NP3_ZoomOut()
     int const curLevel = SciCall_GetZoom();
     int percent = Globals.iZoomPercent;
     percent -= 10;
-    percent = max_i(percent, NP3_MIN_ZOOM_PERCENT);
+    percent = std::max<int>(percent, NP3_MIN_ZOOM_PERCENT);
     int newLevel = ZoomPercentToSciLevel(percent);
     if (newLevel >= curLevel) {
         newLevel = curLevel - 1;
@@ -14241,8 +14241,8 @@ static void _PositionZoomCallTip(const RECT* rcViewport, const POINT* mouse)
     LONG const width = rcTip.right - rcTip.left;
     LONG const height = rcTip.bottom - rcTip.top;
     int const gap = ScaleIntToDPI(Globals.hwndEdit, 4);
-    LONG x = max_l(rcViewport->left, rcViewport->right - width - gap);
-    LONG y = min_l(rcViewport->top + gap, max_l(rcViewport->top, rcViewport->bottom - height));
+    LONG x = std::max<long>(rcViewport->left, rcViewport->right - width - gap);
+    LONG y = std::min<long>(rcViewport->top + gap, std::max<long>(rcViewport->top, rcViewport->bottom - height));
     RECT rcPosition = { x, y, x + width, y + height };
     if (mouse) {
         SetRect(&rcPosition, mouse->x, mouse->y, mouse->x + 1, mouse->y + 1);
@@ -14262,12 +14262,12 @@ static void _PositionZoomCallTip(const RECT* rcViewport, const POINT* mouse)
         if (y + height > bounds.bottom) {
             y = mouse->y - height - gap;
         }
-        x = max_l(bounds.left, min_l(x, bounds.right - width));
-        y = max_l(bounds.top, min_l(y, bounds.bottom - height));
+        x = std::max<long>(bounds.left, std::min<long>(x, bounds.right - width));
+        y = std::max<long>(bounds.top, std::min<long>(y, bounds.bottom - height));
     }
     if (hasMonitor) {
-        x = max_l(mi.rcWork.left, min_l(x, mi.rcWork.right - width));
-        y = max_l(mi.rcWork.top, min_l(y, mi.rcWork.bottom - height));
+        x = std::max<long>(mi.rcWork.left, std::min<long>(x, mi.rcWork.right - width));
+        y = std::max<long>(mi.rcWork.top, std::min<long>(y, mi.rcWork.bottom - height));
     }
     SetWindowPos(hwnd, nullptr, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
 }
@@ -14383,7 +14383,7 @@ void CALLBACK PasteBoardTimerProc(HWND hwnd, UINT uMsg, UINT_PTR idEvent, DWORD 
 
     if (!s_flagPasteBoard) { return; }
 
-    int const debounceMs = max_i(0, Settings2.PasteBoardDebounceMs);
+    int const debounceMs = std::max<int>(0, Settings2.PasteBoardDebounceMs);
     if ((s_iLastCopyTime > 0) && ((GetTicks_ms() - s_iLastCopyTime) > static_cast<LONG64>(debounceMs))) {
 
         // Skip if clipboard hasn't changed since last paste (sequence number check)

@@ -6,11 +6,11 @@
 #include <stdlib.h>
 #include <shlwapi.h>
 #include <wchar.h>
+#include <algorithm>
 #include <string>
 #include <vector>
 
 #define COUNTOF(ar) ARRAYSIZE(ar)
-static __forceinline DocLn max_ln(DocLn x, DocLn y) { return x < y ? y : x; }
 static __forceinline bool StrIsEmptyW(LPCWSTR s) { return !s || *s == L'\0'; }
 #define StrIsNotEmpty(s) (!StrIsEmptyW(s))
 // src\Helpers.h's comparison with a fixed locale in place of the selected Notepad3 language

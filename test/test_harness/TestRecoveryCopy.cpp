@@ -1,5 +1,6 @@
 #include <windows.h>
 #include <strsafe.h>
+#include <algorithm>
 #include <cstdio>
 #include <cwchar>
 #include <string>
@@ -8,7 +9,6 @@ typedef ptrdiff_t DocPos;
 #define FATAL_RECOVERY_PATH_CCH MAX_PATH
 #define COUNTOF(a) (sizeof(a) / sizeof((a)[0]))
 constexpr int SC_STATUS_OK = 0;
-static DocPos min_p(DocPos x, DocPos y) { return x < y ? x : y; }
 
 static struct { std::wstring CurrentFile; } Paths;
 static std::string documentText;

@@ -190,10 +190,10 @@ bool EditPrint(HWND hwnd,LPCWSTR pszDocTitle,LPCWSTR pszPageFormat)
         }
 
         // Don't reduce margins below the minimum printable area
-        rectMargins.left  = max_l(rectPhysMargins.left, rectSetup.left);
-        rectMargins.top  = max_l(rectPhysMargins.top, rectSetup.top);
-        rectMargins.right  = max_l(rectPhysMargins.right, rectSetup.right);
-        rectMargins.bottom  = max_l(rectPhysMargins.bottom, rectSetup.bottom);
+        rectMargins.left  = std::max<long>(rectPhysMargins.left, rectSetup.left);
+        rectMargins.top  = std::max<long>(rectPhysMargins.top, rectSetup.top);
+        rectMargins.right  = std::max<long>(rectPhysMargins.right, rectSetup.right);
+        rectMargins.bottom  = std::max<long>(rectPhysMargins.bottom, rectSetup.bottom);
     } else {
         rectMargins.left  = rectPhysMargins.left;
         rectMargins.top  = rectPhysMargins.top;

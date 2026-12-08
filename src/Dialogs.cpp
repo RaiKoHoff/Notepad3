@@ -218,7 +218,7 @@ static INT_PTR CALLBACK _InfoBoxLngDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, 
             SystemParametersInfo(SPI_GETWORKAREA, 0, &rcWork, 0);
             int const maxDlgWidth  = MulDiv(rcWork.right - rcWork.left, 70, 100);
             int const maxDlgHeight = MulDiv(rcWork.bottom - rcWork.top, 70, 100);
-            int const maxTextWidth = origTextWidth + max_i(0, maxDlgWidth - origDlgWidth);
+            int const maxTextWidth = origTextWidth + std::max<int>(0, maxDlgWidth - origDlgWidth);
 
             HDC hdc = GetDC(hWndText);
             auto hFont = reinterpret_cast<HFONT>(SendMessage(hWndText, WM_GETFONT, 0, 0));
@@ -255,7 +255,7 @@ static INT_PTR CALLBACK _InfoBoxLngDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, 
 
             // Grow width in steps until aspect ≈ 3:1 or limits hit. naturalWidth caps growth:
             // there's no benefit going wider than the widest unbroken authored line.
-            int const growStep = max_i(origTextWidth / 4, lineHeight * 2);
+            int const growStep = std::max<int>(origTextWidth / 4, lineHeight * 2);
             while (targetWidth < maxTextWidth && targetWidth < naturalWidth &&
                    (targetHeight * 3) > targetWidth) {
                 int newWidth = targetWidth + growStep;
@@ -329,7 +329,7 @@ static INT_PTR CALLBACK _InfoBoxLngDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, 
             int netExtra = extraGap - vReclaim;
             if (origDlgHeight + deltaY + netExtra > maxDlgHeight) {
                 int overflow = (origDlgHeight + deltaY + netExtra) - maxDlgHeight;
-                int const gapShrink = min_i(overflow, extraGap);
+                int const gapShrink = std::min<int>(overflow, extraGap);
                 extraGap -= gapShrink;
                 overflow -= gapShrink;
                 if (overflow > 0) {
@@ -3290,7 +3290,7 @@ CASE_WM_CTLCOLOR_SET:
             BOOL       bTranslated = FALSE;
             UINT const fChkIntv = GetDlgItemInt(hwnd, IDC_FILE_CHECK_INTERVAL, &bTranslated, FALSE);
             if (bTranslated) {
-                LONG64 const clampedFCIValue = clampll(static_cast<LONG64>(fChkIntv), 0, MAX_FC_POLL_INTERVAL);
+                LONG64 const clampedFCIValue = std::clamp<long long>(static_cast<LONG64>(fChkIntv), 0, MAX_FC_POLL_INTERVAL);
                 if (clampedFCIValue != fChkIntv) {
                     SetDlgItemInt(hwnd, IDC_FILE_CHECK_INTERVAL, static_cast<UINT>(clampedFCIValue), FALSE);
                 }
@@ -3332,7 +3332,7 @@ CASE_WM_CTLCOLOR_SET:
                 BOOL       bTranslated = FALSE;
                 UINT const fChkIntv = GetDlgItemInt(hwnd, IDC_FILE_CHECK_INTERVAL, &bTranslated, FALSE);
                 if (bTranslated) {
-                    LONG64 const newFCIValue = clampll(static_cast<LONG64>(fChkIntv), MIN_FC_POLL_INTERVAL, MAX_FC_POLL_INTERVAL);
+                    LONG64 const newFCIValue = std::clamp<long long>(static_cast<LONG64>(fChkIntv), MIN_FC_POLL_INTERVAL, MAX_FC_POLL_INTERVAL);
                     if (newFCIValue != Settings2.FileCheckInterval) {
                         FileWatching.FileCheckInterval = Settings2.FileCheckInterval = newFCIValue;
                         if (Globals.bCanSaveIniFile) {
@@ -4162,7 +4162,7 @@ CASE_WM_CTLCOLOR_SET:
                     Settings.NoEncodingTags = !IsButtonChecked(hwnd, IDC_ENCODINGFROMFILEVARS);
                     Settings.SkipUnicodeDetection = !IsButtonChecked(hwnd, IDC_NOUNICODEDETECTION);
                     Settings.SkipANSICodePageDetection = !IsButtonChecked(hwnd, IDC_NOANSICPDETECTION);
-                    Settings.AnalyzeReliableConfidenceLevel = clampi(static_cast<int>(SendDlgItemMessage(hwnd, IDC_ANSI_CONFIDENCE_SPIN, UDM_GETPOS32, 0, 0)), 0, 100);
+                    Settings.AnalyzeReliableConfidenceLevel = std::clamp<int>(static_cast<int>(SendDlgItemMessage(hwnd, IDC_ANSI_CONFIDENCE_SPIN, UDM_GETPOS32, 0, 0)), 0, 100);
                     EndDialog(hwnd, IDOK);
                 }
             } else {
@@ -4924,7 +4924,7 @@ static INT_PTR CALLBACK AutoSaveBackupSettingsDlgProc(HWND hwnd, UINT umsg, WPAR
                 GetDlgItemText(hwnd, IDC_AUTOSAVE_INTERVAL, wch, COUNTOF(wch));
                 StrToFloatEx(wch, &interval);
             }
-            Settings.AutoSaveInterval = clampi(f2int(interval * 1000.0f), 2000, USER_TIMER_MAXIMUM);
+            Settings.AutoSaveInterval = std::clamp<int>(f2int(interval * 1000.0f), 2000, USER_TIMER_MAXIMUM);
             EndDialog(hwnd, IDOK);
         } break;
 
@@ -6180,8 +6180,8 @@ POINT GetCenterOfDlgInParent(const RECT* const rcDlg, const HWND hParent)
     int const y = rcParent.top + (((rcParent.bottom - rcParent.top) - (rcDlg->bottom - rcDlg->top)) >> 1);
 
     POINT ptRet = { 0, 0 };
-    ptRet.x = clampi(x, xMin, xMax);
-    ptRet.y = clampi(y, yMin, yMax);
+    ptRet.x = ClampAnyBounds<int>(x, xMin, xMax);
+    ptRet.y = ClampAnyBounds<int>(y, yMin, yMax);
     return ptRet;
 }
 
@@ -6271,7 +6271,7 @@ void SetDlgPos(HWND hDlg, int xDlg, int yDlg)
     int const x = rcParent.left + MulDiv(xDlg, dpi, USER_DEFAULT_SCREEN_DPI);
     int const y = rcParent.top + MulDiv(yDlg, dpi, USER_DEFAULT_SCREEN_DPI);
 
-    SetWindowPos(hDlg, nullptr, clampi(x, xMin, xMax), clampi(y, yMin, yMax), 0, 0, SWP_NOZORDER | SWP_NOSIZE);
+    SetWindowPos(hDlg, nullptr, ClampAnyBounds<int>(x, xMin, xMax), ClampAnyBounds<int>(y, yMin, yMax), 0, 0, SWP_NOZORDER | SWP_NOSIZE);
 }
 
 
@@ -6359,8 +6359,8 @@ void ResizeDlg_InitEx(HWND hwnd, int cxFrame, int cyFrame, int nIdGrip, RSZ_DLG_
             break;
         }
 
-        cxFrame = max_i(cxFrame, pm->mmiPtMinX);
-        cyFrame = max_i(cyFrame, pm->mmiPtMinY);
+        cxFrame = std::max<int>(cxFrame, pm->mmiPtMinX);
+        cyFrame = std::max<int>(cyFrame, pm->mmiPtMinY);
 
         SetProp(hwnd, RESIZEDLG_PROP_KEY, reinterpret_cast<HANDLE>(pm));
 
@@ -6523,7 +6523,7 @@ int ResizeDlg_CalcDeltaY2(HWND hwnd, int dy, int cy, int nCtlId1, int nCtlId2)
     int const cyMin = hMinX - h1;
     int const cyMax = dy + h2 - hMinY;
     cy = dy - MulDiv(dy, 100 - cy, 100);
-    cy = clampi(cy, cyMin, cyMax);
+    cy = ClampAnyBounds<int>(cy, cyMin, cyMax);
     return cy;
 }
 
@@ -6746,7 +6746,7 @@ int Toolbar_GetButtons(HANDLE hwnd, int cmdBase, LPWSTR lpszButtons, int cchButt
     WCHAR tchItem[32] = { L'\0' };
 
     StringCchCopy(tchButtons, COUNTOF(tchButtons), L"");
-    int const cnt = min_i(50, static_cast<int>(SendMessage(static_cast<HWND>(hwnd), TB_BUTTONCOUNT, 0, 0)));
+    int const cnt = std::min<int>(50, static_cast<int>(SendMessage(static_cast<HWND>(hwnd), TB_BUTTONCOUNT, 0, 0)));
 
     for (int i = 0; i < cnt; i++) {
         TBBUTTON tbb = { 0 };
@@ -6807,8 +6807,8 @@ int Toolbar_SetButtons(HANDLE hwnd, int cmdBase, LPCWSTR lpszButtons, LPCTBBUTTO
 UINT GetCurrentPPI(HWND hwnd) {
     HDC const hDC = GetDC(hwnd);
     UINT ppi = 0;
-    //ppi.x = max_u(GetDeviceCaps(hDC, LOGPIXELSX), USER_DEFAULT_SCREEN_DPI);
-    ppi = max_u(GetDeviceCaps(hDC, LOGPIXELSY), USER_DEFAULT_SCREEN_DPI);
+    //ppi.x = std::max<unsigned int>(GetDeviceCaps(hDC, LOGPIXELSX), USER_DEFAULT_SCREEN_DPI);
+    ppi = std::max<unsigned int>(GetDeviceCaps(hDC, LOGPIXELSY), USER_DEFAULT_SCREEN_DPI);
     ReleaseDC(hwnd, hDC);
     return ppi;
 }

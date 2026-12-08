@@ -36,8 +36,8 @@ void Lexer_GetStreamCommentStrgs(LPWSTR beg_out, LPWSTR end_out, size_t maxlen)
         case SCLEX_HTML: {
             int const cStyleBeg = SciCall_GetStyleIndexAt(Sci_GetLineStartPosition(SciCall_GetSelectionStart()));
             int const cStyleEnd = SciCall_GetStyleIndexAt(SciCall_GetSelectionEnd());
-            if (((min_i(cStyleBeg, cStyleEnd) >= SCE_HPHP_DEFAULT) && (max_i(cStyleBeg, cStyleEnd) <= SCE_HPHP_OPERATOR)) ||
-                ((min_i(cStyleBeg, cStyleEnd) >= SCE_HJ_START) && (max_i(cStyleBeg, cStyleEnd) <= SCE_HJA_REGEX))) {
+            if (((std::min<int>(cStyleBeg, cStyleEnd) >= SCE_HPHP_DEFAULT) && (std::max<int>(cStyleBeg, cStyleEnd) <= SCE_HPHP_OPERATOR)) ||
+                ((std::min<int>(cStyleBeg, cStyleEnd) >= SCE_HJ_START) && (std::max<int>(cStyleBeg, cStyleEnd) <= SCE_HJA_REGEX))) {
                 SET_STREAMCOMMENT_STRG(L"/*", L"*/");
                 break;
             }
@@ -170,11 +170,11 @@ bool Lexer_GetLineCommentStrg(LPWSTR pre_out, size_t maxlen)
         case SCLEX_HTML: {
             int const cStyleBeg = SciCall_GetStyleIndexAt(Sci_GetLineStartPosition(SciCall_GetSelectionStart()));
             int const cStyleEnd = SciCall_GetStyleIndexAt(SciCall_GetSelectionEnd());
-            if (((min_i(cStyleBeg, cStyleEnd) >= SCE_HPHP_DEFAULT) && (max_i(cStyleBeg, cStyleEnd) <= SCE_HPHP_OPERATOR)) || (min_i(cStyleBeg, cStyleEnd) == SCE_HPHP_COMPLEX_VARIABLE) ||
-                ((min_i(cStyleBeg, cStyleEnd) >= SCE_HJ_START) && (max_i(cStyleBeg, cStyleEnd) <= SCE_HJA_REGEX)))
+            if (((std::min<int>(cStyleBeg, cStyleEnd) >= SCE_HPHP_DEFAULT) && (std::max<int>(cStyleBeg, cStyleEnd) <= SCE_HPHP_OPERATOR)) || (std::min<int>(cStyleBeg, cStyleEnd) == SCE_HPHP_COMPLEX_VARIABLE) ||
+                ((std::min<int>(cStyleBeg, cStyleEnd) >= SCE_HJ_START) && (std::max<int>(cStyleBeg, cStyleEnd) <= SCE_HJA_REGEX)))
                 SET_COMMENT_STRG(L"//", false);
-            if (((min_i(cStyleBeg, cStyleEnd) >= SCE_HP_START) && (max_i(cStyleBeg, cStyleEnd) <= SCE_HP_IDENTIFIER)) ||
-                ((min_i(cStyleBeg, cStyleEnd) >= SCE_HPA_START) && (max_i(cStyleBeg, cStyleEnd) <= SCE_HPA_IDENTIFIER))) {
+            if (((std::min<int>(cStyleBeg, cStyleEnd) >= SCE_HP_START) && (std::max<int>(cStyleBeg, cStyleEnd) <= SCE_HP_IDENTIFIER)) ||
+                ((std::min<int>(cStyleBeg, cStyleEnd) >= SCE_HPA_START) && (std::max<int>(cStyleBeg, cStyleEnd) <= SCE_HPA_IDENTIFIER))) {
                 SET_COMMENT_STRG(L"#", false);
             }
         }

@@ -395,7 +395,7 @@ void LoadLanguageResources(LPCWSTR pLocaleName) {
     FreeLanguageResources(); // reset
     Globals.hLngResContainer = nullptr; // (!) unlink from instance resources
 
-    unsigned const iInternalLngIndex = max_u(0, GetMUILanguageIndexByLocaleName(MUI_BASE_LNG_ID));
+    unsigned const iInternalLngIndex = std::max<unsigned int>(0, GetMUILanguageIndexByLocaleName(MUI_BASE_LNG_ID));
 
     // Check only the preferred locale's DLL on startup.
     unsigned iLngIndex = MuiLanguages_CountOf();

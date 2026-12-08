@@ -136,33 +136,6 @@ void DbgLog(const wchar_t *fmt, ...);
 
 // ============================================================================
 
-// min/max
-#define _min_(x,y) (((x) > (y)) ? (y) : (x))
-#define _RETCMPMIN_  { return (x > y) ? y : x; }
-inline int min_i(const int x, const int y) _RETCMPMIN_
-inline unsigned int min_u(const unsigned int x, const unsigned int y) _RETCMPMIN_
-inline long min_l(const long x, const long y) _RETCMPMIN_
-inline long long min_ll(const long long x, const long long y) _RETCMPMIN_
-inline long min_dw(const DWORD x, const DWORD y) _RETCMPMIN_
-inline size_t min_s(const size_t x, const size_t y) _RETCMPMIN_
-inline DocPos min_p(const DocPos x, const DocPos y) _RETCMPMIN_
-inline DocLn min_ln(const DocLn x, const DocLn y) _RETCMPMIN_
-inline DocPosCR min_cr(const DocPosCR x, const DocPosCR y) _RETCMPMIN_
-inline float min_f(float x, float y) _RETCMPMIN_
-
-#define _max_(x,y) (((x) < (y)) ? (y) : (x))
-#define _RETCMPMAX_  { return (x < y) ? y : x; }
-inline int max_i(int x, int y) _RETCMPMAX_
-inline unsigned int max_u(unsigned int x, unsigned int y) _RETCMPMAX_
-inline long max_l(const long x, const long y) _RETCMPMAX_
-inline long long max_ll(const long long x, const long long y) _RETCMPMAX_
-inline long max_dw(const DWORD x, const DWORD y) _RETCMPMAX_
-inline size_t max_s(const size_t x, const size_t y) _RETCMPMAX_
-inline DocPos max_p(const DocPos x, const DocPos y) _RETCMPMAX_
-inline DocLn max_ln(const DocLn x, const DocLn y) _RETCMPMAX_
-inline DocPosCR max_cr(const DocPosCR x, const DocPosCR y) _RETCMPMAX_
-inline float max_f(float x, float y) _RETCMPMAX_
-
 inline DocPos abs_p(const DocPos x) {
     return (x >= 0LL) ? x : (0LL - x);
 }
@@ -179,28 +152,10 @@ inline void swapos(DocPos *a, DocPos *b) {
     *b = t;
 }
 
-// clamp
-inline int clampi(int x, int lower, int upper) {
-    return (x < lower) ? lower : ((x > upper) ? upper : x);
-}
-
-inline unsigned clampu(unsigned x, unsigned lower, unsigned upper) {
-    return (x < lower) ? lower : ((x > upper) ? upper : x);
-}
-
-inline unsigned clampul(unsigned long x, unsigned long lower, unsigned long upper) {
-    return (x < lower) ? lower : ((x > upper) ? upper : x);
-}
-
-inline long long clampll(long long x, long long lower, long long upper) {
-    return (x < lower) ? lower : ((x > upper) ? upper : x);
-}
-
-inline DocPos clampp(DocPos x, DocPos lower, DocPos upper) {
-    return (x < lower) ? lower : ((x > upper) ? upper : x);
-}
-
-inline DocPosU clamppu(DocPosU x, DocPosU lower, DocPosU upper) {
+// Clamp for bounds known only at run time: defined for lower > upper (returns lower), unlike std::clamp.
+template <typename T>
+constexpr T ClampAnyBounds(T x, T lower, T upper) noexcept
+{
     return (x < lower) ? lower : ((x > upper) ? upper : x);
 }
 
@@ -282,17 +237,17 @@ inline COLORREF CalcContrastColor(COLORREF rgb, int alpha) {
 
 inline COLORREF AdjustColor(const COLORREF rgb, const int amount) {
 
-    return RGB(clampu(GetRValue(rgb) + amount, 0, 0xFF),
-               clampu(GetGValue(rgb) + amount, 0, 0xFF),
-               clampu(GetBValue(rgb) + amount, 0, 0xFF));
+    return RGB(std::clamp<unsigned>(GetRValue(rgb) + amount, 0, 0xFF),
+               std::clamp<unsigned>(GetGValue(rgb) + amount, 0, 0xFF),
+               std::clamp<unsigned>(GetBValue(rgb) + amount, 0, 0xFF));
 }
 
 
 inline COLORREF ContrastColor(const COLORREF rgb, const float factor)
 {
-    return RGB(clampu(f2int(factor * (GetRValue(rgb) - 128) + 128.0f), 0, 0xFF),
-               clampu(f2int(factor * (GetGValue(rgb) - 128) + 128.0f), 0, 0xFF),
-               clampu(f2int(factor * (GetBValue(rgb) - 128) + 128.0f), 0, 0xFF));
+    return RGB(std::clamp<unsigned>(f2int(factor * (GetRValue(rgb) - 128) + 128.0f), 0, 0xFF),
+               std::clamp<unsigned>(f2int(factor * (GetGValue(rgb) - 128) + 128.0f), 0, 0xFF),
+               std::clamp<unsigned>(f2int(factor * (GetBValue(rgb) - 128) + 128.0f), 0, 0xFF));
 }
 
 

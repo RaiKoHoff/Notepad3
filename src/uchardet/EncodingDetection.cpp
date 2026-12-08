@@ -347,7 +347,7 @@ static cpi_enc_t DetectUTF16ByNullDistribution(const char* pBuffer, size_t len, 
         return CPI_NONE;
     }
 
-    size_t const cb = min_s(len & ~static_cast<size_t>(1), 4096LL);
+    size_t const cb = std::min<size_t>(len & ~static_cast<size_t>(1), 4096LL);
     const auto* p = reinterpret_cast<const unsigned char*>(pBuffer);
 
     size_t nullsEven = 0;  // null bytes at even positions (0, 2, 4, ...)
@@ -360,7 +360,7 @@ static cpi_enc_t DetectUTF16ByNullDistribution(const char* pBuffer, size_t len, 
 
     // In valid UTF-16, nulls appear (almost) exclusively at one byte position (even XOR odd).
     // We need a minimum count to avoid false positives from stray null bytes in binary data.
-    size_t const minNulls = max_s(2, cb / 256LL);
+    size_t const minNulls = std::max<size_t>(2, cb / 256LL);
     size_t const units = cb / 2;
 
     if (nullsOdd >= minNulls && nullsEven <= (nullsOdd >> 5) && IsValidUTF16(pBuffer, len, false)) {
@@ -385,7 +385,7 @@ static cpi_enc_t DetectUTF16ByWindows(const char* pBuffer, size_t len)
                       IS_TEXT_UNICODE_NOT_UNICODE_MASK | IS_TEXT_UNICODE_NOT_ASCII_MASK;
     int flags = tests;
     // The Boolean result can be false even when reverse-order evidence is present.
-    IsTextUnicode(pBuffer, static_cast<int>(min_s(len, 4096LL)), &flags);
+    IsTextUnicode(pBuffer, static_cast<int>(std::min<size_t>(len, 4096LL)), &flags);
     if (flags == tests || (flags & IS_TEXT_UNICODE_ILLEGAL_CHARS)) {
         return CPI_NONE;
     }
@@ -407,7 +407,7 @@ static bool DetectUTF32ByRange(const char* pBuffer, size_t len, bool* pbBigEndia
     if (!pBuffer || len < 8 || (len & 3)) {
         return false;
     }
-    size_t const cb = min_s(len, 4096LL) & ~static_cast<size_t>(3);
+    size_t const cb = std::min<size_t>(len, 4096LL) & ~static_cast<size_t>(3);
     const auto* p = reinterpret_cast<const unsigned char*>(pBuffer);
 
     bool bLE = true;
@@ -708,12 +708,12 @@ static void _ParseVimModeline(const char* buffer, LPFILEVARS lpfv)
         if (StrEqualsAsciiI(nameBuf, "ts") || StrEqualsAsciiI(nameBuf, "tabstop")) {
             int const i = atoi(valBuf);
             if (i > 0) {
-                lpfv->iTabWidth = clampi(i, 1, 256);
+                lpfv->iTabWidth = std::clamp<int>(i, 1, 256);
                 lpfv->mask |= FV_TABWIDTH;
             }
         } else if (StrEqualsAsciiI(nameBuf, "sw") || StrEqualsAsciiI(nameBuf, "shiftwidth")) {
             int const i = atoi(valBuf);
-            lpfv->iIndentWidth = clampi(i, 0, 256);
+            lpfv->iIndentWidth = std::clamp<int>(i, 0, 256);
             lpfv->mask |= FV_INDENTWIDTH;
         } else if (StrEqualsAsciiI(nameBuf, "et") || StrEqualsAsciiI(nameBuf, "expandtab")) {
             lpfv->bTabsAsSpaces = true;
@@ -754,7 +754,7 @@ static void _ParseVimModeline(const char* buffer, LPFILEVARS lpfv)
 //
 static void _CopyScanBuffer(char* dst, size_t dstSize, const char* src, size_t cnt)
 {
-    size_t const n = min_s(cnt, dstSize - 1);
+    size_t const n = std::min<size_t>(cnt, dstSize - 1);
     for (size_t i = 0; i < n; ++i) {
         dst[i] = src[i] ? src[i] : ' ';
     }
@@ -782,12 +782,12 @@ static void _SetFileVars(const char* buffer, bool bHasSignature, LPFILEVARS lpfv
         if (bEnableFileVar) {
 
             if (FileVars_ParseInt(buffer, "tab-width", &i)) {
-                lpfv->iTabWidth = clampi(i, 1, 256);
+                lpfv->iTabWidth = std::clamp<int>(i, 1, 256);
                 lpfv->mask |= FV_TABWIDTH;
             }
 
             if (FileVars_ParseInt(buffer, "c-basic-indent", &i)) {
-                lpfv->iIndentWidth = clampi(i, 0, 256);
+                lpfv->iIndentWidth = std::clamp<int>(i, 0, 256);
                 lpfv->mask |= FV_INDENTWIDTH;
             }
 
@@ -861,7 +861,7 @@ bool FileVars_GetFromData(const char* lpData, size_t cbData, LPFILEVARS lpfv)
         return true;
     }
 
-    auto const scanBytes = static_cast<size_t>(clampi(Settings2.FileVarScanBytes, MIDSZ_BUFFER, XHUGE_BUFFER));
+    auto const scanBytes = static_cast<size_t>(std::clamp<int>(Settings2.FileVarScanBytes, MIDSZ_BUFFER, XHUGE_BUFFER));
     char tmpbuf[XHUGE_BUFFER];
 
     // an encoding tag must not override a signature (BOM) at the very start of the file
@@ -1183,7 +1183,7 @@ static char* _BuildAnalysisSample(const char* lpData, size_t cbData, size_t* pcb
     constexpr size_t HEAD = 100000, MID = 50000, TAIL = 50000;
 
     auto lineStart = [&](size_t pos) -> size_t { // first position after the next LF within 512 bytes
-        size_t const lim = min_s(pos + 512, cbData);
+        size_t const lim = std::min<size_t>(pos + 512, cbData);
         for (size_t i = pos; i < lim; ++i) {
             if (lpData[i] == '\n') {
                 return i + 1;
@@ -1284,7 +1284,7 @@ ENC_DET_T Encoding_DetectEncoding(LPCWSTR path,
 
     // --- 2nd Use Encoding Analysis if applicable
 
-    size_t const cbNbytes4Analysis = min_s(cbData, 200000LL);
+    size_t const cbNbytes4Analysis = std::min<size_t>(cbData, 200000LL);
 
     encDetRes.confidence = 0.0f;
     bool bStrongUTF16 = false;

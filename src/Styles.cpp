@@ -585,7 +585,7 @@ bool Style_InsertThemesMenu(HMENU hMenuBar)
 // 
 bool Style_DynamicThemesMenuCmd(int cmd)
 {
-    int const iThemeIdx = clampi(cmd - IDM_THEMES_STD_CFG, -1, ThemeItems_CountOf() - 1);  // consecutive IDs, -1 for factory reset
+    int const iThemeIdx = ClampAnyBounds<int>(cmd - IDM_THEMES_STD_CFG, -1, ThemeItems_CountOf() - 1);  // consecutive IDs, -1 for factory reset
 
     if (iThemeIdx == static_cast<int>(Globals.uCurrentThemeIndex)) {
         return true;
@@ -634,7 +634,7 @@ bool Style_DynamicThemesMenuCmd(int cmd)
 
     if (result) {
 
-        Globals.uCurrentThemeIndex = clampi(iThemeIdx, 0, static_cast<int>(ThemeItems_CountOf()) - 1);
+        Globals.uCurrentThemeIndex = ClampAnyBounds<int>(iThemeIdx, 0, static_cast<int>(ThemeItems_CountOf()) - 1);
         StringCchCopy(Settings.CurrentThemeName, COUNTOF(Settings.CurrentThemeName), Theme_Files[Globals.uCurrentThemeIndex].szName);
 
         CheckMenuRadioItem(Globals.hMainMenu, IDM_THEMES_STD_CFG, Theme_Files[ThemesItems_MaxIndex()].rid, 
@@ -708,7 +708,7 @@ float Style_GetBaseFontSize()
     LPCWSTR const lpszStyle = GetCurrentStdLexer()->Styles[STY_DEFAULT].szValue;
     float         fFontSize = GLOBAL_INITIAL_FONTSIZE;
     Style_StrGetSizeFloatEx(lpszStyle, &fFontSize);
-    return max_f(0.5f, fFontSize);
+    return std::max<float>(0.5f, fFontSize);
 }
 
 
@@ -723,7 +723,7 @@ float Style_GetCurrentLexerFontSize()
         LPCWSTR const lpszStyle = Style_GetCurrentLexerPtr()->Styles[STY_DEFAULT].szValue;
         Style_StrGetSizeFloatEx(lpszStyle, &fFontSize);
     }
-    return max_f(0.5f, fFontSize);
+    return std::max<float>(0.5f, fFontSize);
 }
 
 
@@ -733,7 +733,7 @@ float Style_GetCurrentLexerFontSize()
 //
 int Style_RgbAlpha(int rgbFore, int rgbBack, int alpha)
 {
-    alpha = clampi(alpha, SC_ALPHA_TRANSPARENT, SC_ALPHA_OPAQUE);
+    alpha = std::clamp<int>(alpha, SC_ALPHA_TRANSPARENT, SC_ALPHA_OPAQUE);
     return static_cast<int>(RGB(
                (0xFF - alpha) * static_cast<int>(GetRValue(rgbBack)) / 0xFF + alpha * static_cast<int>(GetRValue(rgbFore)) / 0xFF,
                (0xFF - alpha) * static_cast<int>(GetGValue(rgbBack)) / 0xFF + alpha * static_cast<int>(GetGValue(rgbFore)) / 0xFF,
@@ -1108,14 +1108,14 @@ static void _ReadFromIniCache() {
     Style_SetUse2ndDefault(IniSectionGetBool(IniSecStyles, L"Use2ndDefaultStyle", false));
 
     // default scheme
-    s_iDefaultLexer = clampi(IniSectionGetInt(IniSecStyles, L"DefaultScheme", Constants.StdDefaultLexerID), 0, COUNTOF(g_pLexArray) - 1);
+    s_iDefaultLexer = std::clamp<int>(IniSectionGetInt(IniSecStyles, L"DefaultScheme", Constants.StdDefaultLexerID), 0, COUNTOF(g_pLexArray) - 1);
 
     // auto select
     s_bAutoSelect = IniSectionGetBool(IniSecStyles, L"AutoSelect", true);
 
     // scheme select dlg dimensions
-    s_cxStyleSelectDlg = clampi(IniSectionGetInt(IniSecStyles, L"SelectDlgSizeX", STYLESELECTDLG_X), 0, 8192);
-    s_cyStyleSelectDlg = clampi(IniSectionGetInt(IniSecStyles, L"SelectDlgSizeY", STYLESELECTDLG_Y), 0, 8192);
+    s_cxStyleSelectDlg = std::clamp<int>(IniSectionGetInt(IniSecStyles, L"SelectDlgSizeX", STYLESELECTDLG_X), 0, 8192);
+    s_cyStyleSelectDlg = std::clamp<int>(IniSectionGetInt(IniSecStyles, L"SelectDlgSizeY", STYLESELECTDLG_Y), 0, 8192);
 
     // Lexer
     WCHAR wchDefaultStyle[BUFSIZE_STYLE_VALUE] = { L'\0' };
@@ -1917,7 +1917,7 @@ constexpr int _SC_INDIC_IME_UNKNOWN = INDIC_IME_MAX;
 
     iValue = 2; // default whitespace size
     if (Style_StrGetSizeInt(pCurrentStandard->Styles[STY_WHITESPACE].szValue, &iValue)) {
-        iValue = clampi(iValue, 1, 12);
+        iValue = std::clamp<int>(iValue, 1, 12);
         StringCchPrintf(wchStylesBuffer, COUNTOF(wchStylesBuffer), L"size:%i", iValue);
     }
     Globals.iWhiteSpaceSize = iValue;
@@ -2005,7 +2005,7 @@ constexpr int _SC_INDIC_IME_UNKNOWN = INDIC_IME_MAX;
 
         iValue = 1; // don't allow invisible 0
         if (Style_StrGetSizeInt(pCurrentStandard->Styles[STY_CARET].szValue, &iValue)) {
-            iValue = clampi(iValue, 1, 20);
+            iValue = std::clamp<int>(iValue, 1, 20);
             if (iValue != 1) {
                 StringCchPrintf(wch, COUNTOF(wch), L"; size:%i", iValue);
                 StringCchCat(wchStylesBuffer, COUNTOF(wchStylesBuffer), wch);
@@ -2039,7 +2039,7 @@ constexpr int _SC_INDIC_IME_UNKNOWN = INDIC_IME_MAX;
     }
 
     if (Style_StrGetAlpha(pCurrentStandard->Styles[STY_CARET].szValue, &iValue, SC_ALPHA_OPAQUE, true)) {
-        iValue = clampi(iValue, 20, SC_ALPHA_OPAQUE); // no full transparency
+        iValue = std::clamp<int>(iValue, 20, SC_ALPHA_OPAQUE); // no full transparency
         StringCchPrintf(wch, COUNTOF(wch), L"; alpha:%i", iValue);
         StringCchCat(wchStylesBuffer, COUNTOF(wchStylesBuffer), wch);
     }
@@ -2464,7 +2464,7 @@ void Style_HighlightCurrentLine(HWND hwnd, int iHiLitCurLn)
         if (!Style_StrGetSizeInt(szValue, &iFrameSize)) {
             iFrameSize = 2;
         }
-        iFrameSize = max_i(1, ScaleIntToDPI(hwnd, iFrameSize));
+        iFrameSize = std::max<int>(1, ScaleIntToDPI(hwnd, iFrameSize));
         Globals.iCaretOutLineFrameSize = iFrameSize;
         // SciCall_SetCaretLineFrame(iFrameSize);
         SciCall_SetCaretLineFrame(MulDiv(Globals.iCaretOutLineFrameSize, NP3_GetZoomPercent(), 100)); // needs update on zoom
@@ -2636,7 +2636,7 @@ void Style_SetMargin(HWND hwnd, LPCWSTR lpszStyle) /// iStyle == STYLE_LINENUMBE
     if (!Style_StrGetWeightValue(lpszStyle, &strokeWidth)) {
         strokeWidth = FontWeights[FW_IDX_REGULAR].weight;
     }
-    strokeWidth = max_i(FW_THIN, strokeWidth >> 2); // 1/4
+    strokeWidth = std::max<int>(FW_THIN, strokeWidth >> 2); // 1/4
 
     // standard bookmark
     SciCall_MarkerDefine(MARKER_NP3_BOOKMARK, SC_MARK_VERTICALBOOKMARK); // SC_MARK_BOOKMARK/SC_MARK_SHORTARROW
@@ -3646,7 +3646,7 @@ bool Style_StrGetCharSet(LPCWSTR lpszStyle, int* i)
         p += CONSTSTRGLEN(L"charset:");
         int iValue = 0;
         if (Str2Int(p, &iValue)) {
-            *i = static_cast<int>(max_l(SC_CHARSET_ANSI, iValue));
+            *i = static_cast<int>(std::max<long>(SC_CHARSET_ANSI, iValue));
             return true;
         }
     }
@@ -4029,7 +4029,7 @@ bool Style_StrGetStrokeWidth(HWND hwnd, int indicID, LPCWSTR lpszStyle, int *piS
         int iStrkWdth = 1;
         if (Style_StrGetSizeInt(lpszStyle, &iStrkWdth)) {
             iStrkWdth = ScaleIntToDPI(hwnd, iStrkWdth * 100);
-            *piStrokeWidth = clampi(iStrkWdth, 100, 64000);
+            *piStrokeWidth = std::clamp<int>(iStrkWdth, 100, 64000);
             return true;
         }
     }
@@ -4700,7 +4700,7 @@ void Style_SetStyles(HWND hwnd, const int iStyle, LPCWSTR lpszStyle, const float
     else {
         float fWidth = 1.0;
         Style_StrGetSizeFloatEx(lpszStyle, &fWidth);
-        int const width = clampi(f2int(fWidth), 0, f2int(fBaseFontSize));
+        int const width = ClampAnyBounds<int>(f2int(fWidth), 0, f2int(fBaseFontSize));
         SciCall_SetMarginLeft(width);  // dead margin
     }
 
@@ -5017,11 +5017,11 @@ static bool  _ApplyDialogItemText(HWND hwnd, PEDITLEXER pDlgLexer, PEDITSTYLE pD
     char chDMHlContrast[96];
     GetDlgItemTextA(hwnd, IDC_DARK_MODE_CONTRAST, chDMHlContrast, COUNTOF(chDMHlContrast));
     auto result = np3::tinyexpr::evaluate(chDMHlContrast, false);
-    int iDmHlCntrst = clampi(static_cast<int>(round(result.value)), 0, 6000);
+    int iDmHlCntrst = std::clamp<int>(static_cast<int>(round(result.value)), 0, 6000);
     if (result.error > 1) {
         chDMHlContrast[result.error - 1] = '\0';
         result = np3::tinyexpr::evaluate(chDMHlContrast, false);
-        iDmHlCntrst = clampi(static_cast<int>(round(result.value)), 0, 6000);
+        iDmHlCntrst = std::clamp<int>(static_cast<int>(round(result.value)), 0, 6000);
     }
     if ((result.error == 0) && (iDmHlCntrst != Settings.DarkModeHiglightContrast)) {
         Settings.DarkModeHiglightContrast = iDmHlCntrst;

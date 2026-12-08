@@ -940,7 +940,7 @@ struct BackgroundWorker {
 struct FILEWATCHING_T {
 
     FILE_WATCHING_MODE FileWatchingMode;  // <-> Settings.FileWatchingMode;
-    LONG64             FileCheckInterval; // <-> clampll(Settings2.FileCheckInterval, MIN_FC_POLL_INTERVAL, MAX_FC_POLL_INTERVAL);
+    LONG64             FileCheckInterval; // <-> std::clamp<long long>(Settings2.FileCheckInterval, MIN_FC_POLL_INTERVAL, MAX_FC_POLL_INTERVAL);
     bool               MonitoringLog;
     int                LogRotateRetryCount;
 

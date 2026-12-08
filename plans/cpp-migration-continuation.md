@@ -18,13 +18,13 @@ Evidence was collected at `0dd8f4c4a` over the 113 first-party files of Notepad3
 | 4 Byte-wise operation guard | Accepted | Done |
 | 5 `constinit` | Trial compile only | Dropped: Debug builds reject three of the seven objects |
 | 6 Macros to functions | Accepted in full, four groups | Open |
-| 7 `std::min`/`max`/`clamp` | Accepted in full | Open |
+| 7 `std::min`/`max`/`clamp` | Accepted in full | Done |
 | 8 `[[nodiscard]]` | Accepted; `UNREFERENCED_PARAMETER` stays | Open |
 | 9 Result structs | Accepted for two functions | Open |
 | 10 Conversion range check | Accepted; `std::span` for new functions only | Open; deferred until the user reviews its [detailed plan](#10-conversion-range-check) |
 | 14 Designated initializers | Convention for new and touched code | Open (convention text) |
 | 15 MiniPath | Separate plan after a read-only inventory | Open |
-| 17 Comparison rule | Added after the triage: finish the ordinal switch, one rule per intent; linguistic order follows the selected Notepad3 language | Done in code; the conventions text and the autocomplete GUI check are open |
+| 17 Comparison rule | Added after the triage: finish the ordinal switch, one rule per intent; linguistic order follows the selected Notepad3 language | Done; the autocomplete GUI check is open |
 | 12 Settings drift | Table rejected; drift check instead | Done |
 | 16 clang-tidy report | Run once | Done, with its [follow-ups](#follow-ups-from-the-clang-tidy-report) |
 | C++23, 11, 13 | Deferred or rejected | See [Decided against](#decided-against) |
@@ -106,7 +106,7 @@ Per batch: focused runners for the touched boundaries (`test\RunTests.ps1`, plai
 - **Scope:** replace all calls and delete the typed helpers.
 - **Evidence:** 26 helpers in `src\Helpers.h` with 208 calls: `clampi` 85 (48 in `src\Config\Config.cpp`, where the INI load macros also use it), `max_i` 16, `min_i` 15, `max_l` 13, `min_s` 12. Six helpers have no caller (`min_cr`, `max_cr`, `min_u`, `min_ll`, `min_dw`, `min_f`). `min_dw` and `max_dw` take `DWORD` and return `long`; the one `max_dw` caller is `SciCall_SetLayoutThreads(max_dw(2, GetNumberOfProcessors()))`.
 - **Steps:** delete the six unused helpers and correct `max_dw` first, as their own change. Then replace per file. `std::min`, `std::max` and `std::clamp` need identical argument types and return a reference: a mixed-type call gets an explicit cast, and no result is bound to `auto&`. The 231 `bugprone-narrowing-conversions` findings (92 in `src\Edit.cpp`) mark where the casts need review.
-- **Trap: `std::clamp` is not a drop-in.** The typed clamps are defined for any bounds (`(x < lower) ? lower : ((x > upper) ? upper : x)`); `std::clamp` has undefined behavior when the upper bound is below the lower one. At least 17 calls pass computed bounds, and some can invert in normal use: dialog placement when the window is larger than the work area (`clampi(x, xMin, xMax)` in `src\Dialogs.cpp`), the theme index for an empty list (`ThemeItems_CountOf() - 1` in `src\Styles.cpp`), the column clamp against the line end (`src\Edit.cpp`), and `clampi(iValue, iMin, iMax)` with caller-supplied bounds (`src\Helpers.cpp`). Rule: a call whose bounds are both compile-time constants moves to `std::clamp`; a call with a computed bound keeps one first-party function template with the defined behavior above, unless `lower <= upper` is proven at the call. Unverified: whether MSVC's Debug `std::clamp` asserts on inverted bounds; read `<algorithm>` before relying on it.
+- **Trap: `std::clamp` is not a drop-in.** The typed clamps are defined for any bounds (`(x < lower) ? lower : ((x > upper) ? upper : x)`); `std::clamp` has undefined behavior when the upper bound is below the lower one. At least 17 calls pass computed bounds, and some can invert in normal use: dialog placement when the window is larger than the work area (`clampi(x, xMin, xMax)` in `src\Dialogs.cpp`), the theme index for an empty list (`ThemeItems_CountOf() - 1` in `src\Styles.cpp`), the column clamp against the line end (`src\Edit.cpp`), and `clampi(iValue, iMin, iMax)` with caller-supplied bounds (`src\Helpers.cpp`). Rule: a call whose bounds are both compile-time constants moves to `std::clamp`; a call with a computed bound keeps one first-party function template with the defined behavior above, unless `lower <= upper` is proven at the call. MSVC's `std::clamp` reports inverted bounds only at `_ITERATOR_DEBUG_LEVEL == 2` (Debug) and returns the value unchanged there; Release has no check.
 - **Done when:** the typed `min`/`max` helpers and the constant-bound clamps are gone, at most one clamp template remains for computed bounds, the coding convention names the standard functions and that template, the focused runners pass, and the Release disassembly of each touched function is unchanged or its difference explained.
 
 ### 8. `[[nodiscard]]`
@@ -172,7 +172,7 @@ Per batch: focused runners for the touched boundaries (`test\RunTests.ps1`, plai
   - Autocomplete list, done in code, GUI check open: Scintilla sorts it (`SC_ORDER_PERFORMSORT`) and `_InsertAutoCWord` in `src\Edit.cpp` only drops exact duplicates, so the order and `AutoComplete::Select` share one comparison. Entries are ordered by ASCII upper-case bytes after the typed root. Known limitation, concluded from the code: a root that differs from a document word only in non-ASCII case (`Ä` against `ähnlich`) gets no popup, since the document search folds Unicode case and Scintilla's list search folds ASCII only; closing it needs a vendored patch.
 - **Out of scope:** the directory lists sort through the Shell's `IShellFolder::CompareIDs`, and `_wsetlocale(LC_ALL, ...)` stays, because it also governs number formatting and expression parsing.
 - **Trade-off, recorded:** Sort Lines orders document text, whose language need not be the UI language; the Windows convention would be the user locale. The selected language is kept because it is what Sort Lines did through the C runtime locale and gives one rule for the whole application.
-- **Done when:** the autocomplete list order has passed its GUI check, and the rule is in `agent-trail\architecture\codebase-and-conventions.md`. MiniPath's `lstrcmp`/`lstrcmpi` calls follow with item 15.
+- **Done when:** the autocomplete list order has passed its GUI check; the rule is in `agent-trail\architecture\codebase-and-conventions.md`. MiniPath's `lstrcmp`/`lstrcmpi` calls follow with item 15.
 
 ## Follow-ups from the clang-tidy report
 

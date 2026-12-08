@@ -17,8 +17,6 @@
 using cpi_enc_t = int;
 #include "EncodingDetectionTypes.inc"
 
-template<class A, class B> size_t min_s(A a, B b) { return (std::min)((size_t)a, (size_t)b); }
-template<class A, class B> size_t max_s(A a, B b) { return (std::max)((size_t)a, (size_t)b); }
 #define COUNTOF(a) (sizeof(a) / sizeof((a)[0]))
 constexpr float MIN_CONFIDENCE_ANSI_NOT_UTF8 = 0.995f;
 struct {

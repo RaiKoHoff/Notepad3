@@ -681,7 +681,7 @@ int Encoding_GetNameA(const cpi_enc_t iEncoding, char* buffer, size_t cch)
             const char* q = StrChrA(p, ',');
             if (q && *q) {
                 StringCchCopyNA(buffer, cch, p, (q - p));
-                return static_cast<int>(min_s((q - p), cch));
+                return static_cast<int>(std::min<size_t>((q - p), cch));
             }
         }
     }

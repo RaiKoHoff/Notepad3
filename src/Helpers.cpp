@@ -2405,7 +2405,7 @@ size_t ReadVectorFromString(LPCWSTR wchStrg, int iVector[], size_t iCount, int i
         if (n < iCount) {
             //if (swscanf_s(p, L"%i", &iValue) == 1) {
             if (StrToIntEx(p, STIF_DEFAULT, &iValue)) {
-                iVector[n++] = clampi(iValue, iMin, iMax);
+                iVector[n++] = ClampAnyBounds<int>(iValue, iMin, iMax);
             }
         }
         p = StrEndW(p,0) + 1;

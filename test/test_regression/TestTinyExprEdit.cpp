@@ -62,7 +62,6 @@ static void EditSetSelectionEx(DocPos anchor, DocPos current, DocPos, DocPos)
 }
 static bool StrIsNotEmpty(const WCHAR* s) { return s && *s; }
 static bool StrIsEmptyA(const char* s) { return !s || !*s; }
-static DocLn max_ln(DocLn a, DocLn b) { return (std::max)(a, b); }
 static DocLn d2lnc(double d) { return std::isnan(d) ? 0 : static_cast<DocLn>(std::llround(d)); }
 static size_t StringCchLenA(const char* s, size_t) { return std::strlen(s); }
 static int WideCharToMultiByteEx(UINT cp, DWORD flags, const WCHAR* src, int len, char* dst, int size, const char* def, BOOL* used)
