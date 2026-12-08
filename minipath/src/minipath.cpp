@@ -3828,7 +3828,7 @@ void LaunchTarget(LPCWSTR lpFileName,BOOL bOpenNew)
             }
         } else { // Either no window or disabled - run target.exe
             WCHAR  szFile[MAX_PATH];
-            LPWSTR lpParam;
+            LPCWSTR lpParam;
             WCHAR  szParam[MAX_PATH] = L"";
             WCHAR  szTmp[MAX_PATH];
 
@@ -3855,19 +3855,19 @@ void LaunchTarget(LPCWSTR lpFileName,BOOL bOpenNew)
                     PathGetLnkPath(lpFileName,szTmp,COUNTOF(szTmp))) {
                 lpParam = szTmp;
             } else {
-                lpParam = const_cast<LPWSTR>(lpFileName);
+                lpParam = lpFileName;
             }
 
-            //if (Is32bitExe(szTargetApplication))
-            //  PathQuoteSpaces(lpParam);
-            //else
-            GetShortPathName(lpParam,lpParam,MAX_PATH);
+            // a volume without 8.3 names keeps the blanks, so quote instead of shortening
+            WCHAR szQuoted[MAX_PATH];
+            StringCchCopy(szQuoted, COUNTOF(szQuoted), lpParam);
+            PathQuoteSpaces(szQuoted);
 
             if (StrIsNotEmpty(szTargetApplicationParams)) {
                 StrCpyN(szParam,szTargetApplicationParams,COUNTOF(szParam));
                 StrCatBuff(szParam,L" ",COUNTOF(szParam));
             }
-            StrCatBuff(szParam,lpParam,COUNTOF(szParam));
+            StrCatBuff(szParam,szQuoted,COUNTOF(szParam));
 
             StringCchCopy(szTmp, COUNTOF(szTmp), szTargetApplication);
             PathAbsoluteFromApp(szTmp,szFile,COUNTOF(szFile),TRUE);
@@ -3893,7 +3893,7 @@ void LaunchTarget(LPCWSTR lpFileName,BOOL bOpenNew)
             ShellExecuteEx(&sei);
         }
     } else {
-        LPWSTR lpParam;
+        LPCWSTR lpParam;
         WCHAR  szParam[MAX_PATH] = { L'\0' };
         WCHAR  szTmp[MAX_PATH] = { L'\0' };
 
@@ -3913,19 +3913,18 @@ void LaunchTarget(LPCWSTR lpFileName,BOOL bOpenNew)
                     PathGetLnkPath(lpFileName,szTmp,COUNTOF(szTmp))) {
                 lpParam = szTmp;
             } else {
-                lpParam = const_cast<LPWSTR>(lpFileName);
+                lpParam = lpFileName;
             }
 
-            //if (Is32bitExe(szTargetApplication))
-            //  PathQuoteSpaces(lpParam);
-            //else
-            GetShortPathName(lpParam,lpParam,MAX_PATH);
+            WCHAR szQuoted[MAX_PATH];
+            StringCchCopy(szQuoted, COUNTOF(szQuoted), lpParam);
+            PathQuoteSpaces(szQuoted);
 
             if (StrIsNotEmpty(szTargetApplicationParams)) {
                 StrCpyN(szParam,szTargetApplicationParams,COUNTOF(szParam));
                 StrCatBuff(szParam,L" ",COUNTOF(szParam));
             }
-            StrCatBuff(szParam,lpParam,COUNTOF(szParam));
+            StrCatBuff(szParam,szQuoted,COUNTOF(szParam));
 
             StringCchCopy(szTmp, COUNTOF(szTmp), szTargetApplication);
             ExpandEnvironmentStringsEx(szTmp,COUNTOF(szTmp));
