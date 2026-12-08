@@ -762,10 +762,8 @@ bool Has_UTF16_BOM(const char* pBuf, size_t cnt)
 //   *pbIsASCII                  : only 0x01-0x7F bytes (pure 7-bit text)
 bool IsValidUTF8(const char* pTest, size_t nLength, bool* pbIsASCII, bool* pbHasNullBytes, bool* pbWithNulls)
 {
-    enum {
-        UTF8_ACCEPT = 0,
-        UTF8_REJECT = 12
-    };
+    constexpr unsigned int UTF8_ACCEPT = 0;
+    constexpr unsigned int UTF8_REJECT = 12;
 
     static const unsigned char utf8_dfa[] = {
         // The first part of the table maps bytes to character classes that

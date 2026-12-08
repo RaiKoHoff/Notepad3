@@ -114,7 +114,7 @@ struct WININFO {
 
 #define INIT_WININFO { CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, false, 100, USER_DEFAULT_SCREEN_DPI }
 
-enum SCREEN_MODE { SCR_NORMAL = 0, SCR_FULL_SCREEN = 1 };
+enum class SCREEN_MODE : int { SCR_NORMAL = 0, SCR_FULL_SCREEN = 1 };
 
 inline void RectFromWinInfo(const WININFO* const pWinInfo, LPRECT pRect)
 {
@@ -188,12 +188,12 @@ constexpr BYTE BGRA_GET_ALPHA(unsigned x) noexcept
 
 // ----------------------------------------------------------------------------
 
-enum COLOR_LAYER { BACKGROUND_LAYER = 0, FOREGROUND_LAYER = 1 };  // Style_GetColor()
+enum class COLOR_LAYER : int { BACKGROUND_LAYER = 0, FOREGROUND_LAYER = 1 };  // Style_GetColor()
 enum HYPERLINK_OPS { OPEN_WITH_BROWSER = 1, OPEN_IN_NOTEPAD3 = (1<<1), OPEN_NEW_NOTEPAD3 = (1<<2), COPY_HYPERLINK = (1<<3), SELECT_HYPERLINK = (1<<4), OPEN_BACKGROUND = (1<<5) };  // Hyperlink Operations
-enum FILE_WATCHING_MODE { FWM_NO_INIT = -1, FWM_DONT_CARE = 0, FWM_INDICATORSILENT = 1, FWM_MSGBOX = 2, FWM_AUTORELOAD = 3, FWM_EXCLUSIVELOCK = 4 };
+enum class FILE_WATCHING_MODE : int { FWM_NO_INIT = -1, FWM_DONT_CARE = 0, FWM_INDICATORSILENT = 1, FWM_MSGBOX = 2, FWM_AUTORELOAD = 3, FWM_EXCLUSIVELOCK = 4 };
 enum FILE_WATCHING_METHOD { FWMTH_BOTH = 0, FWMTH_POLL = 1, FWMTH_PUSH = 2 };
 enum FOCUSVIEW_MARKER_MODE { FVMM_MARGIN = 1, FVMM_LN_BACKGR = 2, FVMM_FOLD = 4 };
-enum DEFAULT_FONT_STYLES { DFS_GLOBAL = 0,
+enum class DEFAULT_FONT_STYLES : int { DFS_GLOBAL = 0,
     DFS_CURR_LEXER = 1,
     DFS_GENERIC_USE };
 
@@ -230,8 +230,8 @@ inline constexpr int LONG_LINES_MARKER_LIMIT = 8192;
 inline constexpr int CMDLN_LENGTH_LIMIT = 8192;
 
 
-enum FR_STATES { FND_NOP = 0, NXT_NOT_FND, NXT_FND, NXT_WRP_FND, PRV_NOT_FND, PRV_FND, PRV_WRP_FND };
-enum WIN_DISPL_MODE { WINDSPMOD_AUTO = 0, WINDSPMOD_DARK, WINDSPMOD_LIGHT };
+enum class FR_STATES : int { FND_NOP = 0, NXT_NOT_FND, NXT_FND, NXT_WRP_FND, PRV_NOT_FND, PRV_FND, PRV_WRP_FND };
+enum class WIN_DISPL_MODE : int { WINDSPMOD_AUTO = 0, WINDSPMOD_DARK, WINDSPMOD_LIGHT };
 
 enum ZOOM_TOOLTIP_POSITION {
     ZOOM_TOOLTIP_UPPER_LEFT = 0,
@@ -793,9 +793,9 @@ extern SETTINGS_T Settings;
 //    return ((Settings.WinThemeDarkMode == WINDSPMOD_AUTO) ? ShouldAppsUseDarkModeEx() : ((Settings.WinThemeDarkMode == WINDSPMOD_DARK) ? true : false));
 //}
 
-#define IsSettingDarkMode() (((Settings.WinThemeDarkMode == WINDSPMOD_AUTO) ? \
+#define IsSettingDarkMode() (((Settings.WinThemeDarkMode == WIN_DISPL_MODE::WINDSPMOD_AUTO) ? \
                             ShouldAppsUseDarkModeEx() : \
-                            ((Settings.WinThemeDarkMode == WINDSPMOD_DARK) ? true : false)) && IsDarkModeSupported())
+                            ((Settings.WinThemeDarkMode == WIN_DISPL_MODE::WINDSPMOD_DARK) ? true : false)) && IsDarkModeSupported())
 
 //=============================================================================
 

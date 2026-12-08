@@ -14,7 +14,7 @@ Evidence was collected at `0dd8f4c4a` over the 113 first-party files of Notepad3
 |---|---|---|
 | 1 Win32 buffer helpers | Accepted: helpers for the commonest families, no sweep | Open |
 | 2 Worker state | Accepted: `std::atomic` only | Open, low priority |
-| 3 Enumerations | Accepted: constants and closed sets; flag enumerations stay | Constants done; the [inventory](#3-scoped-enumerations-and-constants) awaits the user's decisions |
+| 3 Enumerations | Accepted: constants and closed sets; flag enumerations stay | Done |
 | 4 Byte-wise operation guard | Accepted | Done |
 | 5 `constinit` | Trial compile only | Dropped: Debug builds reject three of the seven objects |
 | 6 Macros to functions | Accepted in full, four groups | Groups 1 and 2 done; groups 3 and 4 open |
@@ -74,9 +74,9 @@ Per batch: focused runners for the touched boundaries (`test\RunTests.ps1`, plai
 - **Caution:** values stored in the INI are a file format; numeric values and ranges must not change.
 - **Done when:** the list exists with a decision per enumeration, each converted one compiles on Debug and Release x86/x64 with unchanged enumerator values, and `Test-SettingsDrift.ps1` passes.
 - **Constants: done.** `CFG_VERSION` and `BUFFER_SIZES` are `inline constexpr int` constants (see the [done log](cpp-migration-done.md)).
-- **Inventory** (decisions proposed, awaiting the user's approval). "Reach" is where the value crosses as an integer.
+- **Inventory: decided and done** (user approved the proposals as listed; see the [done log](cpp-migration-done.md)). "Reach" is where the value crosses as an integer. Converted enumerations use `: int`, so sizes and layouts are unchanged.
 
-  | Enumeration | Where | Kind | Reach | Proposed |
+  | Enumeration | Where | Kind | Reach | Decision |
   |---|---|---|---|---|
   | `FOLD_ACTION` (`FOLD`, `EXPAND`, `SNIFF`) | `src\Edit.h` | Closed set, typed parameter | Scintilla (`SciCall_FoldAll`, values are `SC_FOLDACTION_*`) | `enum class`: the global names `FOLD`/`EXPAND` collide easily; casts at the 4 `SciCall_FoldAll` calls |
   | `FOLD_MOVE` (`UP`, `NONE`, `DOWN`) | `src\Edit.h` | Closed set, typed parameter | none | `enum class` (same naming reason) |

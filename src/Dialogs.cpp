@@ -547,7 +547,7 @@ LONG InfoBoxLng(UINT uType, LPCWSTR lpstrSetting, UINT uidMsg, ...)
         break;
     }
 
-    enum { INFOBOX_MSG_BUFFER = 4096 }; // accommodates long help/error strings; LARGE_BUFFER (512) was truncating
+    constexpr int INFOBOX_MSG_BUFFER = 4096; // accommodates long help/error strings; LARGE_BUFFER (512) was truncating
     WCHAR wchMessage[INFOBOX_MSG_BUFFER];
     if (!GetLngString(uidMsg, wchMessage, COUNTOF(wchMessage))) {
         return MAKELONG(0, iMode);
@@ -3168,7 +3168,7 @@ bool FileMRUDlg(HWND hwnd, std::wstring& filePath)
 
 static INT_PTR CALLBACK ChangeNotifyDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam) noexcept
 {
-    static FILE_WATCHING_MODE s_FWM = FWM_NO_INIT;
+    static FILE_WATCHING_MODE s_FWM = FILE_WATCHING_MODE::FWM_NO_INIT;
     static bool s_wasMonitoring = false;
 
     switch (umsg) {
@@ -3189,7 +3189,7 @@ static INT_PTR CALLBACK ChangeNotifyDlgProc(HWND hwnd, UINT umsg, WPARAM wParam,
             }
         }
 #endif
-        if (s_FWM == FWM_NO_INIT) {
+        if (s_FWM == FILE_WATCHING_MODE::FWM_NO_INIT) {
             s_FWM = Settings.FileWatchingMode;
         }
         s_wasMonitoring = FileWatching.MonitoringLog;
@@ -3212,7 +3212,7 @@ static INT_PTR CALLBACK ChangeNotifyDlgProc(HWND hwnd, UINT umsg, WPARAM wParam,
             EnableItem(hwnd, IDC_CHECK_BOX_A, FALSE);
         } else {
             s_FWM = FileWatching.FileWatchingMode;
-            CheckRadioButton(hwnd, IDC_RADIO_BTN_A, IDC_RADIO_BTN_E, IDC_RADIO_BTN_A + s_FWM);
+            CheckRadioButton(hwnd, IDC_RADIO_BTN_A, IDC_RADIO_BTN_E, IDC_RADIO_BTN_A + static_cast<int>(s_FWM));
         }
         
         SetDlgItemInt(hwnd, IDC_FILE_CHECK_INTERVAL, static_cast<UINT>(FileWatching.FileCheckInterval), FALSE);
@@ -3260,7 +3260,7 @@ CASE_WM_CTLCOLOR_SET:
 
         case IDC_CHECK_BOX_A:
             if (!IsButtonChecked(hwnd, IDC_CHECK_BOX_A)) {
-                CheckRadioButton(hwnd, IDC_RADIO_BTN_A, IDC_RADIO_BTN_E, IDC_RADIO_BTN_A + s_FWM);
+                CheckRadioButton(hwnd, IDC_RADIO_BTN_A, IDC_RADIO_BTN_E, IDC_RADIO_BTN_A + static_cast<int>(s_FWM));
             }
             break;
 
@@ -3275,7 +3275,7 @@ CASE_WM_CTLCOLOR_SET:
                 EnableItem(hwnd, IDC_RADIO_BTN_E, FALSE);
                 EnableItem(hwnd, IDC_CHECK_BOX_A, FALSE);
             } else {
-                CheckRadioButton(hwnd, IDC_RADIO_BTN_A, IDC_RADIO_BTN_E, IDC_RADIO_BTN_A + s_FWM);
+                CheckRadioButton(hwnd, IDC_RADIO_BTN_A, IDC_RADIO_BTN_E, IDC_RADIO_BTN_A + static_cast<int>(s_FWM));
                 EnableItem(hwnd, IDC_RADIO_BTN_A, TRUE);
                 EnableItem(hwnd, IDC_RADIO_BTN_B, TRUE);
                 EnableItem(hwnd, IDC_RADIO_BTN_C, TRUE);
@@ -3303,19 +3303,19 @@ CASE_WM_CTLCOLOR_SET:
 
         case IDOK: {
                 if (IsButtonChecked(hwnd, IDC_RADIO_BTN_A)) {
-                    s_FWM = FWM_DONT_CARE;
+                    s_FWM = FILE_WATCHING_MODE::FWM_DONT_CARE;
                 }
                 else if (IsButtonChecked(hwnd, IDC_RADIO_BTN_B)) {
-                    s_FWM = FWM_INDICATORSILENT;
+                    s_FWM = FILE_WATCHING_MODE::FWM_INDICATORSILENT;
                 }
                 else if (IsButtonChecked(hwnd, IDC_RADIO_BTN_C)) {
-                    s_FWM = FWM_MSGBOX;
+                    s_FWM = FILE_WATCHING_MODE::FWM_MSGBOX;
                 }
                 else if (IsButtonChecked(hwnd, IDC_RADIO_BTN_D)) {
-                    s_FWM = FWM_AUTORELOAD;
+                    s_FWM = FILE_WATCHING_MODE::FWM_AUTORELOAD;
                 }
                 else if (IsButtonChecked(hwnd, IDC_RADIO_BTN_E)) {
-                    s_FWM = FWM_EXCLUSIVELOCK;
+                    s_FWM = FILE_WATCHING_MODE::FWM_EXCLUSIVELOCK;
                 }
 
                 bool const wantMonitoring = IsButtonChecked(hwnd, IDC_CHECK_BOX_B);
@@ -5108,7 +5108,7 @@ void FitIntoMonitorGeometry(LPRECT pRect, WININFO *pWinInfo, SCREEN_MODE mode, b
     MONITORINFO mi = { sizeof(MONITORINFO) };
     GetMonitorInfoFromRect(pRect, &mi);
 
-    if (mode == SCR_FULL_SCREEN) {
+    if (mode == SCREEN_MODE::SCR_FULL_SCREEN) {
         SetRect(pRect, mi.rcMonitor.left, mi.rcMonitor.top, mi.rcMonitor.right, mi.rcMonitor.bottom);
         // monitor coord -> screen coord
         pWinInfo->x = mi.rcMonitor.left - (mi.rcWork.left - mi.rcMonitor.left);
@@ -5217,7 +5217,7 @@ WININFO GetMyWindowPlacement(HWND hwnd, MONITORINFO *hMonitorInfo, const int off
     if (bFullVisible) {
         RECT rci;
         RectFromWinInfo(&wi, &rci);
-        FitIntoMonitorGeometry(&rci, &wi, SCR_NORMAL, false);
+        FitIntoMonitorGeometry(&rci, &wi, SCREEN_MODE::SCR_NORMAL, false);
     }
     return wi;
 }
@@ -5290,7 +5290,7 @@ void SnapToWinInfoPos(HWND hwnd, const WININFO winInfo, SCREEN_MODE mode, UINT n
     RECT  rcCurrent;
     GetWindowRect(hwnd, &rcCurrent);
 
-    if ((mode == SCR_NORMAL) || s_bPrevFullScreenFlag) {
+    if ((mode == SCREEN_MODE::SCR_NORMAL) || s_bPrevFullScreenFlag) {
         SetWindowLong(hwnd, GWL_STYLE, dwStyle | dwRmvFScrStyle);
         if (s_bPrevFullScreenFlag) {
             SetWindowPlacement(hwnd, &s_wndplPrev); // 1st set correct screen (DPI Aware)
@@ -6309,7 +6309,7 @@ void SetDlgPos(HWND hDlg, int xDlg, int yDlg)
 #define MAX_RESIZEDLG_ATTR_COUNT	2
 
 struct RESIZEDLG {
-    int direction;
+    RSZ_DLG_DIR direction;
     UINT dpi;
     int cxClient;
     int cyClient;
@@ -6338,7 +6338,7 @@ void ResizeDlg_InitEx(HWND hwnd, int cxFrame, int cyFrame, int nIdGrip, RSZ_DLG_
         pm->cyClient = rc.bottom - rc.top;
 
         // Apply the target style BEFORE computing sizes so borders match
-        const DWORD style = (pm->direction < 0) ? (GetWindowStyle(hwnd) & ~WS_THICKFRAME) : (GetWindowStyle(hwnd) | WS_THICKFRAME);
+        const DWORD style = (pm->direction == RSZ_DLG_DIR::RSZ_NONE) ? (GetWindowStyle(hwnd) & ~WS_THICKFRAME) : (GetWindowStyle(hwnd) | WS_THICKFRAME);
         SetWindowStyle(hwnd, style);
         SetWindowPos(hwnd, nullptr, 0, 0, 0, 0, SWP_NOZORDER | SWP_NOMOVE | SWP_NOSIZE | SWP_FRAMECHANGED);
 
@@ -6349,10 +6349,10 @@ void ResizeDlg_InitEx(HWND hwnd, int cxFrame, int cyFrame, int nIdGrip, RSZ_DLG_
 
         // only one direction
         switch (iDirection) {
-        case RSZ_ONLY_X:
+        case RSZ_DLG_DIR::RSZ_ONLY_X:
             pm->mmiPtMaxY = pm->mmiPtMinY;
             break;
-        case RSZ_ONLY_Y:
+        case RSZ_DLG_DIR::RSZ_ONLY_Y:
             pm->mmiPtMaxX = pm->mmiPtMinX;
             break;
         default:
@@ -6371,7 +6371,7 @@ void ResizeDlg_InitEx(HWND hwnd, int cxFrame, int cyFrame, int nIdGrip, RSZ_DLG_
         InsertMenu(GetSystemMenu(hwnd, FALSE), SC_CLOSE, MF_BYCOMMAND | MF_STRING | MF_ENABLED, SC_SIZE, wch);
         InsertMenu(GetSystemMenu(hwnd, FALSE), SC_CLOSE, MF_BYCOMMAND | MF_SEPARATOR, 0, nullptr);
 
-        if (pm->direction >= 0) {
+        if (pm->direction != RSZ_DLG_DIR::RSZ_NONE) {
             pm->hwndGrip = GetDlgItem(hwnd, nIdGrip);
             if (pm->hwndGrip) {
                 SetWindowStyle(pm->hwndGrip, GetWindowStyle(pm->hwndGrip) | SBS_SIZEGRIP | WS_CLIPSIBLINGS);
@@ -6438,11 +6438,11 @@ void ResizeDlg_GetMinMaxInfo(HWND hwnd, LPARAM lParam)
 
     // only one direction
     switch (pm->direction) {
-    case RSZ_ONLY_X:
+    case RSZ_DLG_DIR::RSZ_ONLY_X:
         lpmmi->ptMaxTrackSize.y = MulDiv(pm->mmiPtMaxY, dpi, old);
         break;
 
-    case RSZ_ONLY_Y:
+    case RSZ_DLG_DIR::RSZ_ONLY_Y:
         lpmmi->ptMaxTrackSize.x = MulDiv(pm->mmiPtMaxX, dpi, old);
         break;
     }
@@ -6494,11 +6494,11 @@ int ResizeDlg_GetAttr(HWND hwnd, int index)
     return FALSE;
 }
 
-void ResizeDlg_InitY2Ex(HWND hwnd, int cxFrame, int cyFrame, int nIdGrip, int iDirection, int nCtlId1, int nCtlId2)
+void ResizeDlg_InitY2Ex(HWND hwnd, int cxFrame, int cyFrame, int nIdGrip, RSZ_DLG_DIR iDirection, int nCtlId1, int nCtlId2)
 {
     const int hMin1 = GetDlgCtrlHeight(hwnd, nCtlId1);
     const int hMin2 = GetDlgCtrlHeight(hwnd, nCtlId2);
-    ResizeDlg_InitEx(hwnd, cxFrame, cyFrame, nIdGrip, static_cast<RSZ_DLG_DIR>(iDirection));
+    ResizeDlg_InitEx(hwnd, cxFrame, cyFrame, nIdGrip, iDirection);
     auto pm = static_cast<PRESIZEDLG>(GetProp(hwnd, RESIZEDLG_PROP_KEY));
     pm->attrs[0] = hMin1;
     pm->attrs[1] = hMin2;

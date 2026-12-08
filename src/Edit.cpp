@@ -4198,10 +4198,10 @@ void EditToggleLineCommentsSimple(LPCWSTR pwszComment, bool bInsertAtStart, LnCm
         const char* tchBuf = SciCall_GetRangePointer(iIndentPos, cchComment + 1);
         bool const bHasLnCmnt = IsSameCharSequence(tchBuf, mszComment, cchComment);
         bool const  bHasPrefix = IsSameCharSequence(tchBuf, mszPrefix, static_cast<int>(cchPrefix));
-        int const iAction = (mode == LNC_TOGGLE) ? ((bHasLnCmnt || bHasPrefix) ? LNC_REMOVE : LNC_ADD) : mode;
+        LnCmtMode_t const iAction = (mode == LnCmtMode_t::LNC_TOGGLE) ? ((bHasLnCmnt || bHasPrefix) ? LnCmtMode_t::LNC_REMOVE : LnCmtMode_t::LNC_ADD) : mode;
 
         switch (iAction) {
-        case LNC_ADD: {
+        case LnCmtMode_t::LNC_ADD: {
             DocPos const iPos = SciCall_FindColumn(iLine, iCommentCol);
             SciCall_InsertText(iPos, mszComment);
             if (iLine == iLineStart) {
@@ -4212,7 +4212,7 @@ void EditToggleLineCommentsSimple(LPCWSTR pwszComment, bool bInsertAtStart, LnCm
         }
         break;
 
-        case LNC_REMOVE: {
+        case LnCmtMode_t::LNC_REMOVE: {
             if (bHasLnCmnt || bHasPrefix) {
                 // remove comment chars (incl. Postfix)
                 DocPos const cch = bHasLnCmnt ? cchComment : cchPrefix;
@@ -4231,7 +4231,7 @@ void EditToggleLineCommentsSimple(LPCWSTR pwszComment, bool bInsertAtStart, LnCm
         break;
 
         default:
-        case LNC_TOGGLE:
+        case LnCmtMode_t::LNC_TOGGLE:
             break;
         }
     }
@@ -6368,7 +6368,7 @@ void EditFoldMarkedLineRange(HWND hwnd, bool bHideLines)
 {
     if (!bHideLines) {
         // reset
-        SciCall_FoldAll(EXPAND);
+        SciCall_FoldAll(static_cast<int>(FOLD_ACTION::EXPAND));
         Lexer_SetFoldingAvailability(Style_GetCurrentLexerPtr());
         FocusedView.ShowCodeFolding = Settings.ShowCodeFolding;
         Lexer_SetFoldingProperties(FocusedView.CodeFoldingAvailable);
@@ -6403,7 +6403,7 @@ void EditFoldMarkedLineRange(HWND hwnd, bool bHideLines)
                 SciCall_SetFoldLevel(line, SC_FOLDLEVELWHITEFLAG | level);
             }
         }
-        SciCall_FoldAll(FOLD);
+        SciCall_FoldAll(static_cast<int>(FOLD_ACTION::FOLD));
     }
 }
 
@@ -7876,7 +7876,7 @@ void EditBookmarkToggle(HWND hwnd, const DocLn ln, const int modifiers)
 inline bool _FoldToggleNode(const DocLn ln, const FOLD_ACTION action)
 {
     bool const fExpanded = SciCall_GetFoldExpanded(ln);
-    if ((action == SNIFF) || ((action == FOLD) && fExpanded) || ((action == EXPAND) && !fExpanded)) {
+    if ((action == FOLD_ACTION::SNIFF) || ((action == FOLD_ACTION::FOLD) && fExpanded) || ((action == FOLD_ACTION::EXPAND) && !fExpanded)) {
         SciCall_ToggleFold(ln);
         return true;
     }
@@ -7886,8 +7886,8 @@ inline bool _FoldToggleNode(const DocLn ln, const FOLD_ACTION action)
 
 void EditFoldPerformAction(DocLn ln, int mode, FOLD_ACTION action)
 {
-    if (action == SNIFF) {
-        action = SciCall_GetFoldExpanded(ln) ? FOLD : EXPAND;
+    if (action == FOLD_ACTION::SNIFF) {
+        action = SciCall_GetFoldExpanded(ln) ? FOLD_ACTION::FOLD : FOLD_ACTION::EXPAND;
     }
     if (mode & (FOLD_CHILDREN | FOLD_SIBLINGS)) {
         // ln/lvNode: line and level of the source of this fold action
@@ -7927,7 +7927,7 @@ void EditToggleFolds(FOLD_ACTION action, bool bForceAll)
     DocLn const iEndLn = SciCall_LineFromPosition(SciCall_GetSelectionEnd());
 
     if (bForceAll) {
-        SciCall_FoldAll(action);
+        SciCall_FoldAll(static_cast<int>(action));
     } else { // in selection
         if (iBegLn == iEndLn) {
             // single line
@@ -7984,7 +7984,7 @@ void EditFoldClick(DocLn ln, int mode)
         }
     }
 
-    EditFoldPerformAction(ln, mode, SNIFF);
+    EditFoldPerformAction(ln, mode, FOLD_ACTION::SNIFF);
 
     if (fGotoFoldPoint) {
         EditJumpTo(ln + 1, 0);
@@ -7998,7 +7998,7 @@ void EditFoldCmdKey(FOLD_MOVE move, FOLD_ACTION action)
         DocLn ln = Sci_GetCurrentLineNumber();
 
         // Jump to the next visible fold point
-        if (move == DOWN) {
+        if (move == FOLD_MOVE::DOWN) {
             DocLn const lnTotal = SciCall_GetLineCount();
             for (ln = ln + 1; ln < lnTotal; ++ln) {
                 if ((SciCall_GetFoldLevel(ln) & SC_FOLDLEVELHEADERFLAG) && SciCall_GetLineVisible(ln)) {
@@ -8006,7 +8006,7 @@ void EditFoldCmdKey(FOLD_MOVE move, FOLD_ACTION action)
                     return;
                 }
             }
-        } else if (move == UP) { // Jump to the previous visible fold point
+        } else if (move == FOLD_MOVE::UP) { // Jump to the previous visible fold point
             for (ln = ln - 1; ln >= 0; --ln) {
                 if ((SciCall_GetFoldLevel(ln) & SC_FOLDLEVELHEADERFLAG) && SciCall_GetLineVisible(ln)) {
                     EditJumpTo(ln + 1, 0);
@@ -8024,7 +8024,7 @@ void EditFoldCmdKey(FOLD_MOVE move, FOLD_ACTION action)
             EditToggleFolds(action, false);
         } else {
             ln = (SciCall_GetFoldLevel(iBegLn) & SC_FOLDLEVELHEADERFLAG) ? iBegLn : SciCall_GetFoldParent(iBegLn);
-            if (action != SNIFF) {
+            if (action != FOLD_ACTION::SNIFF) {
                 if (_FoldToggleNode(ln, action)) {
                     SciCall_ScrollCaret();
                 }

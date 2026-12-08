@@ -617,7 +617,7 @@ static char* _GetReplaceString(HWND hwnd, CLPCEDITFINDREPLACE lpefr, int* iRepla
 // ONIG_MISMATCH
 #define NOT_FOUND ((DocPos)(-1LL))
 
-enum FR_UPD_MODES { FRMOD_IGNORE = 0, FRMOD_NORM, FRMOD_WRAPED };
+enum class FR_UPD_MODES : int { FRMOD_IGNORE = 0, FRMOD_NORM, FRMOD_WRAPED };
 
 static DocPos  _FindInTarget(LPCWSTR wchFind, int sFlags,
                              DocPos* begin, DocPos* end, bool bForceNext, FR_UPD_MODES fMode)
@@ -686,17 +686,17 @@ static DocPos  _FindInTarget(LPCWSTR wchFind, int sFlags,
     }
 
     if (iPos >= 0) {
-        if (fMode != FRMOD_IGNORE) {
+        if (fMode != FR_UPD_MODES::FRMOD_IGNORE) {
             Globals.FindReplaceMatchFoundState = bFindNext ?
-                                                 ((fMode == FRMOD_WRAPED) ? NXT_WRP_FND : NXT_FND) :
-                                                 ((fMode == FRMOD_WRAPED) ? PRV_WRP_FND : PRV_FND);
+                                                 ((fMode == FR_UPD_MODES::FRMOD_WRAPED) ? FR_STATES::NXT_WRP_FND : FR_STATES::NXT_FND) :
+                                                 ((fMode == FR_UPD_MODES::FRMOD_WRAPED) ? FR_STATES::PRV_WRP_FND : FR_STATES::PRV_FND);
         }
         // found in range, set begin and end of finding
         *begin = SciCall_GetTargetStart();
         *end = SciCall_GetTargetEnd();
     } else {
-        if (fMode != FRMOD_IGNORE) {
-            Globals.FindReplaceMatchFoundState = (fMode != FRMOD_WRAPED) ? (bFindNext ? NXT_NOT_FND : PRV_NOT_FND) : FND_NOP;
+        if (fMode != FR_UPD_MODES::FRMOD_IGNORE) {
+            Globals.FindReplaceMatchFoundState = (fMode != FR_UPD_MODES::FRMOD_WRAPED) ? (bFindNext ? FR_STATES::NXT_NOT_FND : FR_STATES::PRV_NOT_FND) : FR_STATES::FND_NOP;
         }
     }
 
@@ -707,7 +707,7 @@ static DocPos  _FindInTarget(LPCWSTR wchFind, int sFlags,
 
 DocPos EditFindInTarget(LPCWSTR wchFind, int sFlags, DocPos* begin, DocPos* end, bool bForceNext)
 {
-    return _FindInTarget(wchFind, sFlags, begin, end, bForceNext, FRMOD_IGNORE);
+    return _FindInTarget(wchFind, sFlags, begin, end, bForceNext, FR_UPD_MODES::FRMOD_IGNORE);
 }
 
 
@@ -715,7 +715,7 @@ DocPos EditFindInTarget(LPCWSTR wchFind, int sFlags, DocPos* begin, DocPos* end,
 //
 //  _FindHasMatch()
 //
-enum RegExResult_t { MATCH = 0, NO_MATCH = 1, INVALID = 2 };
+enum class RegExResult_t : int { MATCH = 0, NO_MATCH = 1, INVALID = 2 };
 
 static RegExResult_t _FindHasMatch(HWND hwnd, const LPEDITFINDREPLACE lpefr, DocPos iStartPos, bool bMarkAll)
 {
@@ -725,7 +725,7 @@ static RegExResult_t _FindHasMatch(HWND hwnd, const LPEDITFINDREPLACE lpefr, Doc
 
     int const sFlags = static_cast<int>(lpefr->fuFlags);
     LPCWSTR      wchFind = _EditGetFindStrg(hwnd, lpefr, false);
-    DocPos const iPos = _FindInTarget(wchFind, sFlags, &start, &end, false, FRMOD_IGNORE);
+    DocPos const iPos = _FindInTarget(wchFind, sFlags, &start, &end, false, FR_UPD_MODES::FRMOD_IGNORE);
     bool const   bRegexInvalid = StrIsNotEmpty(wchFind) && (sFlags & SCFIND_REGEXP) && Sci_ConsumeRegexWarnStatus();
 
     if (bMarkAll) {
@@ -734,14 +734,14 @@ static RegExResult_t _FindHasMatch(HWND hwnd, const LPEDITFINDREPLACE lpefr, Doc
             EditMarkAll(wchFind, sFlags, 0, iTextEnd, false);
             if (FocusedView.HideNonMatchedLines) {
                 // Lines hidden by the previous match set may now be headers.
-                SciCall_FoldAll(EXPAND);
+                SciCall_FoldAll(static_cast<int>(FOLD_ACTION::EXPAND));
                 EditFoldMarkedLineRange(lpefr->hwnd, true);
             }
         } else if (FocusedView.HideNonMatchedLines) {
             EditToggleView(lpefr->hwnd);
         }
     }
-    return ((iPos >= 0) ? MATCH : (bRegexInvalid ? INVALID : NO_MATCH));
+    return ((iPos >= 0) ? RegExResult_t::MATCH : (bRegexInvalid ? RegExResult_t::INVALID : RegExResult_t::NO_MATCH));
 }
 
 
@@ -910,7 +910,7 @@ static INT_PTR CALLBACK EditFindReplaceDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
         s_InitialSearchStart = SciCall_GetSelectionStart(); \
     }
 
-    static RegExResult_t s_anyMatch = NO_MATCH;
+    static RegExResult_t s_anyMatch = RegExResult_t::NO_MATCH;
 
     static HBRUSH hBrushRed;
     static HBRUSH hBrushGreen;
@@ -959,7 +959,7 @@ static INT_PTR CALLBACK EditFindReplaceDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
         EditSetCaretToSelectionStart(); // avoid search text selection jumps to next match (before ResizeDlg_InitX())
 
         Globals.iReplacedOccurrences = 0;
-        Globals.FindReplaceMatchFoundState = FND_NOP;
+        Globals.FindReplaceMatchFoundState = FR_STATES::FND_NOP;
 
         s_SaveMarkOccurrences = s_bSwitchedFindReplace ? s_SaveMarkOccurrences : Settings.MarkOccurrences;
         s_SaveMarkMatchVisible = s_bSwitchedFindReplace ? s_SaveMarkMatchVisible : Settings.MarkOccurrencesMatchVisible;
@@ -1120,7 +1120,7 @@ static INT_PTR CALLBACK EditFindReplaceDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
         hBrushGreen = CreateSolidBrush(rgbGreenColorRef);
         hBrushBlue = CreateSolidBrush(rgbBlueColorRef);
 
-        s_anyMatch = NO_MATCH;
+        s_anyMatch = RegExResult_t::NO_MATCH;
 
         _SetSearchFlags(hwnd, s_pEfrData); // sync
         s_pEfrData->bStateChanged = true;  // force update
@@ -1155,7 +1155,7 @@ static INT_PTR CALLBACK EditFindReplaceDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
 
         if (!s_bSwitchedFindReplace) {
             s_bHasReplacementDraft = false;
-            if (s_anyMatch == MATCH) {
+            if (s_anyMatch == RegExResult_t::MATCH) {
                 // Save MRUs
                 if (!Settings.EFR_Data.chFindPattern.empty()) {
                     MRU_Add(Globals.pMRUfind, Settings.EFR_Data.chFindPattern.c_str(), 0, -1, -1, nullptr);
@@ -1167,7 +1167,7 @@ static INT_PTR CALLBACK EditFindReplaceDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
             }
 
             Globals.iReplacedOccurrences = 0;
-            Globals.FindReplaceMatchFoundState = FND_NOP;
+            Globals.FindReplaceMatchFoundState = FR_STATES::FND_NOP;
 
             Settings.MarkOccurrences = s_SaveMarkOccurrences;
             Settings.MarkOccurrencesMatchVisible = s_SaveMarkMatchVisible;
@@ -1187,7 +1187,7 @@ static INT_PTR CALLBACK EditFindReplaceDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
                 SciCall_SetFirstVisibleLine(s_InitialTopLine);
                 s_InitialTopLine = -1;  // reset
             } else {
-                if (s_anyMatch == NO_MATCH) {
+                if (s_anyMatch == RegExResult_t::NO_MATCH) {
                     EditSetSelectionEx(s_InitialAnchorPos, s_InitialCaretPos, -1, -1);
                 } else {
                     Sci_ScrollSelectionToView();
@@ -1265,17 +1265,17 @@ static INT_PTR CALLBACK EditFindReplaceDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
             SetBkMode(hDC, TRANSPARENT);
             INT_PTR hBrush = 0;
             switch (s_anyMatch) {
-            case MATCH:
+            case RegExResult_t::MATCH:
                 //SetTextColor(hDC, green);
                 SetBkColor(hDC, rgbGreenColorRef);
                 hBrush = reinterpret_cast<INT_PTR>(hBrushGreen);
                 break;
-            case NO_MATCH:
+            case RegExResult_t::NO_MATCH:
                 //SetTextColor(hDC, blue);
                 SetBkColor(hDC, rgbBlueColorRef);
                 hBrush = reinterpret_cast<INT_PTR>(hBrushBlue);
                 break;
-            case INVALID:
+            case RegExResult_t::INVALID:
             default:
                 //SetTextColor(hDC, red);
                 SetBkColor(hDC, rgbRedColorRef);
@@ -1452,7 +1452,7 @@ static INT_PTR CALLBACK EditFindReplaceDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
             DocPos end = Sci_GetDocEndPosition();
 
             LPCWSTR wchFind = _EditGetFindStrg(s_pEfrData->hwnd, s_pEfrData, false);
-            DocPos const iPos = _FindInTarget(wchFind, static_cast<int>(s_pEfrData->fuFlags), &start, &end, false, FRMOD_NORM);
+            DocPos const iPos = _FindInTarget(wchFind, static_cast<int>(s_pEfrData->fuFlags), &start, &end, false, FR_UPD_MODES::FRMOD_NORM);
 
             if (s_pEfrData->bInstantIncrementalSearch) {
                 if (iPos >= 0) {
@@ -1494,7 +1494,7 @@ static INT_PTR CALLBACK EditFindReplaceDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
             s_anyMatch = _FindHasMatch(s_pEfrData->hwnd, s_pEfrData, 0, bRefreshMarks);
             InvalidateRect(GetDlgItem(hwnd, IDC_FINDTEXT), nullptr, TRUE); // coloring
             if (bRefreshMarks) {
-                if (bRestoreFocusedView && s_anyMatch == MATCH && (Settings.FocusViewMarkerMode & FVMM_FOLD)) {
+                if (bRestoreFocusedView && s_anyMatch == RegExResult_t::MATCH && (Settings.FocusViewMarkerMode & FVMM_FOLD)) {
                     // Fold the rebuilt matches without re-running Focused View's bookmark action.
                     FocusedView.HideNonMatchedLines = true;
                     EditFoldMarkedLineRange(s_pEfrData->hwnd, true);
@@ -1727,7 +1727,7 @@ static INT_PTR CALLBACK EditFindReplaceDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
             converted.resize(wcslen(converted.c_str()));
             SetDlgItemTextW(hwnd, ctrl_id, converted.c_str());
             if ((ctrl_id == IDC_FINDTEXT) && (text.size() != converted.size())) {
-                Globals.FindReplaceMatchFoundState = FND_NOP;
+                Globals.FindReplaceMatchFoundState = FR_STATES::FND_NOP;
                 _SetSearchFlags(hwnd, s_pEfrData);
                 _DelayMarkAll(_MQ_ASAP);
             }
@@ -1744,7 +1744,7 @@ static INT_PTR CALLBACK EditFindReplaceDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
             SetDlgItemTextW(hwnd, IDC_FINDTEXT, replace.c_str());
             SetDlgItemTextW(hwnd, IDC_REPLACETEXT, find.c_str());
             if (find != replace) {
-                Globals.FindReplaceMatchFoundState = FND_NOP;
+                Globals.FindReplaceMatchFoundState = FR_STATES::FND_NOP;
                 _SetSearchFlags(hwnd, s_pEfrData);
                 _DelayMarkAll(_MQ_ASAP);
             }
@@ -1812,7 +1812,7 @@ static INT_PTR CALLBACK EditFindReplaceDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
             break;
 
         case IDACC_SAVEFIND: {
-            Globals.FindReplaceMatchFoundState = FND_NOP;
+            Globals.FindReplaceMatchFoundState = FR_STATES::FND_NOP;
             LPCWSTR text = s_pEfrData->chFindPattern.c_str();
             if (GetMenuState(Globals.hMainMenu, IDM_EDIT_SAVEFIND, MF_BYCOMMAND) == static_cast<UINT>(-1) ||
                 IsCmdEnabled(Globals.hwndMain, IDM_EDIT_SAVEFIND)) {
@@ -2031,7 +2031,7 @@ bool EditFindNext(HWND hwnd, const LPEDITFINDREPLACE lpefr, bool bExtendSelectio
 
     Sci_CallTipCancelEx();
 
-    DocPos iPos = _FindInTarget(wchFind, sFlags, &start, &end, true, FRMOD_NORM);
+    DocPos iPos = _FindInTarget(wchFind, sFlags, &start, &end, true, FR_UPD_MODES::FRMOD_NORM);
 
     if (bIsRegExpr && Sci_ConsumeRegexWarnStatus()) {
         InfoBoxLng(MB_ICONWARNING, Constants.SuppressKey.MsgInvalidRegex, IDS_MUI_REGEX_INVALID);
@@ -2044,7 +2044,7 @@ bool EditFindNext(HWND hwnd, const LPEDITFINDREPLACE lpefr, bool bExtendSelectio
             //DocPos const _end = end;
             end = std::min<DocPos>(start, iDocEndPos);
             start = 0LL;
-            iPos = _FindInTarget(wchFind, sFlags, &start, &end, false, FRMOD_WRAPED);
+            iPos = _FindInTarget(wchFind, sFlags, &start, &end, false, FR_UPD_MODES::FRMOD_WRAPED);
 
             if ((iPos < 0LL) || (end == _start)) {
                 if (bIsRegExpr && Sci_ConsumeRegexWarnStatus()) {
@@ -2132,7 +2132,7 @@ bool EditFindPrev(HWND hwnd, LPEDITFINDREPLACE lpefr, bool bExtendSelection, boo
 
     Sci_CallTipCancelEx();
 
-    DocPos iPos = _FindInTarget(wchFind, sFlags, &start, &end, true, FRMOD_NORM);
+    DocPos iPos = _FindInTarget(wchFind, sFlags, &start, &end, true, FR_UPD_MODES::FRMOD_NORM);
 
     if (bIsRegExpr && Sci_ConsumeRegexWarnStatus()) {
         InfoBoxLng(MB_ICONWARNING, Constants.SuppressKey.MsgInvalidRegex, IDS_MUI_REGEX_INVALID);
@@ -2145,7 +2145,7 @@ bool EditFindPrev(HWND hwnd, LPEDITFINDREPLACE lpefr, bool bExtendSelection, boo
             //DocPos const _end = end;
             end = std::max<DocPos>(start, 0LL);
             start = iDocEndPos;
-            iPos = _FindInTarget(wchFind, sFlags, &start, &end, false, FRMOD_WRAPED);
+            iPos = _FindInTarget(wchFind, sFlags, &start, &end, false, FR_UPD_MODES::FRMOD_WRAPED);
 
             if ((iPos < 0LL) || (start == _start)) {
                 if (bIsRegExpr && Sci_ConsumeRegexWarnStatus()) {
@@ -2327,7 +2327,7 @@ bool EditReplace(HWND hwnd, LPEDITFINDREPLACE lpefr)
     }
 
     int const    sFlags = static_cast<int>(lpefr->fuFlags);
-    DocPos const iPos = _FindInTarget(wchFind, sFlags, &start, &end, false, FRMOD_NORM);
+    DocPos const iPos = _FindInTarget(wchFind, sFlags, &start, &end, false, FR_UPD_MODES::FRMOD_NORM);
 
     // w/o selection, replacement string is put into current position
     // but this maybe not intended here
@@ -2404,7 +2404,7 @@ static DocPosU EditReplaceAllInRange(HWND hwnd, LPEDITFINDREPLACE lpefr, DocPos 
 
     DocPos start = iStartPos;
     DocPos end   = iEndPos;
-    DocPos iPos = _FindInTarget(wchFind, sFlags, &start, &end, false, FRMOD_NORM);
+    DocPos iPos = _FindInTarget(wchFind, sFlags, &start, &end, false, FR_UPD_MODES::FRMOD_NORM);
 
     if (bIsRegExpr && Sci_ConsumeRegexWarnStatus()) {
         replaceText.reset();
@@ -2436,7 +2436,7 @@ static DocPosU EditReplaceAllInRange(HWND hwnd, LPEDITFINDREPLACE lpefr, DocPos 
         }
         start = iStartPos;
         end   = iEndPos;
-        iPos = (start <= end) ? _FindInTarget(wchFind, sFlags, &start, &end, true, FRMOD_NORM) : NOT_FOUND;
+        iPos = (start <= end) ? _FindInTarget(wchFind, sFlags, &start, &end, true, FR_UPD_MODES::FRMOD_NORM) : NOT_FOUND;
     }
 
     EndUndoTransAction();
@@ -2623,7 +2623,7 @@ static void EditMarkAll(LPCWSTR wchFind, int sFlags, DocPos rangeStart, DocPos r
 
         DocPos start = rangeStart;
         DocPos end = rangeEnd;
-        DocPos iPos = _FindInTarget(wchFind, sFlags, &start, &end, false, FRMOD_NORM);
+        DocPos iPos = _FindInTarget(wchFind, sFlags, &start, &end, false, FR_UPD_MODES::FRMOD_NORM);
 
         if (!bMultiSel) {
             SciCall_SetIndicatorCurrent(INDIC_NP3_MARK_OCCURANCE); // once: doc-change notifications are disabled (LimitNotifyEvents)
@@ -2651,7 +2651,7 @@ static void EditMarkAll(LPCWSTR wchFind, int sFlags, DocPos rangeStart, DocPos r
             }
             start = end;
             end = rangeEnd;
-            iPos = _FindInTarget(wchFind, sFlags, &start, &end, true, FRMOD_NORM);
+            iPos = _FindInTarget(wchFind, sFlags, &start, &end, true, FR_UPD_MODES::FRMOD_NORM);
         };
         Globals.iSelectionMarkNumber = found;
         Globals.iMarkOccurrencesCount = count;

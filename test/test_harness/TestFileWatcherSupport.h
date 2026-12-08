@@ -34,13 +34,13 @@ void operator delete(void* p, size_t) noexcept { free(p); }
 #define MIN_FC_POLL_INTERVAL 100
 #define IDM_VIEW_CHASING_DOCTAIL 4
 #define IDS_MUI_FILECHANGENOTIFY2 5
-enum { FWM_INDICATORSILENT = 1, FWM_MSGBOX = 2 };
+enum class FILE_WATCHING_MODE : int { FWM_INDICATORSILENT = 1, FWM_MSGBOX = 2 };
 enum { FSF_SaveAlways = 1 };
 
 static struct { HWND hwndMain = reinterpret_cast<HWND>(1); } Globals;
 static struct {
     LONG64 FileCheckInterval = 500;
-    int FileWatchingMode = FWM_INDICATORSILENT;
+    FILE_WATCHING_MODE FileWatchingMode = FILE_WATCHING_MODE::FWM_INDICATORSILENT;
     bool MonitoringLog = false;
     int LogRotateRetryCount = 0;
 } FileWatching;

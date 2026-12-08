@@ -15,7 +15,7 @@ $temp = Join-Path $tempRoot ('np3-findreplace-' + [guid]::NewGuid())
 [void](New-Item -ItemType Directory $temp)
 try {
     $source = Get-Content -LiteralPath $FindReplaceSource -Raw
-    $mode = [regex]::Match($source, '(?m)^enum FR_UPD_MODES \{ FRMOD_IGNORE[^\r\n]+')
+    $mode = [regex]::Match($source, '(?m)^enum class FR_UPD_MODES : int \{ FRMOD_IGNORE[^\r\n]+')
     if (!$mode.Success) { throw 'Missing search update modes' }
     $functions = foreach ($name in @('_FindInTarget', '_UnSlashLowOctalA', '_CheckRegExReplTargetA', '_TransformReplaceBackslashes', '_EscapeWildcards')) {
         $start = [regex]::Match($source, "(?m)^static\s+(?:DocPos|void|bool|int)\s+$name\([^;]*?\)\s*\{")

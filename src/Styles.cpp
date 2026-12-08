@@ -286,7 +286,6 @@ static const FONTQUALITY_T FontQuality[4] = {
     { L"antialiased", SC_EFF_QUALITY_ANTIALIASED, ANTIALIASED_QUALITY },
     { L"cleartype", SC_EFF_QUALITY_LCD_OPTIMIZED, CLEARTYPE_QUALITY }
 };
-enum FQ_IDX { FQ_STANDARD = 0, FQ_ALIASED, FQ_ANTIALIASED, FQ_CLEARTYPE };
 
 static inline int MapSciToWinFontQuality(const int sciFQ)
 {
@@ -1696,7 +1695,7 @@ void Style_SetLexer(HWND hwnd, PEDITLEXER pLexNew)
             pCurrentStandard->Styles[STY_BRACE_OK].szValue, fBaseFontSize); // brace light
     }
     else {
-        if (Style_StrGetColor(pCurrentStandard->Styles[STY_BRACE_OK].szValue, FOREGROUND_LAYER, &dColor, nullptr, false)) {
+        if (Style_StrGetColor(pCurrentStandard->Styles[STY_BRACE_OK].szValue, COLOR_LAYER::FOREGROUND_LAYER, &dColor, nullptr, false)) {
             SciCall_IndicSetFore(INDIC_NP3_MATCH_BRACE, dColor);
         }
         if (Style_StrGetAlpha(pCurrentStandard->Styles[STY_BRACE_OK].szValue, &iValue, SC_ALPHA_OPAQUE, true)) {
@@ -1729,7 +1728,7 @@ void Style_SetLexer(HWND hwnd, PEDITLEXER pLexNew)
             pCurrentStandard->Styles[STY_BRACE_BAD].szValue, fBaseFontSize); // brace bad
     }
     else {
-        if (Style_StrGetColor(pCurrentStandard->Styles[STY_BRACE_BAD].szValue, FOREGROUND_LAYER, &dColor, nullptr, false)) {
+        if (Style_StrGetColor(pCurrentStandard->Styles[STY_BRACE_BAD].szValue, COLOR_LAYER::FOREGROUND_LAYER, &dColor, nullptr, false)) {
             SciCall_IndicSetFore(INDIC_NP3_BAD_BRACE, dColor);
         }
         if (Style_StrGetAlpha(pCurrentStandard->Styles[STY_BRACE_BAD].szValue, &iValue, SC_ALPHA_OPAQUE, true)) {
@@ -1755,10 +1754,10 @@ void Style_SetLexer(HWND hwnd, PEDITLEXER pLexNew)
     }
 
     // Occurrences Marker
-    if (!Style_StrGetColor(pCurrentStandard->Styles[STY_MARK_OCC].szValue, FOREGROUND_LAYER, &dColor, nullptr, false)) {
+    if (!Style_StrGetColor(pCurrentStandard->Styles[STY_MARK_OCC].szValue, COLOR_LAYER::FOREGROUND_LAYER, &dColor, nullptr, false)) {
         dColor = GetSysColor(COLOR_HIGHLIGHT);
         WCHAR sty[32] = { L'\0' };
-        Style_PrintfCchColor(sty, COUNTOF(sty), L"; ", FOREGROUND_LAYER, dColor);
+        Style_PrintfCchColor(sty, COUNTOF(sty), L"; ", COLOR_LAYER::FOREGROUND_LAYER, dColor);
         StringCchCat(pCurrentStandard->Styles[STY_MARK_OCC].szValue, COUNTOF(pCurrentStandard->Styles[0].szValue), sty);
     }
     SciCall_IndicSetFore(INDIC_NP3_MARK_OCCURANCE, dColor);
@@ -1801,7 +1800,7 @@ void Style_SetLexer(HWND hwnd, PEDITLEXER pLexNew)
         SciCall_IndicSetStrokeWidth(INDIC_NP3_UNICODE_POINT, iValue);
     }
 
-    if (Style_StrGetColor(pCurrentStandard->Styles[STY_UNICODE_HOTSPOT].szValue, FOREGROUND_LAYER, &dColor, nullptr, false)) {
+    if (Style_StrGetColor(pCurrentStandard->Styles[STY_UNICODE_HOTSPOT].szValue, COLOR_LAYER::FOREGROUND_LAYER, &dColor, nullptr, false)) {
         SciCall_IndicSetHoverFore(INDIC_NP3_UNICODE_POINT, dColor);
     }
     if (Style_StrGetAlpha(pCurrentStandard->Styles[STY_UNICODE_HOTSPOT].szValue, &iValue, SC_ALPHA_OPAQUE, true)) {
@@ -1821,7 +1820,7 @@ void Style_SetLexer(HWND hwnd, PEDITLEXER pLexNew)
     SciCall_IndicSetHoverStyle(INDIC_NP3_UNICODE_POINT, iValue);
 
     // Multi Edit Indicator
-    if (Style_StrGetColor(pCurrentStandard->Styles[STY_MULTI_EDIT].szValue, FOREGROUND_LAYER, &dColor, nullptr, false)) {
+    if (Style_StrGetColor(pCurrentStandard->Styles[STY_MULTI_EDIT].szValue, COLOR_LAYER::FOREGROUND_LAYER, &dColor, nullptr, false)) {
         SciCall_IndicSetFore(INDIC_NP3_MULTI_EDIT, dColor);
     }
     if (Style_StrGetAlpha(pCurrentStandard->Styles[STY_MULTI_EDIT].szValue, &iValue, SC_ALPHA_OPAQUE, true)) {
@@ -1853,7 +1852,7 @@ constexpr int _SC_INDIC_IME_UNKNOWN = INDIC_IME_MAX;
 
     COLORREF rgb = RGB(0xFF, 0xA0, 0x00);
     COLORREF rgbWrt = RGB(0xFF, 0xA0, 0x00);
-    Style_StrGetColor(pCurrentStandard->Styles[STY_IME_COLOR].szValue, FOREGROUND_LAYER, &rgb, nullptr, true); // IME foregr
+    Style_StrGetColor(pCurrentStandard->Styles[STY_IME_COLOR].szValue, COLOR_LAYER::FOREGROUND_LAYER, &rgb, nullptr, true); // IME foregr
     SciCall_IndicSetFore(_SC_INDIC_IME_INPUT, rgb);
     SciCall_IndicSetFore(_SC_INDIC_IME_TARGET, rgb);
     SciCall_IndicSetFore(_SC_INDIC_IME_CONVERTED, rgb);
@@ -1864,7 +1863,7 @@ constexpr int _SC_INDIC_IME_UNKNOWN = INDIC_IME_MAX;
     }
     Style_SetStyles(hwnd, pCurrentStandard->Styles[STY_INDENT_GUIDE].iStyle, pCurrentStandard->Styles[STY_INDENT_GUIDE].szValue, fBaseFontSize); // indent guide
 
-    if (Style_StrGetColor(pCurrentStandard->Styles[STY_SEL_TXT].szValue, FOREGROUND_LAYER, &rgb, nullptr, false)) { // selection fore
+    if (Style_StrGetColor(pCurrentStandard->Styles[STY_SEL_TXT].szValue, COLOR_LAYER::FOREGROUND_LAYER, &rgb, nullptr, false)) { // selection fore
         COLORALPHAREF const argb = RGB2RGBAREF(rgb); // opaque
         SciCall_SetElementColour(SC_ELEMENT_SELECTION_TEXT, argb);
         SciCall_SetElementColour(SC_ELEMENT_SELECTION_SECONDARY_TEXT, argb);
@@ -1880,7 +1879,7 @@ constexpr int _SC_INDIC_IME_UNKNOWN = INDIC_IME_MAX;
 
     rgb = RGB(0xC0, 0xC0, 0xC0);
     SciCall_SetSelectionLayer(SC_LAYER_UNDER_TEXT); // selection back
-    if (Style_StrGetColor(pCurrentStandard->Styles[STY_SEL_TXT].szValue, BACKGROUND_LAYER, &rgb, nullptr, true)) {
+    if (Style_StrGetColor(pCurrentStandard->Styles[STY_SEL_TXT].szValue, COLOR_LAYER::BACKGROUND_LAYER, &rgb, nullptr, true)) {
         Style_StrGetAlpha(pCurrentStandard->Styles[STY_SEL_TXT].szValue, &iValue, SC_ALPHA_OPAQUE * 2 / 3, true);
         COLORALPHAREF const argb = AxRGB(iValue, rgb);
         SciCall_SetElementColour(SC_ELEMENT_SELECTION_BACK, argb);
@@ -1927,8 +1926,8 @@ constexpr int _SC_INDIC_IME_UNKNOWN = INDIC_IME_MAX;
     // whitespace colors
     rgb = RGB(0, 0, 0);
     rgbWrt = rgb;
-    if (Style_StrGetColor(pCurrentStandard->Styles[STY_WHITESPACE].szValue, FOREGROUND_LAYER, &rgb, &rgbWrt, false)) {
-        Style_PrintfCchColor(wch, COUNTOF(wch), L"; ", FOREGROUND_LAYER, rgbWrt);
+    if (Style_StrGetColor(pCurrentStandard->Styles[STY_WHITESPACE].szValue, COLOR_LAYER::FOREGROUND_LAYER, &rgb, &rgbWrt, false)) {
+        Style_PrintfCchColor(wch, COUNTOF(wch), L"; ", COLOR_LAYER::FOREGROUND_LAYER, rgbWrt);
         StringCchCat(wchStylesBuffer, COUNTOF(wchStylesBuffer), wch);
         if (Style_StrGetAlpha(pCurrentStandard->Styles[STY_WHITESPACE].szValue, &iValue, SC_ALPHA_OPAQUE, true)) {
             StringCchPrintf(wch, COUNTOF(wch), L"; alpha:%i", iValue);
@@ -1953,7 +1952,7 @@ constexpr int _SC_INDIC_IME_UNKNOWN = INDIC_IME_MAX;
         COLORREF npRgb = RGB(0x80, 0x80, 0x80);
         COLORREF npRgbWrt = npRgb;
         int      npAlpha = 200;
-        if (Style_StrGetColor(pCurrentStandard->Styles[STY_NONPRINT].szValue, FOREGROUND_LAYER, &npRgb, &npRgbWrt, false)) {
+        if (Style_StrGetColor(pCurrentStandard->Styles[STY_NONPRINT].szValue, COLOR_LAYER::FOREGROUND_LAYER, &npRgb, &npRgbWrt, false)) {
             Style_StrGetAlpha(pCurrentStandard->Styles[STY_NONPRINT].szValue, &npAlpha, SC_ALPHA_OPAQUE, true);
             s_NonPrintCharColor = AxRGB(npAlpha, npRgb);
         } else {
@@ -1967,8 +1966,8 @@ constexpr int _SC_INDIC_IME_UNKNOWN = INDIC_IME_MAX;
 
     rgb = RGB(0, 0, 0);
     rgbWrt = rgb;
-    if (Style_StrGetColor(pCurrentStandard->Styles[STY_WHITESPACE].szValue, BACKGROUND_LAYER, &rgb, &rgbWrt, true)) {
-        Style_PrintfCchColor(wch, COUNTOF(wch), L"; ", FOREGROUND_LAYER, rgbWrt);
+    if (Style_StrGetColor(pCurrentStandard->Styles[STY_WHITESPACE].szValue, COLOR_LAYER::BACKGROUND_LAYER, &rgb, &rgbWrt, true)) {
+        Style_PrintfCchColor(wch, COUNTOF(wch), L"; ", COLOR_LAYER::FOREGROUND_LAYER, rgbWrt);
         StringCchCat(wchStylesBuffer, COUNTOF(wchStylesBuffer), wch);
 
         //~ always opaque, no translucency possible in Win32
@@ -2030,8 +2029,8 @@ constexpr int _SC_INDIC_IME_UNKNOWN = INDIC_IME_MAX;
     // caret fore
     rgb = GetModeTextColor(UseDarkMode());
     rgbWrt = rgb;
-    if (Style_StrGetColor(pCurrentStandard->Styles[STY_CARET].szValue, FOREGROUND_LAYER, &rgb, &rgbWrt, false)) {
-        Style_PrintfCchColor(wch, COUNTOF(wch), L"; ", FOREGROUND_LAYER, rgbWrt);
+    if (Style_StrGetColor(pCurrentStandard->Styles[STY_CARET].szValue, COLOR_LAYER::FOREGROUND_LAYER, &rgb, &rgbWrt, false)) {
+        Style_PrintfCchColor(wch, COUNTOF(wch), L"; ", COLOR_LAYER::FOREGROUND_LAYER, rgbWrt);
         StringCchCat(wchStylesBuffer,COUNTOF(wchStylesBuffer),wch);
     }
     if (!VerifyContrast(rgb, SciCall_StyleGetBack(0))) {
@@ -2312,10 +2311,10 @@ void Style_SetUrlHotSpot(HWND hwnd)
     }
 
     COLORREF activeFG = RGB(0x00, 0x00, 0xE0);
-    Style_StrGetColor(lpszStyleHotSpot, FOREGROUND_LAYER, &activeFG, nullptr, false);
+    Style_StrGetColor(lpszStyleHotSpot, COLOR_LAYER::FOREGROUND_LAYER, &activeFG, nullptr, false);
 
     COLORREF inactiveFG = RGB(0x00, 0x60, 0xB0);
-    Style_StrGetColor(lpszStyleHotSpot, BACKGROUND_LAYER, &inactiveFG, nullptr, false);
+    Style_StrGetColor(lpszStyleHotSpot, COLOR_LAYER::BACKGROUND_LAYER, &inactiveFG, nullptr, false);
 
     int iValue = 0;
     Style_StrGetAlpha(lpszStyleHotSpot, &iValue, SC_ALPHA_OPAQUE, true);
@@ -2383,11 +2382,11 @@ void Style_SetMultiEdgeLine(const int colVec[], const size_t count)
     Globals.iWrapCol = iLongLineLimit;  // long line limit should be explicit wrap column too
 
     if (mLongLineMode == EDGE_BACKGROUND) {
-        if (!Style_StrGetColor(GetCurrentStdLexer()->Styles[STY_LONG_LN_MRK].szValue, BACKGROUND_LAYER, &rgb, nullptr, false)) { // edge back
+        if (!Style_StrGetColor(GetCurrentStdLexer()->Styles[STY_LONG_LN_MRK].szValue, COLOR_LAYER::BACKGROUND_LAYER, &rgb, nullptr, false)) { // edge back
             rgb = GetSysColor(COLOR_3DSHADOW);
         }
     } else {
-        if (!Style_StrGetColor(GetCurrentStdLexer()->Styles[STY_LONG_LN_MRK].szValue, FOREGROUND_LAYER, &rgb, nullptr, false)) { // edge fore
+        if (!Style_StrGetColor(GetCurrentStdLexer()->Styles[STY_LONG_LN_MRK].szValue, COLOR_LAYER::FOREGROUND_LAYER, &rgb, nullptr, false)) { // edge fore
             rgb = GetSysColor(COLOR_3DLIGHT);
         }
     }
@@ -2445,10 +2444,10 @@ void Style_HighlightCurrentLine(HWND hwnd, int iHiLitCurLn)
     COLORREF const rgbDefault = (bHiLitAsBckgr ? RGB(0xFF, 0xFF, 0x00) : RGB(0xA0, 0xA0, 0xA0));
 
     COLORREF   foreRGB = rgbDefault;
-    bool const hasFGDef = Style_StrGetColor(szValue, FOREGROUND_LAYER, &foreRGB, nullptr, false);
+    bool const hasFGDef = Style_StrGetColor(szValue, COLOR_LAYER::FOREGROUND_LAYER, &foreRGB, nullptr, false);
 
     COLORREF backgrRGB = rgbDefault;
-    Style_StrGetColor(szValue, BACKGROUND_LAYER, &backgrRGB, nullptr, false);
+    Style_StrGetColor(szValue, COLOR_LAYER::BACKGROUND_LAYER, &backgrRGB, nullptr, false);
 
     if (hasFGDef && (alpha != SC_ALPHA_TRANSPARENT)) { // visible foreground layer
         SciCall_SetCaretLineLayer(SC_LAYER_OVER_TEXT);
@@ -2584,13 +2583,13 @@ void Style_SetMargin(HWND hwnd, LPCWSTR lpszStyle) /// iStyle == STYLE_LINENUMBE
     COLORREF colorRead = 0;
 
     // background
-    if (!Style_StrGetColor(lpszStyle, BACKGROUND_LAYER, &colorRead, nullptr, false)) {
+    if (!Style_StrGetColor(lpszStyle, COLOR_LAYER::BACKGROUND_LAYER, &colorRead, nullptr, false)) {
         colorRead = GetModeBtnfaceColor(UseDarkMode());
     }
     COLORREF const clrMarginBack = colorRead; // (=clrLineNumBack)
 
     // foreground
-    if (!Style_StrGetColor(lpszStyle, FOREGROUND_LAYER, &colorRead, nullptr, false)) {
+    if (!Style_StrGetColor(lpszStyle, COLOR_LAYER::FOREGROUND_LAYER, &colorRead, nullptr, false)) {
         colorRead = GetModeTextColor(UseDarkMode());
     }
     Style_StrGetAlpha(lpszStyle, &alpha, SC_ALPHA_OPAQUE, true);
@@ -2619,7 +2618,7 @@ void Style_SetMargin(HWND hwnd, LPCWSTR lpszStyle) /// iStyle == STYLE_LINENUMBE
     LPCWSTR const wchBookMarkStyleStrg = GetCurrentStdLexer()->Styles[STY_BOOK_MARK].szValue;
 
     colorRead = clrLineNumFore; // bookmark
-    Style_StrGetColor(wchBookMarkStyleStrg, FOREGROUND_LAYER, &colorRead, nullptr, false);
+    Style_StrGetColor(wchBookMarkStyleStrg, COLOR_LAYER::FOREGROUND_LAYER, &colorRead, nullptr, false);
     COLORREF const clrBookMarkFore = colorRead;
 
     Style_StrGetAlpha(wchBookMarkStyleStrg, &alpha, SC_ALPHA_OPAQUE, true);
@@ -2627,9 +2626,9 @@ void Style_SetMargin(HWND hwnd, LPCWSTR lpszStyle) /// iStyle == STYLE_LINENUMBE
 
     colorRead = clrMarginBack; // folding signs
     // document background as default:
-    Style_StrGetColor(GetCurrentStdLexer()->Styles[STY_DEFAULT].szValue, BACKGROUND_LAYER, &colorRead, nullptr, true);
+    Style_StrGetColor(GetCurrentStdLexer()->Styles[STY_DEFAULT].szValue, COLOR_LAYER::BACKGROUND_LAYER, &colorRead, nullptr, true);
     // if defined, use bookmark background color
-    Style_StrGetColor(wchBookMarkStyleStrg, BACKGROUND_LAYER, &colorRead, nullptr, false);
+    Style_StrGetColor(wchBookMarkStyleStrg, COLOR_LAYER::BACKGROUND_LAYER, &colorRead, nullptr, false);
     COLORREF const clrFoldMarginBack = colorRead;
 
     int strokeWidth = FW_THIN;
@@ -2659,7 +2658,7 @@ void Style_SetMargin(HWND hwnd, LPCWSTR lpszStyle) /// iStyle == STYLE_LINENUMBE
     COLORREF color = 0;
     for (int m = MARKER_NP3_1; m < MARKER_NP3_BOOKMARK; ++m) {
         SciCall_MarkerDefine(m, (Settings.FocusViewMarkerMode & FVMM_LN_BACKGR) ? SC_MARK_BACKGROUND : SC_MARK_BOOKMARK);
-        Style_StrGetColor(WordBookMarks[m], BACKGROUND_LAYER, &color, nullptr, true);
+        Style_StrGetColor(WordBookMarks[m], COLOR_LAYER::BACKGROUND_LAYER, &color, nullptr, true);
         SciCall_MarkerSetAlpha(m, bookmarkAlpha); // if drawn in content area
         SciCall_MarkerSetForeTranslucent(m, RGB2RGBAREF(color));
         SciCall_MarkerSetBackTranslucent(m, AxRGB(bookmarkAlpha, color)); // 'alpha' no meaning for SC_MARK_BACKGROUND
@@ -2676,11 +2675,11 @@ void Style_SetMargin(HWND hwnd, LPCWSTR lpszStyle) /// iStyle == STYLE_LINENUMBE
 
     const WCHAR* const wchChgHistMrkModifiedStyleStrg = GetCurrentStdLexer()->Styles[STY_CHGHIST_MODIFIED].szValue;
     colorRead = clrLineNumFore;
-    if (Style_StrGetColor(wchChgHistMrkModifiedStyleStrg, FOREGROUND_LAYER, &colorRead, nullptr, false)) {
+    if (Style_StrGetColor(wchChgHistMrkModifiedStyleStrg, COLOR_LAYER::FOREGROUND_LAYER, &colorRead, nullptr, false)) {
         SciCall_MarkerSetFore(SC_MARKNUM_HISTORY_MODIFIED, colorRead);
     }
     colorRead = clrMarginBack;
-    Style_StrGetColor(wchChgHistMrkModifiedStyleStrg, BACKGROUND_LAYER, &colorRead, nullptr, false);
+    Style_StrGetColor(wchChgHistMrkModifiedStyleStrg, COLOR_LAYER::BACKGROUND_LAYER, &colorRead, nullptr, false);
     // also if not defined, use margin backgr
     SciCall_MarkerSetBack(SC_MARKNUM_HISTORY_MODIFIED, colorRead);
 
@@ -2691,33 +2690,33 @@ void Style_SetMargin(HWND hwnd, LPCWSTR lpszStyle) /// iStyle == STYLE_LINENUMBE
  
     const WCHAR* const wchChgHistMrkSavedStyleStrg = GetCurrentStdLexer()->Styles[STY_CHGHIST_SAVED].szValue;
     colorRead = clrLineNumFore;
-    if (Style_StrGetColor(wchChgHistMrkSavedStyleStrg, FOREGROUND_LAYER, &colorRead, nullptr, false)) {
+    if (Style_StrGetColor(wchChgHistMrkSavedStyleStrg, COLOR_LAYER::FOREGROUND_LAYER, &colorRead, nullptr, false)) {
         SciCall_MarkerSetFore(SC_MARKNUM_HISTORY_SAVED, colorRead);
     }
     colorRead = clrMarginBack;
-    if (Style_StrGetColor(wchChgHistMrkSavedStyleStrg, BACKGROUND_LAYER, &colorRead, nullptr, false)) {
+    if (Style_StrGetColor(wchChgHistMrkSavedStyleStrg, COLOR_LAYER::BACKGROUND_LAYER, &colorRead, nullptr, false)) {
         SciCall_MarkerSetBack(SC_MARKNUM_HISTORY_SAVED, colorRead);
     }
     //SciCall_MarkerSetStrokeWidth(SC_MARKNUM_HISTORY_SAVED, strokeWidth);
 
     const WCHAR* const wchChgHistMrkRev2OrgStyleStrg = GetCurrentStdLexer()->Styles[STY_CHGHIST_REV_TO_ORG].szValue;
     colorRead = clrLineNumFore;
-    if (Style_StrGetColor(wchChgHistMrkRev2OrgStyleStrg, FOREGROUND_LAYER, &colorRead, nullptr, false)) {
+    if (Style_StrGetColor(wchChgHistMrkRev2OrgStyleStrg, COLOR_LAYER::FOREGROUND_LAYER, &colorRead, nullptr, false)) {
         SciCall_MarkerSetFore(SC_MARKNUM_HISTORY_REVERTED_TO_ORIGIN, colorRead);
     }
     colorRead = clrMarginBack;
-    if (Style_StrGetColor(wchChgHistMrkRev2OrgStyleStrg, BACKGROUND_LAYER, &colorRead, nullptr, false)) {
+    if (Style_StrGetColor(wchChgHistMrkRev2OrgStyleStrg, COLOR_LAYER::BACKGROUND_LAYER, &colorRead, nullptr, false)) {
         SciCall_MarkerSetBack(SC_MARKNUM_HISTORY_REVERTED_TO_ORIGIN, colorRead);
     }
     //SciCall_MarkerSetStrokeWidth(SC_MARKNUM_HISTORY_REVERTED_TO_ORIGIN, strokeWidth);
 
     const WCHAR* const wchChgHistMrkRev2ModStyleStrg = GetCurrentStdLexer()->Styles[STY_CHGHIST_REV_TO_MOD].szValue;
     colorRead = clrLineNumFore;
-    if (Style_StrGetColor(wchChgHistMrkRev2ModStyleStrg, FOREGROUND_LAYER, &colorRead, nullptr, false)) {
+    if (Style_StrGetColor(wchChgHistMrkRev2ModStyleStrg, COLOR_LAYER::FOREGROUND_LAYER, &colorRead, nullptr, false)) {
         SciCall_MarkerSetFore(SC_MARKNUM_HISTORY_REVERTED_TO_MODIFIED, colorRead);
     }
     colorRead = clrMarginBack;
-    if (Style_StrGetColor(wchChgHistMrkRev2ModStyleStrg, BACKGROUND_LAYER, &colorRead, nullptr, false)) {
+    if (Style_StrGetColor(wchChgHistMrkRev2ModStyleStrg, COLOR_LAYER::BACKGROUND_LAYER, &colorRead, nullptr, false)) {
         SciCall_MarkerSetBack(SC_MARKNUM_HISTORY_REVERTED_TO_MODIFIED, colorRead);
     }
     //SciCall_MarkerSetStrokeWidth(SC_MARKNUM_HISTORY_REVERTED_TO_MODIFIED, strokeWidth);
@@ -2748,7 +2747,7 @@ void Style_SetMargin(HWND hwnd, LPCWSTR lpszStyle) /// iStyle == STYLE_LINENUMBE
 
     colorRead = clrLineNumFore;
     const WCHAR* wchHighlightStyleStrg = GetCurrentStdLexer()->Styles[STY_SEL_TXT].szValue;
-    Style_StrGetColor(wchHighlightStyleStrg, FOREGROUND_LAYER, &colorRead, nullptr, true);
+    Style_StrGetColor(wchHighlightStyleStrg, COLOR_LAYER::FOREGROUND_LAYER, &colorRead, nullptr, true);
     COLORREF const fldHiLight = colorRead;
 
     for (auto const markerId : FoldMarkerID) {
@@ -3348,7 +3347,7 @@ void Style_SetDefaultFont(HWND hwnd, bool bGlobalDefault)
     GetLngString(pLexer->resID, lexerName, COUNTOF(lexerName));
     GetLngString(pLexer->Styles[STY_DEFAULT].rid, styleName, COUNTOF(styleName));
 
-    DEFAULT_FONT_STYLES const defaultFontStyle = bGlobalDefault ? DFS_GLOBAL : DFS_CURR_LEXER;
+    DEFAULT_FONT_STYLES const defaultFontStyle = bGlobalDefault ? DEFAULT_FONT_STYLES::DFS_GLOBAL : DEFAULT_FONT_STYLES::DFS_CURR_LEXER;
     if (Style_SelectFont(hwnd, newStyle, COUNTOF(newStyle), lexerName, styleName, defaultFontStyle)) {
         // set new styles to current lexer's default text
         StringCchCopyW(pLexerDefStyle->szValue, COUNTOF(pLexerDefStyle->szValue), newStyle);
@@ -3940,7 +3939,7 @@ void Style_AppendStretchAttribute(LPWSTR lpszStyle, int cchSize, int fontStretch
 //
 bool Style_StrGetColor(LPCWSTR lpszStyle, COLOR_LAYER layer, COLORALPHAREF* rgba, COLORALPHAREF* rgbaOrig, bool useDefault)
 {
-    bool const bFGLayer = (layer == FOREGROUND_LAYER);
+    bool const bFGLayer = (layer == COLOR_LAYER::FOREGROUND_LAYER);
     //~COLORREF const     colorDefault = bFGLayer ? GetModeTextColor(UseDarkMode()) : GetModeBkColor(UseDarkMode());
     COLORALPHAREF const colorDefault = bFGLayer ? RGB2RGBAREF(SciCall_StyleGetFore(STYLE_DEFAULT)) : 
                                                   RGB2RGBAREF(SciCall_StyleGetBack(STYLE_DEFAULT)); //~ SCI maybe not initialized
@@ -4212,24 +4211,24 @@ void Style_CopyStyles_IfNotDefined(LPCWSTR lpszStyleSrc, LPWSTR lpszStyleDest, i
     }
 
     // foreground color
-    if (Style_StrGetColor(lpszStyleDest, FOREGROUND_LAYER, nullptr, &dColor, false)) {
-        Style_PrintfCchColor(tch, COUNTOF(tch), L"; ", FOREGROUND_LAYER, dColor);
+    if (Style_StrGetColor(lpszStyleDest, COLOR_LAYER::FOREGROUND_LAYER, nullptr, &dColor, false)) {
+        Style_PrintfCchColor(tch, COUNTOF(tch), L"; ", COLOR_LAYER::FOREGROUND_LAYER, dColor);
         StringCchCat(szTmpStyle, COUNTOF(szTmpStyle), tch);
     }
-    else if (Style_StrGetColor(lpszStyleSrc, FOREGROUND_LAYER, nullptr, &dColor, false)) {
-        Style_PrintfCchColor(tch, COUNTOF(tch), L"; ", FOREGROUND_LAYER, dColor);
+    else if (Style_StrGetColor(lpszStyleSrc, COLOR_LAYER::FOREGROUND_LAYER, nullptr, &dColor, false)) {
+        Style_PrintfCchColor(tch, COUNTOF(tch), L"; ", COLOR_LAYER::FOREGROUND_LAYER, dColor);
         StringCchCat(szTmpStyle, COUNTOF(szTmpStyle), tch);
     }
 
     // ########  attributes not defined by Font Selection Dialog  ########
 
     // background color
-    if (Style_StrGetColor(lpszStyleDest, BACKGROUND_LAYER, nullptr, &dColor, false)) {
-        Style_PrintfCchColor(tch, COUNTOF(tch), L"; ", BACKGROUND_LAYER, dColor);
+    if (Style_StrGetColor(lpszStyleDest, COLOR_LAYER::BACKGROUND_LAYER, nullptr, &dColor, false)) {
+        Style_PrintfCchColor(tch, COUNTOF(tch), L"; ", COLOR_LAYER::BACKGROUND_LAYER, dColor);
         StringCchCat(szTmpStyle, COUNTOF(szTmpStyle), tch);
     }
-    else if (Style_StrGetColor(lpszStyleSrc, BACKGROUND_LAYER, nullptr, &dColor, false)) {
-        Style_PrintfCchColor(tch, COUNTOF(tch), L"; ", BACKGROUND_LAYER, dColor);
+    else if (Style_StrGetColor(lpszStyleSrc, COLOR_LAYER::BACKGROUND_LAYER, nullptr, &dColor, false)) {
+        Style_PrintfCchColor(tch, COUNTOF(tch), L"; ", COLOR_LAYER::BACKGROUND_LAYER, dColor);
         StringCchCat(szTmpStyle, COUNTOF(szTmpStyle), tch);
     }
 
@@ -4378,13 +4377,13 @@ bool Style_SelectFont(HWND hwnd, LPWSTR lpszStyle, int cchStyle, LPCWSTR sLexerN
     // Font Height
     float fFontSize = GLOBAL_INITIAL_FONTSIZE;
     switch (styleType) {
-    case DFS_GLOBAL:
+    case DEFAULT_FONT_STYLES::DFS_GLOBAL:
         fFontSize = Style_GetBaseFontSize();
         break;
-    case DFS_CURR_LEXER:
+    case DEFAULT_FONT_STYLES::DFS_CURR_LEXER:
         fFontSize = Style_GetCurrentLexerFontSize();
         break;
-    case DFS_GENERIC_USE:
+    case DEFAULT_FONT_STYLES::DFS_GENERIC_USE:
     default:
         Style_StrGetSizeFloatEx(lpszStyle, &fFontSize);
         break;
@@ -4400,7 +4399,7 @@ bool Style_SelectFont(HWND hwnd, LPWSTR lpszStyle, int cchStyle, LPCWSTR sLexerN
     bool const bIsStrikeout = Style_StrHasAttribute(lpszStyle, FontEffects[FE_STRIKEOUT]);
 
     COLORREF fgColor = 0L;
-    Style_StrGetColor(lpszStyle, FOREGROUND_LAYER, &fgColor, nullptr, true);
+    Style_StrGetColor(lpszStyle, COLOR_LAYER::FOREGROUND_LAYER, &fgColor, nullptr, true);
 
     // Font Quality
     WCHAR wchFontQuality[80] = { L'\0' };
@@ -4464,13 +4463,13 @@ bool Style_SelectFont(HWND hwnd, LPWSTR lpszStyle, int cchStyle, LPCWSTR sLexerN
     // ------------------------------------------------------------------------
 
     switch (styleType) {
-    case DFS_GLOBAL:
+    case DEFAULT_FONT_STYLES::DFS_GLOBAL:
         FormatLngStringW(FontSelTitle, COUNTOF(FontSelTitle), bRelFontSize ? IDS_MUI_TITLE_RELBASE : IDS_MUI_TITLE_FIXBASE, sStyleName);
         break;
-    case DFS_CURR_LEXER:
+    case DEFAULT_FONT_STYLES::DFS_CURR_LEXER:
         FormatLngStringW(FontSelTitle, COUNTOF(FontSelTitle), bRelFontSize ? IDS_MUI_TITLE_RELCUR : IDS_MUI_TITLE_FIXCUR, sLexerName, sStyleName);
         break;
-    case DFS_GENERIC_USE:
+    case DEFAULT_FONT_STYLES::DFS_GENERIC_USE:
     default:
         FormatLngStringW(FontSelTitle, COUNTOF(FontSelTitle), bRelFontSize ? IDS_MUI_TITLE_RELARB : IDS_MUI_TITLE_FIXARB, sStyleName, sLexerName);
         break;
@@ -4509,13 +4508,13 @@ bool Style_SelectFont(HWND hwnd, LPWSTR lpszStyle, int cchStyle, LPCWSTR sLexerN
     float const fNewFontSize = (static_cast<float>(cf.iPointSize < 10 ? 10 : cf.iPointSize)) / 10.0f;
 
     switch (styleType) {
-    case DFS_GLOBAL:
+    case DEFAULT_FONT_STYLES::DFS_GLOBAL:
         Style_AppendSizeAttribute(szNewStyle, COUNTOF(szNewStyle), fNewFontSize, bRelFontSize ? GLOBAL_INITIAL_FONTSIZE : 0.0f);
         break;
-    case DFS_CURR_LEXER:
+    case DEFAULT_FONT_STYLES::DFS_CURR_LEXER:
         Style_AppendSizeAttribute(szNewStyle, COUNTOF(szNewStyle), fNewFontSize, bRelFontSize ? Style_GetBaseFontSize() : 0.0f);
         break;
-    case DFS_GENERIC_USE:
+    case DEFAULT_FONT_STYLES::DFS_GENERIC_USE:
     default:
         Style_AppendSizeAttribute(szNewStyle, COUNTOF(szNewStyle), fNewFontSize, bRelFontSize ? Style_GetCurrentLexerFontSize() : 0.0f);
         break;
@@ -4536,10 +4535,10 @@ bool Style_SelectFont(HWND hwnd, LPWSTR lpszStyle, int cchStyle, LPCWSTR sLexerN
     }
 
     COLORREF fgColorDefault = 0L;
-    Style_StrGetColor(L"", FOREGROUND_LAYER, &fgColorDefault, nullptr, true);
+    Style_StrGetColor(L"", COLOR_LAYER::FOREGROUND_LAYER, &fgColorDefault, nullptr, true);
     if (cf.rgbColors != fgColorDefault) {
         WCHAR fgColorStr[32] = { L'\0' };
-        Style_PrintfCchColor(fgColorStr, COUNTOF(fgColorStr), L"; ", FOREGROUND_LAYER, cf.rgbColors);
+        Style_PrintfCchColor(fgColorStr, COUNTOF(fgColorStr), L"; ", COLOR_LAYER::FOREGROUND_LAYER, cf.rgbColors);
         StringCchCat(szNewStyle, COUNTOF(szNewStyle), fgColorStr);
     }
 
@@ -4568,7 +4567,7 @@ bool Style_SelectColor(HWND hwnd,bool bForeGround,LPWSTR lpszStyle,int cchStyle,
     COLORREF dColor = 0;
     WCHAR tch[BUFSIZE_STYLE_VALUE] = { L'\0' };
 
-    COLOR_LAYER const layer = (bForeGround ? FOREGROUND_LAYER : BACKGROUND_LAYER);
+    COLOR_LAYER const layer = (bForeGround ? COLOR_LAYER::FOREGROUND_LAYER : COLOR_LAYER::BACKGROUND_LAYER);
     COLORREF dRGBResult = 0;
     Style_StrGetColor(lpszStyle, layer, &dRGBResult, nullptr, true);
 
@@ -4598,21 +4597,21 @@ bool Style_SelectColor(HWND hwnd,bool bForeGround,LPWSTR lpszStyle,int cchStyle,
 
     if (bForeGround) {
 
-        Style_PrintfCchColor(tch, COUNTOF(tch), L"; ", FOREGROUND_LAYER, dRGBResult);
+        Style_PrintfCchColor(tch, COUNTOF(tch), L"; ", COLOR_LAYER::FOREGROUND_LAYER, dRGBResult);
         StringCchCat(szNewStyle,COUNTOF(szNewStyle),tch);
 
-        if (Style_StrGetColor(lpszStyle, BACKGROUND_LAYER, &dColor, nullptr, false)) {
-            Style_PrintfCchColor(tch, COUNTOF(tch), L"; ", BACKGROUND_LAYER, dColor);
+        if (Style_StrGetColor(lpszStyle, COLOR_LAYER::BACKGROUND_LAYER, &dColor, nullptr, false)) {
+            Style_PrintfCchColor(tch, COUNTOF(tch), L"; ", COLOR_LAYER::BACKGROUND_LAYER, dColor);
             StringCchCat(szNewStyle,COUNTOF(szNewStyle),tch);
         }
 
     } else { // set background
 
-        if (Style_StrGetColor(lpszStyle, FOREGROUND_LAYER, &dColor, nullptr, false)) {
-            Style_PrintfCchColor(tch, COUNTOF(tch), L"; ", FOREGROUND_LAYER, dColor);
+        if (Style_StrGetColor(lpszStyle, COLOR_LAYER::FOREGROUND_LAYER, &dColor, nullptr, false)) {
+            Style_PrintfCchColor(tch, COUNTOF(tch), L"; ", COLOR_LAYER::FOREGROUND_LAYER, dColor);
             StringCchCat(szNewStyle,COUNTOF(szNewStyle),tch);
         }
-        Style_PrintfCchColor(tch, COUNTOF(tch), L"; ", BACKGROUND_LAYER, dRGBResult);
+        Style_PrintfCchColor(tch, COUNTOF(tch), L"; ", COLOR_LAYER::BACKGROUND_LAYER, dRGBResult);
         StringCchCat(szNewStyle,COUNTOF(szNewStyle),tch);
     }
 
@@ -4721,22 +4720,22 @@ void Style_SetStyles(HWND hwnd, const int iStyle, LPCWSTR lpszStyle, const float
 
     COLORREF dColor = 0L;
     // Foregr
-    if (Style_StrGetColor(lpszStyle, FOREGROUND_LAYER, &dColor, nullptr, false)) {
+    if (Style_StrGetColor(lpszStyle, COLOR_LAYER::FOREGROUND_LAYER, &dColor, nullptr, false)) {
         SciCall_StyleSetFore(iStyle, dColor);
     } else if (bIsDefaultStyle) {
         SciCall_StyleSetFore(iStyle, GetModeTextColor(UseDarkMode()));
     } else { // fallback: SCI default
-        Style_StrGetColor(lpszStyle, FOREGROUND_LAYER, &dColor, nullptr, true);
+        Style_StrGetColor(lpszStyle, COLOR_LAYER::FOREGROUND_LAYER, &dColor, nullptr, true);
         SciCall_StyleSetFore(iStyle, dColor);
     }
 
     // Backgr
-    if (Style_StrGetColor(lpszStyle, BACKGROUND_LAYER, &dColor, nullptr, false)) {
+    if (Style_StrGetColor(lpszStyle, COLOR_LAYER::BACKGROUND_LAYER, &dColor, nullptr, false)) {
         SciCall_StyleSetBack(iStyle, dColor);
     } else if (bIsDefaultStyle) {
         SciCall_StyleSetBack(iStyle, GetModeBkColor(UseDarkMode()));
     } else { // fallback: SCI default
-        Style_StrGetColor(lpszStyle, BACKGROUND_LAYER, &dColor, nullptr, true);
+        Style_StrGetColor(lpszStyle, COLOR_LAYER::BACKGROUND_LAYER, &dColor, nullptr, true);
         SciCall_StyleSetBack(iStyle, dColor);
     }
 
@@ -5586,8 +5585,8 @@ CASE_WM_CTLCOLOR_SET:
                 GetDlgItemText(hwnd, IDC_STYLEEDIT, tchTmpBuffer, COUNTOF(tchTmpBuffer));
                 GetLngString(pCurrentLexer->resID, lexerName, COUNTOF(lexerName));
                 GetLngString(pCurrentStyle->rid, styleName, COUNTOF(styleName));
-                DEFAULT_FONT_STYLES const defaultFontStyle = IsStyleSchemeDefault(pCurrentStyle) ? DFS_CURR_LEXER :
-                    (IsStyleStandardDefault(pCurrentStyle) ? DFS_GLOBAL : DFS_GENERIC_USE);
+                DEFAULT_FONT_STYLES const defaultFontStyle = IsStyleSchemeDefault(pCurrentStyle) ? DEFAULT_FONT_STYLES::DFS_CURR_LEXER :
+                    (IsStyleStandardDefault(pCurrentStyle) ? DEFAULT_FONT_STYLES::DFS_GLOBAL : DEFAULT_FONT_STYLES::DFS_GENERIC_USE);
                 if (Style_SelectFont(hwnd, tchTmpBuffer, COUNTOF(tchTmpBuffer), lexerName, styleName, defaultFontStyle)) {
                     SetDlgItemText(hwnd, IDC_STYLEEDIT, tchTmpBuffer);
                 }
@@ -5616,11 +5615,11 @@ CASE_WM_CTLCOLOR_SET:
                 GetDlgItemText(hwnd, IDC_STYLEEDIT, tch, COUNTOF(tch));
 
                 COLORREF cr = COLORREF_MAX; // SciCall_StyleGetFore(STYLE_DEFAULT);
-                Style_StrGetColor(tch, FOREGROUND_LAYER, &cr, nullptr, false);
+                Style_StrGetColor(tch, COLOR_LAYER::FOREGROUND_LAYER, &cr, nullptr, false);
                 MakeColorPickButton(hwnd, IDC_STYLEFORE, Globals.hInstance, cr);
 
                 cr = COLORREF_MAX; // SciCall_StyleGetBack(STYLE_DEFAULT);
-                Style_StrGetColor(tch, BACKGROUND_LAYER, &cr, nullptr, false);
+                Style_StrGetColor(tch, COLOR_LAYER::BACKGROUND_LAYER, &cr, nullptr, false);
                 MakeColorPickButton(hwnd, IDC_STYLEBACK, Globals.hInstance, cr);
             }
         }

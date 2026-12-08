@@ -27,3 +27,14 @@ Manual checks for C++ migration batches that the test runners do not cover. Tick
 - [ ] Customize Schemes: colors with and without alpha (`fore:#80FF0000`), dark mode on and off: styles, current-line highlight, caret and whitespace colors render as before.
 - [ ] Bookmarks: toggle, Next and Previous, clear all; change-history markers: Next and Previous.
 - [ ] An INI from an older version (`SettingsVersion` below 5) loads its zoom, long-line marker and file-watching settings as before.
+
+## Scoped enumerations (continuation item 3)
+
+- [ ] File Change Notification dialog: each of the five modes is preselected correctly, saves, and survives a restart (`FileWatchingMode` in the INI keeps its number).
+- [ ] Dark mode setting (auto, dark, light) switches, saves and survives a restart (`WinThemeDarkMode` in the INI keeps its number).
+- [ ] Folding: Toggle All Folds, Expand All, fold/expand at the caret, and the fold navigation keys (next/previous fold point, fold and expand the current one).
+- [ ] Line comments: add, remove and toggle on a selection.
+- [ ] Resizable dialogs grow and shrink as before, including the ones that resize in one direction only and the two-pane ones.
+- [ ] Full-screen mode on and off restores the window position.
+- [ ] Customize Schemes: Select Font for the global default, the current lexer's default and a normal style; foreground and background colors apply.
+- [ ] Find/Replace: the status bar reports found, not found and wrapped in both directions; typing a search text that has no match, and an invalid regex, shows the matching indication in the dialog.

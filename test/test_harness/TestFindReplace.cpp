@@ -61,7 +61,7 @@ static void ResetSearch(void)
     targetStart = 33;
     targetEnd = 44;
     lastPattern[0] = '\0';
-    Globals.FindReplaceMatchFoundState = FND_NOP;
+    Globals.FindReplaceMatchFoundState = FR_STATES::FND_NOP;
 }
 
 static void SetResult(int index, DocPos start, DocPos end, DocPos position,
@@ -93,21 +93,21 @@ int main(void)
     CHECK(TestFindInTarget(L"\u00e9", SCFIND_MATCHCASE, &begin, &end, false, 1) == 4);
     CHECK(begin == 4 && end == 7 && searchCount == 1 && searchFlags == SCFIND_MATCHCASE);
     CHECK(strcmp(lastPattern, "\xc3\xa9") == 0 && searchStatus == SC_STATUS_OK);
-    CHECK(targetStart == 33 && targetEnd == 44 && Globals.FindReplaceMatchFoundState == NXT_FND);
+    CHECK(targetStart == 33 && targetEnd == 44 && Globals.FindReplaceMatchFoundState == FR_STATES::NXT_FND);
 
     ResetSearch();
     begin = 20; end = 0;
     SetResult(0, 20, 0, 4, 4, 7, SC_STATUS_OK);
     CHECK(TestFindInTarget(L"\u00e9", SCFIND_WHOLEWORD, &begin, &end, false, 2) == 4);
     CHECK(begin == 4 && end == 7 && searchFlags == SCFIND_WHOLEWORD);
-    CHECK(targetStart == 33 && targetEnd == 44 && Globals.FindReplaceMatchFoundState == PRV_WRP_FND);
+    CHECK(targetStart == 33 && targetEnd == 44 && Globals.FindReplaceMatchFoundState == FR_STATES::PRV_WRP_FND);
 
     ResetSearch();
     begin = 0; end = 20;
     SetResult(0, 0, 20, -1, 0, 20, SC_STATUS_WARN_REGEX);
     CHECK(TestFindInTarget(L"(", SCFIND_REGEXP, &begin, &end, false, 1) == -1);
     CHECK(begin == 0 && end == 20 && targetStart == 33 && targetEnd == 44);
-    CHECK(searchStatus == SC_STATUS_WARN_REGEX && Globals.FindReplaceMatchFoundState == FND_NOP);
+    CHECK(searchStatus == SC_STATUS_WARN_REGEX && Globals.FindReplaceMatchFoundState == FR_STATES::FND_NOP);
 
     ResetSearch();
     begin = 3; end = 10;
@@ -127,7 +127,7 @@ int main(void)
     begin = 0; end = 10;
     SetResult(0, 0, 10, -1, 0, 10, SC_STATUS_OK);
     CHECK(TestFindInTarget(L"missing", 0, &begin, &end, false, 1) == -1);
-    CHECK(begin == 0 && end == 10 && searchCount == 1 && Globals.FindReplaceMatchFoundState == NXT_NOT_FND);
+    CHECK(begin == 0 && end == 10 && searchCount == 1 && Globals.FindReplaceMatchFoundState == FR_STATES::NXT_NOT_FND);
     CHECK(targetStart == 33 && targetEnd == 44);
 
     ResetSearch();
@@ -147,7 +147,7 @@ int main(void)
     longPattern[ARRAYSIZE(longPattern) - 1] = L'\0';
     begin = 0; end = 10;
     CHECK(TestFindInTarget(longPattern, 0, &begin, &end, false, 1) == -1);
-    CHECK(searchCount == 0 && searchStatus == SC_STATUS_OK && Globals.FindReplaceMatchFoundState == NXT_NOT_FND);
+    CHECK(searchCount == 0 && searchStatus == SC_STATUS_OK && Globals.FindReplaceMatchFoundState == FR_STATES::NXT_NOT_FND);
     CHECK(targetStart == 33 && targetEnd == 44);
 
     CheckReplacement("a\\nb", false, 0, "a\nb", SCI_REPLACETARGET);

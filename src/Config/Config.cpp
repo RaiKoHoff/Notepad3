@@ -37,6 +37,7 @@
 #endif
 
 #include <string>
+#include <type_traits>
 
 #define VC_EXTRALEAN 1
 #define WIN32_LEAN_AND_MEAN 1
@@ -1754,7 +1755,7 @@ void LoadSettings()
 
 #define GET_CAST_INT_VALUE_FROM_INISECTION(CAST, VARNAME, DEFAULT, MIN, MAX) \
   Defaults.VARNAME = static_cast<CAST>(DEFAULT);                             \
-  Settings.VARNAME = static_cast<CAST>(std::clamp<int>(IniSectionGetInt(IniSecSettings, _W(_STRG(VARNAME)), Defaults.VARNAME), MIN, MAX))
+  Settings.VARNAME = static_cast<CAST>(std::clamp<int>(IniSectionGetInt(IniSecSettings, _W(_STRG(VARNAME)), static_cast<int>(Defaults.VARNAME)), static_cast<int>(MIN), static_cast<int>(MAX)))
 
 // encoding: internal<->external mapping
 #define GET_ENC_VALUE_FROM_INISECTION(VARNAME, DEFAULT, MIN, MAX)    \
@@ -1956,12 +1957,12 @@ void LoadSettings()
     if (Globals.iCfgVersionRead < CFG_VER_0005) {
         constexpr const WCHAR* const fwm = L"FileWatchingMode";
         int const fwm_mode = IniSectionGetInt(IniSecSettings, fwm, -1);
-        if (fwm_mode > static_cast<int>(FWM_DONT_CARE)) {
+        if (fwm_mode > static_cast<int>(FILE_WATCHING_MODE::FWM_DONT_CARE)) {
             IniSectionSetInt(IniSecSettings, fwm, fwm_mode + 1);
             bDirtyFlag = true;
         }
     }
-    GET_CAST_INT_VALUE_FROM_INISECTION(FILE_WATCHING_MODE, FileWatchingMode, FWM_MSGBOX, FWM_DONT_CARE, FWM_EXCLUSIVELOCK);
+    GET_CAST_INT_VALUE_FROM_INISECTION(FILE_WATCHING_MODE, FileWatchingMode, FILE_WATCHING_MODE::FWM_MSGBOX, FILE_WATCHING_MODE::FWM_DONT_CARE, FILE_WATCHING_MODE::FWM_EXCLUSIVELOCK);
 
     GET_INT_VALUE_FROM_INISECTION(AutoSaveInterval, 60000, 2000, (24 * 60 * 60 * 1000)); // 2s - 24h
     GET_CAST_INT_VALUE_FROM_INISECTION(AutoSaveBackupOptions, AutoSaveOptions, ASB_Default, ASB_None, INT_MAX);
@@ -2179,6 +2180,14 @@ void LoadSettings()
 //
 //  _SaveSettings()
 //
+
+// Saves a scoped enumeration through SAVE_VALUE_IF_NOT_EQ_DEFAULT(Int, ...) as its integer value.
+template <typename E>
+    requires std::is_enum_v<E>
+static bool IniSectionSetInt(LPCWSTR lpSectionName, LPCWSTR lpKeyName, E value)
+{
+    return IniSectionSetInt(lpSectionName, lpKeyName, static_cast<int>(value));
+}
 
 #define SAVE_VALUE_IF_NOT_EQ_DEFAULT(TYPE, VARNAME)                               \
   if (Settings.VARNAME != Defaults.VARNAME) {                                     \

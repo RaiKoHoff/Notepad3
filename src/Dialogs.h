@@ -143,25 +143,25 @@ inline void InitWindowCommon(HWND hwnd, bool bSetExplorerTheme)
 
 
 // resize dialog directions
-enum RSZ_DLG_DIR { RSZ_NONE = -1, RSZ_BOTH = 0, RSZ_ONLY_X = 1, RSZ_ONLY_Y = 2 };
+enum class RSZ_DLG_DIR : int { RSZ_NONE = -1, RSZ_BOTH = 0, RSZ_ONLY_X = 1, RSZ_ONLY_Y = 2 };
 
 void ResizeDlg_InitEx(HWND hwnd, int cxFrame, int cyFrame, int nIdGrip, RSZ_DLG_DIR iDirection);
 
 inline void ResizeDlg_Init0(HWND hwnd, int nIdGrip)
 {
-    ResizeDlg_InitEx(hwnd, 0, 0, nIdGrip, RSZ_NONE);
+    ResizeDlg_InitEx(hwnd, 0, 0, nIdGrip, RSZ_DLG_DIR::RSZ_NONE);
 }
 inline void ResizeDlg_Init(HWND hwnd, int cxFrame, int cyFrame, int nIdGrip)
 {
-    ResizeDlg_InitEx(hwnd, cxFrame, cyFrame, nIdGrip, RSZ_BOTH);
+    ResizeDlg_InitEx(hwnd, cxFrame, cyFrame, nIdGrip, RSZ_DLG_DIR::RSZ_BOTH);
 }
 inline void ResizeDlg_InitX(HWND hwnd, int cxFrame, int nIdGrip)
 {
-    ResizeDlg_InitEx(hwnd, cxFrame, 0, nIdGrip, RSZ_ONLY_X);
+    ResizeDlg_InitEx(hwnd, cxFrame, 0, nIdGrip, RSZ_DLG_DIR::RSZ_ONLY_X);
 }
 inline void ResizeDlg_InitY(HWND hwnd, int cyFrame, int nIdGrip)
 {
-    ResizeDlg_InitEx(hwnd, 0, cyFrame, nIdGrip, RSZ_ONLY_Y);
+    ResizeDlg_InitEx(hwnd, 0, cyFrame, nIdGrip, RSZ_DLG_DIR::RSZ_ONLY_Y);
 }
 void ResizeDlg_Destroy(HWND hwnd, int* cxFrame, int* cyFrame);
 void ResizeDlg_Size(HWND hwnd, LPARAM lParam, int* cx, int* cy);
@@ -172,10 +172,10 @@ void ResizeDlg_DPIChanged(HWND hwnd, const RECT* pNewRect, UINT newDpi);
 void ResizeDlg_SetAttr(HWND hwnd, int index, int value);
 int ResizeDlg_GetAttr(HWND hwnd, int index);
 
-void        ResizeDlg_InitY2Ex(HWND hwnd, int cxFrame, int cyFrame, int nIdGrip, int iDirection, int nCtlId1, int nCtlId2);
+void        ResizeDlg_InitY2Ex(HWND hwnd, int cxFrame, int cyFrame, int nIdGrip, RSZ_DLG_DIR iDirection, int nCtlId1, int nCtlId2);
 inline void ResizeDlg_InitY2(HWND hwnd, int cxFrame, int cyFrame, int nIdGrip, int nCtlId1, int nCtlId2)
 {
-    ResizeDlg_InitY2Ex(hwnd, cxFrame, cyFrame, nIdGrip, RSZ_BOTH, nCtlId1, nCtlId2);
+    ResizeDlg_InitY2Ex(hwnd, cxFrame, cyFrame, nIdGrip, RSZ_DLG_DIR::RSZ_BOTH, nCtlId1, nCtlId2);
 }
 int ResizeDlg_CalcDeltaY2(HWND hwnd, int dy, int cy, int nCtlId1, int nCtlId2);
 void ResizeDlgCtl(HWND hwndDlg, int nCtlId, int dx, int dy);

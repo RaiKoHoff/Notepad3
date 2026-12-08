@@ -956,7 +956,7 @@ static bool                  s_flagNewFromClipboard = false;
 static bool                  s_flagPasteBoard = false;
 static bool                  s_bPasteBoardFirstPaste = true;
 static bool                  s_flagJumpTo = false;
-static FILE_WATCHING_MODE    s_flagChangeNotify = FWM_NO_INIT;
+static FILE_WATCHING_MODE    s_flagChangeNotify = FILE_WATCHING_MODE::FWM_NO_INIT;
 static bool                  s_flagQuietCreate = false;
 static bool                  s_flagLexerSpecified = false;
 static bool                  s_flagDisplayHelp = false;
@@ -1073,7 +1073,7 @@ static void _InitGlobals()
     Globals.bIniFileFromScratch = false;
     Globals.bFindReplCopySelOrClip = true;
     Globals.bReplaceInitialized = false;
-    Globals.FindReplaceMatchFoundState = FND_NOP;
+    Globals.FindReplaceMatchFoundState = FR_STATES::FND_NOP;
     Globals.bDocHasInconsistentEOLs = false;
     Globals.bDocUTF8WithNul = false;
     Globals.bMinimizedToTray = false;
@@ -1108,7 +1108,7 @@ static void _InitGlobals()
     FocusedView.CodeFoldingAvailable = false;
     FocusedView.ShowCodeFolding = true;
 
-    FileWatching.FileWatchingMode = FWM_DONT_CARE;
+    FileWatching.FileWatchingMode = FILE_WATCHING_MODE::FWM_DONT_CARE;
     FileWatching.MonitoringLog = false;
 
     Paths.IniFile.clear();
@@ -1889,7 +1889,7 @@ WININFO GetWinInfoByFlag(HWND hwnd, const int flagsPos)
         rc = mi.rcWork;
         WININFO wi = winfo;
         wi.cx = wi.cy = 16; // really small
-        FitIntoMonitorGeometry(&rc, &wi, SCR_NORMAL, false);
+        FitIntoMonitorGeometry(&rc, &wi, SCREEN_MODE::SCR_NORMAL, false);
         winfo.x = wi.x;
         winfo.y = wi.y;
     }
@@ -2163,7 +2163,7 @@ HWND InitInstance(const HINSTANCE hInstance, int nCmdShow)
     if (Settings2.LaunchInstanceFullVisible) {
         RECT rc = { 0 };
         RectFromWinInfo(&g_IniWinInfo, &rc);
-        FitIntoMonitorGeometry(&rc, &g_IniWinInfo, SCR_NORMAL, false);
+        FitIntoMonitorGeometry(&rc, &g_IniWinInfo, SCREEN_MODE::SCR_NORMAL, false);
     }
 
     // get monitor coordinates from g_IniWinInfo
@@ -2251,14 +2251,14 @@ HWND InitInstance(const HINSTANCE hInstance, int nCmdShow)
     Encoding_Forced(s_flagSetEncoding);
 
     switch (s_flagChangeNotify) {
-    case FWM_DONT_CARE:
-    case FWM_INDICATORSILENT:
-    case FWM_MSGBOX:
-    case FWM_AUTORELOAD:
-    case FWM_EXCLUSIVELOCK:
+    case FILE_WATCHING_MODE::FWM_DONT_CARE:
+    case FILE_WATCHING_MODE::FWM_INDICATORSILENT:
+    case FILE_WATCHING_MODE::FWM_MSGBOX:
+    case FILE_WATCHING_MODE::FWM_AUTORELOAD:
+    case FILE_WATCHING_MODE::FWM_EXCLUSIVELOCK:
         FileWatching.FileWatchingMode = s_flagChangeNotify;
         break;
-    case FWM_NO_INIT:
+    case FILE_WATCHING_MODE::FWM_NO_INIT:
     default:
         FileWatching.FileWatchingMode = Settings.FileWatchingMode;
         break;
@@ -2364,7 +2364,7 @@ HWND InitInstance(const HINSTANCE hInstance, int nCmdShow)
                         }
                     }
                 }
-                else if (s_flagChangeNotify == FWM_AUTORELOAD) {
+                else if (s_flagChangeNotify == FILE_WATCHING_MODE::FWM_AUTORELOAD) {
                     FileWatching.MonitoringLog = false; // will be reset in IDM_VIEW_CHASING_DOCTAIL
                     PostWMCommand(hwndMain, IDM_VIEW_CHASING_DOCTAIL);
                 }
@@ -4758,20 +4758,20 @@ LRESULT MsgCopyData(HWND hwnd, WPARAM wParam, LPARAM lParam)
                     bOpened = FileLoad(filePath, fLoadFlags, 0, 0);
                 }
                 if (bOpened) {
-                    if (params->flagChangeNotify == FWM_MSGBOX) {
-                        FileWatching.FileWatchingMode = FWM_MSGBOX;
+                    if (params->flagChangeNotify == FILE_WATCHING_MODE::FWM_MSGBOX) {
+                        FileWatching.FileWatchingMode = FILE_WATCHING_MODE::FWM_MSGBOX;
                         InstallFileWatching(true);
                     }
-                    else if (params->flagChangeNotify == FWM_AUTORELOAD) {
+                    else if (params->flagChangeNotify == FILE_WATCHING_MODE::FWM_AUTORELOAD) {
                         if (FileWatching.MonitoringLog) {
                             PostWMCommand(Globals.hwndMain, IDM_VIEW_CHASING_DOCTAIL);
                         }
                         else {
-                            FileWatching.FileWatchingMode = FWM_AUTORELOAD;
+                            FileWatching.FileWatchingMode = FILE_WATCHING_MODE::FWM_AUTORELOAD;
                         }
                         InstallFileWatching(true);
                     }
-                    else if (params->flagChangeNotify == FWM_INDICATORSILENT) {
+                    else if (params->flagChangeNotify == FILE_WATCHING_MODE::FWM_INDICATORSILENT) {
                         InstallFileWatching(true);
                     }
 
@@ -5539,7 +5539,7 @@ LRESULT MsgInitMenu(HWND hwnd, WPARAM wParam, LPARAM lParam)
     bool const si = Flags.bSingleFileInstance;
     bool const cf = !Paths.CurrentFile.empty();
     bool const ro = SciCall_GetReadOnly();                                 // scintilla mode read-only
-    bool const lck = (FileWatching.FileWatchingMode == FWM_EXCLUSIVELOCK); // file write lock
+    bool const lck = (FileWatching.FileWatchingMode == FILE_WATCHING_MODE::FWM_EXCLUSIVELOCK); // file write lock
     bool const fileReadOnly = IsFileReadOnly();                            // file attribute read-only
     bool const pst = SciCall_CanPaste();
     bool const se = SciCall_IsSelectionEmpty();
@@ -6000,7 +6000,7 @@ LRESULT MsgInitMenu(HWND hwnd, WPARAM wParam, LPARAM lParam)
 
     CheckCmd(hmenu, IDM_SET_EVALTINYEXPRONSEL, Settings.EvalTinyExprOnSelection);
 
-    CheckCmd(hmenu, IDM_SET_CHANGENOTIFY, (FileWatching.FileWatchingMode != FWM_DONT_CARE));
+    CheckCmd(hmenu, IDM_SET_CHANGENOTIFY, (FileWatching.FileWatchingMode != FILE_WATCHING_MODE::FWM_DONT_CARE));
 
     if (StrIsNotEmpty(s_wchTitleExcerpt)) {
         i = IDM_SET_SHOWEXCERPT;
@@ -6152,7 +6152,7 @@ static bool _HandleFileCommands(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lPar
 
 
     case IDM_FILE_SAVE: {
-        FileSave((FileWatching.FileWatchingMode <= FWM_DONT_CARE) ? FSF_SaveAlways : FSF_None);
+        FileSave((FileWatching.FileWatchingMode <= FILE_WATCHING_MODE::FWM_DONT_CARE) ? FSF_SaveAlways : FSF_None);
     } break;
 
 
@@ -6210,10 +6210,10 @@ static bool _HandleFileCommands(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lPar
 
     case IDM_FILE_LOCK_SHARE_READ:
         InstallFileWatching(false); // terminate
-        if (FileWatching.FileWatchingMode == FWM_EXCLUSIVELOCK) {
+        if (FileWatching.FileWatchingMode == FILE_WATCHING_MODE::FWM_EXCLUSIVELOCK) {
             FileWatching.FileWatchingMode = Settings.FileWatchingMode;
         } else {
-            FileWatching.FileWatchingMode = FWM_EXCLUSIVELOCK;
+            FileWatching.FileWatchingMode = FILE_WATCHING_MODE::FWM_EXCLUSIVELOCK;
         }
         InstallFileWatching(true);
         break;
@@ -7335,13 +7335,13 @@ static bool _HandleEditTextTransform(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM
         if (StrIsNotEmpty(comment)) {
             switch (iLoWParam) {
             case IDM_EDIT_LINECOMMENT_ADD:
-                EditToggleLineCommentsSimple(comment, bAtStart, LNC_ADD);
+                EditToggleLineCommentsSimple(comment, bAtStart, LnCmtMode_t::LNC_ADD);
                 break;
             case IDM_EDIT_LINECOMMENT_REMOVE:
-                EditToggleLineCommentsSimple(comment, bAtStart, LNC_REMOVE);
+                EditToggleLineCommentsSimple(comment, bAtStart, LnCmtMode_t::LNC_REMOVE);
                 break;
             default:
-                EditToggleLineCommentsSimple(comment, bAtStart, LNC_TOGGLE);
+                EditToggleLineCommentsSimple(comment, bAtStart, LnCmtMode_t::LNC_TOGGLE);
                 break;
             }
         }
@@ -7946,17 +7946,17 @@ static bool _HandleViewAndSettingsCommands(HWND hwnd, UINT umsg, WPARAM wParam, 
         FocusedView.ShowCodeFolding = Settings.ShowCodeFolding;
         Style_UpdateFoldingMargin(Globals.hwndEdit, FocusedView.ShowCodeFolding);
         if (!FocusedView.ShowCodeFolding) {
-            EditToggleFolds(EXPAND, true);
+            EditToggleFolds(FOLD_ACTION::EXPAND, true);
         }
         break;
 
 
     case IDM_VIEW_TOGGLEFOLDS:
-        EditToggleFolds(SNIFF, SciCall_IsSelectionEmpty());
+        EditToggleFolds(FOLD_ACTION::SNIFF, SciCall_IsSelectionEmpty());
         break;
 
     case IDM_VIEW_TOGGLE_CURRENT_FOLD:
-        EditToggleFolds(SNIFF, false);
+        EditToggleFolds(FOLD_ACTION::SNIFF, false);
         break;
 
     case IDM_VIEW_SHOWBLANKS:
@@ -8120,7 +8120,7 @@ static bool _HandleViewAndSettingsCommands(HWND hwnd, UINT umsg, WPARAM wParam, 
         if (FileWatching.MonitoringLog) {
             SetForegroundWindow(hwnd);
             _lastCaretPos = SciCall_GetCurrentPos();
-            FileWatching.FileWatchingMode = FWM_AUTORELOAD;
+            FileWatching.FileWatchingMode = FILE_WATCHING_MODE::FWM_AUTORELOAD;
             SciCall_SetEndAtLastLine(false); // false(!)
             FileRevert(true);
         }
@@ -8327,7 +8327,7 @@ static bool _HandleViewAndSettingsCommands(HWND hwnd, UINT umsg, WPARAM wParam, 
            break;
         }
 
-        Settings.WinThemeDarkMode = IsSettingDarkMode() ? WINDSPMOD_LIGHT : WINDSPMOD_DARK; // toggle non auto!
+        Settings.WinThemeDarkMode = IsSettingDarkMode() ? WIN_DISPL_MODE::WINDSPMOD_LIGHT : WIN_DISPL_MODE::WINDSPMOD_DARK; // toggle non auto!
         SetDarkMode(IsSettingDarkMode());
 
         Style_DynamicThemesMenuCmd(IDM_THEMES_FACTORY_RESET);
@@ -8992,17 +8992,17 @@ static bool _HandleCmdCommands(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lPara
 
 
     case CMD_INITIALWINPOS:
-        SnapToWinInfoPos(hwnd, g_IniWinInfo, SCR_NORMAL, SW_SHOWDEFAULT);
+        SnapToWinInfoPos(hwnd, g_IniWinInfo, SCREEN_MODE::SCR_NORMAL, SW_SHOWDEFAULT);
         break;
 
     case CMD_FULLSCRWINPOS: {
         WININFO const wi = GetMyWindowPlacement(hwnd, nullptr, 0, false);
-        SnapToWinInfoPos(hwnd, wi, SCR_FULL_SCREEN, SW_SHOWDEFAULT);
+        SnapToWinInfoPos(hwnd, wi, SCREEN_MODE::SCR_FULL_SCREEN, SW_SHOWDEFAULT);
     }
     break;
 
     case CMD_DEFAULTWINPOS:
-        SnapToWinInfoPos(hwnd, g_DefWinInfo, SCR_NORMAL, SW_SHOWDEFAULT);
+        SnapToWinInfoPos(hwnd, g_DefWinInfo, SCREEN_MODE::SCR_NORMAL, SW_SHOWDEFAULT);
         break;
 
     case CMD_SAVEASDEFWINPOS: {
@@ -9045,19 +9045,19 @@ static bool _HandleCmdCommands(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lPara
         break;
 
     case CMD_FOLDJUMPDOWN:
-        EditFoldCmdKey(DOWN, SNIFF);
+        EditFoldCmdKey(FOLD_MOVE::DOWN, FOLD_ACTION::SNIFF);
         break;
 
     case CMD_FOLDJUMPUP:
-        EditFoldCmdKey(UP, SNIFF);
+        EditFoldCmdKey(FOLD_MOVE::UP, FOLD_ACTION::SNIFF);
         break;
 
     case CMD_FOLDCOLLAPSE:
-        EditFoldCmdKey(NONE, FOLD);
+        EditFoldCmdKey(FOLD_MOVE::NONE, FOLD_ACTION::FOLD);
         break;
 
     case CMD_FOLDEXPAND:
-        EditFoldCmdKey(NONE, EXPAND);
+        EditFoldCmdKey(FOLD_MOVE::NONE, FOLD_ACTION::EXPAND);
         break;
 
 
@@ -11475,13 +11475,13 @@ static void ParseCmdLnOption(LPWSTR lp1, LPWSTR lp2, const size_t len)
 
         case L'L':
             if (*(lp1 + 1) == L'0' || *(lp1 + 1) == L'-' || *CharUpper(lp1 + 1) == L'O') {
-                s_flagChangeNotify = FWM_MSGBOX;
+                s_flagChangeNotify = FILE_WATCHING_MODE::FWM_MSGBOX;
             }
             else if (*(lp1 + 1) == L'1' || *(lp1 + 1) == L'+' || *CharUpper(lp1 + 1) == L'X') {
-                s_flagChangeNotify = FWM_EXCLUSIVELOCK;
+                s_flagChangeNotify = FILE_WATCHING_MODE::FWM_EXCLUSIVELOCK;
             }
             else {
-                s_flagChangeNotify = FWM_AUTORELOAD;
+                s_flagChangeNotify = FILE_WATCHING_MODE::FWM_AUTORELOAD;
             }
             break;
 
@@ -11688,7 +11688,7 @@ static void _UpdateTitlebarDelayed(const HWND hwnd)
         props.bPasteBoard = s_flagPasteBoard;
         props.bIsElevated = s_bIsProcessElevated;
         props.bModified = IsSaveNeeded();
-        props.bFileLocked = (FileWatching.FileWatchingMode == FWM_EXCLUSIVELOCK);
+        props.bFileLocked = (FileWatching.FileWatchingMode == FILE_WATCHING_MODE::FWM_EXCLUSIVELOCK);
         props.bFileChanged = IsFileChangedFlagSet();
         props.bFileDeleted = IsFileDeletedFlagSet();
         props.bFileReadOnly = IsFileReadOnly();
@@ -12535,7 +12535,7 @@ static void  _UpdateStatusbarDelayed(bool bForceRedraw)
                         g_mxSBPrefix[STATUS_SELECTION], tchSel,
                         g_mxSBPrefix[STATUS_OCCURRENCE], tchOccOf,
                         g_mxSBPrefix[STATUS_OCCREPLACE], tchRepl,
-                        FR_StatusW[Globals.FindReplaceMatchFoundState]);
+                        FR_StatusW[static_cast<int>(Globals.FindReplaceMatchFoundState)]);
 
         SetWindowText(GetDlgItem(Globals.hwndDlgFindReplace, IDS_FR_STATUS_TEXT), tchFRStatus);
     }
@@ -12564,7 +12564,7 @@ void UpdateSaveSettingsCmds()
     bool const bSoftLocked = Flags.bSettingsFileSoftLocked;
     bool const bHaveIniFile = !Paths.IniFile.empty();
     bool const bHaveFallbackIniFile = !Paths.IniFileDefault.empty();
-    bool const bCurrFileLocked = (FileWatching.FileWatchingMode == FWM_EXCLUSIVELOCK);
+    bool const bCurrFileLocked = (FileWatching.FileWatchingMode == FILE_WATCHING_MODE::FWM_EXCLUSIVELOCK);
 
     bool const bCanSav = Globals.bCanSaveIniFile = !(bSoftLocked && bCurrFileLocked) && CanAccessPath(Paths.IniFile.c_str(), GENERIC_WRITE);
 
@@ -13046,7 +13046,7 @@ static bool _FileLoad(LPCWSTR path, const FileLoadFlags fLoadFlags, const DocPos
         }
 
         // set historic caret/selection  pos (suppressed for .LOG files - datetime placement wins)
-        if (!IsFileVarLogFile() && !FileWatching.MonitoringLog && (s_flagChangeNotify != FWM_AUTORELOAD)) {
+        if (!IsFileVarLogFile() && !FileWatching.MonitoringLog && (s_flagChangeNotify != FILE_WATCHING_MODE::FWM_AUTORELOAD)) {
             if ((iCaretPos >= 0) && (iAnchorPos >= 0)) {
                 Sci_SetStreamSelection(iAnchorPos, iCaretPos, true);
                 Sci_ScrollSelectionToView();
@@ -13176,8 +13176,8 @@ bool FileRevert(bool bIgnoreCmdLnEnc)
 
     if (result) {
         bool bPreserveView = !IsFileVarLogFile();
-        if (FileWatching.FileWatchingMode == FWM_AUTORELOAD) {
-            if (bIsAtDocEnd || (s_flagChangeNotify == FWM_AUTORELOAD)) {
+        if (FileWatching.FileWatchingMode == FILE_WATCHING_MODE::FWM_AUTORELOAD) {
+            if (bIsAtDocEnd || (s_flagChangeNotify == FILE_WATCHING_MODE::FWM_AUTORELOAD)) {
                 bPreserveView = false;
             }
         }
@@ -13661,7 +13661,7 @@ bool ActivatePrevInst(const bool bSetForground)
                 LPnp3params params = _AllocateStartupParams(cb, bSetForground);
                 if (!params) { return true; }
                 params->flagFileSpecified = false;
-                params->flagChangeNotify = FWM_DONT_CARE; //(!)
+                params->flagChangeNotify = FILE_WATCHING_MODE::FWM_DONT_CARE; //(!)
                 params->flagQuietCreate = false;
                 params->flagLexerSpecified = s_flagLexerSpecified ? 1 : 0;
                 if (s_flagLexerSpecified && s_schemeArg) {
@@ -14342,7 +14342,7 @@ void ShowWrapAroundCallTip(bool forwardSearch)
         } else {
             GetLngString(IDS_MUI_WRAPSEARCH_BCK, wchToolTip, COUNTOF(wchToolTip));
         }
-        //StringCchCat(wchToolTip, COUNTOF(wchToolTip), FR_StatusW[Globals.FindReplaceMatchFoundState]);
+        //StringCchCat(wchToolTip, COUNTOF(wchToolTip), FR_StatusW[static_cast<int>(Globals.FindReplaceMatchFoundState)]);
         WideCharToMultiByte(Encoding_SciCP, 0, wchToolTip, -1, chToolTip, static_cast<int>(COUNTOF(chToolTip)), nullptr, nullptr);
         SciCall_CallTipShow(SciCall_GetCurrentPos(), chToolTip);
         _DelayClearCallTip(delayClr);
@@ -14486,16 +14486,16 @@ LRESULT MsgFileChangeNotify(HWND hwnd, WPARAM wParam, LPARAM lParam)
         bool bRevertFile = IsSaveNeeded();
 
         switch (FileWatching.FileWatchingMode) {
-        case FWM_AUTORELOAD:
+        case FILE_WATCHING_MODE::FWM_AUTORELOAD:
             bRevertFile = true;
             break;
 
-        case FWM_MSGBOX: {
+        case FILE_WATCHING_MODE::FWM_MSGBOX: {
             LONG const answer = InfoBoxLng(MB_FILECHANGEDNOTIFY | MB_ICONWARNING, nullptr, IDS_MUI_FILECHANGENOTIFY);
             switch (LOWORD(answer)) {
             case IDCANCEL:
             case IDABORT:
-                FileWatching.FileWatchingMode = FWM_INDICATORSILENT;
+                FileWatching.FileWatchingMode = FILE_WATCHING_MODE::FWM_INDICATORSILENT;
                 SetSaveNeeded(true);
                 bRevertFile = false;
                 ResetFileObservationData(false); // false (!)
@@ -14521,17 +14521,17 @@ LRESULT MsgFileChangeNotify(HWND hwnd, WPARAM wParam, LPARAM lParam)
             }
         } break;
 
-        case FWM_DONT_CARE:
-        case FWM_EXCLUSIVELOCK:
+        case FILE_WATCHING_MODE::FWM_DONT_CARE:
+        case FILE_WATCHING_MODE::FWM_EXCLUSIVELOCK:
             ResetFileObservationData(true);
             break;
 
-        case FWM_INDICATORSILENT:
+        case FILE_WATCHING_MODE::FWM_INDICATORSILENT:
             bRevertFile = false;
             UpdateToolbar();
             break;
 
-        case FWM_NO_INIT:
+        case FILE_WATCHING_MODE::FWM_NO_INIT:
         default:
             assert("Invalid FileWatching Mode!" && 0);
             break;
@@ -14539,7 +14539,7 @@ LRESULT MsgFileChangeNotify(HWND hwnd, WPARAM wParam, LPARAM lParam)
 
         if (bRevertFile) {
             FileRevert(false);
-            if (!FileWatching.MonitoringLog && (s_flagChangeNotify != FWM_AUTORELOAD)) {
+            if (!FileWatching.MonitoringLog && (s_flagChangeNotify != FILE_WATCHING_MODE::FWM_AUTORELOAD)) {
                 Sci_GotoPosChooseCaret(iCurPos);
             }
             UpdateDocumentReadOnlyState();
@@ -14668,7 +14668,7 @@ static void CALLBACK AtomicSaveTimerProc(HWND hwnd, UINT uMsg, UINT_PTR idEvent,
             SetTimer(Globals.hwndMain, ID_LOGROTATETIMER, 500, LogRotateTimerProc);
             SetSaveNeeded(true);
         }
-        else if (FileWatching.FileWatchingMode == FWM_MSGBOX) {
+        else if (FileWatching.FileWatchingMode == FILE_WATCHING_MODE::FWM_MSGBOX) {
             if (IsYesOkay(InfoBoxLng(MB_YESNO | MB_ICONWARNING, nullptr, IDS_MUI_FILECHANGENOTIFY2))) {
                 FileSave(FSF_SaveAlways);
             }
@@ -14801,8 +14801,8 @@ static void InstallFileWatchingImpl(bool install, bool resetFlags, const WIN32_F
         return;
     }
 
-    bool const bExclusiveLock = FileWatching.FileWatchingMode == FWM_EXCLUSIVELOCK;
-    bool const bWatchFile = FileWatching.FileWatchingMode != FWM_DONT_CARE && !bExclusiveLock;
+    bool const bExclusiveLock = FileWatching.FileWatchingMode == FILE_WATCHING_MODE::FWM_EXCLUSIVELOCK;
+    bool const bWatchFile = FileWatching.FileWatchingMode != FILE_WATCHING_MODE::FWM_DONT_CARE && !bExclusiveLock;
     // A failed query attempts the lock, whose open reports any failure.
     WIN32_FILE_ATTRIBUTE_DATA attributes;
     bool const bLockFile = bExclusiveLock && !Paths.CurrentFile.empty() &&
@@ -14849,7 +14849,7 @@ static void InstallFileWatchingImpl(bool install, bool resetFlags, const WIN32_F
 
                     // need to chose another mode
                     FILE_WATCHING_MODE const fwm = Settings.FileWatchingMode;
-                    FileWatching.FileWatchingMode = (fwm != FWM_EXCLUSIVELOCK) ? fwm : FWM_MSGBOX;
+                    FileWatching.FileWatchingMode = (fwm != FILE_WATCHING_MODE::FWM_EXCLUSIVELOCK) ? fwm : FILE_WATCHING_MODE::FWM_MSGBOX;
                     InstallFileWatching(true);
                 }
             }
