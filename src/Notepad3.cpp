@@ -10861,7 +10861,11 @@ LRESULT MsgNotify(HWND hwnd, WPARAM wParam, LPARAM lParam)
     UNREFERENCED_PARAMETER(wParam);
     LRESULT result = FALSE;
 
-    SET_FCT_GUARD(result)
+    static bool s_running = false;
+    if (s_running) {
+        return result;
+    }
+    ReentryGuard const reentryGuard(s_running);
 
     const SCNotification* const scn = reinterpret_cast<SCNotification*>(lParam);
 
@@ -11081,8 +11085,6 @@ LRESULT MsgNotify(HWND hwnd, WPARAM wParam, LPARAM lParam)
         }
         break;
     }
-
-    RESET_FCT_GUARD();
 
     return result;
 }
@@ -14465,7 +14467,11 @@ LRESULT MsgFileChangeNotify(HWND hwnd, WPARAM wParam, LPARAM lParam)
     if (!IsWindow(hwnd) || IsAppClosing()) { return TRUE; }
     if (IsStaleFileWatchMessage(wParam, lParam)) { return TRUE; }
 
-    SET_FCT_GUARD(TRUE);
+    static bool s_running = false;
+    if (s_running) {
+        return TRUE;
+    }
+    ReentryGuard const reentryGuard(s_running);
 
     DocPos const iCurPos = SciCall_GetCurrentPos();
 
@@ -14545,7 +14551,6 @@ LRESULT MsgFileChangeNotify(HWND hwnd, WPARAM wParam, LPARAM lParam)
         SetTimer(Globals.hwndMain, ID_ATOMICSAVETIMER, 100, AtomicSaveTimerProc);
     }
 
-    RESET_FCT_GUARD();
     return TRUE;
 }
 

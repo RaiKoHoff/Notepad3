@@ -18,3 +18,12 @@ Manual checks for C++ migration batches that the test runners do not cover. Tick
 - [ ] Edit commands: Go To Line beyond the end, Align, Pad with Spaces, Split Lines, Sort Lines, toggle line comments, brace highlighting.
 - [ ] Mark all occurrences, and Find Next on a large file.
 - [ ] A file with Vim or Emacs modelines opens with its settings applied; encoding detection works on large files.
+
+## Function-like macros, groups 1 and 2 (continuation item 6), and the item 3 constants
+
+- [ ] Change the open file outside Notepad3 in each file-watching mode (message box, auto-reload, silent indicator), several times in quick succession: one prompt or reload per change, and no stuck state afterwards.
+- [ ] Delete and re-create the open file (atomic save from another editor): the document reloads.
+- [ ] Color definitions in a document (`#RRGGBB`, `#AARRGGBB`) with each `ColorDefHotspot` mode (1 ARGB, 2 RGBA, 3 BGRA): the hover tip shows the right color, and Ctrl+click opens the color dialog with it.
+- [ ] Customize Schemes: colors with and without alpha (`fore:#80FF0000`), dark mode on and off: styles, current-line highlight, caret and whitespace colors render as before.
+- [ ] Bookmarks: toggle, Next and Previous, clear all; change-history markers: Next and Previous.
+- [ ] An INI from an older version (`SettingsVersion` below 5) loads its zoom, long-line marker and file-watching settings as before.

@@ -140,25 +140,51 @@ extern WININFO g_DefWinInfo;
 using COLORALPHAREF = COLORREF;
 // typedef unsigned __int32 COLORALPHAREF; //: warning(C4057) different base types
 //::#define RGB(r, g, b) ((COLORREF)(((BYTE)(r) | ((WORD)((BYTE)(g)) << 8)) | (((DWORD)(BYTE)(b)) << 16)))
-#define ARGB(a, r, g, b) ((COLORALPHAREF)(((BYTE)(((r)&0xff)) | ((WORD)((BYTE)((g)&0xff)) << 8)) | (((DWORD)(BYTE)((b)&0xff)) << 16) | (((DWORD)(BYTE)((a)&0xff)) << 24)))
-#define AxRGB(a, rgb) ((COLORALPHAREF)(((COLORREF)((rgb)&0xffffff)) | (((COLORALPHAREF)(BYTE)((a)&0xff)) << 24)))
-#define RGB2RGBAREF(rgb) AxRGB(SC_ALPHA_OPAQUE, (COLORREF)((rgb)&0xffffff))
+constexpr COLORALPHAREF ARGB(unsigned a, unsigned r, unsigned g, unsigned b) noexcept
+{
+    return (r & 0xFFu) | ((g & 0xFFu) << 8) | ((b & 0xFFu) << 16) | ((a & 0xFFu) << 24);
+}
+constexpr COLORALPHAREF AxRGB(int a, COLORREF rgb) noexcept
+{
+    return (rgb & 0xFFFFFFu) | ((static_cast<COLORALPHAREF>(a) & 0xFFu) << 24);
+}
+constexpr COLORALPHAREF RGB2RGBAREF(COLORREF rgb) noexcept
+{
+    return AxRGB(SC_ALPHA_OPAQUE, rgb);
+}
 //::#define GetRValue(rgba) (LOBYTE(rgba))
 //::#define GetGValue(rgba) (LOBYTE(((WORD)(rgba)) >> 8))
 //::#define GetBValue(rgba) (LOBYTE((rgba) >> 16))
-#define GetAValue(rgba) (LOBYTE((rgba) >> 24))
+constexpr BYTE GetAValue(COLORALPHAREF rgba) noexcept
+{
+    return static_cast<BYTE>(rgba >> 24);
+}
 
-#define ARGB_TO_COLREF(X) ((X) & 0xffffff)
-#define RGBA_TO_COLREF(X) RGB(((X) >> 24)&0xff, ((X) >> 16)&0xff, ((X) >> 8)&0xff)
-#define BGRA_TO_COLREF(X) RGB(((X) >> 8)&0xff, ((X) >> 16)&0xff, ((X) >> 24)&0xff)
+constexpr COLORREF ARGB_TO_COLREF(unsigned x) noexcept
+{
+    return x & 0xFFFFFFu;
+}
+constexpr COLORREF RGBA_TO_COLREF(unsigned x) noexcept
+{
+    return ((x >> 24) & 0xFFu) | (((x >> 16) & 0xFFu) << 8) | (((x >> 8) & 0xFFu) << 16);
+}
+constexpr COLORREF BGRA_TO_COLREF(unsigned x) noexcept
+{
+    return ((x >> 8) & 0xFFu) | (((x >> 16) & 0xFFu) << 8) | (((x >> 24) & 0xFFu) << 16);
+}
 
-//#define ARGB_TO_COLORALPHAREF(X) (X)
-#define RGBA_TO_COLORALPHAREF(X) AxRGB((X)&0xff, RGBA_TO_COLREF(X))
-#define BGRA_TO_COLORALPHAREF(X) AxRGB((X)&0xff, BGRA_TO_COLREF(X))
-
-#define ARGB_GET_ALPHA(A) (((A) >> 24)&0xff)
-#define RGBA_GET_ALPHA(A) ((A)&0xff)
-#define BGRA_GET_ALPHA(A) RGBA_GET_ALPHA(A)
+constexpr BYTE ARGB_GET_ALPHA(unsigned x) noexcept
+{
+    return static_cast<BYTE>(x >> 24);
+}
+constexpr BYTE RGBA_GET_ALPHA(unsigned x) noexcept
+{
+    return static_cast<BYTE>(x);
+}
+constexpr BYTE BGRA_GET_ALPHA(unsigned x) noexcept
+{
+    return RGBA_GET_ALPHA(x);
+}
 
 // ----------------------------------------------------------------------------
 
@@ -174,42 +200,34 @@ enum DEFAULT_FONT_STYLES { DFS_GLOBAL = 0,
 // ----------------------------------------------------------------------------
 
 // keep backward compatible with older settings-file versions
-enum CFG_VERSION {
+inline constexpr int CFG_VER_NONE = 0;  /// old version
+inline constexpr int CFG_VER_0001 = 1;  /// ZoomLevel and PrintZoom changed from relative font size in point to absolute percentage.
+inline constexpr int CFG_VER_0002 = 2;  /// LongLine Marker Off by default
+inline constexpr int CFG_VER_0003 = 3;  /// SimpleIni UTF-8 BOM
+inline constexpr int CFG_VER_0004 = 4;  /// Text Files lexer vs. Default Text => (2nd) Common Style
+inline constexpr int CFG_VER_0005 = 5;  /// FileWatchingMode numbering changed
 
-    CFG_VER_NONE = 0,  /// old version
-    CFG_VER_0001 = 1,  /// ZoomLevel and PrintZoom changed from relative font size in point to absolute percentage.
-    CFG_VER_0002 = 2,  /// LongLine Marker Off by default
-    CFG_VER_0003 = 3,  /// SimpleIni UTF-8 BOM
-    CFG_VER_0004 = 4,  /// Text Files lexer vs. Default Text => (2nd) Common Style
-    CFG_VER_0005 = 5,  /// FileWatchingMode numbering changed
-
-    CFG_VER_CURRENT = CFG_VER_0005 /// Globals.iCfgVersionRead
-
-};
+inline constexpr int CFG_VER_CURRENT = CFG_VER_0005; /// Globals.iCfgVersionRead
 
 // --------------------------------------------------------------------------
 
-enum BUFFER_SIZES {
+inline constexpr int MICRO_BUFFER = 32;
+inline constexpr int MINI_BUFFER  = 64;
+inline constexpr int SMALL_BUFFER = 128;
+inline constexpr int MIDSZ_BUFFER = 256;
+inline constexpr int LARGE_BUFFER = 512;
+inline constexpr int HUGE_BUFFER  = 1024;
+inline constexpr int XHUGE_BUFFER = 2048;
+inline constexpr int XXHUGE_BUFFER = 4096;
 
-    MICRO_BUFFER = 32,
-    MINI_BUFFER  = 64,
-    SMALL_BUFFER = 128,
-    MIDSZ_BUFFER = 256,
-    LARGE_BUFFER = 512,
-    HUGE_BUFFER  = 1024,
-    XHUGE_BUFFER = 2048,
-    XXHUGE_BUFFER = 4096,
-
-    EDGELINE_NUM_LIMIT = 256,
-    ANSI_CHAR_BUFFER = 258,
-    WEBTEMPLATE_MENU_NAME_MAX = 40,
-    STYLE_EXTENSIONS_BUFFER = 512,
-    EXTENSIONS_FILTER_BUFFER = (STYLE_EXTENSIONS_BUFFER << 1),
-    FNDRPL_BUFFER = 4096,
-    LONG_LINES_MARKER_LIMIT = 8192,
-    CMDLN_LENGTH_LIMIT = 8192
-
-};
+inline constexpr int EDGELINE_NUM_LIMIT = 256;
+inline constexpr int ANSI_CHAR_BUFFER = 258;
+inline constexpr int WEBTEMPLATE_MENU_NAME_MAX = 40;
+inline constexpr int STYLE_EXTENSIONS_BUFFER = 512;
+inline constexpr int EXTENSIONS_FILTER_BUFFER = (STYLE_EXTENSIONS_BUFFER << 1);
+inline constexpr int FNDRPL_BUFFER = 4096;
+inline constexpr int LONG_LINES_MARKER_LIMIT = 8192;
+inline constexpr int CMDLN_LENGTH_LIMIT = 8192;
 
 
 enum FR_STATES { FND_NOP = 0, NXT_NOT_FND, NXT_FND, NXT_WRP_FND, PRV_NOT_FND, PRV_FND, PRV_WRP_FND };
@@ -260,8 +278,16 @@ inline constexpr int NP3_ZOOM_BASE_FONT_SIZE = static_cast<int>(GLOBAL_INITIAL_F
 //        |- len -|
 // 0000000111111111000000000000
 //                 |-- pos ---|
-#define BITMASK_GEN(typ, pos, len) (~(~((typ)0ull) << (len)) << (pos))
-#define TEST_BIT(typ, pos, set) (BITMASK_GEN(typ, pos, 1) & (set))
+template <typename T>
+constexpr T BITMASK_GEN(int pos, int len) noexcept
+{
+    return static_cast<T>(~(~T{0} << len) << pos);
+}
+template <typename T>
+constexpr T TEST_BIT(int pos, T set) noexcept
+{
+    return BITMASK_GEN<T>(pos, 1) & set;
+}
 
 // --------------------------------------------------------------------------
 
@@ -396,13 +422,16 @@ enum MARKER_ID {
 // SC_MARKNUM_FOLDEROPEN 31
 
 
-#define BOOKMARK_BITMASK() BITMASK_GEN(int, MARKER_NP3_BOOKMARK, 1)
-#define OCC_INVISIBLE_BITMASK() BITMASK_GEN(int, MARKER_NP3_OCCURRENCE, 1)
-#define OCCURRENCE_MARKER_BITMASK() BITMASK_GEN(int, 0, MARKER_NP3_8 + 1)
-#define ALL_MARKERS_BITMASK() BITMASK_GEN(int, 0, MARKER_NP3_BOOKMARK + 1)
+constexpr int BOOKMARK_BITMASK() noexcept { return BITMASK_GEN<int>(MARKER_NP3_BOOKMARK, 1); }
+constexpr int OCC_INVISIBLE_BITMASK() noexcept { return BITMASK_GEN<int>(MARKER_NP3_OCCURRENCE, 1); }
+constexpr int OCCURRENCE_MARKER_BITMASK() noexcept { return BITMASK_GEN<int>(0, MARKER_NP3_8 + 1); }
+constexpr int ALL_MARKERS_BITMASK() noexcept { return BITMASK_GEN<int>(0, MARKER_NP3_BOOKMARK + 1); }
 
-#define CHANGE_HISTORY_MARKER_BITMASK() BITMASK_GEN(int, SC_MARKNUM_HISTORY_REVERTED_TO_ORIGIN, \
-                                                    (SC_MARKNUM_HISTORY_REVERTED_TO_MODIFIED - SC_MARKNUM_HISTORY_REVERTED_TO_ORIGIN + 1))
+constexpr int CHANGE_HISTORY_MARKER_BITMASK() noexcept
+{
+    return BITMASK_GEN<int>(SC_MARKNUM_HISTORY_REVERTED_TO_ORIGIN,
+                            (SC_MARKNUM_HISTORY_REVERTED_TO_MODIFIED - SC_MARKNUM_HISTORY_REVERTED_TO_ORIGIN + 1));
+}
 
 extern LPCWSTR WordBookMarks[];
 
@@ -1056,12 +1085,18 @@ enum SciEventMask {
 
 // ----------------------------------------------------------------------------
 
-#define SET_FCT_GUARD(RET) {         \
-    static bool _fctguard = false;   \
-    if (_fctguard) { return (RET); } \
-    { _fctguard = true;
+// Marks a function as running for the guard's lifetime; the function returns early while its flag is set.
+class ReentryGuard
+{
+public:
+    explicit ReentryGuard(bool& running) noexcept : _running(running) { _running = true; }
+    ~ReentryGuard() { _running = false; }
+    ReentryGuard(const ReentryGuard&) = delete;
+    ReentryGuard& operator=(const ReentryGuard&) = delete;
 
-#define RESET_FCT_GUARD()  } _fctguard = false; }
+private:
+    bool& _running;
+};
 
 // ----------------------------------------------------------------------------
 

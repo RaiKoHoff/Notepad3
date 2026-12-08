@@ -14,10 +14,10 @@ Evidence was collected at `0dd8f4c4a` over the 113 first-party files of Notepad3
 |---|---|---|
 | 1 Win32 buffer helpers | Accepted: helpers for the commonest families, no sweep | Open |
 | 2 Worker state | Accepted: `std::atomic` only | Open, low priority |
-| 3 Enumerations | Accepted: constants and closed sets; flag enumerations stay | Open |
+| 3 Enumerations | Accepted: constants and closed sets; flag enumerations stay | Constants done; the [inventory](#3-scoped-enumerations-and-constants) awaits the user's decisions |
 | 4 Byte-wise operation guard | Accepted | Done |
 | 5 `constinit` | Trial compile only | Dropped: Debug builds reject three of the seven objects |
-| 6 Macros to functions | Accepted in full, four groups | Open |
+| 6 Macros to functions | Accepted in full, four groups | Groups 1 and 2 done; groups 3 and 4 open |
 | 7 `std::min`/`max`/`clamp` | Accepted in full | Done |
 | 8 `[[nodiscard]]` | Accepted; `UNREFERENCED_PARAMETER` stays | Open |
 | 9 Result structs | Accepted for two functions | Open |
@@ -73,6 +73,32 @@ Per batch: focused runners for the touched boundaries (`test\RunTests.ps1`, plai
 - **Steps:** first list the 41 enumerations with their kind (closed set, flags, constants) and whether the value reaches the INI, Scintilla or Win32 as an integer; that list decides which closed sets are worth converting. An enumeration whose every use needs a cast stays unscoped.
 - **Caution:** values stored in the INI are a file format; numeric values and ranges must not change.
 - **Done when:** the list exists with a decision per enumeration, each converted one compiles on Debug and Release x86/x64 with unchanged enumerator values, and `Test-SettingsDrift.ps1` passes.
+- **Constants: done.** `CFG_VERSION` and `BUFFER_SIZES` are `inline constexpr int` constants (see the [done log](cpp-migration-done.md)).
+- **Inventory** (decisions proposed, awaiting the user's approval). "Reach" is where the value crosses as an integer.
+
+  | Enumeration | Where | Kind | Reach | Proposed |
+  |---|---|---|---|---|
+  | `FOLD_ACTION` (`FOLD`, `EXPAND`, `SNIFF`) | `src\Edit.h` | Closed set, typed parameter | Scintilla (`SciCall_FoldAll`, values are `SC_FOLDACTION_*`) | `enum class`: the global names `FOLD`/`EXPAND` collide easily; casts at the 4 `SciCall_FoldAll` calls |
+  | `FOLD_MOVE` (`UP`, `NONE`, `DOWN`) | `src\Edit.h` | Closed set, typed parameter | none | `enum class` (same naming reason) |
+  | `LnCmtMode_t` | `src\Edit.h` | Closed set, typed parameter | none | `enum class` |
+  | `RSZ_DLG_DIR` | `src\Dialogs.h` | Closed set, typed parameter | none (one cast from `int` in `ResizeDlg_Init*`) | `enum class` |
+  | `SCREEN_MODE` | `src\TypeDefs.h` | Closed set, typed parameter | none | `enum class` |
+  | `COLOR_LAYER` | `src\TypeDefs.h` | Closed set, typed parameter | none | `enum class` (66 references to qualify) |
+  | `DEFAULT_FONT_STYLES` | `src\TypeDefs.h` | Closed set, typed parameter, `switch` | none | `enum class` |
+  | `FR_STATES` | `src\TypeDefs.h` | Closed set, `Globals` field | array index (`FR_StatusW`, one cast) | `enum class` |
+  | `FR_UPD_MODES`, `RegExResult_t` | `src\FindReplace.cpp` | Closed sets, file-local | none | `enum class` (`MATCH`/`INVALID` are generic global names) |
+  | `FILE_WATCHING_MODE` | `src\TypeDefs.h` | Closed set, typed `Settings` field | INI (the load macro casts; `SAVE_VALUE_IF_NOT_EQ_DEFAULT(Int, ...)` needs a cast) | `enum class : int`, values unchanged |
+  | `WIN_DISPL_MODE` | `src\TypeDefs.h` | Closed set, typed `Settings` field | INI (same) | `enum class : int`, values unchanged |
+  | `TE_OUT_MODE_T` | `src\Notepad3.cpp` | Closed set, cycled with `(x + 1) % COUNT` | none | Keep: the cycling needs casts either way |
+  | `mnu_t` | `src\Notepad3.cpp` (function-local) | Closed set | none | Keep: local, no gain |
+  | `FILE_WATCHING_METHOD`, `ZOOM_TOOLTIP_POSITION` | `src\TypeDefs.h` | Closed sets compared with `int` `Settings2` fields | INI | Keep: every use compares with an `int` |
+  | `INDENT_TYPE`, `STATUS_SECTOR_T`, `LexDefaultStyles`, `FW_IDX`, `FONTSTRETCH_IDX`, `FE_IDX`, `CS_IDX` | `src\TypeDefs.h`, `src\StyleLexers\EditLexer.h`, `src\Styles.cpp` | Array indices | arrays, INI (status bar sections) | Keep: every use is an index |
+  | `FQ_IDX` | `src\Styles.cpp` | Array index | none | Delete: no reference |
+  | `MARKER_ID`, `INDIC_ID` | `src\TypeDefs.h` | Scintilla marker and indicator numbers | Scintilla | Keep: every use passes an `int` |
+  | `HYPERLINK_OPS`, `FileLoadFlags`, `FileSaveFlags`, `SciEventMask`, `AlignMask`, `SortOrderMask`, `AutoSaveBackupOptions`, `FOCUSVIEW_MARKER_MODE` | `src\TypeDefs.h`, `src\Edit.cpp` | Flags | INI (the last two), Scintilla (`SciEventMask`) | Keep (the item's scope) |
+  | Anonymous `INFOBOX_MSG_BUFFER` (`src\Dialogs.cpp`), `UTF8_ACCEPT`/`UTF8_REJECT` (`src\Encoding.cpp`) | function-local | Constants | none | `constexpr` locals |
+  | `WINDOWCOMPOSITIONATTRIB` | `src\DarkMode\DarkMode.cpp` | Undocumented Windows ABI | Win32 | Keep |
+  | `AES_MODES`, `AES_ERROR_CODES`, `AES_CONSTANTS` | `src\crypto\rijndael-api-fst.h` | Shared with the C sources | C | Keep: the header is C |
 
 ### 4. Guard against byte-wise operations on non-trivial types
 

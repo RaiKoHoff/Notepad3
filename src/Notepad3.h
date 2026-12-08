@@ -260,7 +260,7 @@ inline void UserMarkerDeleteAll(const DocLn ln)
     int       markers = SciCall_MarkerGet(ln);
     while (markers & bitmask) {
         for (int m = 0; m <= MARKER_NP3_BOOKMARK; ++m) {
-            if (TEST_BIT(int, m, markers)) {
+            if (TEST_BIT<int>(m, markers)) {
                 SciCall_MarkerDelete(ln, m);
             }
         }
