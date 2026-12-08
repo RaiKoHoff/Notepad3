@@ -261,8 +261,8 @@ static void  _MQ_AppendCmd(CmdMessageQueue_t* const pMsgQCmd, int cycles)
 
     cycles = clampi(cycles, 0, _MQ_ms2cycl(60000));
 
-    auto const pmqc = std::find_if(MessageQueue.begin(), MessageQueue.end(),
-                                   [pMsgQCmd](const CmdMessageQueue_t& mqc) { return _MQ_IsSameCmd(mqc, *pMsgQCmd); });
+    auto const pmqc = std::ranges::find_if(MessageQueue,
+                                           [pMsgQCmd](const CmdMessageQueue_t& mqc) { return _MQ_IsSameCmd(mqc, *pMsgQCmd); });
 
     if (pmqc == MessageQueue.end()) { // NOT found, create new one
         MessageQueue.push_back(*pMsgQCmd);

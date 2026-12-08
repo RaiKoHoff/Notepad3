@@ -3368,7 +3368,7 @@ void EditCutLines(HWND hwnd, const bool bMSBehavSelEmpty)
                 lines.push_back(l);
             }
         }
-        std::sort(lines.begin(), lines.end());
+        std::ranges::sort(lines);
     }
 
     if (bSelRectangle) {
@@ -6069,7 +6069,7 @@ static bool _InsertAutoCWord(std::vector<std::string>& words, const char* word, 
     if (entry.empty()) {
         return false;
     }
-    auto const pos = std::lower_bound(words.begin(), words.end(), entry);
+    auto const pos = std::ranges::lower_bound(words, entry);
     if ((pos != words.end()) && (*pos == entry)) {
         return false;
     }

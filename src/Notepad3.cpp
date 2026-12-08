@@ -526,8 +526,8 @@ static void _MQ_AppendCmd(CmdMessageQueue_t* const pMsgQCmd, LONG64 cycles)
 
     cycles = clampll(cycles, 0, _MQ_ms2cycl(60000));
 
-    auto const pmqc = std::find_if(MessageQueue.begin(), MessageQueue.end(),
-                                   [pMsgQCmd](const CmdMessageQueue_t& mqc) { return _MQ_IsSameCmd(mqc, *pMsgQCmd); });
+    auto const pmqc = std::ranges::find_if(MessageQueue,
+                                           [pMsgQCmd](const CmdMessageQueue_t& mqc) { return _MQ_IsSameCmd(mqc, *pMsgQCmd); });
 
     if (pmqc == MessageQueue.end()) { // NOT found, create one
         MessageQueue.push_back(*pMsgQCmd);
@@ -5281,7 +5281,7 @@ static bool _PrepareSelectionWebTemplate(LPCWSTR webTemplate, std::wstring& targ
         order.push_back(i);
     }
     if (multiple && SciCall_IsSelectionRectangle()) {
-        std::sort(order.begin(), order.end(), [](DocPosU a, DocPosU b) {
+        std::ranges::sort(order, [](DocPosU a, DocPosU b) {
             auto const caretA = std::make_pair(SciCall_GetSelectionNCaret(a), SciCall_GetSelectionNCaretVirtualSpace(a));
             auto const caretB = std::make_pair(SciCall_GetSelectionNCaret(b), SciCall_GetSelectionNCaretVirtualSpace(b));
             if (caretA != caretB) {
@@ -9130,17 +9130,16 @@ static bool _HandleToolbarCommands(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM l
         break;
     }
 
-    for (auto const& entry : s_ToolbarDispatch) {
-        if (entry.idt == iLoWParam) {
-            if (IsCmdEnabled(hwnd, entry.idm)) {
-                SendWMCommand(hwnd, entry.idm);
-            } else {
-                SimpleBeep();
-            }
-            return true;
-        }
+    auto const entry = std::ranges::find_if(s_ToolbarDispatch, [iLoWParam](auto const& e) { return e.idt == iLoWParam; });
+    if (entry == std::ranges::end(s_ToolbarDispatch)) {
+        return false;
     }
-    return false;
+    if (IsCmdEnabled(hwnd, entry->idm)) {
+        SendWMCommand(hwnd, entry->idm);
+    } else {
+        SimpleBeep();
+    }
+    return true;
 }
 
 

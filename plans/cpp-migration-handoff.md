@@ -32,8 +32,7 @@ The continuation plan's [Order](cpp-migration-continuation.md#order) decides; it
 
 1. **Step 1, safety nets (left):**
    - **Item 10, conversion range check:** deferred by the user until they review its detailed plan in the continuation plan (four open decisions: oversized input, output clamp, callers on 0, the disabled chunking code). Do not implement before the user has answered them.
-   - **clang-tidy follow-ups left:** branch clones (16 in `src\Styles.cpp`) and ranges (fix, then enforce).
-   - **Item 5, `constinit` trial:** compile-only; keep or drop.
+   - The rest of step 1 is done: the clang-tidy follow-ups, and item 5, which was dropped.
 2. **Step 2, independent foundations:** item 17 (comparison rule; the linguistic-locale change needs approval), item 7 (`std::min`/`max`/`clamp`; trap: `std::clamp` is undefined for inverted bounds), item 3 (enumerations; INI values are a file format), item 6 groups 1 and 2, item 1 (Win32 buffer helpers, before "Inspect remaining legacy string code" adds sites).
 3. **Steps 3 to 5** wait for migration-plan tracks; when steps 1 and 2 are done and the track is not scheduled, ask whether to run the waiting item first or drop it.
 4. **Migration-plan open points** worth offering beside the items: `EditSortLines` does not check its line buffer, per-line and result allocations ("Edit buffers"); the INI and MRU serialization points; find/replace reentry; multi-file relaunch failures.
@@ -53,7 +52,7 @@ TimSort, uthash and the C-style COM calls are done, and the runners have an ASan
 - **Stage 8 assessment batches** ([assessment](cpp-migration-stage8-assessment.md)), done; no PathLib open point remains. The `NormalizedPath` type is not worth building on `std::filesystem::path`.
 - **Fatal out-of-memory plan** (the plan's open point "Fatal out-of-memory instead of local `std::wstring` exception handling" is the spec): done in all domains. The remaining catches are `FatalExceptionMessage`'s classification, the COM `ExceptionToHResult` blocks and `np3tinyexpr.cpp`'s catch-alls, which pass `std::bad_alloc` to `std::terminate`.
 - **Recovery copy:** done in code; the manual GUI test of the terminate path is open, and no command in Notepad3 provokes a fatal error.
-- **C idioms:** done for Notepad3 and MiniPath. `src\.clang-tidy` and `minipath\.clang-tidy` enforce named casts, `auto`, `nullptr`, `using` and `starts_with`/`ends_with`; `Test-CppIdioms.ps1` also runs a second pass with `--system-headers` for `bugprone-undefined-memory-manipulation` and `bugprone-suspicious-memory-comparison` (`ZeroMemory`/`CopyMemory` are SDK macros), and its `-Path` checks fixture files; `Build\scripts\tests\Test-CppIdioms.Tests.ps1` tests it. `SciCall.h`'s `DeclareSciCallV0(Null, NULL)` must stay, because the macro token-pastes it into `SCI_NULL`.
+- **C idioms:** done for Notepad3 and MiniPath. `src\.clang-tidy` and `minipath\.clang-tidy` enforce named casts, `auto`, `nullptr`, `using`, `starts_with`/`ends_with` and the ranges algorithms (`modernize-use-ranges`, `readability-use-anyofallof`); `Test-CppIdioms.ps1` also runs a second pass with `--system-headers` for `bugprone-undefined-memory-manipulation` and `bugprone-suspicious-memory-comparison` (`ZeroMemory`/`CopyMemory` are SDK macros), and its `-Path` checks fixture files; `Build\scripts\tests\Test-CppIdioms.Tests.ps1` tests it. `SciCall.h`'s `DeclareSciCallV0(Null, NULL)` must stay, because the macro token-pastes it into `SCI_NULL`.
 
 `/EHs` stays; the plan's triage records that decision.
 

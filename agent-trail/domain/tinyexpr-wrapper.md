@@ -22,7 +22,7 @@ The typed core returns evaluation value, 1-based error and logical classificatio
 - **`0b` token boundaries** are operators, `(`, `,`, `;`, whitespace, `~`, and the cp1252 `×` / `÷` (`0xD7` / `0xF7`).
 - **`te_cif_init_parser()` registers the compat `log` (log10) and the locale separators.** In `Expression::compile` call it *after* `set_variables_and_functions()`, which replaces the whole set. A user variable named `log` takes precedence (`insert` does not overwrite).
 - **Locale separators:** if the C runtime locale decimal point is `,`, decimal becomes `,` and list separator `;`.
-- Interface operations catch C++ exceptions; none may escape into editor callbacks. Structured exceptions are not caught by C++ `catch (...)` under the application's `/EHs` setting.
+- Interface operations map TinyExpr++ exceptions to an error or NaN; none may escape into editor callbacks. `std::bad_alloc` goes to `std::terminate` (fatal out of memory), which `TestTinyExpr.exe --oom` checks. Structured exceptions are not caught by C++ `catch (...)` under the application's `/EHs` setting.
 
 ## Callers
 

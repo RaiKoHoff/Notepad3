@@ -16,7 +16,7 @@ Evidence was collected at `0dd8f4c4a` over the 113 first-party files of Notepad3
 | 2 Worker state | Accepted: `std::atomic` only | Open, low priority |
 | 3 Enumerations | Accepted: constants and closed sets; flag enumerations stay | Open |
 | 4 Byte-wise operation guard | Accepted | Done |
-| 5 `constinit` | Trial compile only | Open |
+| 5 `constinit` | Trial compile only | Dropped: Debug builds reject three of the seven objects |
 | 6 Macros to functions | Accepted in full, four groups | Open |
 | 7 `std::min`/`max`/`clamp` | Accepted in full | Open |
 | 8 `[[nodiscard]]` | Accepted; `UNREFERENCED_PARAMETER` stays | Open |
@@ -26,7 +26,7 @@ Evidence was collected at `0dd8f4c4a` over the 113 first-party files of Notepad3
 | 15 MiniPath | Separate plan after a read-only inventory | Open |
 | 17 Comparison rule | Added after the triage: finish the ordinal switch, one rule per intent; linguistic order follows the selected Notepad3 language | Open |
 | 12 Settings drift | Table rejected; drift check instead | Done |
-| 16 clang-tidy report | Run once | Done; two [follow-ups](#follow-ups-from-the-clang-tidy-report) open |
+| 16 clang-tidy report | Run once | Done, with its [follow-ups](#follow-ups-from-the-clang-tidy-report) |
 | C++23, 11, 13 | Deferred or rejected | See [Decided against](#decided-against) |
 
 Done and committed ahead of stage 9, at the user's request: `Build\scripts\Test-SettingsDrift.ps1` and the deletion of the unused `SAVE_VALUE2_IF_NOT_EQ_DEFAULT2` macro in `src\Config\Config.cpp`.
@@ -88,6 +88,7 @@ Per batch: focused runners for the touched boundaries (`test\RunTests.ps1`, plai
 - **Scope:** one attempt to declare the global state objects (`Globals`, `Settings`, `Settings2`, `Flags`, `Paths`, `FocusedView`, `FileWatching`) `constinit`.
 - **Unverified:** whether MSVC can constant-initialize a struct with `std::wstring` members in Debug builds (iterator debugging). No initialization-order defect is known, so the item only adds a compile-time proof.
 - **Done when:** it compiles unchanged on Debug and Release x86/x64 and is kept, or it does not and the item is dropped. No member is changed to make it compile.
+- **Result: dropped** (user decision). Release compiles all seven; Debug rejects `Settings`, `Settings2` and `Paths` with C2127, because a `std::wstring` member allocates its iterator-debugging proxy in the constructor. Keeping it on the other four was rejected: the three it cannot cover are the ones whose initialization is dynamic in Debug, so a partial set proves nothing about initialization order.
 
 ### 6. Function-like macros to functions
 
@@ -186,10 +187,7 @@ Per batch: focused runners for the touched boundaries (`test\RunTests.ps1`, plai
 
 Small, independent of the items above, and unowned until scheduled:
 
-- **Branch clones:** 27 `bugprone-branch-clone` findings, 16 in `src\Styles.cpp`; read once for copy-paste errors.
-- **Ranges:** six `modernize-use-ranges` and one `readability-use-anyofallof` finding; fix them, then enforce both checks.
-
-The unread findings, the resampler offsets and the value parameter are done; the [done log](cpp-migration-done.md) records which findings were dismissed.
+All done: the unread findings, the resampler offsets, the value parameter, the branch clones (read, no copy-paste error) and the ranges (fixed, both checks enforced). The [done log](cpp-migration-done.md) records which findings were dismissed.
 
 ## Decided against
 
