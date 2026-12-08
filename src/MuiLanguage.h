@@ -60,6 +60,7 @@
 #define _NP3_MUI_LANGUAGE_H_
 
 #include "resource.h"
+#include "Helpers.h"
 
 
 // ============================================================================
@@ -107,7 +108,7 @@ inline bool ExistMUILanguageDLL(const unsigned idx) {
 }
 
 inline bool IsSameLocale(const WCHAR *ln1, const WCHAR *ln2) {
-    return (((ln1 && ln2) ? _wcsicmp(ln1, ln2) : -1) == 0);
+    return ln1 && ln2 && StrEqualsOrdinalI(ln1, ln2);
 }
 
 // ============================================================================

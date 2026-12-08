@@ -24,7 +24,7 @@ Evidence was collected at `0dd8f4c4a` over the 113 first-party files of Notepad3
 | 10 Conversion range check | Accepted; `std::span` for new functions only | Open; deferred until the user reviews its [detailed plan](#10-conversion-range-check) |
 | 14 Designated initializers | Convention for new and touched code | Open (convention text) |
 | 15 MiniPath | Separate plan after a read-only inventory | Open |
-| 17 Comparison rule | Added after the triage: finish the ordinal switch, one rule per intent; linguistic order follows the selected Notepad3 language | Open |
+| 17 Comparison rule | Added after the triage: finish the ordinal switch, one rule per intent; linguistic order follows the selected Notepad3 language | Ordinal part done; linguistic part open |
 | 12 Settings drift | Table rejected; drift check instead | Done |
 | 16 clang-tidy report | Run once | Done, with its [follow-ups](#follow-ups-from-the-clang-tidy-report) |
 | C++23, 11, 13 | Deferred or rejected | See [Decided against](#decided-against) |
@@ -166,13 +166,10 @@ Per batch: focused runners for the touched boundaries (`test\RunTests.ps1`, plai
   | Order shown to the user (sorted lines and lists) | `CompareStringEx` with the locale of the selected Notepad3 language | `wcscoll`, `StrCmpIW`, `lstrcmpi` |
 
   The standard library covers only the first row: it has no usable case-insensitive Unicode comparison (`std::towlower` works per code unit in the C runtime locale), and `std::collate` is `wcscoll` behind the locale machinery. A `std::wstring_view` must not be built from a NULL pointer.
+- **Ordinal part: done** (see the [done log](cpp-migration-done.md)). Identifiers use `StrEqualsOrdinalI`/`StrStartsWithOrdinalI` and a `std::wstring_view` overload of `StrEqualsOrdinalI`; PathLib uses its own `_ComparePathTextOrdinal`/`_PathTextEqualOrdinal`; ASCII keywords in document bytes use `StrEqualsAsciiI` (`src\Helpers.h`), case-sensitive narrow tests `strcmp`/`strncmp`. Kept: the two calls inside PathLib's primitives and the one in `src\DarkMode\DarkMode.cpp`, which does not include `Helpers.h`. A `std::wstring_view` overload of `StrStartsWithOrdinalI` had no caller and was not added.
 - **Leftovers:**
-  - Six `StrCmpNI` and two `StrCmpI` calls, the generic macro names the sweep missed: the `appid=`, `sysmru=` and `POS` command-line switches (`src\Notepad3.cpp`) and the lexer-name match (`src\Styles.cpp`).
-  - C runtime locale dependence, since `SetMuiLocaleAll` (`src\MuiLanguage.cpp`) calls `_wsetlocale(LC_ALL, ...)` with the UI language: three `_wcsicmp` (the `.lnk` test in `src\PathLib.cpp`, locale names in `src\MuiLanguage.h`, `wcsicmp_s`), two `towupper` on drive letters (`src\PathLib.cpp`), and 17 `_stricmp`/`_strnicmp`, mostly modeline keywords in `src\uchardet\EncodingDetection.cpp`. Unverified: whether any UI language changes a result; the narrow keyword sites need an ASCII-only comparison, not a locale one.
-  - Six narrow shlwapi calls (`StrCmpA`, `StrCmpIA`, `StrCmpNA`, `StrCmpNIA`) compare linguistically in the ANSI code page on UTF-8 document bytes.
+  - `wcsicmp_s` (`src\Helpers.h`), used only by Sort Lines' lexicographical case-insensitive mode through `_wcsicmp_s` (`src\Edit.cpp`): `_wcsicmp` folds case through the C runtime locale; it belongs to the linguistic part below.
   - Autocomplete list, done in code, GUI check open: Scintilla sorts it (`SC_ORDER_PERFORMSORT`) and `_InsertAutoCWord` in `src\Edit.cpp` only drops exact duplicates, so the order and `AutoComplete::Select` share one comparison. Entries are ordered by ASCII upper-case bytes after the typed root. Known limitation, concluded from the code: a root that differs from a document word only in non-ASCII case (`Ä` against `ähnlich`) gets no popup, since the document search folds Unicode case and Scintilla's list search folds ASCII only; closing it needs a vendored patch.
-  - Nine direct `CompareStringOrdinal` calls beside the helpers.
-- **Steps:** add `std::wstring_view` overloads of the two ordinal helpers, since `CompareStringOrdinal` takes lengths; then replace by group.
 - **Linguistic locale (user decision):** every locale-dependent comparison uses the locale of the language selected in Notepad3, `Globals.CurrentLngLocaleName`, passed explicitly to `CompareStringEx` through one first-party function. Sites:
   - Sort Lines (`src\Edit.cpp`): `wcscoll`/`_wcsicoll` already follow the selected language, but only through the C runtime locale that `SetMuiLocaleAll` sets, and they fall back to the system locale when `_wsetlocale` rejects the name. The explicit call removes the fallback and the hidden coupling. Unverified: that `CompareStringEx` with `SORT_STRINGSORT` (plus `NORM_IGNORECASE`) orders exactly as the C runtime functions do; compare both over a sample before replacing.
   - Sort Lines, logical-numbers option: `StrCmpLogicalW` takes no locale. `CompareStringEx` with `SORT_DIGITSASNUMBERS` is the nearest explicit form but not proven identical; characterize the difference and get the user's approval, or leave this one site on `StrCmpLogicalW`.
@@ -181,7 +178,7 @@ Per batch: focused runners for the touched boundaries (`test\RunTests.ps1`, plai
   - Out of scope: the directory lists sort through the Shell's `IShellFolder::CompareIDs`, and `_wsetlocale(LC_ALL, ...)` stays, because it also governs number formatting and expression parsing.
 - **Trade-off, recorded:** Sort Lines orders document text, whose language need not be the UI language; the Windows convention would be the user locale. The selected language is kept because it is what Sort Lines does today and gives one rule for the whole application.
 - **Behavior:** results change only for text that differs by an ignorable code point, by composed versus decomposed form, or by locale-specific case folding. That is a behavior change and needs the user's approval with the batch.
-- **Done when:** no leftover call remains, the sort sites call the one linguistic function with the selected language's locale (or the logical-numbers site is recorded as an exception), the helpers' view overloads have cases in `TestHelpers.cpp`, the autocomplete list order has passed its GUI check, and the rule is in `agent-trail\architecture\codebase-and-conventions.md`. MiniPath's `lstrcmp`/`lstrcmpi` calls follow with item 15.
+- **Done when:** no leftover call remains, the sort sites call the one linguistic function with the selected language's locale (or the logical-numbers site is recorded as an exception), the autocomplete list order has passed its GUI check, and the rule is in `agent-trail\architecture\codebase-and-conventions.md`. MiniPath's `lstrcmp`/`lstrcmpi` calls follow with item 15.
 
 ## Follow-ups from the clang-tidy report
 

@@ -1949,7 +1949,7 @@ static BOOL CALLBACK _EnumTopmostWndProc(HWND hwnd, LPARAM lParam) noexcept
     }
     WCHAR wchAppID[SMALL_BUFFER] = { L'\0' };
     GetWindowAppUserModelID(hwnd, wchAppID, COUNTOF(wchAppID));
-    if (CompareStringOrdinal(wchAppID, -1, ptw->pszAppID, -1, TRUE) != CSTR_EQUAL) {
+    if (!StrEqualsOrdinalI(wchAppID, ptw->pszAppID)) {
         return TRUE;
     }
     ptw->hwnd = hwnd;
@@ -4239,7 +4239,7 @@ static bool _PathHasPrefixW(LPCWSTR p, LPCWSTR pfx)
     if (pLen < pfxLen) {
         return false;
     }
-    if (CompareStringOrdinal(p, static_cast<int>(pfxLen), pfx, static_cast<int>(pfxLen), TRUE) != CSTR_EQUAL) {
+    if (!StrEqualsOrdinalI(std::wstring_view(p, pfxLen), std::wstring_view(pfx, pfxLen))) {
         return false;
     }
     // Require a path boundary right after the prefix to avoid \Temp matching \TempOther.
@@ -9464,7 +9464,7 @@ static DocPos prevCaretPosition = -1;
 
 static bool _IsFileUrlForTooltip(const char* url, DocPos length)
 {
-    return url && length >= 5 && StrCmpNIA(url, "file:", 5) == 0;
+    return url && length >= 5 && StrEqualsAsciiI(std::string_view(url, 5), "file:");
 }
 
 // Leaves output unchanged on failure.
@@ -10193,7 +10193,7 @@ static void _HandleAutoCloseTags()
 
             bool isNonClosingTag = false;
             for (int i = 0; ((i < cntCount) && !isNonClosingTag); ++i) {
-                isNonClosingTag = (StrCmpIA(replaceBuf, nonClosingTags[i]) == 0);
+                isNonClosingTag = StrEqualsAsciiI(replaceBuf, nonClosingTags[i]);
             }
             if ((cchIns > 3) && !isNonClosingTag) {
                 EditReplaceSelection(replaceBuf, false);
@@ -11226,7 +11226,7 @@ static void ParseCmdLnOption(LPWSTR lp1, LPWSTR lp2, const size_t len)
         s_flagSetEOLMode = IDM_LINEENDINGS_LF - IDM_LINEENDINGS_CRLF + 1;
     }
     // Shell integration
-    else if (StrCmpNI(lp1, L"appid=", CONSTSTRGLEN(L"appid=")) == 0) {
+    else if (StrStartsWithOrdinalI(lp1, L"appid=")) {
         StringCchCopyN(Settings2.AppUserModelID, COUNTOF(Settings2.AppUserModelID),
             lp1 + CONSTSTRGLEN(L"appid="), len - CONSTSTRGLEN(L"appid="));
         StrTrim(Settings2.AppUserModelID, L" \"");
@@ -11234,7 +11234,7 @@ static void ParseCmdLnOption(LPWSTR lp1, LPWSTR lp2, const size_t len)
             StringCchCopy(Settings2.AppUserModelID, COUNTOF(Settings2.AppUserModelID), _W("Rizonesoft.") _W(SAPPNAME));
         }
     }
-    else if (StrCmpNI(lp1, L"sysmru=", CONSTSTRGLEN(L"sysmru=")) == 0) {
+    else if (StrStartsWithOrdinalI(lp1, L"sysmru=")) {
         WCHAR wch[16];
         StringCchCopyN(wch, COUNTOF(wch), lp1 + CONSTSTRGLEN(L"sysmru="), COUNTOF(wch));
         StrTrim(wch, L" \"");
@@ -11246,7 +11246,7 @@ static void ParseCmdLnOption(LPWSTR lp1, LPWSTR lp2, const size_t len)
         }
     }
     // Relaunch elevated
-    else if (StrCmpNI(lp1, RELAUNCH_ELEVATED_BUF_ARG, CONSTSTRGLEN(RELAUNCH_ELEVATED_BUF_ARG)) == 0) {
+    else if (StrStartsWithOrdinalI(lp1, RELAUNCH_ELEVATED_BUF_ARG)) {
         _PrepareElevatedStartupPath(lp1 + CONSTSTRGLEN(RELAUNCH_ELEVATED_BUF_ARG));
         s_IsThisAnElevatedRelaunch = true;
     }
@@ -11306,10 +11306,10 @@ static void ParseCmdLnOption(LPWSTR lp1, LPWSTR lp2, const size_t len)
 
         case L'P': {
             WCHAR* lp = lp1;
-            if (StrCmpNI(lp1, L"POS:", CONSTSTRGLEN(L"POS:")) == 0) {
+            if (StrStartsWithOrdinalI(lp1, L"POS:")) {
                 lp += CONSTSTRGLEN(L"POS:") - 1;
             }
-            else if (StrCmpNI(lp1, L"POS", CONSTSTRGLEN(L"POS")) == 0) {
+            else if (StrStartsWithOrdinalI(lp1, L"POS")) {
                 lp += CONSTSTRGLEN(L"POS") - 1;
             }
             else if (*(lp1 + 1) == L':') {
@@ -13248,7 +13248,7 @@ bool DoElevatedRelaunch(EditFileIOStatus* pFioStatus, bool bAutoSaveOnRelaunch)
         }
         snapshot.resize(dot);
         snapshot += !Paths.CurrentFile.empty() ? Path_FindExtensionPath(Paths.CurrentFile.c_str()) : L".txt";
-        sameAsGuard = CompareStringOrdinal(snapshot.c_str(), -1, wchTempFileName, -1, TRUE) == CSTR_EQUAL;
+        sameAsGuard = StrEqualsOrdinalI(snapshot.c_str(), wchTempFileName);
         if (!sameAsGuard) {
             HANDLE const file = Path_CreateFilePath(snapshot.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
             if (file == INVALID_HANDLE_VALUE) {

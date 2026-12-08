@@ -658,10 +658,10 @@ static void _ParseVimModeline(const char* buffer, LPFILEVARS lpfv)
     }
 
     bool bSetForm = false;
-    if ((p + 4 <= mlEnd) && (_strnicmp(p, "set ", 4) == 0)) {
+    if ((p + 4 <= mlEnd) && StrEqualsAsciiI(std::string_view(p, 4), "set ")) {
         bSetForm = true;
         p += 4;
-    } else if ((p + 3 <= mlEnd) && (_strnicmp(p, "se ", 3) == 0)) {
+    } else if ((p + 3 <= mlEnd) && StrEqualsAsciiI(std::string_view(p, 3), "se ")) {
         bSetForm = true;
         p += 3;
     }
@@ -705,29 +705,29 @@ static void _ParseVimModeline(const char* buffer, LPFILEVARS lpfv)
             valBuf[valLen] = '\0';
         }
 
-        if ((_stricmp(nameBuf, "ts") == 0) || (_stricmp(nameBuf, "tabstop") == 0)) {
+        if (StrEqualsAsciiI(nameBuf, "ts") || StrEqualsAsciiI(nameBuf, "tabstop")) {
             int const i = atoi(valBuf);
             if (i > 0) {
                 lpfv->iTabWidth = clampi(i, 1, 256);
                 lpfv->mask |= FV_TABWIDTH;
             }
-        } else if ((_stricmp(nameBuf, "sw") == 0) || (_stricmp(nameBuf, "shiftwidth") == 0)) {
+        } else if (StrEqualsAsciiI(nameBuf, "sw") || StrEqualsAsciiI(nameBuf, "shiftwidth")) {
             int const i = atoi(valBuf);
             lpfv->iIndentWidth = clampi(i, 0, 256);
             lpfv->mask |= FV_INDENTWIDTH;
-        } else if ((_stricmp(nameBuf, "et") == 0) || (_stricmp(nameBuf, "expandtab") == 0)) {
+        } else if (StrEqualsAsciiI(nameBuf, "et") || StrEqualsAsciiI(nameBuf, "expandtab")) {
             lpfv->bTabsAsSpaces = true;
             lpfv->mask |= FV_TABSASSPACES;
-        } else if ((_stricmp(nameBuf, "noet") == 0) || (_stricmp(nameBuf, "noexpandtab") == 0)) {
+        } else if (StrEqualsAsciiI(nameBuf, "noet") || StrEqualsAsciiI(nameBuf, "noexpandtab")) {
             lpfv->bTabsAsSpaces = false;
             lpfv->mask |= FV_TABSASSPACES;
-        } else if (_stricmp(nameBuf, "wrap") == 0) {
+        } else if (StrEqualsAsciiI(nameBuf, "wrap")) {
             lpfv->bWordWrap = true;
             lpfv->mask |= FV_WORDWRAP;
-        } else if (_stricmp(nameBuf, "nowrap") == 0) {
+        } else if (StrEqualsAsciiI(nameBuf, "nowrap")) {
             lpfv->bWordWrap = false;
             lpfv->mask |= FV_WORDWRAP;
-        } else if ((_stricmp(nameBuf, "tw") == 0) || (_stricmp(nameBuf, "textwidth") == 0)) {
+        } else if (StrEqualsAsciiI(nameBuf, "tw") || StrEqualsAsciiI(nameBuf, "textwidth")) {
             int const i = atoi(valBuf);
             if (i > 0) {
                 WCHAR wbuf[16];
@@ -735,7 +735,7 @@ static void _ParseVimModeline(const char* buffer, LPFILEVARS lpfv)
                 StringCchCopy(lpfv->wchMultiEdgeLines, COUNTOF(lpfv->wchMultiEdgeLines), wbuf);
                 lpfv->mask |= FV_LONGLINESLIMIT;
             }
-        } else if ((_stricmp(nameBuf, "ft") == 0) || (_stricmp(nameBuf, "filetype") == 0)) {
+        } else if (StrEqualsAsciiI(nameBuf, "ft") || StrEqualsAsciiI(nameBuf, "filetype")) {
             if (valBuf[0] && !(lpfv->mask & FV_MODE)) {
                 StringCchCopyA(lpfv->chMode, COUNTOF(lpfv->chMode), valBuf);
                 lpfv->mask |= FV_MODE;
@@ -1025,7 +1025,7 @@ bool FileVars_ParseStr(const char* pszData, const char* pszName, char* pszValue,
 bool FileVars_IsUTF8(LPFILEVARS lpfv)
 {
     if (lpfv->mask & FV_ENCODING) {
-        if (StrCmpIA(lpfv->chEncoding, "utf-8") == 0 || StrCmpIA(lpfv->chEncoding, "utf8") == 0) {
+        if (StrEqualsAsciiI(lpfv->chEncoding, "utf-8") || StrEqualsAsciiI(lpfv->chEncoding, "utf8")) {
             return true;
         }
     }

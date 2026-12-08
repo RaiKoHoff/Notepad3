@@ -354,6 +354,11 @@ int main(void)
     CHECK(!StrEqualsOrdinalI(L"ab", L"a\u00ADb") && !StrEqualsOrdinalI(L"\u00E4", L"a\u0308")); // no linguistic equivalence
     CHECK(StrStartsWithOrdinalI(L"FILE:///c:/x", L"file://") && StrStartsWithOrdinalI(L"file://", L"file://"));
     CHECK(!StrStartsWithOrdinalI(L"file:/", L"file://") && !StrStartsWithOrdinalI(L"fi\u00ADle://", L"file://"));
+    CHECK(StrEqualsOrdinalI(std::wstring_view(L"\u00E4.TXT tail", 5), std::wstring(L"\u00C4.txt")));
+    CHECK(StrEqualsOrdinalI(std::wstring_view(), std::wstring_view(L"x", 0)));
+    CHECK(!StrEqualsOrdinalI(std::wstring_view(L"ab"), std::wstring_view(L"abc")));
+    CHECK(StrEqualsAsciiI("TabStop", "tabstop") && StrEqualsAsciiI(std::string_view("SET x", 4), "set "));
+    CHECK(!StrEqualsAsciiI("ts", "tsx") && !StrEqualsAsciiI("\xC3\x84", "\xC3\xA4")); // only ASCII letters fold
 
     WCHAR exePath[MAX_PATH];
     CHECK(GetModuleFileNameW(NULL, exePath, ARRAYSIZE(exePath)) > 0);

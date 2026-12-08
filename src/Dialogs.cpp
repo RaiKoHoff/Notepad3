@@ -5646,7 +5646,7 @@ void DialogGrepWin(HWND hwnd, LPCWSTR searchPattern)
     // detect PortableApps installation (grepWinPortable.exe launcher)
     LPCWSTR const wchExeFileName = Path_FindFileNamePath(exe.c_str());
     bool const bIsPortableApps = (wchExeFileName && *wchExeFileName)
-        && (CompareStringOrdinal(wchExeFileName, -1, L"grepWinPortable.exe", -1, TRUE) == CSTR_EQUAL);
+        && StrEqualsOrdinalI(wchExeFileName, L"grepWinPortable.exe");
 
 
     WIN32_FILE_ATTRIBUTE_DATA exeAttributes;
@@ -5941,8 +5941,7 @@ void SetWindowTitle(HWND hwnd, LPCWSTR filePath, const TITLEPROPS_T properties, 
     }
     // assuming path is normalized (for speed)
     if (s_wchCachedFilePath.empty() || filePathLength == 0 ||
-        CompareStringOrdinal(s_wchCachedFilePath.c_str(), static_cast<int>(s_wchCachedFilePath.size()),
-            filePath, static_cast<int>(filePathLength), TRUE) != CSTR_EQUAL) {
+        !StrEqualsOrdinalI(s_wchCachedFilePath, std::wstring_view(filePath, filePathLength))) {
         forceRedraw = true;
         bFilePathChanged = true;
     }

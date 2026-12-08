@@ -121,7 +121,7 @@ try {
     Set-Content -LiteralPath (Join-Path $temp 'StartupParams.inc') -Encoding utf8 -Value $paramsType.Value
     $lookupStart = $source.IndexOf('    if (Flags.bSingleFileInstance && !s_argFilePath.empty()) {', [StringComparison]::Ordinal)
     $lookupEnd = $source.IndexOf('        if (lookup == InstanceLookupResult::Found) {', $lookupStart, [StringComparison]::Ordinal)
-    $optionStart = $source.IndexOf('    else if (StrCmpNI(lp1, RELAUNCH_ELEVATED_BUF_ARG,', [StringComparison]::Ordinal)
+    $optionStart = $source.IndexOf('    else if (StrStartsWithOrdinalI(lp1, RELAUNCH_ELEVATED_BUF_ARG)) {', [StringComparison]::Ordinal)
     $optionEnd = $source.IndexOf("`n    else {", $optionStart, [StringComparison]::Ordinal)
     $multiStart = $source.IndexOf('bool RelaunchMultiInst(', [StringComparison]::Ordinal)
     $multiBody = $source.IndexOf('{', $multiStart)

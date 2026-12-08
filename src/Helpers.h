@@ -17,9 +17,11 @@
 #ifndef _NP3_HELPERS_H_
 #define _NP3_HELPERS_H_
 
+#include <algorithm>
 #include <exception>
 #include <memory>
 #include <string>
+#include <string_view>
 
 #include "TypeDefs.h"
 
@@ -666,6 +668,27 @@ inline bool StrStartsWithOrdinalI(LPCWSTR s, LPCWSTR prefix)
 {
     auto const n = static_cast<int>(wcslen(prefix));
     return (static_cast<int>(wcsnlen(s, n)) == n) && (CompareStringOrdinal(s, n, prefix, n, TRUE) == CSTR_EQUAL);
+}
+
+// The ordinal case mapping keeps the length, so views of different sizes never match.
+inline bool StrEqualsOrdinalI(std::wstring_view s1, std::wstring_view s2)
+{
+    if (s1.size() != s2.size()) {
+        return false;
+    }
+    return s1.empty() || (CompareStringOrdinal(s1.data(), static_cast<int>(s1.size()), s2.data(), static_cast<int>(s2.size()), TRUE) == CSTR_EQUAL);
+}
+
+constexpr char AsciiToLower(char c) noexcept
+{
+    return ((c >= 'A') && (c <= 'Z')) ? static_cast<char>(c - 'A' + 'a') : c;
+}
+
+// Folds ASCII letters only, independent of the C runtime locale and the ANSI code page; for keywords in
+// document bytes, where other bytes are UTF-8.
+inline bool StrEqualsAsciiI(std::string_view s1, std::string_view s2) noexcept
+{
+    return std::ranges::equal(s1, s2, {}, AsciiToLower, AsciiToLower);
 }
 
 // ============================================================================

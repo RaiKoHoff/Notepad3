@@ -382,6 +382,7 @@ static bool _PathIsFullyQualifiedText(std::wstring_view text)
 }
 
 static LPCWSTR _Path_SkipLPPrefixText(LPCWSTR start);
+static bool _PathTextEqualOrdinal(LPCWSTR first, LPCWSTR second, size_t count);
 
 // Joins like std::filesystem's operator/: a fully qualified more replaces path, a root-relative more
 // takes path's root, and a drive-relative more replaces path unless it names path's drive.
@@ -398,7 +399,7 @@ static void _PathAppendText(std::wstring& path, std::wstring_view more)
     }
     else if (_PathHasDriveText(more)) {
         LPCWSTR const base = _Path_SkipLPPrefixText(path.c_str());
-        if (_PathHasDriveText(base) && towupper(base[0]) == towupper(more[0])) {
+        if (_PathHasDriveText(base) && _PathTextEqualOrdinal(base, more.data(), 1)) {
             joined.assign(path);
             tail.remove_prefix(2);
         }
@@ -417,8 +418,6 @@ static void _PathAppendText(std::wstring& path, std::wstring_view more)
     _PathCanonicalizeText(joined);
     path.swap(joined);
 }
-
-static bool _PathTextEqualOrdinal(LPCWSTR first, LPCWSTR second, size_t count);
 
 // Replaces a leading variable value that ends a component, also the whole path; values match
 // case-insensitively.
@@ -1550,7 +1549,7 @@ bool Path_GetLnkPathText(LPCWSTR link, std::wstring* target)
 static bool _IsLnkFileText(LPCWSTR path)
 {
     LPCWSTR const extension = Path_FindExtensionPath(path);
-    return extension && _wcsicmp(extension, L".lnk") == 0 && Path_GetLnkPathText(path, nullptr);
+    return extension && (_ComparePathTextOrdinal(extension, -1, L".lnk", -1) == 0) && Path_GetLnkPathText(path, nullptr);
 }
 
 bool Path_ResolveShortcutText(std::wstring& path)

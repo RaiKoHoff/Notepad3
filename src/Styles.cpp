@@ -494,7 +494,7 @@ static void _FillThemesMenuTable()
         if (iTheme >= ThemeItems_CountOf()) {
             break;
         }
-        if (CompareStringOrdinal(Path_FindExtensionPath(file.c_str()), -1, L".ini", -1, TRUE) != CSTR_EQUAL) {
+        if (!StrEqualsOrdinalI(Path_FindExtensionPath(file.c_str()), L".ini")) {
             continue;
         }
 
@@ -2802,7 +2802,7 @@ void Style_SetMargin(HWND hwnd, LPCWSTR lpszStyle) /// iStyle == STYLE_LINENUMBE
 //
 PEDITLEXER  Style_SniffShebang(char* pchText)
 {
-    if (StrCmpNA(pchText, "#!", 2) != 0) {
+    if (strncmp(pchText, "#!", 2) != 0) {
         return nullptr;
     }
     char* p = pchText + 2;
@@ -2828,8 +2828,7 @@ PEDITLEXER  Style_SniffShebang(char* pchText)
     }
 
     // If basename is "env", skip optional flags (e.g. "-S") and re-read the interpreter token
-    int const bnLen = static_cast<int>(tokEnd - bn);
-    if (bnLen == 3 && StrCmpNIA(bn, "env", 3) == 0) {
+    if (StrEqualsAsciiI(std::string_view(bn, static_cast<size_t>(tokEnd - bn)), "env")) {
         while (*p == ' ' || *p == '\t') {
             ++p;
         }
@@ -2911,8 +2910,7 @@ PEDITLEXER  Style_SniffShebang(char* pchText)
         { "nim",        &lexNim    },
     };
     for (auto const& interp : interps) {
-        int const ilen = static_cast<int>(StringCchLenA(interp.name, 0));
-        if (nameLen == ilen && StrCmpNIA(bn, interp.name, ilen) == 0) {
+        if (StrEqualsAsciiI(std::string_view(bn, static_cast<size_t>(nameLen)), interp.name)) {
             return interp.lexer;
         }
     }
@@ -2938,7 +2936,7 @@ PEDITLEXER Style_MatchLexer(LPCWSTR lpszMatch, bool bCheckNames)
         size_t const matchLen = StringCchLenW(wchNorm, 0);
         if (matchLen > sfxLen) {
             LPCWSTR const tail = wchNorm + matchLen - sfxLen;
-            if (StrCmpI(tail, suffix) == 0) {
+            if (StrEqualsOrdinalI(tail, suffix)) {
                 wchNorm[matchLen - sfxLen] = L'\0';
                 break;
             }
@@ -2949,7 +2947,7 @@ PEDITLEXER Style_MatchLexer(LPCWSTR lpszMatch, bool bCheckNames)
         int const cch = static_cast<int>(StringCchLenW(wchNorm, 0));
         if (cch >= 2) {
             for (auto const pLex : g_pLexArray) {
-                if (StrCmpNI(pLex->pszName, wchNorm, cch) == 0) {
+                if (StrStartsWithOrdinalI(pLex->pszName, wchNorm)) {
                     return (pLex);
                 }
             }

@@ -58,6 +58,7 @@
 #include "Notepad3.h"
 #include "Encoding.h"
 #include "EditRTF.h"
+#include "Helpers.h"
 
 namespace {
 
@@ -322,7 +323,7 @@ void SaveToStreamRTF(std::string &os,
 
         int iFont = 0;
         for (; iFont < fontCount; iFont++) {
-            if (_stricmp(fontList[iFont], d.fontFace) == 0) {
+            if (StrEqualsAsciiI(fontList[iFont], d.fontFace)) {
                 break;
             }
         }
