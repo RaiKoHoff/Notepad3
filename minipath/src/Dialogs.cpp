@@ -432,14 +432,14 @@ INT_PTR CALLBACK GotoDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) no
         SendDlgItemMessage(hwnd,IDC_GOTO,CB_SETEXTENDEDUI,TRUE,0);
 
         for (int i = 0; i < HISTORY_ITEMS; i++) {
-            if (g_mHistory.psz[i]) {
+            if (!g_mHistory.psz[i].empty()) {
                 int const iItem = static_cast<int>(SendDlgItemMessage(hwnd,IDC_GOTO,
-                                                    CB_FINDSTRINGEXACT,static_cast<WPARAM>(-1),reinterpret_cast<LPARAM>(g_mHistory.psz[i])));
+                                                    CB_FINDSTRINGEXACT,static_cast<WPARAM>(-1),reinterpret_cast<LPARAM>(g_mHistory.psz[i].c_str())));
                 if (iItem != LB_ERR) {
                     SendDlgItemMessage(hwnd,IDC_GOTO,CB_DELETESTRING,iItem,0);
                 }
                 SendDlgItemMessage(hwnd,IDC_GOTO,CB_INSERTSTRING,0,
-                                   reinterpret_cast<LPARAM>(g_mHistory.psz[i]));
+                                   reinterpret_cast<LPARAM>(g_mHistory.psz[i].c_str()));
             }
         }
 

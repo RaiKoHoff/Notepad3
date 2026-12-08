@@ -16,7 +16,6 @@ DWORD_PTR WINAPI TestMRUGetFileInfo(LPCWSTR, DWORD, SHFILEINFOW* info, UINT, UIN
 }
 
 #include "MRUEnum.inc"
-#define MRU_Count(pmru) MRU_Enum((pmru), 0, NULL, 0)
 #define IDC_REMOVE 1001
 #define IDC_MRU_OPEN_FOLDER 1002
 #define IDC_MRU_BROWSE_RENAMED 1003
@@ -255,8 +254,8 @@ int main()
     std::wstring first = executable;
     std::wstring second = L"C:\\missing\\file.txt";
     mru.iSize = 3;
-    mru.pszItems[0] = first.data();
-    mru.pszItems[1] = second.data();
+    mru.items[0] = first;
+    mru.items[1] = second;
     Globals.pFileMRU = &mru;
     resultPath = L"old";
     FileMRUDialogData data = { &resultPath, nullptr, 0, false, false };
@@ -285,12 +284,13 @@ int main()
     std::wstring text;
     CHECK(_FileMRU_ReadEntry(0, text) == ERROR_SUCCESS && text == first);
     std::wstring exact(PATHLONG_MAX_CCH, L'x');
-    mru.pszItems[0] = exact.data();
+    mru.items[0] = exact;
     CHECK(_FileMRU_ReadEntry(0, text) == ERROR_SUCCESS && text == exact);
     exact.push_back(L'x');
-    mru.pszItems[0] = exact.data();
+    mru.items[0] = exact;
     CHECK(_FileMRU_ReadEntry(0, text) == ERROR_INSUFFICIENT_BUFFER);
-    mru.pszItems[0] = first.data();
+    CHECK(_FileMRU_ReadEntry(2, text) == ERROR_GEN_FAILURE);
+    mru.items[0] = first;
 
     _FileMRU_UpdateView(nullptr, nullptr);
     CHECK(rows.size() == 2 && rows[0] == first && rows[1] == second);

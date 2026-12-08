@@ -31,7 +31,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Directory browse tests failed' }
 
     $config = Get-Content -LiteralPath (Join-Path $root 'src\Config\Config.cpp') -Raw
-    $functions = @('static bool _PrepareDefaultDirectory(', 'static void _LoadRedirectDefaultDirectory(', 'static bool _LoadToolSetting(', 'static bool _LoadDirectorySetting(', 'static bool _SavePathSettingText(', 'static bool _MRU_FindPathChecked(', 'bool MRU_FindPath(',
+    $functions = @('static bool _PrepareDefaultDirectory(', 'static void _LoadRedirectDefaultDirectory(', 'static bool _LoadToolSetting(', 'static bool _LoadDirectorySetting(', 'static bool _SavePathSettingText(', 'static bool _MRU_IsSame(', 'bool MRU_Add(', 'static bool _MRU_FindPathChecked(', 'bool MRU_FindPath(',
         'static bool _MRU_StorePath(', 'bool MRU_AddPathChecked(', 'bool MRU_AddPath(',
         'bool MRU_Load(', 'bool MRU_MergeSave(', 'void AddFilePathToRecentDocs(')
     $extracted = foreach ($name in $functions) {

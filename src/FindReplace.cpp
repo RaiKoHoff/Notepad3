@@ -541,7 +541,8 @@ static LPCWSTR _EditGetFindStrg(HWND hwnd, const LPEDITFINDREPLACE lpefr, bool b
             EditGetClipboardW(buffer.data(), buffer.size());
         }
         if (buffer[0] == L'\0') {
-            MRU_Enum(Globals.pMRUfind, 0, buffer.data(), static_cast<int>(buffer.size()));
+            buffer = MRU_Enum(Globals.pMRUfind, 0);
+            if (buffer.size() > static_cast<size_t>(FNDRPL_BUFFER)) { buffer.resize(FNDRPL_BUFFER); }
         }
         find.assign(buffer.c_str()); // c_str() cuts at the terminator; the buffer is padded
     }
@@ -884,8 +885,13 @@ static void _RestoreFindReplaceDlgPosition(HWND hwnd, const RECT* pPreviousRect)
 }
 
 
-// TODO: §§§ get rid of this buffer
-static WCHAR s_wchBufOut[FNDRPL_BUFFER] = { L'\0' }; // tmp working buffer
+// A history entry cut to the dialog's buffer size.
+static std::wstring _ReadFindReplaceMRU(LPMRULIST pmru, int index)
+{
+    std::wstring text = MRU_Enum(pmru, index);
+    if (text.size() >= static_cast<size_t>(FNDRPL_BUFFER)) { text.resize(FNDRPL_BUFFER - 1); }
+    return text;
+}
 
 
 static INT_PTR CALLBACK EditFindReplaceDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam) noexcept
@@ -973,8 +979,8 @@ static INT_PTR CALLBACK EditFindReplaceDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
 
         // Load MRUs
         for (int i = 0; i < MRU_Count(Globals.pMRUfind); i++) {
-            MRU_Enum(Globals.pMRUfind, i, s_wchBufOut, COUNTOF(s_wchBufOut));
-            SendDlgItemMessage(hwnd, IDC_FINDTEXT, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(s_wchBufOut));
+            std::wstring const entry = _ReadFindReplaceMRU(Globals.pMRUfind, i);
+            SendDlgItemMessage(hwnd, IDC_FINDTEXT, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(entry.c_str()));
         }
 
         COMBOBOXINFO cbInfoF = { sizeof(COMBOBOXINFO) };
@@ -991,8 +997,8 @@ static INT_PTR CALLBACK EditFindReplaceDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
 
             // Load MRUs
             for (int i = 0; i < MRU_Count(Globals.pMRUreplace); i++) {
-                MRU_Enum(Globals.pMRUreplace, i, s_wchBufOut, COUNTOF(s_wchBufOut));
-                SendDlgItemMessage(hwnd, IDC_REPLACETEXT, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(s_wchBufOut));
+                std::wstring const entry = _ReadFindReplaceMRU(Globals.pMRUreplace, i);
+                SendDlgItemMessage(hwnd, IDC_REPLACETEXT, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(entry.c_str()));
             }
 
             COMBOBOXINFO cbInfoR = { sizeof(COMBOBOXINFO) };
@@ -1052,8 +1058,7 @@ static INT_PTR CALLBACK EditFindReplaceDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
                 ComboBox_SetTextW(hwnd, IDC_REPLACETEXT, pInit->pEfrData->chReplaceTemplate.c_str());
             }
             else if (MRU_Count(Globals.pMRUreplace)) {
-                MRU_Enum(Globals.pMRUreplace, 0, s_wchBufOut, COUNTOF(s_wchBufOut));
-                ComboBox_SetTextW(hwnd, IDC_REPLACETEXT, s_wchBufOut);
+                ComboBox_SetTextW(hwnd, IDC_REPLACETEXT, _ReadFindReplaceMRU(Globals.pMRUreplace, 0).c_str());
             }
             else {
                 ComboBox_SetTextW(hwnd, IDC_REPLACETEXT, nullptr);
@@ -1070,8 +1075,7 @@ static INT_PTR CALLBACK EditFindReplaceDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
                 ComboBox_SetTextW(hwnd, IDC_FINDTEXT, s_pEfrData->chFindPattern.c_str());
             }
             else if (MRU_Count(Globals.pMRUfind)) {
-                MRU_Enum(Globals.pMRUfind, 0, s_wchBufOut, COUNTOF(s_wchBufOut));
-                ComboBox_SetTextW(hwnd, IDC_FINDTEXT, s_wchBufOut);
+                ComboBox_SetTextW(hwnd, IDC_FINDTEXT, _ReadFindReplaceMRU(Globals.pMRUfind, 0).c_str());
             }
             else {
                 ComboBox_SetTextW(hwnd, IDC_FINDTEXT, nullptr);

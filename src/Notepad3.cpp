@@ -11571,21 +11571,10 @@ bool CheckAutoLoadMostRecent()
     // Add most recent from file history
     if (Settings.AutoLoadMRUFile && !Globals.CmdLnFlag_SingleFileInstance && s_argFilePath.empty()) {
         if (MRU_Count(Globals.pFileMRU) > 0) {
-            std::wstring buffer(PATHLONG_MAX_CCH + 1, L'\0');
-            int length = -1;
-            for (;;) {
-                length = MRU_Enum(Globals.pFileMRU, 0, buffer.data(), static_cast<int>(buffer.size()));
-                if (length < 0 || static_cast<size_t>(length) < buffer.size() - 1) { break; }
-                if (buffer.size() > static_cast<size_t>(INT_MAX) / 2) { length = -1; break; }
-                buffer.resize(buffer.size() * 2, L'\0');
-            }
-            if (length >= 0) {
-                buffer.resize(static_cast<size_t>(length));
-                std::wstring path(Path_UnQuoteSpacesView(buffer));
-                if (Path_AbsoluteFromAppText(path, true) == ERROR_SUCCESS) {
-                    s_argFilePath.swap(path);
-                    return true;
-                }
+            std::wstring path(Path_UnQuoteSpacesView(MRU_Enum(Globals.pFileMRU, 0)));
+            if (Path_AbsoluteFromAppText(path, true) == ERROR_SUCCESS) {
+                s_argFilePath.swap(path);
+                return true;
             }
             DiagLog(L"Startup: unable to prepare recent file path\n");
         }
@@ -12736,11 +12725,7 @@ bool FileIO(bool fLoad, LPCWSTR path, EditFileIOStatus* status,
 
             WCHAR wchBookMarks[MRU_BMRK_SIZE] = { L'\0' };
             EditGetBookmarkList(Globals.hwndEdit, wchBookMarks, COUNTOF(wchBookMarks));
-            if (Globals.pFileMRU->pszBookMarks[idx]) {
-                LocalFree(Globals.pFileMRU->pszBookMarks[idx]);  // StrDup()
-                Globals.pFileMRU->pszBookMarks[idx] = nullptr;
-            }
-            Globals.pFileMRU->pszBookMarks[idx] = StrDup(wchBookMarks);
+            Globals.pFileMRU->bookMarks[idx] = wchBookMarks;
         }
         bSuccess = EditSaveFile(Globals.hwndEdit, path, status, fSaveFlags, Flags.bPreserveFileModTime);
     }
@@ -13029,19 +13014,19 @@ static bool _FileLoad(LPCWSTR path, const FileLoadFlags fLoadFlags, const DocPos
         if (!bReloadFile && MRU_FindPath(Globals.pFileMRU, Paths.CurrentFile.c_str(), &idx)) {
             iCaretPos = Globals.pFileMRU->iCaretPos[idx];
             iAnchorPos = Globals.pFileMRU->iSelAnchPos[idx];
-            pszBookMarks = Globals.pFileMRU->pszBookMarks[idx];
+            pszBookMarks = Globals.pFileMRU->bookMarks[idx].c_str();
         }
         if (!(Flags.bDoRelaunchElevated || s_IsThisAnElevatedRelaunch)) {
             if (MRU_AddPathChecked(Globals.pFileMRU, Paths.CurrentFile.c_str(), Flags.RelativeFileMRU, Flags.PortableMyDocs,
                                    fioStatus.iEncoding, iCaretPos, iAnchorPos, pszBookMarks, nullptr)) {
-                pszBookMarks = Globals.pFileMRU->pszBookMarks[0];
+                pszBookMarks = Globals.pFileMRU->bookMarks[0].c_str();
             }
             AddFilePathToRecentDocs(Paths.CurrentFile.c_str());
         }
 
         EditSetBookmarkList(Globals.hwndEdit, pszBookMarks);
         if (IsFindPatternEmpty()) {
-            SetFindPattern((Globals.pMRUfind ? Globals.pMRUfind->pszItems[0] : L""));
+            SetFindPattern(MRU_Enum(Globals.pMRUfind, 0).c_str());
         }
 
         // Install watching of the current file
@@ -13344,11 +13329,7 @@ static void _MRU_UpdateSession()
         Globals.pFileMRU->bDirty[idx] = true;
         WCHAR wchBookMarks[MRU_BMRK_SIZE] = { L'\0' };
         EditGetBookmarkList(Globals.hwndEdit, wchBookMarks, COUNTOF(wchBookMarks));
-        if (Globals.pFileMRU->pszBookMarks[idx]) {
-            LocalFree(Globals.pFileMRU->pszBookMarks[idx]); // StrDup()
-            Globals.pFileMRU->pszBookMarks[idx] = nullptr;
-        }
-        Globals.pFileMRU->pszBookMarks[idx] = StrDup(wchBookMarks);
+        Globals.pFileMRU->bookMarks[idx] = wchBookMarks;
     }
 }
 

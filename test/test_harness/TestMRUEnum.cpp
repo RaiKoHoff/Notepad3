@@ -1,15 +1,14 @@
 #include <windows.h>
-#include <strsafe.h>
 #include <cstdio>
-#include <cwchar>
+#include <optional>
+#include <string>
 
 struct MRULIST {
     int iSize;
-    LPWSTR pszItems[4];
+    std::optional<std::wstring> items[4];
 };
 using LPMRULIST = MRULIST*;
 
-#define StringCchLenW(s, n) wcsnlen_s((s), (n) ? (n) : STRSAFE_MAX_CCH)
 #include "MRUEnum.inc"
 
 static int failures;
@@ -17,18 +16,16 @@ static int failures;
 
 int main()
 {
-    WCHAR first[] = L"first";
-    WCHAR second[] = L"12345678";
-    WCHAR exact[] = L"1234567";
-    MRULIST mru = { 4, { first, second, exact, nullptr } };
-    WCHAR output[8] = {};
-    CHECK(MRU_Enum(&mru, 0, nullptr, 0) == 3);
-    CHECK(MRU_Enum(&mru, 0, output, 8) == 5 && wcscmp(output, first) == 0);
-    CHECK(MRU_Enum(&mru, 1, output, 8) == 7 && wcscmp(output, L"1234567") == 0);
-    CHECK(MRU_Enum(&mru, 2, output, 8) == 7 && wcscmp(output, exact) == 0);
-    CHECK(MRU_Enum(&mru, -1, output, 8) == -1);
-    CHECK(MRU_Enum(&mru, 3, output, 8) == -1);
-    CHECK(MRU_Enum(nullptr, 0, output, 8) == 0);
+    std::wstring const longText(5000, L'x');
+    MRULIST mru = { 4, { L"first", L"", longText, std::nullopt } };
+    CHECK(MRU_Count(&mru) == 3);
+    CHECK(MRU_Enum(&mru, 0) == L"first");
+    CHECK(MRU_Enum(&mru, 1).empty()); // an empty replace text is an entry
+    CHECK(MRU_Enum(&mru, 2) == longText);
+    CHECK(MRU_Enum(&mru, -1).empty() && MRU_Enum(&mru, 3).empty() && MRU_Enum(&mru, 4).empty());
+    CHECK(MRU_Count(nullptr) == 0 && MRU_Enum(nullptr, 0).empty());
+    mru.items[1].reset();
+    CHECK(MRU_Count(&mru) == 1);
     if (failures) { return 1; }
     std::puts("MRU enumeration checks passed");
     return 0;

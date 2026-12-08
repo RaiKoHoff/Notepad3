@@ -35,6 +35,7 @@
 #include <pathcch.h>
 #pragma comment(lib, "pathcch.lib")
 #include <algorithm>
+#include <new>
 #include "minipath.h"
 #include "dlapi.h"
 #include "config.h"
@@ -1296,7 +1297,9 @@ BOOL History_Init(PHISTORY ph)
         return FALSE;
     }
 
-    ZeroMemory(ph,sizeof(HISTORY));
+    for (auto& item : ph->psz) {
+        item.clear();
+    }
     ph->iCurItem = (-1);
 
     return TRUE;
@@ -1311,10 +1314,7 @@ BOOL History_Uninit(PHISTORY ph)
     }
 
     for (i = 0; i < HISTORY_ITEMS; i++) {
-        if (ph->psz[i]) {
-            LocalFree(ph->psz[i]);
-        }
-        ph->psz[i] = nullptr;
+        ph->psz[i].clear();
     }
 
     return TRUE;
@@ -1330,31 +1330,26 @@ BOOL History_Add(PHISTORY ph,LPCWSTR pszNew)
 
     // Item to be added is equal to current item
     if ((ph->iCurItem >= 0) && (ph->iCurItem < HISTORY_ITEMS))
-        if (!lstrcmpi(pszNew,ph->psz[ph->iCurItem])) {
+        if (!lstrcmpi(pszNew,ph->psz[ph->iCurItem].c_str())) {
             return FALSE;
         }
 
     if (ph->iCurItem == (HISTORY_ITEMS-1)) {
         // Shift
-        if (ph->psz[0]) {
-            LocalFree(ph->psz[0]);
+        for (i = 0; i < HISTORY_ITEMS - 1; i++) {
+            ph->psz[i] = std::move(ph->psz[i + 1]);
         }
-
-        MoveMemory(ph->psz,ph->psz+1,(HISTORY_ITEMS-1)*sizeof(WCHAR*));
     }
 
     else {
         ph->iCurItem++;
         for (i = ph->iCurItem; i < HISTORY_ITEMS; i++) {
-            if (ph->psz[i]) {
-                LocalFree(ph->psz[i]);
-            }
-            ph->psz[i] = nullptr;
+            ph->psz[i].clear();
         }
     }
 
     if ((ph->iCurItem >= 0) && (ph->iCurItem < HISTORY_ITEMS)) {
-        ph->psz[ph->iCurItem] = StrDup(pszNew);
+        ph->psz[ph->iCurItem] = pszNew;
     }
 
     return TRUE;
@@ -1367,9 +1362,9 @@ BOOL History_Forward(PHISTORY ph,LPWSTR pszItem,int cItem)
     }
 
     if (ph->iCurItem < (HISTORY_ITEMS-1))
-        if (ph->psz[ph->iCurItem+1]) {
+        if (!ph->psz[ph->iCurItem+1].empty()) {
             ph->iCurItem++;
-            (void)StringCchCopy(pszItem, cItem, ph->psz[ph->iCurItem]);
+            (void)StringCchCopy(pszItem, cItem, ph->psz[ph->iCurItem].c_str());
             return TRUE;
         }
 
@@ -1383,9 +1378,9 @@ BOOL History_Back(PHISTORY ph,LPWSTR pszItem,int cItem)
     }
 
     if (ph->iCurItem > 0)
-        if (ph->psz[ph->iCurItem-1]) {
+        if (!ph->psz[ph->iCurItem-1].empty()) {
             ph->iCurItem--;
-            (void)StringCchCopy(pszItem, cItem, ph->psz[ph->iCurItem]);
+            (void)StringCchCopy(pszItem, cItem, ph->psz[ph->iCurItem].c_str());
             return TRUE;
         }
 
@@ -1399,7 +1394,7 @@ BOOL History_CanForward(PHISTORY ph)
     }
 
     if (ph->iCurItem < (HISTORY_ITEMS-1))
-        if (ph->psz[ph->iCurItem+1]) {
+        if (!ph->psz[ph->iCurItem+1].empty()) {
             return TRUE;
         }
 
@@ -1413,7 +1408,7 @@ BOOL History_CanBack(PHISTORY ph)
     }
 
     if (ph->iCurItem > 0)
-        if (ph->psz[ph->iCurItem-1]) {
+        if (!ph->psz[ph->iCurItem-1].empty()) {
             return TRUE;
         }
 
@@ -1443,9 +1438,8 @@ void History_UpdateToolbar(PHISTORY ph,HWND hwnd,int cmdBack,int cmdForward)
 LPMRULIST MRU_Create(LPCWSTR pszRegKey,int iFlags,int iSize)
 {
 
-    auto pmru = static_cast<LPMRULIST>(LocalAlloc(LPTR,sizeof(MRULIST)));
+    auto pmru = new (std::nothrow) MRULIST{};
     if (pmru) {
-        ZeroMemory(pmru, sizeof(MRULIST));
         (void)StringCchCopy(pmru->szRegKey, COUNTOF(pmru->szRegKey), pszRegKey);
         pmru->iFlags = iFlags;
         pmru->iSize = std::min(iSize, MRU_MAXITEMS);
@@ -1456,14 +1450,7 @@ LPMRULIST MRU_Create(LPCWSTR pszRegKey,int iFlags,int iSize)
 BOOL MRU_Destroy(LPMRULIST pmru)
 {
 
-    int i;
-    for (i = 0; i < pmru->iSize; i++) {
-        if (pmru->pszItems[i]) {
-            LocalFree(const_cast<LPWSTR>(pmru->pszItems[i]));
-        }
-    }
-    ZeroMemory(pmru,sizeof(MRULIST));
-    LocalFree(pmru);
+    delete pmru;
     return(1);
 }
 
@@ -1482,16 +1469,16 @@ BOOL MRU_Add(LPMRULIST pmru,LPCWSTR pszNew)
 
     int i;
     for (i = 0; i < pmru->iSize; i++) {
-        if (MRU_Compare(pmru,pmru->pszItems[i],pszNew) == 0) {
-            LocalFree(const_cast<LPWSTR>(pmru->pszItems[i]));
+        if (MRU_Compare(pmru,pmru->pszItems[i].c_str(),pszNew) == 0) {
             break;
         }
     }
     i = std::min(i,pmru->iSize-1);
+    std::wstring item(pszNew); // may alias the entry being replaced
     for (; i > 0; i--) {
-        pmru->pszItems[i] = pmru->pszItems[i-1];
+        pmru->pszItems[i] = std::move(pmru->pszItems[i-1]);
     }
-    pmru->pszItems[0] = StrDup(pszNew);
+    pmru->pszItems[0] = std::move(item);
     return(1);
 }
 
@@ -1502,12 +1489,10 @@ BOOL MRU_Delete(LPMRULIST pmru,int iIndex)
     if (iIndex < 0 || iIndex > pmru->iSize-1) {
         return(0);
     }
-    if (pmru->pszItems[iIndex]) {
-        LocalFree(const_cast<LPWSTR>(pmru->pszItems[iIndex]));
-    }
+    pmru->pszItems[iIndex].clear();
     for (i = iIndex; i < pmru->iSize-1; i++) {
-        pmru->pszItems[i] = pmru->pszItems[i+1];
-        pmru->pszItems[i+1] = nullptr;
+        pmru->pszItems[i] = std::move(pmru->pszItems[i+1]);
+        pmru->pszItems[i+1].clear();
     }
     return(1);
 }
@@ -1517,31 +1502,26 @@ BOOL MRU_Empty(LPMRULIST pmru)
 
     int i;
     for (i = 0; i < pmru->iSize; i++) {
-        if (pmru->pszItems[i]) {
-            LocalFree(const_cast<LPWSTR>(pmru->pszItems[i]));
-            pmru->pszItems[i] = nullptr;
-        }
+        pmru->pszItems[i].clear();
     }
     return(1);
 }
 
-int MRU_Enum(LPMRULIST pmru,int iIndex,LPWSTR pszItem,int cchItem)
+int MRU_Count(LPMRULIST pmru)
 {
-
-    if (pszItem == nullptr || cchItem == 0) {
-        int i = 0;
-        while ((i < pmru->iSize) && (pmru->pszItems[i])) {
-            ++i;
-        }
-        return(i);
-    } else {
-        if (iIndex < 0 || iIndex > pmru->iSize-1 || !pmru->pszItems[iIndex]) {
-            return(-1);
-        } else {
-            (void)StringCchCopy(pszItem, cchItem, pmru->pszItems[iIndex]);
-            return(static_cast<int>(wcslen(pszItem)));
-        }
+    int i = 0;
+    while ((i < pmru->iSize) && !pmru->pszItems[i].empty()) {
+        ++i;
     }
+    return(i);
+}
+
+std::wstring MRU_Enum(LPMRULIST pmru,int iIndex)
+{
+    if (iIndex < 0 || iIndex > pmru->iSize-1) {
+        return {};
+    }
+    return pmru->pszItems[iIndex];
 }
 
 BOOL MRU_Load(LPMRULIST pmru)
@@ -1565,7 +1545,9 @@ BOOL MRU_Load(LPMRULIST pmru)
                     MoveMemory(tchItem, (tchItem + 1), len * sizeof(WCHAR));
                     tchItem[len - 2] = L'\0'; // clear dangling '"'
                 }
-                pmru->pszItems[n++] = StrDup(tchItem);
+                if (tchItem[0]) {
+                    pmru->pszItems[n++].assign(tchItem);
+                }
             }
         }
     } __finally {
@@ -1587,9 +1569,9 @@ BOOL MRU_Save(LPMRULIST pmru)
         IniSectionClear(pmru->szRegKey, FALSE);
 
         for (int i = 0; i < pmru->iSize; i++) {
-            if (pmru->pszItems[i]) {
+            if (!pmru->pszItems[i].empty()) {
                 StringCchPrintf(tchName, COUNTOF(tchName), L"%.2i", i + 1);
-                StringCchPrintf(tchItem, COUNTOF(tchItem), L"\"%s\"", pmru->pszItems[i]);
+                StringCchPrintf(tchItem, COUNTOF(tchItem), L"\"%s\"", pmru->pszItems[i].c_str());
                 IniSectionSetString(RegKey_Section, tchName, tchItem);
             }
         }
@@ -1602,12 +1584,11 @@ BOOL MRU_Save(LPMRULIST pmru)
 void MRU_LoadToCombobox(HWND hwnd,LPCWSTR pszKey)
 {
     int i;
-    WCHAR tch[MAX_PATH];
     LPMRULIST pmru = MRU_Create(pszKey,MRU_NOCASE,8);
     MRU_Load(pmru);
     for (i = 0; i < MRU_Count(pmru); i++) {
-        MRU_Enum(pmru,i,tch,COUNTOF(tch));
-        SendMessage(hwnd,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(tch));
+        std::wstring const item = MRU_Enum(pmru,i);
+        SendMessage(hwnd,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(item.c_str()));
     }
     MRU_Destroy(pmru);
 }

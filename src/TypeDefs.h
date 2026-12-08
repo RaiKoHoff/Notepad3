@@ -52,6 +52,7 @@
 #include <strsafe.h>
 #include <intsafe.h>
 
+#include <optional>
 #include <string>
 
 #include "Sci_Position.h"
@@ -324,11 +325,11 @@ struct MRULIST {
     LPCWSTR   szRegKey;
     int       iFlags;
     int       iSize;
-    LPWSTR    pszItems[MRU_MAXITEMS];
+    std::optional<std::wstring> items[MRU_MAXITEMS]; // an empty replace text is an entry
     cpi_enc_t iEncoding[MRU_MAXITEMS];
     DocPos    iCaretPos[MRU_MAXITEMS];
     DocPos    iSelAnchPos[MRU_MAXITEMS];
-    LPWSTR    pszBookMarks[MRU_MAXITEMS];
+    std::wstring bookMarks[MRU_MAXITEMS];
     bool      bDirty[MRU_MAXITEMS];
 
 };

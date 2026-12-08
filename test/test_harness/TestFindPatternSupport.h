@@ -75,7 +75,6 @@ int g_flagMatchText;
 static LPCWSTR clipboardText = L"";
 static LPCWSTR mruText = L"";
 static size_t clipboardCapacity;
-static int mruCapacity;
 static int clipboardReads;
 static int mruReads;
 void EditGetClipboardW(LPWSTR output, size_t capacity) {
@@ -83,11 +82,9 @@ void EditGetClipboardW(LPWSTR output, size_t capacity) {
     clipboardCapacity = capacity;
     StringCchCopyW(output, capacity, clipboardText);
 }
-int MRU_Enum(LPMRULIST, int, LPWSTR output, int capacity) {
+std::wstring MRU_Enum(LPMRULIST, int) {
     ++mruReads;
-    mruCapacity = capacity;
-    StringCchCopyN(output, capacity, mruText, capacity);
-    return (int)wcslen(output);
+    return mruText;
 }
 
 static LPCWSTR dialogFind = L"";

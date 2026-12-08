@@ -58,8 +58,8 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Dialog resource tests failed' }
 
     $config = Get-Content -LiteralPath (Join-Path $root 'src\Config\Config.cpp') -Raw
-    $mruEnum = [regex]::Match($config, '(?ms)^int MRU_Enum\(.*?^\}')
-    if (!$mruEnum.Success) { throw 'Missing MRU_Enum' }
+    $mruEnum = [regex]::Match($config, '(?ms)^int MRU_Count\(.*?^\}.*?^std::wstring MRU_Enum\(.*?^\}')
+    if (!$mruEnum.Success) { throw 'Missing MRU_Count or MRU_Enum' }
     Set-Content -LiteralPath (Join-Path $temp 'MRUEnum.inc') -Encoding utf8 -Value $mruEnum.Value
     & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl $flags /std:c++20 /EHsc /I`"$temp`" `"$PSScriptRoot\TestMRUEnum.cpp`" /Fe:TestMRUEnum.exe"
     if ($LASTEXITCODE -ne 0) { throw 'MRU enumeration test build failed' }

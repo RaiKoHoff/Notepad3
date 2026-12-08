@@ -138,7 +138,6 @@ static void TestPreparedFind()
     clipboardText = L"";
     mruText = longText;
     CHECK(std::wcslen(_EditGetFindStrg(NULL, &efr, true)) == FNDRPL_BUFFER);
-    CHECK(mruCapacity == FNDRPL_BUFFER + 1);
 
     efr.chFindPattern = L"a*b";
     efr.bWildcardSearch = true;

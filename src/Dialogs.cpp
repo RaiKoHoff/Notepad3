@@ -2544,20 +2544,11 @@ static bool _FindExistingParentDir(std::wstring& path)
 
 static DWORD _FileMRU_ReadEntry(int index, std::wstring& text)
 {
-    std::wstring buffer(MAX_PATH_EXPLICIT, L'\0');
-    for (;;) {
-        int const length = MRU_Enum(Globals.pFileMRU, index, buffer.data(), static_cast<int>(buffer.size()));
-        if (length < 0) { return ERROR_GEN_FAILURE; }
-        if (static_cast<size_t>(length) < buffer.size() - 1) {
-            buffer.resize(static_cast<size_t>(length));
-            text.swap(buffer);
-            return ERROR_SUCCESS;
-        }
-        size_t const limit = PATHLONG_MAX_CCH + 2;
-        if (buffer.size() >= limit) { return ERROR_INSUFFICIENT_BUFFER; }
-        size_t const next = buffer.size() * 2;
-        buffer.resize(next < limit ? next : limit, L'\0');
-    }
+    if (index < 0 || index >= MRU_Count(Globals.pFileMRU)) { return ERROR_GEN_FAILURE; }
+    std::wstring entry = MRU_Enum(Globals.pFileMRU, index);
+    if (entry.size() > PATHLONG_MAX_CCH) { return ERROR_INSUFFICIENT_BUFFER; }
+    text.swap(entry);
+    return ERROR_SUCCESS;
 }
 
 // Gets the absolute path of the selected MRU list entry; output is unchanged on failure.

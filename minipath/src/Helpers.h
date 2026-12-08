@@ -15,6 +15,7 @@
 *******************************************************************************/
 
 #include <VersionHelpers.h>
+#include <string>
 
 extern HINSTANCE g_hInstance;
 extern HMODULE   g_hLngResContainer;
@@ -160,7 +161,7 @@ inline constexpr int HISTORY_ITEMS = 50;
 
 
 struct HISTORY {
-    WCHAR *psz[HISTORY_ITEMS]; // Strings
+    std::wstring psz[HISTORY_ITEMS]; // empty: no entry
     int  iCurItem;            // Current Item
 
 };
@@ -185,7 +186,7 @@ struct MRULIST {
     WCHAR  szRegKey[256];
     int   iFlags;
     int   iSize;
-    LPCWSTR pszItems[MRU_MAXITEMS];
+    std::wstring pszItems[MRU_MAXITEMS]; // empty: no entry
 
 };
 using PMRULIST = MRULIST*;
@@ -196,12 +197,12 @@ BOOL      MRU_Destroy(LPMRULIST);
 BOOL      MRU_Add(LPMRULIST,LPCWSTR);
 BOOL      MRU_Delete(LPMRULIST,int);
 BOOL      MRU_Empty(LPMRULIST);
-int       MRU_Enum(LPMRULIST,int,LPWSTR,int);
+int       MRU_Count(LPMRULIST);
+std::wstring MRU_Enum(LPMRULIST,int);
 BOOL      MRU_Load(LPMRULIST);
 BOOL      MRU_Save(LPMRULIST);
 void      MRU_LoadToCombobox(HWND,LPCWSTR);
 void      MRU_AddOneItem(LPCWSTR,LPCWSTR);
-#define   MRU_Count(pmru) MRU_Enum((pmru), 0, nullptr, 0)
 
 //==== Themed Dialogs =========================================================
 #ifndef DLGTEMPLATEEX

@@ -29,16 +29,15 @@ static LPVOID TestAllocMem(size_t bytes, DWORD flags) {
 }
 #define AllocMem TestAllocMem
 static LPWSTR TestGetCommandLine() { return commandLine.data(); }
-static int TestMruEnum(LPMRULIST, int, LPWSTR output, int capacity)
+static int TestMruCount(LPMRULIST) { return recentFile.empty() ? 0 : 1; }
+static std::wstring TestMruEnum(LPMRULIST, int)
 {
-    if (!output || !capacity) return recentFile.empty() ? 0 : 1;
     ++mruReads;
-    StringCchCopyW(output, capacity, recentFile.c_str());
-    return static_cast<int>(wcslen(output));
+    return recentFile;
 }
 #undef GetCommandLine
 #define GetCommandLine TestGetCommandLine
-#undef MRU_Enum
+#define MRU_Count TestMruCount
 #define MRU_Enum TestMruEnum
 #define FILE_LIST_SIZE 32
 static std::wstring s_argFilePath;
@@ -207,7 +206,7 @@ int main()
     recentFile.assign(PATHLONG_MAX_CCH, L'x');
     int const previousReads = mruReads;
     (void)CheckAutoLoadMostRecent();
-    CHECK(mruReads == previousReads + 2); // the buffer grows once
+    CHECK(mruReads == previousReads + 1);
     s_argFilePath.clear();
     recentFile = L"\"C:\\startup\\recent.txt\"";
     Globals.CmdLnFlag_SingleFileInstance = 1;

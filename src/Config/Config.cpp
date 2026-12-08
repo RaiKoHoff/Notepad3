@@ -33,6 +33,7 @@
 
 #ifndef assert
 #include <cassert>
+#include <new>
 #endif
 
 #include <string>
@@ -2153,7 +2154,7 @@ void LoadSettings()
     Globals.pMRUfind = MRU_Create(_s_RecentFind, (/*IsWindowsNT()*/ true) ? MRU_UTF8 : 0, MRU_ITEMSFNDRPL);
     MRU_Load(Globals.pMRUfind, false);
     if (IsFindPatternEmpty()) {
-        SetFindPattern(Globals.pMRUfind->pszItems[0]);
+        SetFindPattern(MRU_Enum(Globals.pMRUfind, 0).c_str());
     }
 
     Globals.pMRUreplace = MRU_Create(_s_RecentReplace, (/*IsWindowsNT()*/ true) ? MRU_UTF8 : 0, MRU_ITEMSFNDRPL);
@@ -2742,7 +2743,7 @@ void CmdSaveSettingsNow()
 //
 LPMRULIST MRU_Create(LPCWSTR pszRegKey, int iFlags, int iSize)
 {
-    auto pmru = static_cast<LPMRULIST>(AllocMem(sizeof(MRULIST), HEAP_ZERO_MEMORY));
+    auto pmru = new (std::nothrow) MRULIST{};
     if (pmru) {
         pmru->szRegKey = pszRegKey;
         pmru->iFlags = iFlags;
@@ -2755,17 +2756,7 @@ LPMRULIST MRU_Create(LPCWSTR pszRegKey, int iFlags, int iSize)
 bool MRU_Destroy(LPMRULIST pmru)
 {
     if (pmru) {
-        for (int i = 0; i < pmru->iSize; i++) {
-            if (pmru->pszItems[i]) {
-                LocalFree(pmru->pszItems[i]);    // StrDup()
-                pmru->pszItems[i] = nullptr;
-            }
-            if (pmru->pszBookMarks[i]) {
-                LocalFree(pmru->pszBookMarks[i]);    // StrDup()
-                pmru->pszBookMarks[i] = nullptr;
-            }
-        }
-        FreeMem(pmru);
+        delete pmru;
         return true;
     }
     return false;
@@ -2789,38 +2780,29 @@ bool MRU_Add(LPMRULIST pmru, LPCWSTR pszNew, cpi_enc_t iEnc, DocPos iPos, DocPos
     if (pmru) {
         int i = 0;
         for (; i < pmru->iSize; ++i) {
-            if (_MRU_IsSame(pmru, pmru->pszItems[i], pszNew)) {
+            if (pmru->items[i] && _MRU_IsSame(pmru, pmru->items[i]->c_str(), pszNew)) {
                 break;
             }
         }
         i = min_i(i, pmru->iSize - 1);
-        // Detach the outgoing entry at slot i (deferred free — pszBookMarks parameter
-        // may alias pmru->pszBookMarks[i], so we must not free until after StrDup).
-        LPWSTR pszOldItem      = pmru->pszItems[i];
-        pmru->pszItems[i]      = nullptr;
-        LPWSTR pszOldBookMarks = pmru->pszBookMarks[i];
-        pmru->pszBookMarks[i]  = nullptr;
+        // The arguments may alias the entry being replaced.
+        std::wstring item(pszNew);
+        std::wstring bookMarks(pszBookMarks ? pszBookMarks : L"");
 
         for (; i > 0; i--) {
-            pmru->pszItems[i] = pmru->pszItems[i - 1];
+            pmru->items[i] = std::move(pmru->items[i - 1]);
             pmru->iEncoding[i] = pmru->iEncoding[i - 1];
             pmru->iCaretPos[i] = pmru->iCaretPos[i - 1];
             pmru->iSelAnchPos[i] = pmru->iSelAnchPos[i - 1];
-            pmru->pszBookMarks[i] = pmru->pszBookMarks[i - 1];
+            pmru->bookMarks[i] = std::move(pmru->bookMarks[i - 1]);
             pmru->bDirty[i] = pmru->bDirty[i - 1];
         }
-        pmru->pszItems[0] = StrDup(pszNew); // LocalAlloc()
-
+        pmru->items[0] = std::move(item);
         pmru->iEncoding[0] = iEnc;
         pmru->iCaretPos[0] = (Settings.PreserveCaretPos ? iPos : -1);
         pmru->iSelAnchPos[0] = (Settings.PreserveCaretPos ? iSelAnc : -1);
-        pmru->pszBookMarks[0] = (pszBookMarks ? StrDup(pszBookMarks) : nullptr);  // LocalAlloc()
+        pmru->bookMarks[0] = std::move(bookMarks);
         pmru->bDirty[0] = true;
-
-        // Now safe to free old pointers (StrDup above made independent copies)
-        if (pszOldItem) { LocalFree(pszOldItem); }
-        if (pszOldBookMarks) { LocalFree(pszOldBookMarks); }
-
         return true;
     }
     return false;
@@ -2839,9 +2821,8 @@ static bool _MRU_FindPathChecked(LPMRULIST pmru, LPCWSTR path, int* iIndex, bool
         std::wstring candidate;
         int i = 0;
         for (; i < pmru->iSize; ++i) {
-            LPCWSTR const item = pmru->pszItems[i];
-            if (!item) { break; }
-            candidate.assign(item);
+            if (!pmru->items[i]) { break; }
+            candidate.assign(*pmru->items[i]);
             if (Path_AbsoluteFromAppText(candidate, true) != ERROR_SUCCESS) {
                 complete = false;
                 break;
@@ -2867,44 +2848,29 @@ bool MRU_FindPath(LPMRULIST pmru, LPCWSTR path, int* iIndex)
 static bool _MRU_StorePath(LPMRULIST pmru, int i, LPCWSTR text, bool bRelativePath, bool bUnexpandMyDocs,
                           cpi_enc_t iEnc, DocPos iPos, DocPos iSelAnc, LPCWSTR pszBookMarks)
 {
-    LPWSTR newItem = nullptr;
-    if (bRelativePath) {
-        std::wstring relativePath(text);
-        if (Path_RelativeToAppText(relativePath, true, true, bUnexpandMyDocs) == ERROR_SUCCESS) {
-            newItem = StrDupW(relativePath.c_str());
-        }
-    } else {
-        newItem = StrDupW(text);
-    }
-    if (!newItem) {
+    std::wstring item(text);
+    if (bRelativePath && Path_RelativeToAppText(item, true, true, bUnexpandMyDocs) != ERROR_SUCCESS) {
         DiagLog(L"MRU path: storage preparation failed\n");
         return false;
     }
     // The incoming bookmarks may alias the entry being replaced.
-    LPWSTR const newBookMarks = pszBookMarks ? StrDupW(pszBookMarks) : nullptr;
-    if (pszBookMarks && !newBookMarks) {
-        LocalFree(newItem);
-        DiagLog(L"MRU path: bookmark allocation failed\n");
-        return false;
-    }
+    std::wstring bookMarks(pszBookMarks ? pszBookMarks : L"");
     i = min_i(i, pmru->iSize - 1);
-    if (pmru->pszItems[i]) { LocalFree(pmru->pszItems[i]); }
-    if (pmru->pszBookMarks[i]) { LocalFree(pmru->pszBookMarks[i]); }
 
     for (; i > 0; --i) {
-        pmru->pszItems[i] = pmru->pszItems[i - 1];
+        pmru->items[i] = std::move(pmru->items[i - 1]);
         pmru->iEncoding[i] = pmru->iEncoding[i - 1];
         pmru->iCaretPos[i] = pmru->iCaretPos[i - 1];
         pmru->iSelAnchPos[i] = pmru->iSelAnchPos[i - 1];
-        pmru->pszBookMarks[i] = pmru->pszBookMarks[i - 1];
+        pmru->bookMarks[i] = std::move(pmru->bookMarks[i - 1]);
         pmru->bDirty[i] = pmru->bDirty[i - 1];
     }
 
-    pmru->pszItems[0] = newItem;
+    pmru->items[0] = std::move(item);
     pmru->iEncoding[0] = iEnc;
     pmru->iCaretPos[0] = (Settings.PreserveCaretPos ? iPos : -1);
     pmru->iSelAnchPos[0] = (Settings.PreserveCaretPos ? iSelAnc : -1);
-    pmru->pszBookMarks[0] = newBookMarks;
+    pmru->bookMarks[0] = std::move(bookMarks);
     pmru->bDirty[0] = true;
     return true;
 }
@@ -2942,7 +2908,7 @@ static void _MRU_DeleteItemInIniFile(LPCWSTR section, LPMRULIST pmru, const int 
 
         WCHAR wchName[32] = { L'\0' };
 
-        if (pmru->pszItems[iIndex]) {
+        if (pmru->items[iIndex]) {
 
             StringCchPrintf(wchName, COUNTOF(wchName), L"%.2i", iIndex + 1);
             IniSectionDelete(section, wchName, false);
@@ -2959,7 +2925,7 @@ static void _MRU_DeleteItemInIniFile(LPCWSTR section, LPMRULIST pmru, const int 
                 StringCchPrintf(wchName, COUNTOF(wchName), L"ANC%.2i", iIndex + 1);
                 IniSectionDelete(section, wchName, false);
             }
-            if (StrIsNotEmpty(pmru->pszBookMarks[iIndex])) {
+            if (!pmru->bookMarks[iIndex].empty()) {
                 StringCchPrintf(wchName, COUNTOF(wchName), L"BMRK%.2i", iIndex + 1);
                 IniSectionDelete(section, wchName, false);
             }
@@ -2976,29 +2942,23 @@ bool MRU_Delete(LPMRULIST pmru, int iIndex)
             
             _MRU_DeleteItemInIniFile(pmru->szRegKey, pmru, iIndex);
 
-            if (pmru->pszItems[iIndex]) {
-                LocalFree(pmru->pszItems[iIndex]);  // StrDup()
-                pmru->pszItems[iIndex] = nullptr;
-            }
-            if (pmru->pszBookMarks[iIndex]) {
-                LocalFree(pmru->pszBookMarks[iIndex]); // StrDup()
-                pmru->pszBookMarks[iIndex] = nullptr;
-            }
+            pmru->items[iIndex].reset();
+            pmru->bookMarks[iIndex].clear();
             bool bZeroMoved = false;
             for (int i = iIndex; (i < pmru->iSize - 1) && !bZeroMoved; ++i) {
-                pmru->pszItems[i] = pmru->pszItems[i + 1];
+                pmru->items[i] = std::move(pmru->items[i + 1]);
                 pmru->iEncoding[i] = pmru->iEncoding[i + 1];
                 pmru->iCaretPos[i] = pmru->iCaretPos[i + 1];
                 pmru->iSelAnchPos[i] = pmru->iSelAnchPos[i + 1];
-                pmru->pszBookMarks[i] = pmru->pszBookMarks[i + 1];
+                pmru->bookMarks[i] = std::move(pmru->bookMarks[i + 1]);
 
-                bZeroMoved = (nullptr == pmru->pszItems[i + 1]);
+                bZeroMoved = !pmru->items[i];
 
-                pmru->pszItems[i + 1] = nullptr;
+                pmru->items[i + 1].reset();
                 pmru->iEncoding[i + 1] = 0;
                 pmru->iCaretPos[i + 1] = -1;
                 pmru->iSelAnchPos[i + 1] = -1;
-                pmru->pszBookMarks[i + 1] = nullptr;
+                pmru->bookMarks[i + 1].clear();
             }
             return true;
         }
@@ -3016,20 +2976,16 @@ bool MRU_Empty(LPMRULIST pmru, bool bExceptLeast, bool bDelete)
 
             int const beg = bExceptLeast ? 1 : 0;
             for (int i = beg; i < pmru->iSize; ++i) {
-                if (pmru->pszItems[i]) {
+                if (pmru->items[i]) {
                     if (bDelete) {
                         _MRU_DeleteItemInIniFile(pmru->szRegKey, pmru, i);
                     }
-                    LocalFree(pmru->pszItems[i]); // StrDup()
-                    pmru->pszItems[i] = nullptr;
+                    pmru->items[i].reset();
                     pmru->iEncoding[i] = 0;
                     pmru->iCaretPos[i] = -1;
                     pmru->iSelAnchPos[i] = -1;
                     pmru->bDirty[i] = false;
-                    if (pmru->pszBookMarks[i]) {
-                        LocalFree(pmru->pszBookMarks[i]); // StrDup()
-                        pmru->pszBookMarks[i] = nullptr;
-                    }
+                    pmru->bookMarks[i].clear();
                 }
             }
             CloseSettingsFile(__func__, bDelete);
@@ -3040,23 +2996,22 @@ bool MRU_Empty(LPMRULIST pmru, bool bExceptLeast, bool bDelete)
 }
 
 
-int MRU_Enum(LPMRULIST pmru, int iIndex, LPWSTR pszItem, int cchItem)
+int MRU_Count(LPMRULIST pmru)
 {
-    if (pmru) {
-        if (pszItem == nullptr || cchItem == 0) {
-            int i = 0;
-            while (i < pmru->iSize && pmru->pszItems[i]) {
-                ++i;
-            }
-            return(i);
-        }
-        if (iIndex < 0 || iIndex > pmru->iSize - 1 || !pmru->pszItems[iIndex]) {
-            return(-1);
-        }
-        StringCchCopyN(pszItem, cchItem, pmru->pszItems[iIndex], cchItem);
-        return(static_cast<int>(StringCchLenW(pszItem, cchItem)));
+    int i = 0;
+    while (pmru && i < pmru->iSize && pmru->items[i]) {
+        ++i;
     }
-    return 0;
+    return i;
+}
+
+
+std::wstring MRU_Enum(LPMRULIST pmru, int iIndex)
+{
+    if (!pmru || iIndex < 0 || iIndex >= pmru->iSize || !pmru->items[iIndex]) {
+        return {};
+    }
+    return *pmru->items[iIndex];
 }
 
 
@@ -3069,7 +3024,6 @@ bool MRU_Load(LPMRULIST pmru, bool bFileProps)
 
             const WCHAR* const RegKey_Section = pmru->szRegKey;
             int n = 0;
-            bool complete = true;
             for (int i = 0; i < pmru->iSize; ++i) {
                 WCHAR tchName[32] = { L'\0' };
                 StringCchPrintf(tchName, COUNTOF(tchName), L"%.2i", i + 1);
@@ -3080,11 +3034,7 @@ bool MRU_Load(LPMRULIST pmru, bool bFileProps)
                         MoveMemory(tchItem, (tchItem + 1), len * sizeof(WCHAR));
                         tchItem[len - 2] = L'\0'; // clear dangling '"'
                     }
-                    pmru->pszItems[n] = StrDup(tchItem);
-                    if (!pmru->pszItems[n]) {
-                        complete = false;
-                        break;
-                    }
+                    pmru->items[n] = tchItem;
 
                     StringCchPrintf(tchName, COUNTOF(tchName), L"ENC%.2i", i + 1);
                     auto const iCP = static_cast<cpi_enc_t>(IniSectionGetInt(RegKey_Section, tchName, 0));
@@ -3100,19 +3050,15 @@ bool MRU_Load(LPMRULIST pmru, bool bFileProps)
 
                     WCHAR wchBookMarks[MRU_BMRK_SIZE] = { L'\0' };
                     IniSectionGetString(RegKey_Section, tchName, L"", wchBookMarks, COUNTOF(wchBookMarks));
-                    pmru->pszBookMarks[n] = bFileProps ? StrDup(wchBookMarks) : nullptr;
-                    if (bFileProps && !pmru->pszBookMarks[n]) {
-                        LocalFree(pmru->pszItems[n]);
-                        pmru->pszItems[n] = nullptr;
-                        complete = false;
-                        break;
+                    if (bFileProps) {
+                        pmru->bookMarks[n] = wchBookMarks;
                     }
 
                     ++n;
                 }
             }
             CloseSettingsFile(__func__, false); // read only
-            return complete;
+            return true;
         }
     }
     return false;
@@ -3131,9 +3077,9 @@ void MRU_Save(LPMRULIST pmru)
             IniSectionClear(pmru->szRegKey, false);
 
             for (int i = 0; i < pmru->iSize; ++i) {
-                if (pmru->pszItems[i]) {
+                if (pmru->items[i]) {
                     StringCchPrintf(tchName, COUNTOF(tchName), L"%.2i", i + 1);
-                    StringCchPrintf(tchItem, COUNTOF(tchItem), L"\"%s\"", pmru->pszItems[i]);
+                    StringCchPrintf(tchItem, COUNTOF(tchItem), L"\"%s\"", pmru->items[i]->c_str());
                     IniSectionSetString(RegKey_Section, tchName, tchItem);
 
                     if (pmru->iEncoding[i] > 0) {
@@ -3149,9 +3095,9 @@ void MRU_Save(LPMRULIST pmru)
                         StringCchPrintf(tchName, COUNTOF(tchName), L"ANC%.2i", i + 1);
                         IniSectionSetPos(RegKey_Section, tchName, pmru->iSelAnchPos[i]);
                     }
-                    if (StrIsNotEmpty(pmru->pszBookMarks[i])) {
+                    if (!pmru->bookMarks[i].empty()) {
                         StringCchPrintf(tchName, COUNTOF(tchName), L"BMRK%.2i", i + 1);
-                        IniSectionSetString(RegKey_Section, tchName, pmru->pszBookMarks[i]);
+                        IniSectionSetString(RegKey_Section, tchName, pmru->bookMarks[i].c_str());
                     }
                 }
             }
@@ -3177,8 +3123,8 @@ bool MRU_MergeSave(LPMRULIST pmru, bool bAddFiles, bool bRelativePath, bool bUne
             if (bAddFiles) {
                 std::wstring item;
                 for (int i = pmru->iSize - 1; i >= 0; i--) {
-                    if (pmru->pszItems[i]) {
-                        item.assign(pmru->pszItems[i]);
+                    if (pmru->items[i]) {
+                        item.assign(*pmru->items[i]);
                         if (Path_AbsoluteFromAppText(item, true) != ERROR_SUCCESS) {
                             DiagLog(L"MRU path: merge preparation failed\n");
                             continue;
@@ -3194,15 +3140,15 @@ bool MRU_MergeSave(LPMRULIST pmru, bool bAddFiles, bool bRelativePath, bool bUne
                         int const slot = useBase ? idxInBase : i;
                         _MRU_StorePath(pmruBase, idxInBase, item.c_str(), bRelativePath, bUnexpandMyDocs,
                                        props->iEncoding[slot], props->iCaretPos[slot],
-                                       props->iSelAnchPos[slot], props->pszBookMarks[slot]);
+                                       props->iSelAnchPos[slot], props->bookMarks[slot].c_str());
                     }
                 }
             }
             else {
                 for (int i = pmru->iSize - 1; i >= 0; i--) {
-                    if (pmru->pszItems[i])
-                        MRU_Add(pmruBase, pmru->pszItems[i],
-                                pmru->iEncoding[i], pmru->iCaretPos[i], pmru->iSelAnchPos[i], pmru->pszBookMarks[i]);
+                    if (pmru->items[i])
+                        MRU_Add(pmruBase, pmru->items[i]->c_str(),
+                                pmru->iEncoding[i], pmru->iCaretPos[i], pmru->iSelAnchPos[i], pmru->bookMarks[i].c_str());
                 }
             }
 

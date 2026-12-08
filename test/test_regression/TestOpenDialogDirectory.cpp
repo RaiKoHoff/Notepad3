@@ -26,7 +26,6 @@ struct { std::wstring DefaultDirectory; } Settings2;
 struct { std::vector<std::wstring>* pFileMRU; } Globals;
 static int FOLDERID_Documents;
 static std::vector<std::wstring> directories;
-static bool failMru;
 
 static std::wstring_view Path_DirectoryViewText(LPCWSTR path) {
     std::wstring_view view(path);
@@ -76,11 +75,8 @@ static bool IsExistingDirectory(DWORD attributes) {
 static bool Path_IsDirectoryWritablePath(LPCWSTR path) { return IsExistingDirectory(Path_GetFileAttributesPath(path)); }
 static DWORD Path_GetKnownFolderText(const int&, std::wstring& output) { output = L"C:\\Documents"; return ERROR_SUCCESS; }
 static int MRU_Count(std::vector<std::wstring>* mru) { return static_cast<int>(mru->size()); }
-static int MRU_Enum(std::vector<std::wstring>* mru, int index, LPWSTR buf, int count) {
-    if (failMru) { return -1; }
-    const auto& value = mru->at(index);
-    StringCchCopyNW(buf, static_cast<size_t>(count), value.c_str(), static_cast<size_t>(count));
-    return static_cast<int>(wcslen(buf));
+static std::wstring MRU_Enum(std::vector<std::wstring>* mru, int index) {
+    return mru->at(index);
 }
 
 #include "OpenDialogDirectory.inc"
@@ -144,10 +140,6 @@ int wmain() {
     check("maximum-length history entry", L"C:\\Recent");
     mru[0].push_back(L'x');
     checkError("oversized history entry", ERROR_INSUFFICIENT_BUFFER);
-    mru = { L"C:\\Recent\\file.txt" };
-    failMru = true;
-    checkError("history read failure", ERROR_GEN_FAILURE);
-    failMru = false;
     // A failed query falls back like a missing directory; only an allocation failure is reported.
     mru = { L"C:\\Recent\\file.txt" };
     failQueryPath = L"C:\\Recent";

@@ -19,16 +19,6 @@ extern void TestSetExpandMode(int);
 static int failures;
 #define CHECK(expr) do { if (!(expr)) { std::fprintf(stderr, "line %d: %s\n", __LINE__, #expr); ++failures; } } while (0)
 
-static int failDuplicate;
-static LPWSTR Duplicate(LPCWSTR text)
-{
-    if (failDuplicate && --failDuplicate == 0) { return nullptr; }
-    size_t const bytes = (wcslen(text) + 1) * sizeof(wchar_t);
-    LPWSTR const copy = static_cast<LPWSTR>(LocalAlloc(LMEM_FIXED, bytes));
-    if (copy) { memcpy(copy, text, bytes); }
-    return copy;
-}
-
 static WCHAR savedValue[1024];
 static int saves;
 static int deletes;
@@ -66,23 +56,8 @@ static MRULIST base;
 static MRULIST diskList;
 static MRULIST savedList;
 static int mergeSaves;
-static void Clear(MRULIST& list)
-{
-    for (int i = 0; i < list.iSize; ++i) {
-        if (list.pszItems[i]) { LocalFree(list.pszItems[i]); }
-        if (list.pszBookMarks[i]) { LocalFree(list.pszBookMarks[i]); }
-    }
-    list = {};
-}
-static void CopyList(MRULIST& dst, const MRULIST& src)
-{
-    Clear(dst);
-    dst = src;
-    for (int i = 0; i < src.iSize; ++i) {
-        dst.pszItems[i] = src.pszItems[i] ? Duplicate(src.pszItems[i]) : nullptr;
-        dst.pszBookMarks[i] = src.pszBookMarks[i] ? Duplicate(src.pszBookMarks[i]) : nullptr;
-    }
-}
+static void Clear(MRULIST& list) { list = MRULIST{}; }
+static void CopyList(MRULIST& dst, const MRULIST& src) { dst = src; }
 bool OpenSettingsFile(LPCSTR) { return true; }
 bool CloseSettingsFile(LPCSTR, bool) { return true; }
 LPMRULIST MRU_Create(LPCWSTR, int, int size) { base.iSize = size; return &base; }
@@ -99,8 +74,8 @@ size_t IniSectionGetString(LPCWSTR, LPCWSTR key, LPCWSTR fallback, LPWSTR output
     int const index = _wtoi(key + (bookmark ? 4 : 0)) - 1;
     LPCWSTR value = fallback;
     if (index >= 0 && index < diskList.iSize) {
-        LPCWSTR const stored = bookmark ? diskList.pszBookMarks[index] : diskList.pszItems[index];
-        if (stored) { value = stored; }
+        if (bookmark) { value = diskList.bookMarks[index].c_str(); }
+        else if (diskList.items[index]) { value = diskList.items[index]->c_str(); }
     }
     return SUCCEEDED(StringCchCopyW(output, capacity, value)) ? wcslen(value) : 0;
 }
@@ -115,7 +90,6 @@ int IniSectionGetInt(LPCWSTR, LPCWSTR key, int fallback)
 int Encoding_MapIniSetting(bool, int value) { return value; }
 void MRU_Save(LPMRULIST list) { ++mergeSaves; CopyList(savedList, *list); }
 bool MRU_Destroy(LPMRULIST list) { Clear(*list); return true; }
-bool MRU_Add(LPMRULIST, LPCWSTR, cpi_enc_t, DocPos, DocPos, LPCWSTR) { return false; }
 
 static int recentDocs;
 static std::wstring recentPath;
@@ -125,11 +99,9 @@ static void TestAddToRecentDocs(UINT, LPCVOID path)
     recentPath = path ? static_cast<LPCWSTR>(path) : L"<null>";
 }
 
-#define StrDupW Duplicate
 #define SHAddToRecentDocs TestAddToRecentDocs
 #include "Persistence.inc"
 #undef SHAddToRecentDocs
-#undef StrDupW
 static void SaveDirectorySettings()
 {
     LPCWSTR const IniSecSettings = L"test";
@@ -297,27 +269,21 @@ int main()
     list.iSize = 3;
     bool already = true;
     CHECK(MRU_AddPathChecked(&list, path.c_str(), false, false, 1, 10, 11, L"first", &already));
-    CHECK(!already && wcscmp(list.pszItems[0], L"D:\\app\\first.txt") == 0);
+    CHECK(!already && *list.items[0] == L"D:\\app\\first.txt");
     path = L"D:\\app\\second.txt";
     CHECK(MRU_AddPathChecked(&list, path.c_str(), false, false, 2, 20, 21, L"second", &already));
-    CHECK(!already && wcscmp(list.pszBookMarks[1], L"first") == 0);
+    CHECK(!already && list.bookMarks[1] == L"first");
     path = L"D:\\app\\first.txt";
-    CHECK(MRU_AddPathChecked(&list, path.c_str(), false, false, 3, 30, 31, list.pszBookMarks[1], &already));
-    CHECK(already && wcscmp(list.pszBookMarks[0], L"first") == 0);
-    CHECK(wcscmp(list.pszItems[1], L"D:\\app\\second.txt") == 0);
-    for (int fault = 1; fault <= 2; ++fault) {
-        LPWSTR const oldItem = list.pszItems[0];
-        LPWSTR const oldMarks = list.pszBookMarks[0];
-        failDuplicate = fault;
-        CHECK(!MRU_AddPathChecked(&list, path.c_str(), false, false, 4, 40, 41, oldMarks, &already));
-        CHECK(failDuplicate == 0);
-        CHECK(list.pszItems[0] == oldItem && list.pszBookMarks[0] == oldMarks);
-        CHECK(list.iCaretPos[0] == 30 && wcscmp(list.pszItems[1], L"D:\\app\\second.txt") == 0);
-    }
-    CHECK(list.iCaretPos[0] == 30 && wcscmp(list.pszBookMarks[0], L"first") == 0);
+    CHECK(MRU_AddPathChecked(&list, path.c_str(), false, false, 3, 30, 31, list.bookMarks[1].c_str(), &already));
+    CHECK(already && list.bookMarks[0] == L"first");
+    CHECK(*list.items[1] == L"D:\\app\\second.txt");
+    TestSetPersistenceMode(3);
+    CHECK(!MRU_AddPathChecked(&list, path.c_str(), true, true, 4, 40, 41, list.bookMarks[0].c_str(), &already));
+    TestSetPersistenceMode(1);
+    CHECK(list.iCaretPos[0] == 30 && list.bookMarks[0] == L"first" && *list.items[1] == L"D:\\app\\second.txt");
     int index = -1;
     CHECK(!MRU_AddPathChecked(&list, NULL, false, false, 5, 50, 51, NULL, &already));
-    CHECK(!already && list.iCaretPos[0] == 30 && wcscmp(list.pszItems[0], L"D:\\app\\first.txt") == 0);
+    CHECK(!already && list.iCaretPos[0] == 30 && *list.items[0] == L"D:\\app\\first.txt");
     CHECK(!MRU_FindPath(&list, NULL, &index));
     CHECK(MRU_FindPath(&list, L"D:\\app\\second.txt", &index) && index == 1);
     // Ordinal, as the file system compares: case folds beyond ASCII, a soft hyphen is not ignored.
@@ -338,24 +304,32 @@ int main()
     list.iCaretPos[1] = 60;
     list.bDirty[1] = true;
     CHECK(MRU_MergeSave(&list, true, false, false));
-    CHECK(wcscmp(savedList.pszItems[0], L"D:\\app\\first.txt") == 0);
+    CHECK(*savedList.items[0] == L"D:\\app\\first.txt");
     CHECK(savedList.iCaretPos[0] == 30 && savedList.iCaretPos[1] == 60);
-    CHECK(wcscmp(savedList.pszBookMarks[0], L"first") == 0);
-    for (int fault : {3, 4}) {
-        failDuplicate = fault;
-        CHECK(!MRU_MergeSave(&list, true, false, false));
-        CHECK(failDuplicate == 0 && mergeSaves == 1);
-    }
+    CHECK(savedList.bookMarks[0] == L"first");
     CopyList(diskList, list);
     MRULIST incoming = {};
     incoming.iSize = 3;
-    incoming.pszItems[0] = Duplicate(L"%CSIDL:DESKTOP%\\failed.txt");
+    incoming.items[0] = L"%CSIDL:DESKTOP%\\failed.txt";
     incoming.bDirty[0] = true;
     TestSetPersistenceMode(3);
     CHECK(MRU_MergeSave(&incoming, true, true, true));
-    CHECK(wcscmp(savedList.pszItems[0], L"D:\\app\\first.txt") == 0);
-    CHECK(wcscmp(savedList.pszItems[1], L"D:\\app\\second.txt") == 0);
+    CHECK(*savedList.items[0] == L"D:\\app\\first.txt");
+    CHECK(*savedList.items[1] == L"D:\\app\\second.txt");
     TestSetPersistenceMode(1);
+
+    // A case-sensitive list, as the find and replace histories are; an empty replace text is an entry.
+    MRULIST history = {};
+    history.iSize = 3;
+    CHECK(MRU_Add(&history, L"abc", 0, -1, -1, nullptr));
+    CHECK(MRU_Add(&history, L"", 0, -1, -1, nullptr));
+    CHECK(MRU_Add(&history, L"ABC", 0, -1, -1, nullptr));
+    CHECK(MRU_Add(&history, L"abc", 0, -1, -1, nullptr));
+    CHECK(*history.items[0] == L"abc" && *history.items[1] == L"ABC" && history.items[2]->empty());
+    CHECK(MRU_Add(&history, L"", 0, -1, -1, nullptr));
+    CHECK(history.items[0]->empty() && *history.items[1] == L"abc" && *history.items[2] == L"ABC");
+    CHECK(MRU_Add(&history, history.items[2]->c_str(), 0, -1, -1, nullptr));
+    CHECK(*history.items[0] == L"ABC" && history.items[1]->empty() && *history.items[2] == L"abc");
     Clear(incoming);
     Clear(list);
     Clear(diskList);
