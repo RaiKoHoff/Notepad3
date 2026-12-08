@@ -2,6 +2,12 @@
 
 Manual checks for C++ migration batches that the test runners do not cover. Tick an item when it passes; remove a batch's section once all of its items pass.
 
+## One comparison rule per intent (continuation item 17)
+
+- [ ] Autocomplete: words that differ only in case or start with non-letters are listed in ASCII upper-case byte order after the typed root, the list keeps the selection while typing, and no word appears twice.
+- [ ] Sort Lines with umlauts, `ß`, mixed case and numbers: the standard and case-insensitive modes order as before; logical mode orders numbers by value and follows the selected Notepad3 language.
+- [ ] Switch the UI language (for example German, then English): the lexer list (Select Scheme) and the encoding list are ordered linguistically and case-insensitively in that language.
+
 ## Standard `min`, `max` and `clamp` (continuation item 7)
 
 - [ ] Start with a non-default `Notepad3.ini` (zoom, long-line limit, opacity, `FileCheckInterval`, `IMEInteraction`): the values load, and out-of-range entries are still clamped.
