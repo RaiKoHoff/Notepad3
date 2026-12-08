@@ -3262,58 +3262,51 @@ static bool _EvalTinyExpr(bool qmark)
     if (chBefore == '=') { // got "=?" or ENTER : evaluate expression trigger
 
         int const lineLen = static_cast<int>(SciCall_LineLength(SciCall_LineFromPosition(posSelStart)));
-        char * const lineBuf = static_cast<char *>(AllocMem((lineLen + 1), HEAP_ZERO_MEMORY));
-        auto * const lineBufW = static_cast<WCHAR *>(AllocMem((lineLen + 1) * sizeof(WCHAR), HEAP_ZERO_MEMORY));
-        if (lineBuf && lineBufW) {
+        std::string line(static_cast<size_t>(lineLen) + 1, '\0');
+        std::wstring lineW(static_cast<size_t>(lineLen) + 1, L'\0');
+        char * const lineBuf = line.data();
 
-            if (posSelStart < SciCall_GetCurrentPos()) {
-                SciCall_SwapMainAnchorCaret();
-            }
-            DocPos const iLnCaretPos = SciCall_GetCurLine(lineLen, lineBuf);
-            lineBuf[iLnCaretPos - (posSelStart - posBefore)] = '\0'; // exclude "=?"
+        if (posSelStart < SciCall_GetCurrentPos()) {
+            SciCall_SwapMainAnchorCaret();
+        }
+        DocPos const iLnCaretPos = SciCall_GetCurLine(lineLen, lineBuf);
+        lineBuf[iLnCaretPos - (posSelStart - posBefore)] = '\0'; // exclude "=?"
 
-            char const defchar = np3::tinyexpr::invalid_character;
-            MultiByteToWideChar(Encoding_SciCP, 0, lineBuf, -1, lineBufW, (lineLen + 1));
-            int const len = WideCharToMultiByte(np3::tinyexpr::codepage, (WC_COMPOSITECHECK | WC_DISCARDNS), lineBufW, -1, lineBuf, (lineLen + 1), &defchar, nullptr);
-            FreeMem(lineBufW);
-            if (!len) {
-                FreeMem(lineBuf);
-                return false;
-            }
+        char const defchar = np3::tinyexpr::invalid_character;
+        MultiByteToWideChar(Encoding_SciCP, 0, lineBuf, -1, lineW.data(), (lineLen + 1));
+        int const len = WideCharToMultiByte(np3::tinyexpr::codepage, (WC_COMPOSITECHECK | WC_DISCARDNS), lineW.c_str(), -1, lineBuf, (lineLen + 1), &defchar, nullptr);
+        if (!len) {
+            return false;
+        }
 
-            // canonicalize fetched line
-            StrDelChrA(lineBuf, chr_currency);
-            const char *p = lineBuf;
-            while (IsBlankCharA(*p)) {
-                ++p;
-            }
+        // canonicalize fetched line
+        StrDelChrA(lineBuf, chr_currency);
+        const char *p = lineBuf;
+        while (IsBlankCharA(*p)) {
+            ++p;
+        }
 
-            double dExprEval = 0.0;
-            std::intptr_t exprErr = 1;
-            bool bExprIsLogical = false;
-            while (*p && exprErr) {
-                auto const result = np3::tinyexpr::evaluate(p);
-                dExprEval = result.value;
-                exprErr = result.error;
-                if (!exprErr) {
-                    bExprIsLogical = result.logical;
-                }
-                // proceed to next possible expression
-                while (*++p && exprErr && !np3::tinyexpr::is_expression_start(p)) {}
-            }
-            FreeMem(lineBuf);
-
+        double dExprEval = 0.0;
+        std::intptr_t exprErr = 1;
+        bool bExprIsLogical = false;
+        while (*p && exprErr) {
+            auto const result = np3::tinyexpr::evaluate(p);
+            dExprEval = result.value;
+            exprErr = result.error;
             if (!exprErr) {
-                char chExpr[80] = { '\0' };
-                TinyExprToStringA(chExpr, COUNTOF(chExpr), dExprEval, bExprIsLogical);
-                SciCall_ReplaceSel("");
-                SciCall_SetSel(posBegin, posSelStart);
-                SciCall_ReplaceSel(chExpr);
-                return true;
+                bExprIsLogical = result.logical;
             }
-        } else {
-            FreeMem(lineBuf);
-            FreeMem(lineBufW);
+            // proceed to next possible expression
+            while (*++p && exprErr && !np3::tinyexpr::is_expression_start(p)) {}
+        }
+
+        if (!exprErr) {
+            char chExpr[80] = { '\0' };
+            TinyExprToStringA(chExpr, COUNTOF(chExpr), dExprEval, bExprIsLogical);
+            SciCall_ReplaceSel("");
+            SciCall_SetSel(posBegin, posSelStart);
+            SciCall_ReplaceSel(chExpr);
+            return true;
         }
     }
     return false;
@@ -11921,8 +11914,9 @@ constexpr int _tmpBufCnt = 128;
 
     DocPosU const selCount = SciCall_GetSelections();
     int const calcBufSize = static_cast<int>(_tmpBufCnt * selCount + 1);
-    char * const calcBuffer = static_cast<char*>(AllocMem(calcBufSize, HEAP_ZERO_MEMORY));
-    auto * const calcBufferW = static_cast<WCHAR*>(AllocMem(calcBufSize * sizeof(WCHAR), HEAP_ZERO_MEMORY));
+    std::string calc(static_cast<size_t>(calcBufSize), '\0');
+    std::wstring calcW(static_cast<size_t>(calcBufSize), L'\0');
+    char * const calcBuffer = calc.data();
 
     size_t bufPos = 0;
     bool bLastCharWasDigit = false;
@@ -11978,20 +11972,16 @@ constexpr int _tmpBufCnt = 128;
 
     if (bAllPlainNumbers && bHasValue) {
         *piExprError = 0;
-        FreeMem(calcBufferW);
-        FreeMem(calcBuffer);
         return numberSum;
     }
 
     char const defchar = static_cast<char>(0x24);
-    MultiByteToWideChar(Encoding_SciCP, 0, calcBuffer, -1, calcBufferW, calcBufSize);
-    WideCharToMultiByte(1252, (WC_COMPOSITECHECK | WC_DISCARDNS), calcBufferW, -1, calcBuffer, calcBufSize, &defchar, nullptr);
+    MultiByteToWideChar(Encoding_SciCP, 0, calcBuffer, -1, calcW.data(), calcBufSize);
+    WideCharToMultiByte(1252, (WC_COMPOSITECHECK | WC_DISCARDNS), calcW.c_str(), -1, calcBuffer, calcBufSize, &defchar, nullptr);
     StrDelChrA(calcBuffer, chr_currency);
 
     auto const result = np3::tinyexpr::evaluate(calcBuffer, false);
     *piExprError = result.error;
-    FreeMem(calcBufferW);
-    FreeMem(calcBuffer);
     return result.value;
 }
 

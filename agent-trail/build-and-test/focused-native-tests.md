@@ -29,6 +29,8 @@ For a bounded change, skip the aggregate runners: search `test\test_harness` and
 
 No first-party code catches `std::bad_alloc` or `std::length_error` (fatal out-of-memory policy): an injected one (`failNewAt`, or a fake that throws) makes the runner exit with 0xC0000409 without printing a failure line. Use `operator new` overrides only to count allocations or to assert that code allocates nothing; test allocation failures through fakes that make the heap helpers (`AllocMem`) return `NULL`. To locate such a crash, rebuild the test with `/Zi` and `/link /DEBUG`, then run `cdb -g -c "kp; q"`.
 
+Under `-Sanitize`, AddressSanitizer serves `HeapAlloc` itself, also for a `HeapCreate` heap, so `HeapWalk` sees no block: a test that counts live heap blocks must not expect them in that build (`walkedBlock` in [`TestHelpers.cpp`](../../test/test_harness/TestHelpers.cpp)).
+
 Each local runner builds in its own GUID directory under ignored `test\test_tmp` and removes its generated files afterwards; `test\RunTests.ps1` runs runners concurrently on that basis, so a new runner must not share build or output paths. The lexer-sorting, zoom call-tip and Dlapi runners create hidden Win32 windows; obtain approval before running any of them or an aggregate runner on a shared desktop. `test\RunTests.ps1` skips the first two and runs Dlapi with `-Windowless` unless `-IncludeWindowTests` is passed. CI runs none of the `test\test_harness` or `test\test_regression` runners.
 
 Extraction runners locate functions and source files by text: renaming either requires updating the runner.

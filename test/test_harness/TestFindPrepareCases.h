@@ -71,12 +71,9 @@ int main()
 
     selectionText = "selection";
     Globals.bFindReplCopySelOrClip = true;
-    failPatternHeap = true;
-    CHECK(!TestCopySelection(Globals.hwndDlgFindReplace, IDC_FINDTEXT, &s_FindReplaceData));
-    CHECK(!failPatternHeap && !Globals.bFindReplCopySelOrClip);
-    Globals.bFindReplCopySelOrClip = true;
     dialogSetTextFailure = true;
     CHECK(!TestCopySelection(Globals.hwndDlgFindReplace, IDC_FINDTEXT, &s_FindReplaceData));
+    CHECK(!Globals.bFindReplCopySelOrClip);
     dialogSetTextFailure = false;
     Globals.bFindReplCopySelOrClip = true;
     CHECK(TestCopySelection(Globals.hwndDlgFindReplace, IDC_FINDTEXT, &s_FindReplaceData));

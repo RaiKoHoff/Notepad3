@@ -25,24 +25,23 @@ Evidence was collected at `0dd8f4c4a` over the 113 first-party files of Notepad3
 | 14 Designated initializers | Convention for new and touched code | Open (convention text) |
 | 15 MiniPath | Separate plan after a read-only inventory | Open |
 | 17 Comparison rule | Added after the triage: finish the ordinal switch, one rule per intent; linguistic order follows the selected Notepad3 language | Open |
-| 18 Smart pointers | Added after the triage: a `unique_ptr` alias for `AllocMem` buffers in new and touched code, `ListIconTask::entries` with item 2; no sweep, no `shared_ptr` | Open |
 | 12 Settings drift | Table rejected; drift check instead | Done |
 | 16 clang-tidy report | Run once | Done; [follow-ups](#follow-ups-from-the-clang-tidy-report) open |
 | C++23, 11, 13 | Deferred or rejected | See [Decided against](#decided-against) |
 
 Done and committed ahead of stage 9, at the user's request: `Build\scripts\Test-SettingsDrift.ps1` and the deletion of the unused `SAVE_VALUE2_IF_NOT_EQ_DEFAULT2` macro in `src\Config\Config.cpp`.
 
-**Minimum set.** If the rest is dropped, these are worth doing for a defect or a guard, not for style: item 4, item 10, the [report follow-ups](#follow-ups-from-the-clang-tidy-report), and item 8 for `PathLib.h`. Items 3, 6 and 7 and the rest of item 8 touch several hundred sites for readability and type safety without a known defect; item 2, item 9 and item 18 are small and optional.
+**Minimum set.** If the rest is dropped, these are worth doing for a defect or a guard, not for style: item 4, item 10, the [report follow-ups](#follow-ups-from-the-clang-tidy-report), and item 8 for `PathLib.h`. Items 3, 6 and 7 and the rest of item 8 touch several hundred sites for readability and type safety without a known defect; item 2 and item 9 are small and optional.
 
 ## Order
 
 Following the triage, and placed against the migration plan's post-plan open points where both touch the same code:
 
 1. **Safety nets, no dependency:** item 4, item 5, item 10, and the [report follow-ups](#follow-ups-from-the-clang-tidy-report).
-2. **Independent foundations:** item 17, item 7, item 3, item 6 groups 1 and 2, item 1, item 18's alias and convention. Item 1 goes before the migration plan's "Inspect remaining legacy string code", which adds Win32 buffer sites that should use the helpers.
+2. **Independent foundations:** item 17, item 7, item 3, item 6 groups 1 and 2, item 1. Item 1 goes before the migration plan's "Inspect remaining legacy string code", which adds Win32 buffer sites that should use the helpers.
 3. **After the migration plan's "Review custom StringCch helpers" and "Review wide-string API consistency":** item 6 groups 3 and 4, which rewrite the same parts of `src\Helpers.h`.
 4. **After the migration plan's "Standard text parameters after DynStrg":** item 8 for every header except `PathLib.h`, and item 9. That track changes the signatures these two items annotate or replace; `PathLib.h` is stable and goes first.
-5. **After the migration plan's "Watcher attribute-query failures":** item 2 with item 18's `ListIconTask::entries` member, so the worker code is changed once.
+5. **After the migration plan's "Watcher attribute-query failures":** item 2, so the worker code is changed once.
 6. **Item 15**, then the [final step](#final-step-overall-code-review-simplification-and-cross-cutting-audit).
 
 Steps 3 to 5 wait for migration-plan tracks whose scope and order are undecided. If such a track is not scheduled when steps 1 and 2 are done, ask the user whether to run the waiting item first and accept the later rework, or to drop it; do not leave it waiting.
@@ -172,46 +171,6 @@ Per batch: focused runners for the touched boundaries (`test\RunTests.ps1`, plai
 - **Behavior:** results change only for text that differs by an ignorable code point, by composed versus decomposed form, or by locale-specific case folding. That is a behavior change and needs the user's approval with the batch.
 - **Done when:** no leftover call remains, the sort sites call the one linguistic function with the selected language's locale (or the logical-numbers site is recorded as an exception), the helpers' view overloads have cases in `TestHelpers.cpp`, the autocomplete list order has passed its GUI check, and the rule is in `agent-trail\architecture\codebase-and-conventions.md`. MiniPath's `lstrcmp`/`lstrcmpi` calls follow with item 15.
 
-### 18. `std::unique_ptr` for function-local heap buffers
-
-Added after the triage, at the user's request; the decision follows an inventory of four candidates.
-
-- **Scope:** one alias in `src\Helpers.h`, `std::unique_ptr<T[], Deleter>` with a stateless `FreeMem` deleter, as the form for a function-local `AllocMem` buffer with several exits in new and touched code. `ListIconTask::entries` (`src\Dlapi.cpp`) becomes a `std::unique_ptr<ListIconEntry[]>` member in item 2's batch. No sweep, and no `std::shared_ptr`.
-- **Evidence:** counted on the worktree at `7fe8d5b11` with a script that groups release calls by function and argument; function boundaries are a heuristic (a closing brace in column 0), and only the cited sites were read. Outside `SimpleIni.h` and the TinyExpr++ wrapper, `std::unique_ptr` is used for the arrays of `src\EditRTF.cpp` and once each in `src\PathLib.cpp` (`CoTaskMemFree` deleter) and `src\uchardet\EncodingDetection.cpp` (`std::free` deleter); no file uses `std::shared_ptr`. Notepad3 and MiniPath together:
-
-  | Release call | Calls | Variables released once | Variables released at 2 or more sites |
-  |---|---|---|---|
-  | `FreeMem` | 164 | 89 | 29 |
-  | `->Release()` | 65 | 61 | 2 (MiniPath) |
-  | `DeleteObject` | 49 | 24 | 10 |
-  | `CloseHandle` | 46 | 34 | 4 |
-  | `CoTaskMemFree` | 36 | 32 | 2 (MiniPath) |
-  | `GlobalFree` | 15 | 9 | 3 |
-
-- **Decisions:**
-
-  | # | Candidate | Sites | Decision |
-  |---|---|---|---|
-  | A | `AllocMem` buffers freed on several exits | 29 variables in 20 functions: 13 in `src\Edit.cpp` (`EditURLDecode` frees three buffers on three exits, `EditConvertText`, `EditSaveFile`, `EditBase64Code`, `EditChar2Hex`), 4 in `src\FindReplace.cpp` (`FindReplaceUseSelection`, `EditReplace`), 3 in `src\Notepad3.cpp` (`_EvalTinyExpr`, `_InterpMultiSelectionTinyExpr`, `ActivatePrevInst`) | Accepted as the form for new and touched code; no sweep. Exception (user decision after the item was written): the selection-, line- and computed-sized buffers of the `src\Edit.cpp` text commands are `std::string`/`std::vector` and fail fatally on out-of-memory, as the migration plan's "Edit buffers" follow-up records |
-  | B | File handle closed on every early exit | `EditLoadFile` closes `hFile` at 6 sites, `EditSaveFile` and `CreateIniFile` at 2 each | Rejected as a batch; `EditLoadFile` may be converted when a change touches it |
-  | C | Owning members and locals of `new`-allocated structures | `ListIconTask::entries` (`delete[]` before `delete task`); the temporary `MRULIST` in `MRU_MergeSave` (two `MRU_Destroy` sites, `src\Config\Config.cpp`); `DLDATA` until `SetProp` takes it (`DirList_Init`) | `entries` accepted, with item 2; the other two rejected |
-  | D | `std::shared_ptr` for the two reference-counted objects, `FileWatchRun` and `ListIconTask` | 2 objects | Rejected, as in item 2 |
-
-- **Why A is a `unique_ptr` and not a container:** it keeps `AllocMem`, so a failed allocation stays a checked `NULL` instead of becoming a fatal `std::bad_alloc`, the per-harness `AllocMem` fakes keep working, and the 24 `SizeOfMem` calls keep their heap block. The deleter is a stateless function object: the `decltype(&FreeMem)` form of the [stage 8 assessment](cpp-migration-stage8-assessment.md) stores a function pointer in every object and has no default constructor.
-- **Why no sweep and no B:** no defect is known (the stage 8 leaks are fixed with explicit frees), and most candidate functions in `src\Edit.cpp`, `EditLoadFile` included, have no harness, so a conversion there is checked by review and the user's GUI test only.
-- **Why D is rejected:** both objects cross a `void*` boundary (`_beginthreadex`, `SetWindowSubclass`), so each crossing would need a heap-allocated `shared_ptr` copy or `enable_shared_from_this`; the manual counts are a few lines each and harness-tested. COM objects count their own references, so `shared_ptr` does not fit them either.
-- **Cautions for a touched function:**
-  - A wrapped buffer lives to the end of its scope; free it earlier with `reset()` where the function frees it before a dialog or a second large allocation.
-  - A buffer passed on stays raw at the handoff (`release()`): `lpData` in `EditLoadFile` (reallocated through `ReadAndDecryptFile`'s pointer-to-pointer parameter), the InfoBox message buffer, and clipboard memory after `SetClipboardData`.
-  - If `EditLoadFile`'s handle is converted: `CreateFileW` fails with `INVALID_HANDLE_VALUE`, which a `unique_ptr` treats as owned, so test the handle before constructing the pointer, as `SimpleIni.h` does; and keep the close after reading, before the decoding stages and their message boxes, as an explicit `reset()`.
-- **Stays without a smart pointer:**
-  - COM interfaces: 61 of 63 variables have a single `Release()`, and some releases deliberately precede a dialog.
-  - GDI objects: the multi-site `DeleteObject` calls are dialog-lifetime handles released in several messages (`AboutDlgProc`, `EditModifyLinesDlgProc`, `Style_CustomizeSchemesDlgProc`) and `EditPrint`, where the order against the device context matters.
-  - The structures created with `new` and owned by a window property, a global or `delete this` (`DLDATA`, the three global `MRULIST`s, MiniPath's `CDropSource`), and the `void*` inputs of `ListIconTask`.
-  - The stage 8 keep list.
-  - MiniPath's 10 multi-site variables wait for item 15.
-- **Done when:** the alias exists with a harness case for a normal exit, an early exit and `release()`; `agent-trail\architecture\codebase-and-conventions.md` names it as the form for a function-local `AllocMem` buffer with several exits; and `ListIconTask` holds `entries` in a `std::unique_ptr` with the list-icon harness passing plain and with `-Sanitize`.
-
 ## Follow-ups from the clang-tidy report
 
 Small, independent of the items above, and unowned until scheduled:
@@ -228,7 +187,8 @@ Small, independent of the items above, and unowned until scheduled:
 - **Item 11, number parsing (deferred):** 15 `scanf`-family and 17 `wcsto*`/`_wtoi`/`StrToIntEx` calls follow four different contracts, but `std::from_chars` has no `wchar_t` overload and INI and command-line parsing are compatibility surfaces. Characterize it with the migration plan's configuration and INI open points, not as its own batch.
 - **Item 12, settings table (rejected):** an audit found no drift between `LoadSettings()` and `_SaveSettings()` in the `[Settings]` section, and the load and save orders differ for 82 of the 107 common settings, so a single table would need two orders or would change the written key order. `Test-SettingsDrift.ps1` guards against drift instead. Not examined: `MultiEdgeLines` and `ToolbarButtons` are read with `IniSectionGetStringNoQuotes` and written with `IniSectionSetString`.
 - **Item 13, formatting (rejected):** `std::format` pulls formatting and locale code into the statically linked executable, and localized format strings from resources would need `std::vformat`, which throws on a bad format string. An array-reference overload that drops the `COUNTOF` argument would add a second calling style for cosmetics. The 247 `StringCchPrintf*` calls stay.
-- **Narrowed out of accepted items:** a sweep of the 59 buffer sites (item 1), `std::shared_ptr`, `std::jthread` and `std::stop_token` for the workers (item 2), flag enumerations as `enum class` (item 3), a sweep of the 156 `UNREFERENCED_PARAMETER` lines (item 8), `std::optional` or `std::expected` returns for pure producers (item 9), `std::span` in existing signatures (item 10), and from item 18 a sweep of the 29 multi-exit `AllocMem` buffers, a file-handle wrapper as its own batch, `std::unique_ptr` for the temporary `MRULIST` and for `DLDATA`, and `std::shared_ptr` anywhere.
+- **Narrowed out of accepted items:** a sweep of the 59 buffer sites (item 1), `std::shared_ptr`, `std::jthread` and `std::stop_token` for the workers (item 2), flag enumerations as `enum class` (item 3), a sweep of the 156 `UNREFERENCED_PARAMETER` lines (item 8), `std::optional` or `std::expected` returns for pure producers (item 9), and `std::span` in existing signatures (item 10).
+- **Smart pointers (inventoried after the triage, done where accepted):** the coding conventions hold the rule for function-local heap buffers and the `HeapMemPtr` alias, and the [done log](cpp-migration-done.md) the converted functions. Rejected: a `std::unique_ptr` wrapper for file handles (`EditLoadFile` closes its handle at 6 sites, but has no harness and must close before its decoding stages), for the temporary `MRULIST` in `MRU_MergeSave` and for `DLDATA` (two release sites and one); a COM smart pointer (61 of 63 interface variables have a single `Release()`); RAII for GDI objects (dialog-lifetime handles released in several messages, and `EditPrint`'s order against the device context); and `std::shared_ptr` anywhere (`FileWatchRun` and `ListIconTask` cross a `void*` boundary at `_beginthreadex` and `SetWindowSubclass`, and their manual counts are harness-tested).
 - **Never proposed, with reasons:** `std::chrono` (nine tick-count sites that feed Win32 timers or file names), `std::source_location` in `DiagLog` (embeds names in the Release executable), wrappers for the 727 `reinterpret_cast`s (the Win32 API requires the conversions), `std::size` for the 1385 `COUNTOF`s (`ARRAYSIZE` already rejects a pointer in C++), and a ranges sweep.
 - **Stays with the migration plan:** `std::wstring_view` text parameters, remaining legacy string code, wide-string API consistency, the custom `StringCch` helpers and the allocation strategy. Its earlier decisions also stand: no modules, PathLib instead of `std::filesystem` paths, RAII only for function-local heap buffers with several exits, `/EHs`, RTTI, the `EDITLEXER` flexible array member, `SciCall.h`, and fatal out-of-memory handling.
 

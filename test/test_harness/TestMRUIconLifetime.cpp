@@ -57,10 +57,10 @@ static int failures;
 #define CHECK(expr) do { if (!(expr)) { std::printf("Failed at line %d: %s\n", __LINE__, #expr); ++failures; } } while (0)
 
 static ListIconTask* NewTask(void* first, void* second) {
-    auto* task = static_cast<ListIconTask*>(GlobalAlloc(GPTR, sizeof(ListIconTask)));
+    auto* task = new (std::nothrow) ListIconTask{};
     if (!task) { return nullptr; }
-    task->entries = static_cast<ListIconEntry*>(GlobalAlloc(GPTR, 2 * sizeof(ListIconEntry)));
-    if (!task->entries) { GlobalFree(task); return nullptr; }
+    task->entries.reset(new (std::nothrow) ListIconEntry[2]{});
+    if (!task->entries) { delete task; return nullptr; }
     task->count = 2;
     task->refs = 2;
     task->lookup = FileMRULookupIcon;

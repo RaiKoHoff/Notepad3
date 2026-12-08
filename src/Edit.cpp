@@ -388,46 +388,41 @@ bool EditConvertText(HWND hwnd, cpi_enc_t encSource, cpi_enc_t encDest)
 
     // get text as wide char
     ptrdiff_t cbwText = MultiByteToWideCharEx(Encoding_SciCP, 0, pDoc, -1, nullptr, 0);
-    auto*    pwchText = static_cast<WCHAR*>(AllocMem(cbwText * sizeof(WCHAR), HEAP_ZERO_MEMORY));
+    HeapMemPtr<WCHAR[]> pwchText(static_cast<WCHAR*>(AllocMem(cbwText * sizeof(WCHAR), HEAP_ZERO_MEMORY)));
     if (pwchText) {
-        MultiByteToWideCharEx(Encoding_SciCP, 0, pDoc, -1, pwchText, cbwText);
+        MultiByteToWideCharEx(Encoding_SciCP, 0, pDoc, -1, pwchText.get(), cbwText);
         // convert wide char to destination multibyte
         UINT const cpDst = Encoding_GetCodePage(encDest);
-        ptrdiff_t cbText = WideCharToMultiByteEx(cpDst, 0, pwchText, -1, nullptr, 0, nullptr, nullptr);
-        char*    pchText = static_cast<char*>(AllocMem(cbText * sizeof(char), HEAP_ZERO_MEMORY));
+        ptrdiff_t cbText = WideCharToMultiByteEx(cpDst, 0, pwchText.get(), -1, nullptr, 0, nullptr, nullptr);
+        HeapMemPtr<char[]> pchText(static_cast<char*>(AllocMem(cbText * sizeof(char), HEAP_ZERO_MEMORY)));
         if (pchText) {
-            WideCharToMultiByteEx(cpDst, 0, pwchText, -1, pchText, cbText, nullptr, nullptr);
+            WideCharToMultiByteEx(cpDst, 0, pwchText.get(), -1, pchText.get(), cbText, nullptr, nullptr);
             // re-code to wide char
-            cbwText = MultiByteToWideCharEx(cpDst, 0, pchText, -1, nullptr, 0);
-            pwchText = static_cast<WCHAR*>(ReAllocGrowMem(pwchText, cbwText * sizeof(WCHAR), HEAP_ZERO_MEMORY));
-            if (pwchText) {
-                MultiByteToWideCharEx(cpDst, 0, pchText, -1, pwchText, cbwText);
+            cbwText = MultiByteToWideCharEx(cpDst, 0, pchText.get(), -1, nullptr, 0);
+            // a failed reallocation leaves the block with its owner
+            auto* const pwchGrown = static_cast<WCHAR*>(ReAllocGrowMem(pwchText.get(), cbwText * sizeof(WCHAR), HEAP_ZERO_MEMORY));
+            if (pwchGrown) {
+                (void)pwchText.release();
+                pwchText.reset(pwchGrown);
+                MultiByteToWideCharEx(cpDst, 0, pchText.get(), -1, pwchText.get(), cbwText);
                 // convert to Scintilla format
-                cbText = WideCharToMultiByteEx(Encoding_SciCP, 0, pwchText, -1, nullptr, 0, nullptr, nullptr);
-                pchText = static_cast<char*>(ReAllocGrowMem(pchText, cbText * sizeof(char), HEAP_ZERO_MEMORY));
-                if (pchText) {
-                    WideCharToMultiByteEx(Encoding_SciCP, 0, pwchText, -1, pchText, cbText, nullptr, nullptr);
-                    FreeMem(pwchText);
+                cbText = WideCharToMultiByteEx(Encoding_SciCP, 0, pwchText.get(), -1, nullptr, 0, nullptr, nullptr);
+                auto* const pchGrown = static_cast<char*>(ReAllocGrowMem(pchText.get(), cbText * sizeof(char), HEAP_ZERO_MEMORY));
+                if (pchGrown) {
+                    (void)pchText.release();
+                    pchText.reset(pchGrown);
+                    WideCharToMultiByteEx(Encoding_SciCP, 0, pwchText.get(), -1, pchText.get(), cbText, nullptr, nullptr);
+                    pwchText.reset();
                     DocLn const  vis1stLine = SciCall_GetFirstVisibleLine();
                     DocPos const curPos = SciCall_GetCurrentPos();
-                    EditSetNewText(hwnd, pchText, (cbText - 1), true, false);
+                    EditSetNewText(hwnd, pchText.get(), (cbText - 1), true, false);
                     Encoding_Current(encDest);
                     Style_ResetCurrentLexer(hwnd);
                     SciCall_GotoPos(curPos);
                     SciCall_SetFirstVisibleLine(vis1stLine);
-                    FreeMem(pchText);
                     ok = true;
                 }
-                else {
-                    FreeMem(pwchText);
-                }
             }
-            else {
-                FreeMem(pchText);
-            }
-        }
-        else {
-            FreeMem(pwchText);
         }
     }
     RestoreNotifyEvents();
@@ -736,19 +731,15 @@ bool EditAppendToClipboard(HWND hwnd, const char* pszText, size_t cchText)
 {
     bool            res = false;
     ptrdiff_t const cchTextW = MultiByteToWideChar(Encoding_SciCP, 0, pszText, static_cast<int>(cchText), nullptr, 0);
-    auto*          pszTextW = static_cast<WCHAR*>(AllocMem((cchTextW + 1) * sizeof(WCHAR), HEAP_ZERO_MEMORY));
-    if (pszTextW) {
-        MultiByteToWideChar(Encoding_SciCP, 0, pszText, static_cast<int>(cchText), pszTextW, static_cast<int>(cchTextW + 1));
-        pszTextW[cchTextW] = L'\0';
-    }
+    HeapMemPtr<WCHAR[]> const pszTextW(static_cast<WCHAR*>(AllocMem((cchTextW + 1) * sizeof(WCHAR), HEAP_ZERO_MEMORY)));
     if (!pszTextW) {
         return res;
     }
+    MultiByteToWideChar(Encoding_SciCP, 0, pszText, static_cast<int>(cchText), pszTextW.get(), static_cast<int>(cchTextW + 1));
+    pszTextW[cchTextW] = L'\0';
 
     HWND const hwndParent = GetParent(hwnd);
     if (!OpenClipboard(hwndParent)) {
-        FreeMem(pszTextW);
-        pszTextW = nullptr;
         return res;
     }
 
@@ -761,22 +752,19 @@ bool EditAppendToClipboard(HWND hwnd, const char* pszText, size_t cchText)
     size_t const cchNewText = cchTextW + StringCchLenW(pszOld, 0) + StringCchLenW(pszSep, 0);
 
     // Copy Clip & add line break
-    auto* const pszNewTextW = static_cast<WCHAR*>(AllocMem((cchNewText + 1) * sizeof(WCHAR), HEAP_ZERO_MEMORY));
+    HeapMemPtr<WCHAR[]> const pszNewTextW(static_cast<WCHAR*>(AllocMem((cchNewText + 1) * sizeof(WCHAR), HEAP_ZERO_MEMORY)));
     if (pszNewTextW) {
-        if (pszOld) { StringCchCopy(pszNewTextW, (cchNewText + 1), pszOld); }
-        StringCchCat(pszNewTextW, (cchNewText + 1), pszSep);
+        if (pszOld) { StringCchCopy(pszNewTextW.get(), (cchNewText + 1), pszOld); }
+        StringCchCat(pszNewTextW.get(), (cchNewText + 1), pszSep);
     }
     GlobalUnlock(hOld);
     CloseClipboard();
 
     // Add New
     if (pszNewTextW) {
-        if (pszTextW) { StringCchCat(pszNewTextW, (cchNewText + 1), pszTextW); }
-        res = SetClipboardText(hwndParent, pszNewTextW, cchNewText);
+        StringCchCat(pszNewTextW.get(), (cchNewText + 1), pszTextW.get());
+        res = SetClipboardText(hwndParent, pszNewTextW.get(), cchNewText);
     }
-
-    FreeMem(pszNewTextW);
-    FreeMem(pszTextW);
 
     return res;
 }
@@ -1065,27 +1053,25 @@ static bool ConvertToSciCPAndSetText(
     // (some IANA code pages — e.g. ISO-8859-10/CP 28600 — pass IsValidCodePage but
     // fail MultiByteToWideChar at runtime when the NLS file isn't installed).
     size_t const cbData = *pcbData;
-    auto const lpDataWide = static_cast<LPWSTR>(AllocMem(cbData * 2 + 16, HEAP_ZERO_MEMORY));
+    HeapMemPtr<WCHAR[]> lpDataWide(static_cast<LPWSTR>(AllocMem(cbData * 2 + 16, HEAP_ZERO_MEMORY)));
 
     ptrdiff_t const cbDataWide = MultiByteToWideCharEx(uCodePage, 0, *ppData, cbData,
-                                     lpDataWide, (SizeOfMem(lpDataWide) / sizeof(WCHAR)));
+                                     lpDataWide.get(), (SizeOfMem(lpDataWide.get()) / sizeof(WCHAR)));
     if (cbDataWide == 0) {
-        FreeMem(lpDataWide);
         return false;
     }
 
-    char* const newData = static_cast<char*>(AllocMem(cbDataWide * 3 + 16, HEAP_ZERO_MEMORY));
-    ptrdiff_t const newCb = WideCharToMultiByteEx(Encoding_SciCP, 0, lpDataWide, cbDataWide,
-                                                  newData, SizeOfMem(newData), nullptr, nullptr);
-    FreeMem(lpDataWide);
+    HeapMemPtr<char[]> newData(static_cast<char*>(AllocMem(cbDataWide * 3 + 16, HEAP_ZERO_MEMORY)));
+    ptrdiff_t const newCb = WideCharToMultiByteEx(Encoding_SciCP, 0, lpDataWide.get(), cbDataWide,
+                                                  newData.get(), SizeOfMem(newData.get()), nullptr, nullptr);
+    lpDataWide.reset();
 
     if (newCb == 0) {
-        FreeMem(newData);
         return false;
     }
 
     FreeMem(*ppData);
-    *ppData = newData;
+    *ppData = newData.release();
     *pcbData = static_cast<size_t>(newCb);
 
     EditSetNewText(hwnd, *ppData, *pcbData, bClearUndoHistory, bReloadFile);
@@ -1310,7 +1296,7 @@ bool EditLoadFile(
         const unsigned char* const pSrc = reinterpret_cast<const unsigned char*>(lpData) + (encDetection.bHasBOM ? 4 : 0);
         size_t const cntUnits = (cbData - (encDetection.bHasBOM ? 4 : 0)) / 4;
 
-        auto const lpwStr = static_cast<LPWSTR>(AllocMem((cntUnits * 2 + 1) * sizeof(WCHAR), HEAP_ZERO_MEMORY));
+        HeapMemPtr<WCHAR[]> lpwStr(static_cast<LPWSTR>(AllocMem((cntUnits * 2 + 1) * sizeof(WCHAR), HEAP_ZERO_MEMORY)));
         if (!lpwStr) {
             Globals.dwLastError = ERROR_NOT_ENOUGH_MEMORY;
             FreeMem(lpData);
@@ -1337,19 +1323,17 @@ bool EditLoadFile(
             status->bUTF8WithNul = status->bUTF8WithNul || (cp == 0);
         }
 
-        char* const lpDataUTF8 = static_cast<char*>(AllocMem((cchWide * 3) + 2, HEAP_ZERO_MEMORY));
+        HeapMemPtr<char[]> lpDataUTF8(static_cast<char*>(AllocMem((cchWide * 3) + 2, HEAP_ZERO_MEMORY)));
         if (!lpDataUTF8) {
             Globals.dwLastError = ERROR_NOT_ENOUGH_MEMORY;
-            FreeMem(lpwStr);
             FreeMem(lpData);
             bReadSuccess = false;
             goto observe;
         }
-        ptrdiff_t const convCnt = WideCharToMultiByteEx(Encoding_SciCP, 0, lpwStr, static_cast<ptrdiff_t>(cchWide), lpDataUTF8, SizeOfMem(lpDataUTF8), nullptr, nullptr);
-        FreeMem(lpwStr);
+        ptrdiff_t const convCnt = WideCharToMultiByteEx(Encoding_SciCP, 0, lpwStr.get(), static_cast<ptrdiff_t>(cchWide), lpDataUTF8.get(), SizeOfMem(lpDataUTF8.get()), nullptr, nullptr);
+        lpwStr.reset();
         if (cchWide && !convCnt) {
             Globals.dwLastError = ERROR_NO_UNICODE_TRANSLATION;
-            FreeMem(lpDataUTF8);
             FreeMem(lpData);
             bReadSuccess = false;
             goto observe;
@@ -1357,10 +1341,10 @@ bool EditLoadFile(
 
         status->iEncoding = encDetection.bHasBOM ? CPI_UTF8SIGN : CPI_UTF8;
         status->bMaybeBinary = status->bMaybeBinary || status->bUTF8WithNul;
-        FileVars_GetFromData(lpDataUTF8, convCnt, &Globals.fvCurFile);
-        EditSetNewText(hwnd, lpDataUTF8, convCnt, bClearUndoHistory, bReloadFile);
-        EditDetectEOLMode(lpDataUTF8, convCnt, status);
-        FreeMem(lpDataUTF8);
+        FileVars_GetFromData(lpDataUTF8.get(), convCnt, &Globals.fvCurFile);
+        EditSetNewText(hwnd, lpDataUTF8.get(), convCnt, bClearUndoHistory, bReloadFile);
+        EditDetectEOLMode(lpDataUTF8.get(), convCnt, status);
+        lpDataUTF8.reset();
         FreeMem(lpData);
         if (Flags.bDevDebugMode) {
             SetAdditionalTitleInfo(Encoding_GetTitleInfo());
@@ -1779,44 +1763,42 @@ bool EditSaveFile(
             UINT const uCodePage = Encoding_GetCodePage(status->iEncoding);
             bool const isUTF_7_or_8 = ((uCodePage == CPI_UTF7) || (uCodePage == CPI_UTF8));
 
-            auto const lpDataWide = static_cast<LPWSTR>(AllocMem((cbData+1) * 2, HEAP_ZERO_MEMORY));
+            HeapMemPtr<WCHAR[]> lpDataWide(static_cast<LPWSTR>(AllocMem((cbData+1) * 2, HEAP_ZERO_MEMORY)));
             if (lpDataWide) {
                 auto const cbDataWide = static_cast<size_t>(MultiByteToWideCharEx(Encoding_SciCP, 0, pchDoc, cbData,
-                                          lpDataWide, (SizeOfMem(lpDataWide) / sizeof(WCHAR))));
+                                          lpDataWide.get(), (SizeOfMem(lpDataWide.get()) / sizeof(WCHAR))));
 
                 // dry conversion run
                 DWORD const dwFlags = Encoding_GetWCMBFlagsByCodePage(uCodePage);
-                auto const cbSizeNeeded = static_cast<size_t>(WideCharToMultiByteEx(uCodePage, dwFlags, lpDataWide, cbDataWide, nullptr, 0, nullptr, nullptr));
+                auto const cbSizeNeeded = static_cast<size_t>(WideCharToMultiByteEx(uCodePage, dwFlags, lpDataWide.get(), cbDataWide, nullptr, 0, nullptr, nullptr));
                 size_t const cbDataNew = max_s(cbSizeNeeded, cbDataWide);
 
-                char* const lpData = static_cast<char*>(AllocMem(cbDataNew + 1, HEAP_ZERO_MEMORY));
+                HeapMemPtr<char[]> const lpData(static_cast<char*>(AllocMem(cbDataNew + 1, HEAP_ZERO_MEMORY)));
                 if (lpData) {
                     size_t cbDataConverted = 0ULL;
 
                     if (Encoding_IsMBCS(status->iEncoding)) {
-                        cbDataConverted = static_cast<size_t>(WideCharToMultiByteEx(uCodePage, dwFlags, lpDataWide, cbDataWide,
-                                          lpData, SizeOfMem(lpData), nullptr, nullptr));
+                        cbDataConverted = static_cast<size_t>(WideCharToMultiByteEx(uCodePage, dwFlags, lpDataWide.get(), cbDataWide,
+                                          lpData.get(), SizeOfMem(lpData.get()), nullptr, nullptr));
                     } else {
-                        cbDataConverted = static_cast<size_t>(WideCharToMultiByteEx(uCodePage, dwFlags, lpDataWide, cbDataWide,
-                                          lpData, SizeOfMem(lpData), nullptr, isUTF_7_or_8 ? nullptr : &bCancelDataLoss));
+                        cbDataConverted = static_cast<size_t>(WideCharToMultiByteEx(uCodePage, dwFlags, lpDataWide.get(), cbDataWide,
+                                          lpData.get(), SizeOfMem(lpData.get()), nullptr, isUTF_7_or_8 ? nullptr : &bCancelDataLoss));
                     }
 
-                    FreeMem(lpDataWide);
+                    lpDataWide.reset();
 
                     if (!bCancelDataLoss || IsYesOkay(InfoBoxLng(MB_OKCANCEL, Constants.SuppressKey.MsgConv3, IDS_MUI_ERR_UNICODE2))) {
                         SetEndOfFile(hFile);
                         if (cbDataConverted != 0) {
-                            bWriteSuccess = EncryptAndWriteFile(hwnd, hFile, reinterpret_cast<BYTE *>(lpData), cbDataConverted, &bytesWritten);
+                            bWriteSuccess = EncryptAndWriteFile(hwnd, hFile, reinterpret_cast<BYTE *>(lpData.get()), cbDataConverted, &bytesWritten);
                             Globals.dwLastError = GetLastError();
                         }
                     } else {
                         bWriteSuccess = false;
                         status->bCancelDataLoss = true;
                     }
-                    FreeMem(lpData);
                 } else {
                     Globals.dwLastError = GetLastError();
-                    FreeMem(lpDataWide);
                 }
             } else {
                 Globals.dwLastError = GetLastError();
@@ -2328,45 +2310,34 @@ void EditBase64Code(HWND hwnd, const bool bEncode, cpi_enc_t cpi) {
 
     size_t iSelLen = SciCall_GetSelText(nullptr);
     char*  pchText = SciCall_GetRangePointer(iSelStart, static_cast<DocPos>(iSelLen));
-    bool bAllocatedText = false;
+    HeapMemPtr<char[]> reinterpreted;
 
     if (bEncode && (codePage != Encoding_SciCP)) {
         int new_size = 0;
-        pchText = static_cast<char*>(EditReInterpretText(pchText, static_cast<int>(iSelLen), Enc_SciCPI, cpi, &new_size));
-        bAllocatedText = true;
+        reinterpreted.reset(static_cast<char*>(EditReInterpretText(pchText, static_cast<int>(iSelLen), Enc_SciCPI, cpi, &new_size)));
+        pchText = reinterpreted.get();
         iSelLen = static_cast<size_t>(new_size);
     }
     if (iSelLen == 0) {
-        if (bAllocatedText) {
-            FreeMem(pchText);
-            pchText = nullptr;
-        }
         return;
     }
 
     size_t base64Size = 0;
-    char*  pBase64CodedTxt = reinterpret_cast<char*>(bEncode ? Encoding_Base64Encode(reinterpret_cast<unsigned char*>(pchText), iSelLen, &base64Size) : 
-                                               Encoding_Base64Decode(reinterpret_cast<unsigned char*>(pchText), iSelLen, &base64Size));
-
-    if (bAllocatedText) {
-        FreeMem(pchText);
-        pchText = nullptr;
-    }
+    HeapMemPtr<char[]> pBase64CodedTxt(reinterpret_cast<char*>(bEncode ? Encoding_Base64Encode(reinterpret_cast<unsigned char*>(pchText), iSelLen, &base64Size) :
+                                               Encoding_Base64Decode(reinterpret_cast<unsigned char*>(pchText), iSelLen, &base64Size)));
+    reinterpreted.reset();
 
     if (bDecode && (codePage != Encoding_SciCP)) {
         // don't care if input is really a valid Base64 encoded byte-stream
         int new_size = 0;
-        char * const pReInterpret = static_cast<char *>(EditReInterpretText(pBase64CodedTxt, static_cast<int>(base64Size), cpi, Enc_SciCPI, &new_size));
-        FreeMem(pBase64CodedTxt);
-        pBase64CodedTxt = pReInterpret;
+        pBase64CodedTxt.reset(static_cast<char *>(EditReInterpretText(pBase64CodedTxt.get(), static_cast<int>(base64Size), cpi, Enc_SciCPI, &new_size)));
         base64Size = static_cast<size_t>(new_size);
     }
 
     UndoTransActionBegin();
 
     SciCall_TargetFromSelection();
-    DocPos const len = (base64Size ? Sci_ReplaceTargetTestChgHist(base64Size, pBase64CodedTxt) : Sci_ReplaceTargetTestChgHist(0, ""));
-    FreeMem(pBase64CodedTxt);
+    DocPos const len = (base64Size ? Sci_ReplaceTargetTestChgHist(base64Size, pBase64CodedTxt.get()) : Sci_ReplaceTargetTestChgHist(0, ""));
 
     Sci_SetStreamSelection(iSelStart, iSelStart + len, bStraightSel);
 
@@ -5262,21 +5233,20 @@ void EditWrapToColumnEx(HWND hwnd, DocPosU nColumn)
 
     char* pszText = SciCall_GetRangePointer(iSelStart, iSelCount);
 
-    auto const pszTextW = static_cast<LPWSTR>(AllocMem((iSelCount+1)*sizeof(WCHAR), HEAP_ZERO_MEMORY));
+    HeapMemPtr<WCHAR[]> pszTextW(static_cast<LPWSTR>(AllocMem((iSelCount+1)*sizeof(WCHAR), HEAP_ZERO_MEMORY)));
     if (pszTextW == nullptr) {
         return;
     }
 
     auto const cchTextW = static_cast<DocPosU>(MultiByteToWideCharEx(Encoding_SciCP,0,pszText,iSelCount,
-                             pszTextW,(SizeOfMem(pszTextW)/sizeof(WCHAR))));
+                             pszTextW.get(),(SizeOfMem(pszTextW.get())/sizeof(WCHAR))));
 
     WCHAR wszEOL[3] = { L'\0' };
     int const cchEOL = Sci_GetCurrentEOL_W(wszEOL);
 
     DocPosU const convSize = (cchTextW * sizeof(WCHAR) * 3) + (cchEOL * (iSelCount/nColumn + 1)) + 1;
-    auto const pszConvW = static_cast<LPWSTR>(AllocMem(convSize, HEAP_ZERO_MEMORY));
+    HeapMemPtr<WCHAR[]> const pszConvW(static_cast<LPWSTR>(AllocMem(convSize, HEAP_ZERO_MEMORY)));
     if (pszConvW == nullptr) {
-        FreeMem(pszTextW);
         return;
     }
 
@@ -5358,13 +5328,13 @@ void EditWrapToColumnEx(HWND hwnd, DocPosU nColumn)
         }
 
     }
-    FreeMem(pszTextW);
+    pszTextW.reset();
 
     if (bModified) {
 
         pszText = static_cast<char*>(AllocMem(cchConvW * 3, HEAP_ZERO_MEMORY));
         if (pszText) {
-            DocPosU const cchConvM = WideCharToMultiByteEx(Encoding_SciCP, 0, pszConvW, cchConvW,
+            DocPosU const cchConvM = WideCharToMultiByteEx(Encoding_SciCP, 0, pszConvW.get(), cchConvW,
                                      pszText, SizeOfMem(pszText), nullptr, nullptr);
 
             if (iCurPos < iAnchorPos) {
@@ -5387,7 +5357,6 @@ void EditWrapToColumnEx(HWND hwnd, DocPosU nColumn)
             FreeMem(pszText);
         }
     }
-    FreeMem(pszConvW);
 }
 
 

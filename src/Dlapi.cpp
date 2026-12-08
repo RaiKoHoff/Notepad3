@@ -47,7 +47,7 @@ struct ListIconTask {
     bool noFadeHidden;
     ListIconLookup lookup;
     ListIconFree release;
-    ListIconEntry* entries;
+    std::unique_ptr<ListIconEntry[]> entries;
 };
 
 static constexpr UINT WM_LISTICONSREADY = WM_APP + 1;
@@ -67,7 +67,6 @@ static void ListIconTask_Release(ListIconTask* task)
                 task->release(task->entries[i].input);
             }
         }
-        delete[] task->entries;
         delete task;
     }
 }
@@ -115,8 +114,10 @@ ListIconTask* ListIconTask_Create(HWND list, bool noFadeHidden, ListIconLookup l
     if (count <= 0) { return nullptr; }
     auto* const task = new (std::nothrow) ListIconTask{};
     if (!task) { return nullptr; }
-    if (static_cast<size_t>(count) > SIZE_MAX / sizeof(ListIconEntry) ||
-        !(task->entries = new (std::nothrow) ListIconEntry[count]{})) {
+    if (static_cast<size_t>(count) <= SIZE_MAX / sizeof(ListIconEntry)) {
+        task->entries.reset(new (std::nothrow) ListIconEntry[count]{});
+    }
+    if (!task->entries) {
         delete task;
         return nullptr;
     }

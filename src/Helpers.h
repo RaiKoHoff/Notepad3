@@ -18,6 +18,7 @@
 #define _NP3_HELPERS_H_
 
 #include <exception>
+#include <memory>
 #include <string>
 
 #include "TypeDefs.h"
@@ -98,6 +99,13 @@ inline size_t SizeOfMem(LPCVOID lpMem)
 {
     return (lpMem ? HeapSize(Globals.hndlProcessHeap, 0, lpMem) : 0);
 }
+
+// Owns an AllocMem block that a function frees on several exits: HeapMemPtr<WCHAR[]> or HeapMemPtr<T>.
+struct FreeMemDeleter {
+    void operator()(void* lpMem) const noexcept { FreeMem(lpMem); }
+};
+template <typename T>
+using HeapMemPtr = std::unique_ptr<T, FreeMemDeleter>;
 
 // ============================================================================
 

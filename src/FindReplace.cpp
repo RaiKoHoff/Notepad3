@@ -181,27 +181,21 @@ LPEDITFINDREPLACE FindReplaceUseSelection()
     size_t const cchSelection = SciCall_GetSelText(nullptr);
 
     if (0 < cchSelection) {
-        char* const szSelection = static_cast<char*>(AllocMem((cchSelection + 1), HEAP_ZERO_MEMORY));
-        if (szSelection) {
-            SciCall_GetSelText(szSelection);
+        std::string selection(cchSelection, '\0');
+        SciCall_GetSelText(selection.data());
 
-            if (!SetFindPatternMB(szSelection)) {
-                FreeMem(szSelection);
-                return nullptr;
-            }
-            LPEDITFINDREPLACE const lpefr = FindReplacePrepare();
-            if (!lpefr) {
-                FreeMem(szSelection);
-                return nullptr;
-            }
-            LPCWSTR const text = GetFindPattern();
-            if (lpefr->chFindPattern != text) {
-                lpefr->chFindPattern.assign(text);
-            }
-
-            FreeMem(szSelection);
-            return lpefr;
+        if (!SetFindPatternMB(selection.c_str())) {
+            return nullptr;
         }
+        LPEDITFINDREPLACE const lpefr = FindReplacePrepare();
+        if (!lpefr) {
+            return nullptr;
+        }
+        LPCWSTR const text = GetFindPattern();
+        if (lpefr->chFindPattern != text) {
+            lpefr->chFindPattern.assign(text);
+        }
+        return lpefr;
     }
     return nullptr;
 }
@@ -1396,16 +1390,12 @@ static INT_PTR CALLBACK EditFindReplaceDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
             if (Globals.bFindReplCopySelOrClip) {
                 // reset first: setting the combo text below re-enters this handler (CBN_EDITCHANGE)
                 Globals.bFindReplCopySelOrClip = false;
-                char*        lpszSelection = nullptr;
+                std::string  selection;
                 DocPos const cchSelection = SciCall_GetSelText(nullptr);
                 // WM_SETTEXT ignores CB_LIMITTEXT: an oversized selection freezes the combo's edit control
                 if ((cchSelection > 0) && (cchSelection <= FNDRPL_BUFFER) && (LOWORD(wParam) != IDC_REPLACETEXT)) {
-                    lpszSelection = static_cast<char*>(AllocMem((cchSelection + 1), HEAP_ZERO_MEMORY));
-                    if (!lpszSelection) {
-                        DiagLog(L"Find/replace selection preparation failed\n");
-                        break;
-                    }
-                    SciCall_GetSelText(lpszSelection);
+                    selection.assign(static_cast<size_t>(cchSelection), '\0');
+                    SciCall_GetSelText(selection.data());
                 } else { // no (usable) selection
                     // nothing is selected in the editor:
                     // if first time you bring up find/replace dialog,
@@ -1422,19 +1412,16 @@ static INT_PTR CALLBACK EditFindReplaceDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
                             DiagLog(L"Find/replace dialog text preparation failed\n");
                             break;
                         }
-                        lpszSelection = static_cast<char*>(AllocMem(size * sizeof(CHAR), HEAP_ZERO_MEMORY));
-                        if (!lpszSelection || WideCharToMultiByte(Encoding_SciCP, 0, wchFind, -1, lpszSelection, size, nullptr, nullptr) != size) {
-                            FreeMem(lpszSelection);
+                        // size counts the terminator, which the string holds itself
+                        selection.assign(static_cast<size_t>(size) - 1, '\0');
+                        if (WideCharToMultiByte(Encoding_SciCP, 0, wchFind, -1, selection.data(), size, nullptr, nullptr) != size) {
                             DiagLog(L"Find/replace dialog text preparation failed\n");
                             break;
                         }
                     }
                 }
-                if (lpszSelection) {
-                    bool const textSet = _SetFindComboTextMB(hwnd, lpszSelection);
-                    FreeMem(lpszSelection);
-                    lpszSelection = nullptr;
-                    if (!textSet) {
+                if (!selection.empty()) {
+                    if (!_SetFindComboTextMB(hwnd, selection.c_str())) {
                         break;
                     }
                     bFndPatternChanged = true;
@@ -2333,7 +2320,8 @@ bool EditReplace(HWND hwnd, LPEDITFINDREPLACE lpefr)
         return false;
     }
 
-    char* const pszReplace = _GetReplaceString(hwnd, lpefr, &iReplaceMsg);
+    HeapMemPtr<char[]> const replaceText(_GetReplaceString(hwnd, lpefr, &iReplaceMsg));
+    char* const pszReplace = replaceText.get();
     if (!pszReplace) {
         return false; // recoding of clipboard canceled
     }
@@ -2346,7 +2334,6 @@ bool EditReplace(HWND hwnd, LPEDITFINDREPLACE lpefr)
     if (SciCall_IsSelectionEmpty()) {
         if ((iPos < 0LL) || (_start != start) || (_start != end)) {
             // empty-replace was not intended
-            FreeMem(pszReplace);
             if (iPos < 0LL) {
                 return EditFindNext(hwnd, lpefr, false, false, false);
             }
@@ -2356,7 +2343,6 @@ bool EditReplace(HWND hwnd, LPEDITFINDREPLACE lpefr)
     }
     // Only replace a selection when the search matched it.
     else if ((iPos < 0LL) || (selBeg != start) || (selEnd != end)) {
-        FreeMem(pszReplace);
         SciCall_SetCurrentPos(selBeg);
         return EditFindNext(hwnd, lpefr, false, false, false);
     }
@@ -2377,8 +2363,6 @@ bool EditReplace(HWND hwnd, LPEDITFINDREPLACE lpefr)
     Globals.iReplacedOccurrences = 1;
 
     EndUndoTransAction();
-
-    FreeMem(pszReplace);
 
     return EditFindNext(hwnd, lpefr, false, false, false);
 }
@@ -2409,7 +2393,8 @@ static DocPosU EditReplaceAllInRange(HWND hwnd, LPEDITFINDREPLACE lpefr, DocPos 
 
     // SCI_REPLACETARGET or SCI_REPLACETARGETRE
     int iReplaceMsg = SCI_REPLACETARGET;
-    char* const pszReplace = _GetReplaceString(hwnd, lpefr, &iReplaceMsg);
+    HeapMemPtr<char[]> replaceText(_GetReplaceString(hwnd, lpefr, &iReplaceMsg));
+    char* const pszReplace = replaceText.get();
     if (!pszReplace) {
         return 0; // recoding of clipboard canceled
     }
@@ -2422,7 +2407,7 @@ static DocPosU EditReplaceAllInRange(HWND hwnd, LPEDITFINDREPLACE lpefr, DocPos 
     DocPos iPos = _FindInTarget(wchFind, sFlags, &start, &end, false, FRMOD_NORM);
 
     if (bIsRegExpr && Sci_ConsumeRegexWarnStatus()) {
-        FreeMem(pszReplace);
+        replaceText.reset();
         InfoBoxLng(MB_ICONWARNING, Constants.SuppressKey.MsgInvalidRegex, IDS_MUI_REGEX_INVALID);
         return 0;
     }
@@ -2455,8 +2440,6 @@ static DocPosU EditReplaceAllInRange(HWND hwnd, LPEDITFINDREPLACE lpefr, DocPos 
     }
 
     EndUndoTransAction();
-
-    FreeMem(pszReplace);
 
     *enlargement = (iEndPos - iOrigEndPos);
     SciCall_SetTargetRange(_saveTargetBeg_, _saveTargetEnd_ + *enlargement); //restore

@@ -237,6 +237,49 @@ static void CheckExtraction(const char* input, DocPos length, DocPos start, DocP
     CHECK(wcscmp(token, expected) == 0);
 }
 
+// AddressSanitizer serves HeapAlloc itself, so HeapWalk sees no block; it reports a double free on its own.
+#ifdef __SANITIZE_ADDRESS__
+static constexpr int walkedBlock = 0;
+#else
+static constexpr int walkedBlock = 1;
+#endif
+
+static int LiveHeapBlocks(HANDLE heap)
+{
+    int count = 0;
+    PROCESS_HEAP_ENTRY entry = {};
+    while (HeapWalk(heap, &entry)) {
+        if (entry.wFlags & PROCESS_HEAP_ENTRY_BUSY) { ++count; }
+    }
+    return count;
+}
+
+static bool UseHeapMemPtr(bool leaveEarly)
+{
+    HeapMemPtr<char[]> const buffer(static_cast<char*>(AllocMem(16, HEAP_ZERO_MEMORY)));
+    if (!buffer || leaveEarly) { return false; }
+    buffer[0] = 'x';
+    return true;
+}
+
+static void TestHeapMemPtr(void)
+{
+    HANDLE const processHeap = Globals.hndlProcessHeap;
+    HANDLE const heap = HeapCreate(0, 0, 0);
+    CHECK(heap != NULL);
+    if (!heap) { return; }
+    Globals.hndlProcessHeap = heap;
+    int const before = LiveHeapBlocks(heap);
+    CHECK(UseHeapMemPtr(false) && LiveHeapBlocks(heap) == before);
+    CHECK(!UseHeapMemPtr(true) && LiveHeapBlocks(heap) == before);
+    HeapMemPtr<char[]> buffer(static_cast<char*>(AllocMem(16, HEAP_ZERO_MEMORY)));
+    char* const released = buffer.release();
+    CHECK(released && !buffer && LiveHeapBlocks(heap) == before + walkedBlock);
+    CHECK(FreeMem(released) && LiveHeapBlocks(heap) == before);
+    Globals.hndlProcessHeap = processHeap;
+    HeapDestroy(heap);
+}
+
 int main(void)
 {
     int argc = 0;
@@ -246,6 +289,7 @@ int main(void)
     }
     LocalFree(argv);
     Globals.hndlProcessHeap = GetProcessHeap();
+    TestHeapMemPtr();
     CheckExtraction("  '<some path.txt>'  \nignored", 29, 0, 29, 0, L"some path.txt");
     CheckExtraction("abc\tdef", 7, 0, 7, 0, L"abc");
     CheckExtraction("a\0b", 3, 0, 3, 0, L"a");
