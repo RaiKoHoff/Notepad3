@@ -643,19 +643,17 @@ inline int wcscmp_s(const wchar_t* s1, const wchar_t* s2)
     return (s1 && s2) ? wcscmp(s1, s2) : ((s1 ? 1 : (s2 ? -1 : 0)));
 }
 
-inline int wcscoll_s(const wchar_t* s1, const wchar_t* s2)
+// Order shown to the user, in the locale of the selected Notepad3 language; NULL sorts first. dwCmpFlags are
+// CompareStringEx flags: SORT_STRINGSORT gives the C runtime's wcscoll order, NORM_IGNORECASE alone StrCmpIW's,
+// SORT_DIGITSASNUMBERS | NORM_IGNORECASE StrCmpLogicalW's.
+inline int StrCompareLinguistic(LPCWSTR s1, LPCWSTR s2, DWORD dwCmpFlags)
 {
-    return (s1 && s2) ? wcscoll(s1, s2) : ((s1 ? 1 : (s2 ? -1 : 0)));
-}
-
-inline int wcsicmp_s(const wchar_t* s1, const wchar_t* s2)
-{
-    return (s1 && s2) ? _wcsicmp(s1, s2) : ((s1 ? 1 : (s2 ? -1 : 0)));
-}
-
-inline int wcsicoll_s(const wchar_t* s1, const wchar_t* s2)
-{
-    return (s1 && s2) ? _wcsicoll(s1, s2) : ((s1 ? 1 : (s2 ? -1 : 0)));
+    if (!s1 || !s2) {
+        return s1 ? 1 : (s2 ? -1 : 0);
+    }
+    int const result = CompareStringEx(Globals.CurrentLngLocaleName, dwCmpFlags, s1, -1, s2, -1, nullptr, nullptr, 0);
+    // fails for every call alike (an unknown locale name), so the ordinal fallback keeps a consistent order
+    return (result != 0) ? (result - CSTR_EQUAL) : wcscmp(s1, s2);
 }
 
 // Ordinal and case-insensitive with Unicode case folding, like file names; for identifiers, not display text.

@@ -5492,17 +5492,15 @@ using FNSTRLOGCMP = int (*)(const wchar_t*, const wchar_t*);
 
 int CmpStd(const SORTLINE* s1, const SORTLINE* s2)
 {
-    //~StrCmp()
-    int const cmp =      wcscoll_s(s1->pwszSortEntry, s2->pwszSortEntry);
-    return (cmp) ? cmp : wcscoll_s(s1->pwszLine, s2->pwszLine);
+    int const cmp =      StrCompareLinguistic(s1->pwszSortEntry, s2->pwszSortEntry, SORT_STRINGSORT);
+    return (cmp) ? cmp : StrCompareLinguistic(s1->pwszLine, s2->pwszLine, SORT_STRINGSORT);
 }
 
 
 int CmpStdI(const SORTLINE* s1, const SORTLINE* s2)
 {
-    //~StrCmpI()
-    int const cmp =      wcsicoll_s(s1->pwszSortEntry, s2->pwszSortEntry);
-    return (cmp) ? cmp : wcsicoll_s(s1->pwszLine, s2->pwszLine);
+    int const cmp =      StrCompareLinguistic(s1->pwszSortEntry, s2->pwszSortEntry, SORT_STRINGSORT | NORM_IGNORECASE);
+    return (cmp) ? cmp : StrCompareLinguistic(s1->pwszLine, s2->pwszLine, SORT_STRINGSORT | NORM_IGNORECASE);
 }
 
 // ----------------------------------------------------------------------------
@@ -5518,17 +5516,17 @@ static int _wcscmp_s(const wchar_t* s1, const wchar_t* s2)
 {
     return wcscmp_s(s1, s2);
 }
-static int _wcscoll_s(const wchar_t* s1, const wchar_t* s2)
+static int _CmpLinguistic(const wchar_t* s1, const wchar_t* s2)
 {
-    return wcscoll_s(s1, s2);
+    return StrCompareLinguistic(s1, s2, SORT_STRINGSORT);
 }
-static int _wcsicmp_s(const wchar_t* s1, const wchar_t* s2)
+static int _CmpOrdinalI(const wchar_t* s1, const wchar_t* s2)
 {
-    return wcsicmp_s(s1, s2);
+    return (s1 && s2) ? (CompareStringOrdinal(s1, -1, s2, -1, TRUE) - CSTR_EQUAL) : (s1 ? 1 : (s2 ? -1 : 0));
 }
-static int _wcsicoll_s(const wchar_t* s1, const wchar_t* s2)
+static int _CmpLinguisticI(const wchar_t* s1, const wchar_t* s2)
 {
-    return wcsicoll_s(s1, s2);
+    return StrCompareLinguistic(s1, s2, SORT_STRINGSORT | NORM_IGNORECASE);
 }
 
 // ----------------------------------------------------------------------------
@@ -5539,9 +5537,9 @@ int CmpStdLogical(const SORTLINE* line1, const SORTLINE* line2)
     bool const hasLine1 = line1 && StrIsNotEmpty(line1->pwszLine);
     bool const hasLine2 = line2 && StrIsNotEmpty(line2->pwszLine);
     if (hasLine1 && hasLine2) {
-        int cmp = StrCmpLogicalW(line1->pwszSortEntry, line2->pwszSortEntry);
+        int cmp = StrCompareLinguistic(line1->pwszSortEntry, line2->pwszSortEntry, SORT_DIGITSASNUMBERS | NORM_IGNORECASE);
         if (cmp == 0) {
-            cmp = StrCmpLogicalW(line1->pwszLine, line2->pwszLine);
+            cmp = StrCompareLinguistic(line1->pwszLine, line2->pwszLine, SORT_DIGITSASNUMBERS | NORM_IGNORECASE);
         }
         return (cmp) ? cmp : CmpStd(line1, line2);
     }
@@ -5703,8 +5701,8 @@ void EditSortLines(HWND hwnd, int iSortFlags)
     char* const pmszResOffset = pmszResult;
     char* const pmszBuf = static_cast<char*>(AllocMem(static_cast<size_t>(ichlMax) + 1LL, HEAP_ZERO_MEMORY));
 
-    FNSTRCMP const pFctStrCmp = (iSortFlags & SORT_NOCASE) ? ((iSortFlags & SORT_LEXICOGRAPH) ? _wcsicmp_s : _wcsicoll_s) :
-                                ((iSortFlags & SORT_LEXICOGRAPH) ? _wcscmp_s  : _wcscoll_s);
+    FNSTRCMP const pFctStrCmp = (iSortFlags & SORT_NOCASE) ? ((iSortFlags & SORT_LEXICOGRAPH) ? _CmpOrdinalI : _CmpLinguisticI) :
+                                ((iSortFlags & SORT_LEXICOGRAPH) ? _wcscmp_s  : _CmpLinguistic);
 
     // append at a write position: StringCchCat would re-scan the growing result for every line
     char*  pResEnd = pmszResult;

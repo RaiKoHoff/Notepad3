@@ -13,11 +13,13 @@
 static __forceinline DocLn max_ln(DocLn x, DocLn y) { return x < y ? y : x; }
 static __forceinline bool StrIsEmptyW(LPCWSTR s) { return !s || *s == L'\0'; }
 #define StrIsNotEmpty(s) (!StrIsEmptyW(s))
-static __forceinline int wcscoll_s(const wchar_t* a, const wchar_t* b) {
-    return (a && b) ? wcscoll(a, b) : (a ? 1 : (b ? -1 : 0));
-}
-static __forceinline int wcsicoll_s(const wchar_t* a, const wchar_t* b) {
-    return (a && b) ? _wcsicoll(a, b) : (a ? 1 : (b ? -1 : 0));
+// src\Helpers.h's comparison with a fixed locale in place of the selected Notepad3 language
+static __forceinline int StrCompareLinguistic(const wchar_t* a, const wchar_t* b, DWORD flags) {
+    if (!a || !b) {
+        return a ? 1 : (b ? -1 : 0);
+    }
+    int const result = CompareStringEx(L"en-US", flags, a, -1, b, -1, nullptr, nullptr, 0);
+    return (result != 0) ? (result - CSTR_EQUAL) : wcscmp(a, b);
 }
 static __forceinline int wcscmp_s(const wchar_t* a, const wchar_t* b) {
     return (a && b) ? wcscmp(a, b) : (a ? 1 : (b ? -1 : 0));

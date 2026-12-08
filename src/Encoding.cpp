@@ -357,7 +357,7 @@ using PENCODINGENTRY = ENCODINGENTRY*;
 // for std::stable_sort: equal display names keep table order
 static bool CmpEncoding(const ENCODINGENTRY& e1, const ENCODINGENTRY& e2)
 {
-    return wcscmp_s(e1.wch, e2.wch) < 0;
+    return StrCompareLinguistic(e1.wch, e2.wch, NORM_IGNORECASE) < 0;
 }
 // ============================================================================
 

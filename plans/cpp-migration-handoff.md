@@ -33,7 +33,7 @@ The continuation plan's [Order](cpp-migration-continuation.md#order) decides; it
 1. **Step 1, safety nets (left):**
    - **Item 10, conversion range check:** deferred by the user until they review its detailed plan in the continuation plan (four open decisions: oversized input, output clamp, callers on 0, the disabled chunking code). Do not implement before the user has answered them.
    - The rest of step 1 is done: the clang-tidy follow-ups, and item 5, which was dropped.
-2. **Step 2, independent foundations:** item 17's linguistic part (its ordinal part is done; the locale change needs approval), item 7 (`std::min`/`max`/`clamp`; trap: `std::clamp` is undefined for inverted bounds), item 3 (enumerations; INI values are a file format), item 6 groups 1 and 2, item 1 (Win32 buffer helpers, before "Inspect remaining legacy string code" adds sites).
+2. **Step 2, independent foundations:** item 17's conventions text (the code is done; adding it to `agent-trail\architecture\codebase-and-conventions.md` needs the user's approval like any trail edit), item 7 (`std::min`/`max`/`clamp`; trap: `std::clamp` is undefined for inverted bounds), item 3 (enumerations; INI values are a file format), item 6 groups 1 and 2, item 1 (Win32 buffer helpers, before "Inspect remaining legacy string code" adds sites).
 3. **Steps 3 to 5** wait for migration-plan tracks; when steps 1 and 2 are done and the track is not scheduled, ask whether to run the waiting item first or drop it.
 4. **Migration-plan open points** worth offering beside the items: `EditSortLines` does not check its line buffer, per-line and result allocations ("Edit buffers"); the INI and MRU serialization points; find/replace reentry; multi-file relaunch failures.
 

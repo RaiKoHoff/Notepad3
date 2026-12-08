@@ -29,6 +29,13 @@ static bool GetLngString(int resID, LPWSTR name, int capacity)
     return resID == 1 && SUCCEEDED(StringCchCopyW(name, capacity, L"Alpha"));
 }
 
+// src\Helpers.h's comparison with a fixed locale in place of the selected Notepad3 language
+static int StrCompareLinguistic(LPCWSTR s1, LPCWSTR s2, DWORD dwCmpFlags)
+{
+    int const result = CompareStringEx(L"en-US", dwCmpFlags, s1, -1, s2, -1, nullptr, nullptr, 0);
+    return (result != 0) ? (result - CSTR_EQUAL) : wcscmp(s1, s2);
+}
+
 #include "LexerDialogSorting.inc"
 
 static int failures = 0;

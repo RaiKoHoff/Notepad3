@@ -128,6 +128,7 @@ static int TestLogicalSort(void)
 }
 
 static int Sign(int value) { return (value > 0) - (value < 0); }
+static int LogicalCmp(const wchar_t* a, const wchar_t* b) { return StrCompareLinguistic(a, b, SORT_DIGITSASNUMBERS | NORM_IGNORECASE); }
 
 // std::stable_sort needs a strict weak ordering; to stay in bounds it relies only on a deterministic, asymmetric comparator
 static int TestLogicalOrdering(void)
@@ -140,17 +141,17 @@ static int TestLogicalOrdering(void)
     int const count = (int)COUNTOF(corpus);
     int const asciiCount = count - 6;
     for (int i = 0; i < count; ++i) {
-        CHECK(StrCmpLogicalW(corpus[i], corpus[i]) == 0);
+        CHECK(LogicalCmp(corpus[i], corpus[i]) == 0);
         for (int j = 0; j < count; ++j) {
-            CHECK(Sign(StrCmpLogicalW(corpus[i], corpus[j])) == -Sign(StrCmpLogicalW(corpus[j], corpus[i])));
+            CHECK(Sign(LogicalCmp(corpus[i], corpus[j])) == -Sign(LogicalCmp(corpus[j], corpus[i])));
         }
     }
     for (int i = 0; i < asciiCount; ++i) {
         for (int j = 0; j < asciiCount; ++j) {
-            int const ij = StrCmpLogicalW(corpus[i], corpus[j]);
+            int const ij = LogicalCmp(corpus[i], corpus[j]);
             for (int k = 0; k < asciiCount; ++k) {
-                int const jk = StrCmpLogicalW(corpus[j], corpus[k]);
-                int const ik = StrCmpLogicalW(corpus[i], corpus[k]);
+                int const jk = LogicalCmp(corpus[j], corpus[k]);
+                int const ik = LogicalCmp(corpus[i], corpus[k]);
                 CHECK(!(ij < 0 && jk < 0) || ik < 0);
                 CHECK(!(ij == 0 && jk == 0) || ik == 0);
             }
@@ -159,7 +160,7 @@ static int TestLogicalOrdering(void)
     // non-ASCII digits are not transitive ("10" < superscript 2 < Arabic-Indic 2 < "10"): the order is unspecified, not unsafe
     WCHAR ten[] = L"10", superscript[] = L"\x00B2", arabic[] = L"\x0662";
     wchar_t* cycle[] = { ten, superscript, arabic };
-    CHECK(StrCmpLogicalW(ten, superscript) < 0 && StrCmpLogicalW(superscript, arabic) < 0 && StrCmpLogicalW(arabic, ten) < 0);
+    CHECK(LogicalCmp(ten, superscript) < 0 && LogicalCmp(superscript, arabic) < 0 && LogicalCmp(arabic, ten) < 0);
     TestSortLines(cycle, NULL, 3, TEST_SORT_LOGICAL, false);
     CHECK(cycle[0] != cycle[1] && cycle[1] != cycle[2] && cycle[0] != cycle[2]);
     return 0;
@@ -197,17 +198,18 @@ static int TestSortLineOrder(void)
     wchar_t* cases[] = { b, abcUpper, a, abc };
     wchar_t* const nocaseAsc[] = { a, abcUpper, abc, b };
     wchar_t* const nocaseDesc[] = { b, abcUpper, abc, a };
-    wchar_t* const caseAsc[] = { abcUpper, a, abc, b };
+    wchar_t* const linguisticAsc[] = { a, abc, abcUpper, b };
+    wchar_t* const ordinalAsc[] = { abcUpper, a, abc, b };
     CHECK(SortsTo(cases, NULL, 4, TEST_SORT_NOCASE, false, nocaseAsc));
     CHECK(SortsTo(cases, NULL, 4, TEST_SORT_NOCASE, true, nocaseDesc));
-    CHECK(SortsTo(cases, NULL, 4, TEST_SORT_STD, false, caseAsc));
-    CHECK(SortsTo(cases, NULL, 4, TEST_SORT_LEXICOGRAPH, false, caseAsc));
+    CHECK(SortsTo(cases, NULL, 4, TEST_SORT_STD, false, linguisticAsc));
+    CHECK(SortsTo(cases, NULL, 4, TEST_SORT_LEXICOGRAPH, false, ordinalAsc));
 
     // logical numbering; missing and empty lines tie and sort first; case variants fall back to collation
     WCHAR item10[] = L"item10", item2[] = L"item2", item2Upper[] = L"Item2", item1[] = L"item1", empty[] = L"";
     wchar_t* items[] = { item10, item2, NULL, item2Upper, item1, empty };
-    wchar_t* const itemsAsc[] = { NULL, empty, item1, item2Upper, item2, item10 };
-    wchar_t* const itemsDesc[] = { item10, item2, item2Upper, item1, NULL, empty };
+    wchar_t* const itemsAsc[] = { NULL, empty, item1, item2, item2Upper, item10 };
+    wchar_t* const itemsDesc[] = { item10, item2Upper, item2, item1, NULL, empty };
     CHECK(SortsTo(items, NULL, 6, TEST_SORT_LOGICAL, false, itemsAsc));
     CHECK(SortsTo(items, NULL, 6, TEST_SORT_LOGICAL, true, itemsDesc));
 

@@ -4836,7 +4836,7 @@ static int CALLBACK _CompareLexersByDisplayName(LPARAM lParam1, LPARAM lParam2, 
     Style_GetLexerDisplayName(pLexer1, name1, COUNTOF(name1));
     Style_GetLexerDisplayName(pLexer2, name2, COUNTOF(name2));
 
-    int const cmp = StrCmpIW(name1, name2);
+    int const cmp = StrCompareLinguistic(name1, name2, NORM_IGNORECASE);
     return (cmp != 0) ? cmp : _GetLexerIndex(pLexer1) - _GetLexerIndex(pLexer2);
 }
 
