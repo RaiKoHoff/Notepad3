@@ -141,9 +141,9 @@ int FormatLngStringW(LPWSTR lpOutput, int nOutput, UINT uIdFormat, ...);
 int FormatLngStringA(LPSTR lpOutput, int nOutput, UINT uIdFormat, ...);
 int LoadLngStringW2MB(UINT uID, LPSTR lpBuffer, int nBufferMax);
 
-#define GetLngString(id,pb,cb) LoadLngStringW((id),(pb),(cb))
-#define GetLngStringA(id,pb,cb) LoadLngStringA((id),(pb),(cb))
-#define GetLngStringW2MB(id,pb,cb) LoadLngStringW2MB((id),(pb),(cb))
+inline int GetLngString(UINT uID, LPWSTR lpBuffer, int nBufferMax) { return LoadLngStringW(uID, lpBuffer, nBufferMax); }
+inline int GetLngStringA(UINT uID, LPSTR lpBuffer, int nBufferMax) { return LoadLngStringA(uID, lpBuffer, nBufferMax); }
+inline int GetLngStringW2MB(UINT uID, LPSTR lpBuffer, int nBufferMax) { return LoadLngStringW2MB(uID, lpBuffer, nBufferMax); }
 
 
 

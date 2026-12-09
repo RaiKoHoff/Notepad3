@@ -56,3 +56,14 @@ Manual checks for C++ migration batches that the test runners do not cover. Tick
 - [ ] Hover over a `file:///` URL with non-ASCII and `%20` characters: the tip names the file and its state.
 - [ ] Web actions 1 and 2 with a `%ENVVAR%` in the template launch the expanded URL.
 - [ ] Open a file in a folder path longer than 260 characters, and a file given by its 8.3 short name: the title shows the long name.
+
+## Function-like macros, groups 3 and 4 (continuation item 6)
+
+- [ ] Menus and toolbar: Word Wrap, Pin on Top, zoom in/out/reset and Toggle View show the right checked and enabled state; View > Mark Occurrences, Highlight Current Line, Change History and Color Definition Hotspots submenus are checked by position as before.
+- [ ] View > Dark Mode toggles and survives a restart; the print color mode default follows it on a fresh INI.
+- [ ] Context menus: right-click in the text, the margin, the menu bar and the tray icon, and Shift+F10 (no mouse position): each menu opens at the right place.
+- [ ] Find/Replace: Find Next and Find Previous (F3, Shift+F3, Ctrl+F3), then close the dialog: the selection and scroll position stay where the search left them; Replace with wrap-around asks once and continues.
+- [ ] Toggle line comment and stream comment in C++, VB, Python, Batch, HTML with embedded PHP and JavaScript, and XML: the comment strings are the language's.
+- [ ] Column Wrap (Ctrl+Shift+W) on text with tabs, punctuation and several line breaks: the result is the same as before.
+- [ ] Open a file with a forced encoding (`/e`), a UTF-8 file with signature and a `.nfo` file with `LoadNFOasOEM`: each loads in the expected encoding.
+- [ ] An error message (for example saving to a folder without write access) shows no "do not show again" checkbox.

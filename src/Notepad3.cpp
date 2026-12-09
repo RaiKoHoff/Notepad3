@@ -518,7 +518,7 @@ static bool _MQ_IsSameCmd(const CmdMessageQueue_t& mqc1, const CmdMessageQueue_t
 #define _MQ_STD (_MQ_TIMER_CYCLE << 2)
 #define _MQ_LAZY (_MQ_TIMER_CYCLE << 3)
 
-#define _MQ_ms2cycl(T) (((T) + USER_TIMER_MINIMUM) / _MQ_TIMER_CYCLE)
+static constexpr LONG64 _MQ_ms2cycl(LONG64 ms) noexcept { return (ms + USER_TIMER_MINIMUM) / _MQ_TIMER_CYCLE; }
 
 static void _MQ_AppendCmd(CmdMessageQueue_t* const pMsgQCmd, LONG64 cycles)
 {
@@ -4892,10 +4892,10 @@ LRESULT MsgContextMenu(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam)
     POINT pt = { -1, -1 };
     pt.x = static_cast<int>(static_cast<short>(LOWORD(bMargin ? wParam : lParam)));
     pt.y = static_cast<int>(static_cast<short>(HIWORD(bMargin ? wParam : lParam)));
-    #define IS_CTX_PT_VALID(P) (((P).x != -1 || (P).y != -1))
+    auto const isCtxPtValid = [](POINT const& p) { return (p.x != -1) || (p.y != -1); };
 
     if (nID == IDC_NCAREA) { // only valid for Menu Bar
-        if (!IS_CTX_PT_VALID(pt)) {
+        if (!isCtxPtValid(pt)) {
             GetCursorPos(&pt);
         }
         MENUBARINFO mbi = { sizeof(MENUBARINFO) };
@@ -4914,7 +4914,7 @@ LRESULT MsgContextMenu(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam)
     switch (nID) {
     case IDC_EDIT: {
 
-        if (!IS_CTX_PT_VALID(pt)) {
+        if (!isCtxPtValid(pt)) {
             // caused by keyboard near caret pos
             DocPos const iCurrentPos = SciCall_GetCurrentPos();
             pt.x = static_cast<LONG>(SciCall_PointXFromPosition(iCurrentPos));
@@ -4951,14 +4951,14 @@ LRESULT MsgContextMenu(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam)
     case IDC_STATUSBAR:
     case IDC_REBAR:
     case IDC_NCAREA: {
-        if (!IS_CTX_PT_VALID(pt)) {
+        if (!isCtxPtValid(pt)) {
             GetCursorPos(&pt);
         }
         imenu = MNU_BAR;
     } break;
 
     case IDC_MARGIN: {
-        if (!IS_CTX_PT_VALID(pt)) {
+        if (!isCtxPtValid(pt)) {
             GetCursorPos(&pt);
         }
 
@@ -9596,7 +9596,7 @@ void HandleDWellStartEnd(const DocPos position, const UINT uid)
 
                 }
 
-                if (!StrIsEmptyA(chCallTip)) {
+                if (!StrIsEmpty(chCallTip)) {
                     // first show, then set highlight range
                     // SciCall_CallTipSetPosition(true);
                     SciCall_CallTipShow(position, chCallTip);
@@ -9657,7 +9657,7 @@ void HandleDWellStartEnd(const DocPos position, const UINT uid)
                 //StrTrimA(chHex2Char, " \t\n\r");
 
                 Hex2Char(chHex2Char, COUNTOF(chHex2Char));
-                if (StrIsEmptyA(chHex2Char)) {
+                if (StrIsEmpty(chHex2Char)) {
                     break;
                 }
 
@@ -11047,7 +11047,7 @@ LRESULT MsgNotify(HWND hwnd, WPARAM wParam, LPARAM lParam)
         case TTN_NEEDTEXT:
             if (!((reinterpret_cast<LPTOOLTIPTEXT>(lParam))->uFlags & TTF_IDISHWND)) {
                 WCHAR tch[SMALL_BUFFER] = { L'\0' };
-                GetLngString((UINT)pnmh->idFrom,tch,COUNTOF(tch));
+                GetLngString(static_cast<UINT>(pnmh->idFrom),tch,COUNTOF(tch));
                 WCHAR* pttText = (reinterpret_cast<LPTOOLTIPTEXT>(lParam))->szText;
                 size_t const ttLen = COUNTOF((reinterpret_cast<LPTOOLTIPTEXT>(lParam))->szText);
                 StringCchCopyN(pttText, ttLen, tch,COUNTOF(tch));
@@ -11907,7 +11907,7 @@ constexpr int _tmpBufCnt = 128;
         StringCchCopyNA(tmpRectSelN, _tmpBufCnt, SciCall_GetRangePointer(posSelStart, static_cast<DocPos>(cchToCopy)), cchToCopy);
         StrTrimUTF8(tmpRectSelN, " ");
 
-        if (!StrIsEmptyA(tmpRectSelN)) {
+        if (!StrIsEmpty(tmpRectSelN)) {
             char tmpNumber[_tmpBufCnt] = { '\0' };
             StringCchCopyA(tmpNumber, COUNTOF(tmpNumber), tmpRectSelN);
             StrDelChrA(tmpNumber, chr_currency);

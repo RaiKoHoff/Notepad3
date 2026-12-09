@@ -187,10 +187,6 @@ LPCWSTR const PATH_CSIDL_DESKTOP     = L"%CSIDL:DESKTOP%";
 LPCWSTR const PATH_CSIDL_FAVORITES   = L"%CSIDL:FAVORITES%";
 
 
-
-#define IS_VALID_HANDLE(HNDL) ((HNDL) && ((HNDL) != INVALID_HANDLE_VALUE))
-
-
 // ----------------------------------------------------------------------------
 
 

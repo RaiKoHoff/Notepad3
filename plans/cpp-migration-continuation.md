@@ -17,7 +17,7 @@ Evidence was collected at `0dd8f4c4a` over the 113 first-party files of Notepad3
 | 3 Enumerations | Accepted: constants and closed sets; flag enumerations stay | Done |
 | 4 Byte-wise operation guard | Accepted | Done |
 | 5 `constinit` | Trial compile only | Dropped: Debug builds reject three of the seven objects |
-| 6 Macros to functions | Accepted in full, four groups | Groups 1 and 2 done; groups 3 and 4 open |
+| 6 Macros to functions | Accepted in full, four groups | Done; MiniPath's macros wait for item 15 |
 | 7 `std::min`/`max`/`clamp` | Accepted in full | Done |
 | 8 `[[nodiscard]]` | Accepted; `UNREFERENCED_PARAMETER` stays | Open |
 | 9 Result structs | Accepted for two functions | Open |
@@ -127,6 +127,7 @@ Per batch: focused runners for the touched boundaries (`test\RunTests.ps1`, plai
 - **Keep as macros:** stringizing and token pasting (`_W`, `_STRG`), `COUNTOF`, `DeclareSciCall*`, `DbgLog`, the INI load and save macros, and anything a resource script reads.
 - **Caution:** a macro accepts any argument type; a function fixes one. Each conversion is reviewed at its call sites for an argument that changes type. Fix the 17 `bugprone-macro-parentheses` findings in the macros that stay.
 - **Done when:** per group, the listed macros are gone, the units compile on Debug and Release x86/x64, and for group 2 the Release disassembly of the callers is unchanged.
+- **Result:** groups 3 and 4 cover every first-party function-like macro outside the keep list: `StrIsEmpty`/`StrIsNotEmpty` are overloads (the other three pairs went with the custom `StringCch` helpers), the Win32 conveniences, setting predicates, `SciCall.h`'s `Sci_*` helpers and the `Dialogs.h`, `MuiLanguage.h`, `Encoding.h` and `EditLexer.h` helpers are `inline` or `constexpr` functions, and function-local macros are lambdas. They also stay macros: the scope pairs in `src\Notepad3.h` (`LimitNotifyEvents`/`RestoreNotifyEvents`, `UndoTransActionBegin`/`EndUndoTransAction`, `BeginWaitCursor`/`EndWaitCursor`), which open and close a block around an RAII guard; `SciCall`, `SciCallEx` and `SciCall_SendMsg`/`PostMsg`, which the `DeclareSciCall*` family expands to; `GET_X_LPARAM`/`GET_Y_LPARAM`, which `windowsx.h` defines; `MULTI_STYLE` and `_STYLE_GETSTYLEID`, because a function call in the lexer tables' initializers makes MSVC initialize them at run time; and `src\crypto\crypto.h`, which C sources include. `bugprone-macro-parentheses` reports nothing in the first-party sources; the last four findings, in `GET_ENC_VALUE_FROM_INISECTION`, are fixed with `static_cast`.
 
 ### 7. Standard `min`, `max` and `clamp`
 

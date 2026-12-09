@@ -92,9 +92,10 @@ enum LexDefaultStyles
     // so their numeric value can be anything past the last real row.
 };
 
-#define _STYLE_GETSTYLEID(ID) ((STYLE_LASTPREDEFINED + 1) + ID)
-#define Style_GetInvisibleStyleID() ((int)_STYLE_GETSTYLEID(STY_INVISIBLE))
-#define Style_GetReadonlyStyleID()  ((int)_STYLE_GETSTYLEID(STY_READONLY))
+// A macro: a function call in the lexer tables' initializers makes MSVC initialize them at run time.
+#define _STYLE_GETSTYLEID(ID) ((STYLE_LASTPREDEFINED + 1) + (ID))
+constexpr int Style_GetInvisibleStyleID() noexcept { return _STYLE_GETSTYLEID(STY_INVISIBLE); }
+constexpr int Style_GetReadonlyStyleID() noexcept { return _STYLE_GETSTYLEID(STY_READONLY); }
 
 
 // -----------------------------------------------------------------------------

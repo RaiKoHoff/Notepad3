@@ -1234,7 +1234,7 @@ ENC_DET_T Encoding_DetectEncoding(LPCWSTR path,
 {
     ENC_DET_T encDetRes = INIT_ENC_DET_T;
 
-    #define IS_ENC_ENFORCED() (!Encoding_IsNONE(encDetRes.forcedEncoding))
+    auto const isEncEnforced = [&encDetRes]() { return !Encoding_IsNONE(encDetRes.forcedEncoding); };
 
     FileVars_GetFromData(lpData, cbData, &Globals.fvCurFile);
 
@@ -1248,11 +1248,11 @@ ENC_DET_T Encoding_DetectEncoding(LPCWSTR path,
     bool const bNfoDizDetected = (lpszExt && (StrEqualsOrdinalI(lpszExt, L".nfo") || StrEqualsOrdinalI(lpszExt, L".diz")));
 
     encDetRes.forcedEncoding = (Settings.LoadNFOasOEM && bNfoDizDetected) ? Globals.DOSEncoding : Encoding_Forced(CPI_GET);
-    if (IS_ENC_ENFORCED()) {
+    if (isEncEnforced()) {
         encDetRes.selectionReason = (Settings.LoadNFOasOEM && bNfoDizDetected) ? L"NFO/OEM" : L"OVR";
     }
 
-    if (!IS_ENC_ENFORCED()) {
+    if (!isEncEnforced()) {
         // force file vars ?
         encDetRes.fileVarEncoding = (FileVars_IsValidEncoding(&Globals.fvCurFile)) ? FileVars_GetEncoding(&Globals.fvCurFile) : CPI_NONE;
         if (Encoding_IsValid(encDetRes.fileVarEncoding) && (Globals.fvCurFile.mask & FV_ENCODING)) {
@@ -1266,7 +1266,7 @@ ENC_DET_T Encoding_DetectEncoding(LPCWSTR path,
     encDetRes.bIsReverse = bBOM_BE;
     encDetRes.bIsUTF8Sig = bUTF8Sig;
 
-    if (!IS_ENC_ENFORCED() && Has_UTF32_BOM(lpData, cbData)) {
+    if (!isEncEnforced() && Has_UTF32_BOM(lpData, cbData)) {
         bool const bBE = Has_UTF32_BE_BOM(lpData, cbData);
         encDetRes.bIsUTF32 = true;
         encDetRes.bHasBOM = true;
@@ -1289,11 +1289,11 @@ ENC_DET_T Encoding_DetectEncoding(LPCWSTR path,
     encDetRes.confidence = 0.0f;
     bool bStrongUTF16 = false;
 
-    if (!IS_ENC_ENFORCED() || bForceEncDetection) {
+    if (!isEncEnforced() || bForceEncDetection) {
 
         // --- BOM-less UTF-32
         bool bUTF32BE = false;
-        if (!IS_ENC_ENFORCED() && !bSkipUTFDetection && !encDetRes.bHasBOM && !bUTF8Sig && encDetRes.bHasNullBytes &&
+        if (!isEncEnforced() && !bSkipUTFDetection && !encDetRes.bHasBOM && !bUTF8Sig && encDetRes.bHasNullBytes &&
             DetectUTF32ByRange(lpData, cbData, &bUTF32BE)) {
             encDetRes.bIsUTF32 = true;
             encDetRes.bIsReverse = bUTF32BE;
@@ -1356,7 +1356,7 @@ ENC_DET_T Encoding_DetectEncoding(LPCWSTR path,
             // ---------------------------------------------------------------------------
         }
 
-        if (bForceEncDetection && !IS_ENC_ENFORCED() && !bHasUnicodeEvidence) {
+        if (bForceEncDetection && !isEncEnforced() && !bHasUnicodeEvidence) {
             if (Encoding_IsValid(encDetRes.analyzedEncoding)) {
                 // no bIsReliable check (forced unreliable detection)
                 encDetRes.forcedEncoding = encDetRes.analyzedEncoding;
@@ -1380,7 +1380,7 @@ ENC_DET_T Encoding_DetectEncoding(LPCWSTR path,
     // init resulting encoding
     encDetRes.Encoding = CPI_NONE;
 
-    if (IS_ENC_ENFORCED()) {
+    if (isEncEnforced()) {
         encDetRes.Encoding = encDetRes.forcedEncoding;
         encDetRes.bIsReverse = Encoding_IsUNICODE_REVERSE(encDetRes.forcedEncoding);
         encDetRes.bHasBOM = encDetRes.bIsReverse ? bBOM_BE : bBOM_LE;

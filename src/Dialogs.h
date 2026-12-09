@@ -30,10 +30,12 @@
 
 inline constexpr int DIALOG_FONT_SIZE_INCR = 0; // will increase default dialog font size
 
-#define SetExplorerTheme(hwnd) SetWindowTheme((hwnd), L"Explorer", nullptr)
+inline HRESULT SetExplorerTheme(HWND hwnd) { return SetWindowTheme(hwnd, L"Explorer", nullptr); }
 
-#define UpdateWindowEx(hwnd) /* UpdateWindow(hwnd) */ \
-  RedrawWindow((hwnd), nullptr, nullptr, RDW_ERASE | RDW_FRAME | RDW_INVALIDATE | RDW_INTERNALPAINT /* | RDW_UPDATENOW */)
+inline BOOL UpdateWindowEx(HWND hwnd)
+{
+    return RedrawWindow(hwnd, nullptr, nullptr, RDW_ERASE | RDW_FRAME | RDW_INVALIDATE | RDW_INTERNALPAINT /* | RDW_UPDATENOW */);
+}
 
 // additional InfoBoxLng() state (MB_CANCELTRYCONTINUE == 0x00000006L)
 #define MB_FILECHANGEDNOTIFY 0x0000000EL
@@ -87,8 +89,8 @@ void DialogAdminExe(HWND hwnd,bool);
 
 LONG  InfoBoxLng(UINT uType, LPCWSTR lpstrSetting, UINT uidMsg, ...);
 DWORD InfoBoxLastError(LPCWSTR lpszMessage, DWORD dwErrID);
-#define INFOBOX_ANSW(_R_) LOWORD(_R_)
-#define INFOBOX_MODE(_R_) HIWORD(_R_)
+constexpr WORD INFOBOX_ANSW(LONG answ) noexcept { return LOWORD(answ); }
+constexpr WORD INFOBOX_MODE(LONG answ) noexcept { return HIWORD(answ); }
 
 inline bool IsYesOkay(INT_PTR answ) {
     return ((LOWORD(answ) == IDOK) || (LOWORD(answ) == IDYES));
@@ -271,11 +273,14 @@ inline void AttentionBeep(UINT uType)
     }
 }
 
-#define DialogEnableControl(hdlg, id, b) { HWND hctrl = GetDlgItem((hdlg),(id)); if (!(b)) { \
-  if (GetFocus() == hctrl) { SendMessage((hdlg), WM_NEXTDLGCTL, 0, false); } }; EnableWindow(hctrl, (b)); }
-
-#define DialogHideControl(hdlg, id, b) { HWND hctrl = GetDlgItem((hdlg),(id)); if (!(b)) { \
-  if (GetFocus() == hctrl) { SendMessage((hdlg), WM_NEXTDLGCTL, 0, false); } }; ShowWindow(hctrl, (b)?SW_HIDE:SW_SHOW); }
+inline void DialogEnableControl(HWND hdlg, int id, bool b)
+{
+    HWND const hctrl = GetDlgItem(hdlg, id);
+    if (!b && (GetFocus() == hctrl)) {
+        SendMessage(hdlg, WM_NEXTDLGCTL, 0, false);
+    }
+    EnableWindow(hctrl, b);
+}
 
 inline bool IsDialogControlEnabled(HWND hdlg, int id)
 {
@@ -306,8 +311,11 @@ bool GetThemedDialogFont(LPWSTR lpFaceName, WORD* wSize);
 DLGTEMPLATE* LoadThemedDialogTemplate(LPCTSTR lpDialogTemplateID, HINSTANCE hInstance);
 // noexcept: an exception must not unwind through the dialog manager's frames.
 using ThemedDlgProc = INT_PTR (CALLBACK*)(HWND, UINT, WPARAM, LPARAM) noexcept;
-#define ThemedDialogBox(hInstance,lpTemplate,hWndParent,lpDialogFunc) ThemedDialogBoxParam(hInstance,lpTemplate,hWndParent,lpDialogFunc,0)
 INT_PTR ThemedDialogBoxParam(HINSTANCE hInstance, LPCTSTR lpTemplate, HWND hWndParent, ThemedDlgProc lpDialogFunc, LPARAM dwInitParam);
+inline INT_PTR ThemedDialogBox(HINSTANCE hInstance, LPCTSTR lpTemplate, HWND hWndParent, ThemedDlgProc lpDialogFunc)
+{
+    return ThemedDialogBoxParam(hInstance, lpTemplate, hWndParent, lpDialogFunc, 0);
+}
 HWND    CreateThemedDialogParam(HINSTANCE hInstance, LPCTSTR lpTemplate, HWND hWndParent, ThemedDlgProc lpDialogFunc, LPARAM dwInitParam);
 void    CleanupDlgResources();
 

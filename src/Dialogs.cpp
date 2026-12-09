@@ -385,7 +385,7 @@ static INT_PTR CALLBACK _InfoBoxLngDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, 
 
         if (lpMsgBox->bDisableCheckBox) {
             DialogEnableControl(hwnd, IDC_INFOBOXCHECK, false);
-            DialogHideControl(hwnd, IDC_INFOBOXCHECK, true);
+            ShowWindow(GetDlgItem(hwnd, IDC_INFOBOXCHECK), SW_HIDE);
         }
 
         CenterDlgInParent(hwnd, true);
@@ -1170,7 +1170,7 @@ INT_PTR CALLBACK AboutDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam
 
         SendDlgItemMessage(hwnd, IDC_RICHEDITABOUT, EM_SETEVENTMASK, 0, static_cast<LPARAM>(ENM_LINK)); // link click
 
-        //~if (StrIsEmptyA(pAboutResource)) { ~ maybe language resource changed, so reload
+        //~if (StrIsEmpty(pAboutResource)) { ~ maybe language resource changed, so reload
         char pAboutRes[4096];
         StringCchCopyA(pAboutResource, COUNTOF(pAboutResource), "");
         GetLngStringA(IDS_MUI_ABOUT_RTF_0, pAboutRes, COUNTOF(pAboutRes));
@@ -1218,7 +1218,7 @@ INT_PTR CALLBACK AboutDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam
         }
 
         // render rich-edit control text again
-        if (!StrIsEmptyA(pAboutResource)) {
+        if (!StrIsEmpty(pAboutResource)) {
             pAboutInfo              = pAboutResource;
             EDITSTREAM editStreamIn = {reinterpret_cast<DWORD_PTR>(&pAboutInfo), 0, _LoadRtfCallback};
             if (UseDarkMode()) {
@@ -1257,7 +1257,7 @@ INT_PTR CALLBACK AboutDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam
         //dpi.y = HIWORD(wParam);
 
         // render rich-edit control text again
-        if (!StrIsEmptyA(pAboutResource)) {
+        if (!StrIsEmpty(pAboutResource)) {
             pAboutInfo              = pAboutResource;
             EDITSTREAM editStreamIn = {reinterpret_cast<DWORD_PTR>(&pAboutInfo), 0, _LoadRtfCallback};
             if (UseDarkMode()) {

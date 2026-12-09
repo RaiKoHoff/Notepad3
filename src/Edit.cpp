@@ -76,12 +76,6 @@ static bool s_ACFillUpCharsHaveNewLn = false;
 #define W_AUTOC_WORD_ANSI1252 L"#$%&@0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyzÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÕÖØÙÚÛÜÝÞßàáâãäåæçèéêëìíîïðñòóôõöøùúûüýþÿ"
 static char AutoCompleteWordCharSet[ANSI_CHAR_BUFFER] = { L'\0' };
 
-// Is the character a white space char?
-#define IsWhiteSpace(ch)  StrChrA(WhiteSpaceCharsDefault, (ch))
-#define IsAccelWhiteSpace(ch)  StrChrA(WhiteSpaceCharsAccelerated, (ch))
-#define IsWhiteSpaceW(wch)  StrChrW(W_WhiteSpaceCharsDefault, (wch))
-#define IsAccelWhiteSpaceW(wch)  StrChrW(W_WhiteSpaceCharsAccelerated, (wch))
-
 
 static LPCWSTR const s_pColorRegEx = L"#([0-9a-fA-F]){8}|#([0-9a-fA-F]){6}"; // ARGB, RGBA, RGB
 static LPCWSTR const s_pColorRegEx_Tr = L"#([0-9a-fA-F]){8}";                // no RGB search (BGRA)
@@ -1286,7 +1280,7 @@ bool EditLoadFile(
         Settings.UseDefaultForFileEncoding ? Settings.DefaultEncoding : CPI_ANSI_DEFAULT,
         (fLoadFlags & FLF_SkipUnicodeDetect), (fLoadFlags & FLF_SkipANSICPDetection), (fLoadFlags & FLF_ForceEncDetection));
 
-    #define IS_ENC_ENFORCED() (!Encoding_IsNONE(encDetection.forcedEncoding))
+    bool const bEncEnforced = !Encoding_IsNONE(encDetection.forcedEncoding);
 
     // --------------------------------------------------------------------------
 
@@ -1366,7 +1360,7 @@ bool EditLoadFile(
         SciCall_SetXOffset(iXOff);
 #endif
         WCHAR wchBuf[128] = { L'\0' };
-        if (IS_ENC_ENFORCED()) {
+        if (bEncEnforced) {
             StringCchPrintf(wchBuf, COUNTOF(wchBuf), L" - ForcedEncoding='%s'", g_Encodings[encDetection.forcedEncoding].wchLabel);
             AppendAdditionalTitleInfo(wchBuf);
         }
@@ -1392,7 +1386,7 @@ bool EditLoadFile(
         // The detected family decides the decoder. A failed validity check or skipped
         // unicode detection must never turn UTF-8 data into (garbage) UTF-16: such data
         // falls back to the ANSI codepage conversion below.
-        bool const bIsUTF8Family = bForcedUTF8 || (!IS_ENC_ENFORCED() && (encDetection.bIsUTF8Sig || bAnalysisUTF8));
+        bool const bIsUTF8Family = bForcedUTF8 || (!bEncEnforced && (encDetection.bIsUTF8Sig || bAnalysisUTF8));
 
         // stray NUL bytes are valid U+0000 characters
         bool const bValidUTF8 = encDetection.bValidUTF8 || encDetection.bUTF8WithNulls;
@@ -3488,7 +3482,7 @@ static void _EditModifyLinesImpl(const PENCLOSESELDATA pEnclData, DocPos iResetP
 
     bool bPrefixNum = false;
 
-    if (!StrIsEmptyA(mszPrefix1)) {
+    if (!StrIsEmpty(mszPrefix1)) {
         char* p = strstr(mszPrefix1, EXPR_BEG);
         while (!bPrefixNum && p) {
             char* q = p + CONSTSTRGLEN(EXPR_BEG);
@@ -3514,7 +3508,7 @@ static void _EditModifyLinesImpl(const PENCLOSESELDATA pEnclData, DocPos iResetP
 
     bool  bAppendNum = false;
 
-    if (!StrIsEmptyA(mszAppend1)) {
+    if (!StrIsEmpty(mszAppend1)) {
         char* p = strstr(mszAppend1, EXPR_BEG);
         while (!bAppendNum && p) {
             char* q = p + CONSTSTRGLEN(EXPR_BEG);
@@ -5253,13 +5247,12 @@ void EditWrapToColumnEx(HWND hwnd, DocPosU nColumn)
     // --------------------------------------------------------------------------
     //#define W_DELIMITER  L"!\"#$%&'()*+,-./:;<=>?@[\\]^`{|}~"  // underscore counted as part of word
     const WCHAR* const W_DELIMITER  = Settings.AccelWordNavigation ? W_DelimCharsAccel : W_DelimChars;
-    #define ISDELIMITER(wc) (!(wc) || StrChrW(W_DELIMITER,(wc)))
-    //#define ISWHITE(wc) StrChr(L" \t\f",wc)
+    auto const isDelimiter = [W_DELIMITER](WCHAR wc) { return !wc || StrChrW(W_DELIMITER, wc); };
     const WCHAR* const W_WHITESPACE = Settings.AccelWordNavigation ? W_WhiteSpaceCharsAccelerated : W_WhiteSpaceCharsDefault;
-    #define ISWHITE(wc) (!(wc) || StrChrW(W_WHITESPACE,(wc)))
-    #define ISLINEBREAK(wc) (!(wc) || ((wc) == wszEOL[0]) || ((wc) == wszEOL[1]))
-    #define ISWORDCHAR(wc) (!ISWHITE(wc) && !ISLINEBREAK(wc) && !ISDELIMITER(wc))
-    #define ISTAB(wc) ((wc) == L'\t')
+    auto const isWhite = [W_WHITESPACE](WCHAR wc) { return !wc || StrChrW(W_WHITESPACE, wc); };
+    auto const isLineBreak = [&wszEOL](WCHAR wc) { return !wc || (wc == wszEOL[0]) || (wc == wszEOL[1]); };
+    auto const isWordChar = [&](WCHAR wc) { return !isWhite(wc) && !isLineBreak(wc) && !isDelimiter(wc); };
+    auto const isTab = [](WCHAR wc) { return wc == L'\t'; };
     // --------------------------------------------------------------------------
 
     DocPos iCaretShift = 0;
@@ -5272,15 +5265,15 @@ void EditWrapToColumnEx(HWND hwnd, DocPosU nColumn)
         WCHAR w = pszTextW[iTextW];
 
         // read complete words
-        while (ISWORDCHAR(w) && (iTextW < cchTextW)) {
+        while (isWordChar(w) && (iTextW < cchTextW)) {
             pszConvW[cchConvW++] = w;
             ++iLineLength;
             w = pszTextW[++iTextW];
         }
 
         // read delimiter until column limit
-        while (!ISWORDCHAR(w) && (iTextW < cchTextW)) {
-            if (ISLINEBREAK(w)) {
+        while (!isWordChar(w) && (iTextW < cchTextW)) {
+            if (isLineBreak(w)) {
                 if (w != L'\0') {
                     pszConvW[cchConvW++] = w;
                 }
@@ -5295,10 +5288,10 @@ void EditWrapToColumnEx(HWND hwnd, DocPosU nColumn)
                 }
                 bModified = true;
                 pszConvW[cchConvW++] = w;
-                iLineLength = ISTAB(w) ? tabWidth : 1;
+                iLineLength = isTab(w) ? tabWidth : 1;
             } else {
                 pszConvW[cchConvW++] = w;
-                iLineLength += ISTAB(w) ? tabWidth : 1;
+                iLineLength += isTab(w) ? tabWidth : 1;
             }
             w = pszTextW[++iTextW];
         }
@@ -5307,7 +5300,7 @@ void EditWrapToColumnEx(HWND hwnd, DocPosU nColumn)
         DocPosU iNextWordLen = 1;
         DocPosU iNextW = iTextW;
         WCHAR w2 = pszTextW[iNextW];
-        while (ISWORDCHAR(w2) && (iNextW < cchTextW)) {
+        while (isWordChar(w2) && (iNextW < cchTextW)) {
             w2 = pszTextW[++iNextW];
             ++iNextWordLen;
         }
@@ -5324,7 +5317,7 @@ void EditWrapToColumnEx(HWND hwnd, DocPosU nColumn)
                 bModified = true;
             }
             pszConvW[cchConvW++] = w;
-            iLineLength += ISTAB(w) ? tabWidth : 1;
+            iLineLength += isTab(w) ? tabWidth : 1;
         }
 
     }
@@ -5722,7 +5715,7 @@ void EditSortLines(HWND hwnd, int iSortFlags)
 
         if (iSortFlags & SORT_REMWSPACELN) {
             StrTrimUTF8(pmsz, "\t\v \r\n"); // try clean line
-            if (StrIsEmptyA(pmsz)) {
+            if (StrIsEmpty(pmsz)) {
                 // blank (white-space only) - remove
                 continue;
             }
@@ -6171,7 +6164,7 @@ bool EditAutoCompleteWord(HWND hwnd, bool autoInsert)
     char pRoot[_MAX_AUTOC_WORD_LEN];
     DocPos const iRootLen = (iCurrentPos - iWordStartPos);
     StringCchCopyNA(pRoot, COUNTOF(pRoot), SciCall_GetRangePointer(iWordStartPos, iRootLen), static_cast<size_t>(iRootLen));
-    if ((iRootLen <= 0) || StrIsEmptyA(pRoot)) {
+    if ((iRootLen <= 0) || StrIsEmpty(pRoot)) {
         return true;    // nothing to find
     }
 

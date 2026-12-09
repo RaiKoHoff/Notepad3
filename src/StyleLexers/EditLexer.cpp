@@ -9,13 +9,16 @@
 
 void Lexer_GetStreamCommentStrgs(LPWSTR beg_out, LPWSTR end_out, size_t maxlen)
 {
-#define SET_STREAMCOMMENT_STRG(X,Y) { StringCchCopy(beg_out, maxlen, (X)); StringCchCopy(end_out, maxlen, (Y)); }
+    auto const setStreamComment = [beg_out, end_out, maxlen](LPCWSTR beg, LPCWSTR end) {
+        StringCchCopy(beg_out, maxlen, beg);
+        StringCchCopy(end_out, maxlen, end);
+    };
 
     if (beg_out && end_out && maxlen) {
 
         switch (SciCall_GetLexer()) {
         case SCLEX_AU3:
-            SET_STREAMCOMMENT_STRG(L"#cs", L"#ce");
+            setStreamComment(L"#cs", L"#ce");
             break;
         case SCLEX_AHK:
         case SCLEX_AHK2:
@@ -31,36 +34,36 @@ void Lexer_GetStreamCommentStrgs(LPWSTR beg_out, LPWSTR end_out, size_t maxlen)
         case SCLEX_RUST:
         case SCLEX_SQL:
         case SCLEX_VHDL:
-            SET_STREAMCOMMENT_STRG(L"/*", L"*/");
+            setStreamComment(L"/*", L"*/");
             break;
         case SCLEX_HTML: {
             int const cStyleBeg = SciCall_GetStyleIndexAt(Sci_GetLineStartPosition(SciCall_GetSelectionStart()));
             int const cStyleEnd = SciCall_GetStyleIndexAt(SciCall_GetSelectionEnd());
             if (((std::min<int>(cStyleBeg, cStyleEnd) >= SCE_HPHP_DEFAULT) && (std::max<int>(cStyleBeg, cStyleEnd) <= SCE_HPHP_OPERATOR)) ||
                 ((std::min<int>(cStyleBeg, cStyleEnd) >= SCE_HJ_START) && (std::max<int>(cStyleBeg, cStyleEnd) <= SCE_HJA_REGEX))) {
-                SET_STREAMCOMMENT_STRG(L"/*", L"*/");
+                setStreamComment(L"/*", L"*/");
                 break;
             }
         }
         [[fallthrough]]; // -> XML
         case SCLEX_XML:
-            SET_STREAMCOMMENT_STRG(L"<!--", L"-->");
+            setStreamComment(L"<!--", L"-->");
             break;
         case SCLEX_INNOSETUP:
         case SCLEX_PASCAL:
-            SET_STREAMCOMMENT_STRG(L"{", L"}");
+            setStreamComment(L"{", L"}");
             break;
         case SCLEX_LUA:
-            SET_STREAMCOMMENT_STRG(L"--[[", L"]]");
+            setStreamComment(L"--[[", L"]]");
             break;
         case SCLEX_COFFEESCRIPT:
-            SET_STREAMCOMMENT_STRG(L"###", L"###");
+            setStreamComment(L"###", L"###");
             break;
         case SCLEX_MATLAB:
-            SET_STREAMCOMMENT_STRG(L"%{", L"%}");
+            setStreamComment(L"%{", L"%}");
             break;
         case SCLEX_PYTHON:
-            SET_STREAMCOMMENT_STRG(L"_=\"\"\"", L"\"\"\"");
+            setStreamComment(L"_=\"\"\"", L"\"\"\"");
             break;
         // ------------------
         case SCLEX_CONTAINER:
@@ -91,7 +94,7 @@ void Lexer_GetStreamCommentStrgs(LPWSTR beg_out, LPWSTR end_out, size_t maxlen)
         case SCLEX_VBSCRIPT:
         case SCLEX_YAML:
         default:
-            SET_STREAMCOMMENT_STRG(L"", L"");
+            setStreamComment(L"", L"");
             break;
         }
     }
@@ -100,7 +103,10 @@ void Lexer_GetStreamCommentStrgs(LPWSTR beg_out, LPWSTR end_out, size_t maxlen)
 
 bool Lexer_GetLineCommentStrg(LPWSTR pre_out, size_t maxlen)
 {
-#define SET_COMMENT_STRG(X,S) { StringCchCopy(pre_out, maxlen, (X)); return (S); }
+    auto const setLineComment = [pre_out, maxlen](LPCWSTR pre, bool atStart) {
+        StringCchCopy(pre_out, maxlen, pre);
+        return atStart;
+    };
 
     if (pre_out && maxlen) {
 
@@ -112,10 +118,10 @@ bool Lexer_GetLineCommentStrg(LPWSTR pre_out, size_t maxlen)
         case SCLEX_KOTLIN:
         case SCLEX_PASCAL:
         case SCLEX_RUST:
-            SET_COMMENT_STRG(L"//", false);
+            return setLineComment(L"//", false);
         case SCLEX_VB:
         case SCLEX_VBSCRIPT:
-            SET_COMMENT_STRG(L"'", false);
+            return setLineComment(L"'", false);
         case SCLEX_AVS:
         case SCLEX_COFFEESCRIPT:
         case SCLEX_CONF:
@@ -125,7 +131,7 @@ bool Lexer_GetLineCommentStrg(LPWSTR pre_out, size_t maxlen)
         case SCLEX_TCL:
         case SCLEX_TOML:
         case SCLEX_YAML:
-            SET_COMMENT_STRG(L"#", true);
+            return setLineComment(L"#", true);
         case SCLEX_BASH:
         case SCLEX_CMAKE:
         case SCLEX_MAKEFILE:
@@ -133,31 +139,31 @@ bool Lexer_GetLineCommentStrg(LPWSTR pre_out, size_t maxlen)
         case SCLEX_PYTHON:
         case SCLEX_POWERSHELL:
         case SCLEX_RUBY:
-            SET_COMMENT_STRG(L"#", false);
+            return setLineComment(L"#", false);
         case SCLEX_ASM:
         case SCLEX_INNOSETUP:
         case SCLEX_NSIS: // "#" could also be used instead
         case SCLEX_PROPERTIES:
-            SET_COMMENT_STRG(L";", true);
+            return setLineComment(L";", true);
         case SCLEX_AHK:
         case SCLEX_AHK2:
         case SCLEX_AU3:
         case SCLEX_REGISTRY:
-            SET_COMMENT_STRG(L";", false);
+            return setLineComment(L";", false);
         case SCLEX_LUA:
         case SCLEX_SQL:
         case SCLEX_VHDL:
-            SET_COMMENT_STRG(L"--", true);
+            return setLineComment(L"--", true);
         case SCLEX_BATCH:
-            //SET_COMMENT_STRG(L":: ", true);
-            SET_COMMENT_STRG(L"rem ", false);
+            //return setLineComment(L":: ", true);
+            return setLineComment(L"rem ", false);
         case SCLEX_LATEX:
         case SCLEX_MATLAB:
-            SET_COMMENT_STRG(L"%", true);
+            return setLineComment(L"%", true);
         case SCLEX_APDL:
         case SCLEX_FORTRAN:
         case SCLEX_F77:
-            SET_COMMENT_STRG(L"!", true);
+            return setLineComment(L"!", true);
         // ------------------
         case SCLEX_CONTAINER:
             assert("SciCall_GetLexer() UNDEFINED!" && 0);
@@ -172,16 +178,16 @@ bool Lexer_GetLineCommentStrg(LPWSTR pre_out, size_t maxlen)
             int const cStyleEnd = SciCall_GetStyleIndexAt(SciCall_GetSelectionEnd());
             if (((std::min<int>(cStyleBeg, cStyleEnd) >= SCE_HPHP_DEFAULT) && (std::max<int>(cStyleBeg, cStyleEnd) <= SCE_HPHP_OPERATOR)) || (std::min<int>(cStyleBeg, cStyleEnd) == SCE_HPHP_COMPLEX_VARIABLE) ||
                 ((std::min<int>(cStyleBeg, cStyleEnd) >= SCE_HJ_START) && (std::max<int>(cStyleBeg, cStyleEnd) <= SCE_HJA_REGEX)))
-                SET_COMMENT_STRG(L"//", false);
+                return setLineComment(L"//", false);
             if (((std::min<int>(cStyleBeg, cStyleEnd) >= SCE_HP_START) && (std::max<int>(cStyleBeg, cStyleEnd) <= SCE_HP_IDENTIFIER)) ||
                 ((std::min<int>(cStyleBeg, cStyleEnd) >= SCE_HPA_START) && (std::max<int>(cStyleBeg, cStyleEnd) <= SCE_HPA_IDENTIFIER))) {
-                SET_COMMENT_STRG(L"#", false);
+                return setLineComment(L"#", false);
             }
         }
         [[fallthrough]];
         case SCLEX_XML:
         default:
-            SET_COMMENT_STRG(L"", false);
+            return setLineComment(L"", false);
         }
     }
     return false;

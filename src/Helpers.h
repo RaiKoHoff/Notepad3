@@ -224,7 +224,7 @@ void FloatToStr(float fValue, LPWSTR lpszStrg, int cchSize);
 
 // ----------------------------------------------------------------------------
 
-#define RGB_SUB(X, Y) (((X) > (Y)) ? ((X) - (Y)) : ((Y) - (X)))
+constexpr int RGB_SUB(int x, int y) noexcept { return (x > y) ? (x - y) : (y - x); }
 
 inline COLORREF CalcContrastColor(COLORREF rgb, int alpha) {
 
@@ -258,30 +258,24 @@ inline void ColorToHtmlCode(COLORREF rgb, LPWSTR strg, size_t count) {
 
 // ----------------------------------------------------------------------------
 
-#define SendWMCommandEx(hwnd, id, hi)  SendMessage((hwnd), WM_COMMAND, MAKEWPARAM((id), (hi)), 0)
-#define SendWMCommand(hwnd, id)        SendWMCommandEx((hwnd), (id), 1)
-#define PostWMCommandEx(hwnd, id, hi)  PostMessage((hwnd), WM_COMMAND, MAKEWPARAM((id), (hi)), 0)
-#define PostWMCommand(hwnd, id)        PostWMCommandEx((hwnd), (id), 1)
+inline LRESULT SendWMCommandEx(HWND hwnd, UINT id, UINT hi) { return SendMessage(hwnd, WM_COMMAND, MAKEWPARAM(id, hi), 0); }
+inline LRESULT SendWMCommand(HWND hwnd, UINT id) { return SendWMCommandEx(hwnd, id, 1); }
+inline BOOL PostWMCommandEx(HWND hwnd, UINT id, UINT hi) { return PostMessage(hwnd, WM_COMMAND, MAKEWPARAM(id, hi), 0); }
+inline BOOL PostWMCommand(HWND hwnd, UINT id) { return PostWMCommandEx(hwnd, id, 1); }
 
-#define SetWindowStyle(hwnd, style)			  SetWindowLong((hwnd), GWL_STYLE, (style))
-#define SetWindowExStyle(hwnd, style)     SetWindowLong((hwnd), GWL_EXSTYLE, (style))
+inline LONG SetWindowStyle(HWND hwnd, DWORD style) { return SetWindowLong(hwnd, GWL_STYLE, static_cast<LONG>(style)); }
+inline LONG SetWindowExStyle(HWND hwnd, DWORD style) { return SetWindowLong(hwnd, GWL_EXSTYLE, static_cast<LONG>(style)); }
 
 //==== StrIs(Not)Empty() =============================================
 
-inline bool StrIsEmptyA(LPCSTR s) {
+inline bool StrIsEmpty(LPCSTR s) {
     return (!s || (*s == '\0'));
 }
-inline bool StrIsEmptyW(LPCWSTR s) {
+inline bool StrIsEmpty(LPCWSTR s) {
     return (!s || (*s == L'\0'));
 }
-
-#if defined(UNICODE) || defined(_UNICODE)
-#define StrIsEmpty(s)     StrIsEmptyW(s)
-#define StrIsNotEmpty(s)  (!StrIsEmptyW(s))
-#else
-#define StrIsEmpty(s)     StrIsEmptyA(s)
-#define StrIsNotEmpty(s)  (!StrIsEmptyA(s))
-#endif
+inline bool StrIsNotEmpty(LPCSTR s) { return !StrIsEmpty(s); }
+inline bool StrIsNotEmpty(LPCWSTR s) { return !StrIsEmpty(s); }
 
 // ----------------------------------------------------------------------------
 
@@ -456,7 +450,7 @@ int GetSubMenuPosByChildCmd(HMENU hParent, UINT childCmdId);
 BOOL  EnableMenuCommand(HMENU hmenu, UINT uId, bool enabled);
 DWORD CheckMenuCommand(HMENU hmenu, UINT uId, bool checked);
 
-#define SetBtn(b) ((b) ? BST_CHECKED : BST_UNCHECKED)
+constexpr UINT SetBtn(bool b) noexcept { return b ? BST_CHECKED : BST_UNCHECKED; }
 
 inline bool IsButtonChecked(HWND hwnd, int iButtonID)
 {
@@ -471,16 +465,16 @@ inline bool IsButtonUnchecked(HWND hwnd, int iButtonID)
     return (IsDlgButtonChecked(hwnd, iButtonID) == BST_UNCHECKED);
 }
 
-#define EnableItem(hwnd, id, b) EnableWindow(GetDlgItem((hwnd), (id)), (b))
+inline BOOL EnableItem(HWND hwnd, int id, bool b) { return EnableWindow(GetDlgItem(hwnd, id), b); }
 
-#define EnableCmd(hmenu, id, b) EnableMenuCommand((hmenu), (id), (b))
-#define CheckCmd(hmenu, id, b) CheckMenuCommand((hmenu), (id), (b))
+inline BOOL EnableCmd(HMENU hmenu, UINT id, bool b) { return EnableMenuCommand(hmenu, id, b); }
+inline DWORD CheckCmd(HMENU hmenu, UINT id, bool b) { return CheckMenuCommand(hmenu, id, b); }
 
-#define EnableTool(htbar,id,b) SendMessage((htbar),TB_ENABLEBUTTON,(id), MAKELONG(((b) ? 1 : 0), 0))
-#define CheckTool(htbar,id,b)  SendMessage((htbar),TB_CHECKBUTTON,(id), MAKELONG((b),0))
+inline LRESULT EnableTool(HWND htbar, UINT id, bool b) { return SendMessage(htbar, TB_ENABLEBUTTON, id, MAKELONG(b, 0)); }
+inline LRESULT CheckTool(HWND htbar, UINT id, bool b) { return SendMessage(htbar, TB_CHECKBUTTON, id, MAKELONG(b, 0)); }
 
-#define EnableCmdPos(hmenu,pos,b) EnableMenuItem((hmenu),(pos),(b)?MF_BYPOSITION|MF_ENABLED:MF_BYPOSITION|MF_GRAYED)
-#define CheckCmdPos(hmenu,pos,b)  CheckMenuItem((hmenu),(pos),(b)?MF_BYPOSITION|MF_CHECKED:MF_BYPOSITION|MF_UNCHECKED)
+inline BOOL EnableCmdPos(HMENU hmenu, UINT pos, bool b) { return EnableMenuItem(hmenu, pos, b ? MF_BYPOSITION | MF_ENABLED : MF_BYPOSITION | MF_GRAYED); }
+inline DWORD CheckCmdPos(HMENU hmenu, UINT pos, bool b) { return CheckMenuItem(hmenu, pos, b ? MF_BYPOSITION | MF_CHECKED : MF_BYPOSITION | MF_UNCHECKED); }
 
 
 bool ReadFileXL(HANDLE hFile, char* const lpBuffer, const size_t nNumberOfBytesToRead, size_t* const lpNumberOfBytesRead);
@@ -536,7 +530,7 @@ bool SetDlgItemIntEx(HWND hwnd,int nIdItem,UINT uValue);
 ///////////////////////////////////////////////////////////////////////
 ///  UINT  GDI CHARSET values  ==  Scintilla's  SC_CHARSET_XXX values
 ///////////////////////////////////////////////////////////////////////
-#define GdiCharsetToSci(charset) ((int)(charset))
+constexpr int GdiCharsetToSci(UINT charset) noexcept { return static_cast<int>(charset); }
 UINT CodePageFromCharSet(const UINT uCharSet);
 //~UINT CharSetFromCodePage(const UINT uCodePage);
 
@@ -748,10 +742,12 @@ inline bool IsSameCharSequence(const char* pSrc, const char* pCmp, CONST DocPos 
 // ----------------------------------------------------------------------------
 
 // Is the character an octal digit?
-#define IsOctalDigitA(ch) (((ch) >= '0') && ((ch) <= '7'))
-#define IsOctalDigitW(wch) (((wch) >= L'0') && ((wch) <= L'7'))
+inline bool IsOctalDigitA(const char ch)
+{
+    return ((ch >= '0') && (ch <= '7'));
+}
 
-// Is the character an octal digit?
+// Is the character a decimal digit?
 inline bool IsDigitA(const char ch)
 {
     return ((ch >= '0') && (ch <= '9'));

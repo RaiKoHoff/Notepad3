@@ -142,7 +142,7 @@ bool DirList_MatchFilter(LPSHELLFOLDER lpsf,PCUITEMID_CHILD pidl,PDL_FILTER pdlf
 //==== ItemID =================================================================
 
 //==== IL_Next() ==============================================================
-#define _IL_Next(pidl) ((LPITEMIDLIST)(((LPBYTE)(pidl)) + pidl->mkid.cb))
+inline LPITEMIDLIST _IL_Next(LPITEMIDLIST pidl) { return reinterpret_cast<LPITEMIDLIST>(reinterpret_cast<LPBYTE>(pidl) + pidl->mkid.cb); }
 
 //==== IL_Create() ============================================================
 PIDLIST_ABSOLUTE IL_Create(PCIDLIST_ABSOLUTE pidl1,UINT cb1,

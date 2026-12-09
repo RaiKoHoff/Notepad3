@@ -374,8 +374,11 @@ struct CmdMessageQueue_t {
 
 };
 
-#define MESSAGE_QUEUE_INIT(hwnd,cmd,wp,lp)  { (hwnd), (cmd), MAKEWPARAM((wp), 1), ((LPARAM)(DWORD)(lp)), -1 }
-#define MQ_WM_CMD_INIT(hw,wp,lp)            MESSAGE_QUEUE_INIT((hw), WM_COMMAND, (wp), (lp))
+// lp keeps only its low 32 bits.
+inline CmdMessageQueue_t MQ_WM_CMD_INIT(HWND hwnd, UINT id, LPARAM lp)
+{
+    return { hwnd, WM_COMMAND, MAKEWPARAM(id, 1), static_cast<LPARAM>(static_cast<DWORD>(lp)), -1 };
+}
 
 // --------------------------------------------------------------------------
 
@@ -784,18 +787,21 @@ extern SETTINGS_T Defaults;
 extern SETTINGS_T Settings;
 
 
-#define IsMarkOccurrencesEnabled() (Settings.MarkOccurrences)
-#define IsFocusedViewAllowed() (IsMarkOccurrencesEnabled() && !Settings.MarkOccurrencesMatchVisible)
-#define IsColorDefHotspotEnabled() (Settings.ColorDefHotspot != 0)
+inline bool IsMarkOccurrencesEnabled() { return Settings.MarkOccurrences; }
+inline bool IsFocusedViewAllowed() { return IsMarkOccurrencesEnabled() && !Settings.MarkOccurrencesMatchVisible; }
+inline bool IsColorDefHotspotEnabled() { return Settings.ColorDefHotspot != 0; }
 
-//inline bool IsSettingDarkMode()
-//{
-//    return ((Settings.WinThemeDarkMode == WINDSPMOD_AUTO) ? ShouldAppsUseDarkModeEx() : ((Settings.WinThemeDarkMode == WINDSPMOD_DARK) ? true : false));
-//}
+#ifdef D_NP3_WIN10_DARK_MODE
+bool IsDarkModeSupported();     // DarkMode\DarkMode.h
+bool ShouldAppsUseDarkModeEx(); // DarkMode\DarkMode.h
 
-#define IsSettingDarkMode() (((Settings.WinThemeDarkMode == WIN_DISPL_MODE::WINDSPMOD_AUTO) ? \
-                            ShouldAppsUseDarkModeEx() : \
-                            ((Settings.WinThemeDarkMode == WIN_DISPL_MODE::WINDSPMOD_DARK) ? true : false)) && IsDarkModeSupported())
+inline bool IsSettingDarkMode()
+{
+    bool const bDark = (Settings.WinThemeDarkMode == WIN_DISPL_MODE::WINDSPMOD_AUTO) ? ShouldAppsUseDarkModeEx()
+                                                                                    : (Settings.WinThemeDarkMode == WIN_DISPL_MODE::WINDSPMOD_DARK);
+    return bDark && IsDarkModeSupported();
+}
+#endif
 
 //=============================================================================
 
@@ -1037,7 +1043,7 @@ struct EditFileIOStatus {
 
 // ---------   common defines   --------
 
-#define IS_VALID_HANDLE(HNDL) ((HNDL) && ((HNDL) != INVALID_HANDLE_VALUE))
+inline bool IS_VALID_HANDLE(HANDLE h) noexcept { return h && (h != INVALID_HANDLE_VALUE); }
 
 #define NOTEPAD3_MODULE_DIR_ENV_VAR  L"NOTEPAD3MODULEDIR"
 
@@ -1049,7 +1055,7 @@ struct EditFileIOStatus {
 
 //=============================================================================
 
-#define GET_WRAP_MODE() (!Globals.fvCurFile.bWordWrap ? SC_WRAP_NONE : ((Settings.WordWrapMode == 0) ? SC_WRAP_WHITESPACE : SC_WRAP_CHAR))
+inline int GET_WRAP_MODE() { return !Globals.fvCurFile.bWordWrap ? SC_WRAP_NONE : ((Settings.WordWrapMode == 0) ? SC_WRAP_WHITESPACE : SC_WRAP_CHAR); }
 
 
 // The possible notification types are the same as the modificationType bit flags used by SCN_MODIFIED:

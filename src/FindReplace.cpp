@@ -250,7 +250,7 @@ static bool _MQ_IsSameCmd(const CmdMessageQueue_t& mqc1, const CmdMessageQueue_t
 
 #define _MQ_TIMER_CYCLE (USER_TIMER_MINIMUM << 1)
 #define _MQ_STD  (_MQ_TIMER_CYCLE << 2)
-#define _MQ_ms2cycl(T) (((T) + USER_TIMER_MINIMUM) / _MQ_TIMER_CYCLE)
+static constexpr int _MQ_ms2cycl(int ms) noexcept { return (ms + USER_TIMER_MINIMUM) / _MQ_TIMER_CYCLE; }
 #define _MQ_ASAP 0
 
 static void  _MQ_AppendCmd(CmdMessageQueue_t* const pMsgQCmd, int cycles)
@@ -903,12 +903,12 @@ static INT_PTR CALLBACK EditFindReplaceDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
     static DocPos s_InitialCaretPos = 0;
     static DocLn s_InitialTopLine = -1;
 
-#define SET_INITIAL_ANCHORS() {\
-        s_InitialTopLine = -1;\
-        s_InitialCaretPos = SciCall_GetCurrentPos();\
-        s_InitialAnchorPos = SciCall_GetAnchor();\
-        s_InitialSearchStart = SciCall_GetSelectionStart(); \
-    }
+    auto const setInitialAnchors = []() {
+        s_InitialTopLine = -1;
+        s_InitialCaretPos = SciCall_GetCurrentPos();
+        s_InitialAnchorPos = SciCall_GetAnchor();
+        s_InitialSearchStart = SciCall_GetSelectionStart();
+    };
 
     static RegExResult_t s_anyMatch = RegExResult_t::NO_MATCH;
 
@@ -953,7 +953,7 @@ static INT_PTR CALLBACK EditFindReplaceDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
 
         pTimerIdentifier = SetTimer(hwnd, 0, _MQ_TIMER_CYCLE, MQ_ExecuteNext);
 
-        SET_INITIAL_ANCHORS()
+        setInitialAnchors();
         s_InitialTopLine = SciCall_GetFirstVisibleLine();
 
         EditSetCaretToSelectionStart(); // avoid search text selection jumps to next match (before ResizeDlg_InitX())
@@ -1655,7 +1655,7 @@ static INT_PTR CALLBACK EditFindReplaceDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
                     Globals.bReplaceInitialized = true;
                 }
                 bFound = EditFindNext(s_pEfrData->hwnd, s_pEfrData, (LOWORD(wParam) == IDACC_SELTONEXT), IsKeyDown(VK_F3), true);
-                SET_INITIAL_ANCHORS()
+                setInitialAnchors();
                 break;
 
             case IDC_FINDPREV: // find previous
@@ -1664,7 +1664,7 @@ static INT_PTR CALLBACK EditFindReplaceDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
                     Globals.bReplaceInitialized = true;
                 }
                 bFound = EditFindPrev(s_pEfrData->hwnd, s_pEfrData, (LOWORD(wParam) == IDACC_SELTOPREV), IsKeyDown(VK_F3), true);
-                SET_INITIAL_ANCHORS()
+                setInitialAnchors();
                 break;
 
             case IDC_REPLACE: {

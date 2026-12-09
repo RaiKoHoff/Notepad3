@@ -56,7 +56,7 @@ inline constexpr cpi_enc_t CPI_UTF32BE     = CPI_NONE; // invalid
 inline constexpr cpi_enc_t CPI_UCS4       = CPI_UTF32; // invalid
 inline constexpr cpi_enc_t CPI_UCS4BE   = CPI_UTF32BE; // invalid
 
-#define Encoding_IsNONE(enc) ((enc) == CPI_NONE)
+constexpr bool Encoding_IsNONE(cpi_enc_t enc) noexcept { return enc == CPI_NONE; }
 
 struct NP2ENCODING {
     UINT        uFlags;
@@ -128,7 +128,7 @@ inline bool IsUTF8Signature(const char* p)
 {
     return ((p[0] == '\xEF') && (p[1] == '\xBB') && (p[2] == '\xBF'));
 }
-#define UTF8StringStart(p) (IsUTF8Signature(p)) ? ((p)+3) : (p)
+inline const char* UTF8StringStart(const char* p) { return IsUTF8Signature(p) ? (p + 3) : p; }
 
 bool IsValidUTF8(const char* pTest, size_t nLength, bool* pbIsASCII, bool* pbHasNullBytes, bool* pbWithNulls);
 

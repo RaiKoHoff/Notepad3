@@ -54,6 +54,7 @@
 #ifndef _NP3_SCICALL_H_
 #define _NP3_SCICALL_H_
 
+#include <algorithm>
 #include <cassert>
 
 #include "Scintilla.h"
@@ -1205,47 +1206,50 @@ DeclareSciCallV1(SetDragDropEnabled, SETDRAGDROPENABLED, bool, dragDropEnabled);
 DeclareSciCallR0(IsSelectionEmpty, GETSELECTIONEMPTY, bool);
 DeclareSciCallR0(IsSelectionRectangle, SELECTIONISRECTANGLE, bool);
 
-#define Sci_CallTipCancelEx() { SciCall_CallTipCancel(); SciCall_CallTipSetPosition(false); }
+inline void Sci_CallTipCancelEx() { SciCall_CallTipCancel(); SciCall_CallTipSetPosition(false); }
 
-#define Sci_IsDocEmpty() (SciCall_GetTextLength() <= 0LL)
+inline bool Sci_IsDocEmpty() { return SciCall_GetTextLength() <= 0LL; }
 
-#define Sci_IsThinSelection() (SciCall_GetSelectionMode() == SC_SEL_THIN)
-#define Sci_IsStreamSelection() (SciCall_GetSelectionMode() == SC_SEL_STREAM)
-#define Sci_IsSingleSelection() (SciCall_GetSelections() == 1)
-#define Sci_IsMultiSelection() ((SciCall_GetSelections() > 1) && !SciCall_IsSelectionRectangle())
-#define Sci_IsMultiOrRectangleSelection() ((SciCall_GetSelections() > 1) || SciCall_IsSelectionRectangle())
+inline bool Sci_IsThinSelection() { return SciCall_GetSelectionMode() == SC_SEL_THIN; }
+inline bool Sci_IsStreamSelection() { return SciCall_GetSelectionMode() == SC_SEL_STREAM; }
+inline bool Sci_IsSingleSelection() { return SciCall_GetSelections() == 1; }
+inline bool Sci_IsMultiSelection() { return (SciCall_GetSelections() > 1) && !SciCall_IsSelectionRectangle(); }
+inline bool Sci_IsMultiOrRectangleSelection() { return (SciCall_GetSelections() > 1) || SciCall_IsSelectionRectangle(); }
 
-#define Sci_GetLineStartPosition(position) SciCall_PositionFromLine(SciCall_LineFromPosition(position))
-#define Sci_GetLineEndPosition(position) SciCall_GetLineEndPosition(SciCall_LineFromPosition(position))
+inline DocPos Sci_GetLineStartPosition(DocPos position) { return SciCall_PositionFromLine(SciCall_LineFromPosition(position)); }
+inline DocPos Sci_GetLineEndPosition(DocPos position) { return SciCall_GetLineEndPosition(SciCall_LineFromPosition(position)); }
 
-#define Sci_IsCompleteLineSelected() ((Sci_GetLineStartPosition(SciCall_GetSelectionStart()) == SciCall_GetSelectionStart()) && \
-                                      (Sci_GetLineEndPosition(SciCall_GetSelectionEnd()) == SciCall_GetSelectionEnd()))
+inline bool Sci_IsCompleteLineSelected()
+{
+    return (Sci_GetLineStartPosition(SciCall_GetSelectionStart()) == SciCall_GetSelectionStart()) &&
+           (Sci_GetLineEndPosition(SciCall_GetSelectionEnd()) == SciCall_GetSelectionEnd());
+}
 
-#define Sci_IsSelectionSingleLine() (SciCall_LineFromPosition(SciCall_GetSelectionEnd()) == SciCall_LineFromPosition(SciCall_GetSelectionStart())) 
-#define Sci_IsSelectionMultiLine() ((SciCall_LineFromPosition(SciCall_GetSelectionEnd()) - SciCall_LineFromPosition(SciCall_GetSelectionStart())) > 1)
+inline bool Sci_IsSelectionSingleLine() { return SciCall_LineFromPosition(SciCall_GetSelectionEnd()) == SciCall_LineFromPosition(SciCall_GetSelectionStart()); }
+inline bool Sci_IsSelectionMultiLine() { return (SciCall_LineFromPosition(SciCall_GetSelectionEnd()) - SciCall_LineFromPosition(SciCall_GetSelectionStart())) > 1; }
 
-#define Sci_IsPosInSelection(position) ((position >= SciCall_GetSelectionStart()) && (position <= SciCall_GetSelectionEnd()))
+inline bool Sci_IsPosInSelection(DocPos position) { return (position >= SciCall_GetSelectionStart()) && (position <= SciCall_GetSelectionEnd()); }
 
-#define Sci_IsForwardSelection() (SciCall_GetAnchor() <= SciCall_GetCurrentPos())
+inline bool Sci_IsForwardSelection() { return SciCall_GetAnchor() <= SciCall_GetCurrentPos(); }
 
-#define Sci_HaveUndoRedoHistory() (SciCall_CanUndo() || SciCall_CanRedo())
+inline bool Sci_HaveUndoRedoHistory() { return SciCall_CanUndo() || SciCall_CanRedo(); }
 
-#define Sci_GetCurrentLineNumber() SciCall_LineFromPosition(SciCall_GetCurrentPos())
-#define Sci_GetCurrentColumnNumber() SciCall_GetColumn(SciCall_GetCurrentPos())
-#define Sci_GetAnchorLineNumber() SciCall_LineFromPosition(SciCall_GetAnchor())
-#define Sci_GetLastDocLineNumber() (SciCall_GetLineCount() - 1)
-#define Sci_InLastLine() (SciCall_GetLineCount() == (Sci_GetCurrentLineNumber() + 1))
+inline DocLn Sci_GetCurrentLineNumber() { return SciCall_LineFromPosition(SciCall_GetCurrentPos()); }
+inline DocPos Sci_GetCurrentColumnNumber() { return SciCall_GetColumn(SciCall_GetCurrentPos()); }
+inline DocLn Sci_GetAnchorLineNumber() { return SciCall_LineFromPosition(SciCall_GetAnchor()); }
+inline DocLn Sci_GetLastDocLineNumber() { return SciCall_GetLineCount() - 1; }
+inline bool Sci_InLastLine() { return SciCall_GetLineCount() == (Sci_GetCurrentLineNumber() + 1); }
 
-#define Sci_GetCurrChar() SciCall_GetCharAt(SciCall_GetCurrentPos())
-#define Sci_GetNextChar() SciCall_GetCharAt(SciCall_PositionAfter(SciCall_GetCurrentPos()))
+inline char Sci_GetCurrChar() { return SciCall_GetCharAt(SciCall_GetCurrentPos()); }
+inline char Sci_GetNextChar() { return SciCall_GetCharAt(SciCall_PositionAfter(SciCall_GetCurrentPos())); }
 
 // length of line w/o line-end chars (full use SciCall_LineLength()
-#define Sci_GetNetLineLength(line) (SciCall_GetLineEndPosition(line) - SciCall_PositionFromLine(line))
+inline DocPos Sci_GetNetLineLength(DocLn line) { return SciCall_GetLineEndPosition(line) - SciCall_PositionFromLine(line); }
 
 //~#define Sci_GetDocEndPosition() SciCall_GetTextLength()
-#define Sci_GetDocEndPosition() SciCall_PositionAfter(SciCall_GetTextLength() - 1)
+inline DocPos Sci_GetDocEndPosition() { return SciCall_PositionAfter(SciCall_GetTextLength() - 1); }
 
-#define Sci_ClampAlpha(alpha) std::clamp<int>((alpha), SC_ALPHA_TRANSPARENT, SC_ALPHA_OPAQUE) //~SC_ALPHA_NOALPHA
+inline int Sci_ClampAlpha(int alpha) { return std::clamp<int>(alpha, SC_ALPHA_TRANSPARENT, SC_ALPHA_OPAQUE); } //~SC_ALPHA_NOALPHA
 
 // ----------------------------------------------------------------------------
 
@@ -1347,7 +1351,7 @@ inline void Sci_ScrollToLine(const DocLn line)
 }
 // ----------------------------------------------------------------------------
 
-#define Sci_ScrollToCurrentLine() Sci_ScrollToLine(Sci_GetCurrentLineNumber())
+inline void Sci_ScrollToCurrentLine() { Sci_ScrollToLine(Sci_GetCurrentLineNumber()); }
 
 // ----------------------------------------------------------------------------
 
@@ -1379,14 +1383,14 @@ inline void Sci_RedrawScrollbars()
 }
 // ----------------------------------------------------------------------------
  
-#define Sci_InvalidateStyleRedraw() SciCall_SetTabWidth(SciCall_GetTabWidth())
+inline void Sci_InvalidateStyleRedraw() { SciCall_SetTabWidth(SciCall_GetTabWidth()); }
  
 // ----------------------------------------------------------------------------
 
 //  if iRangeEnd == -1 : apply style from iRangeStart to document end
-#define Sci_ColouriseAll() SciCall_Colourise(0, -1)
+inline void Sci_ColouriseAll() { SciCall_Colourise(0, -1); }
 
-#define Sci_DisableMouseDWellNotification()  SciCall_SetMouseDWellTime(SC_TIME_FOREVER)
+inline void Sci_DisableMouseDWellNotification() { SciCall_SetMouseDWellTime(SC_TIME_FOREVER); }
 
 // ----------------------------------------------------------------------------
 
@@ -1398,7 +1402,7 @@ inline void Sci_GetSelectionTextN(char* pBuffer, size_t count)
 
 // ----------------------------------------------------------------------------
 
-#define Sci_GetEOLLen() ((SciCall_GetEOLMode() == SC_EOL_CRLF) ? 2 : 1)
+inline int Sci_GetEOLLen() { return (SciCall_GetEOLMode() == SC_EOL_CRLF) ? 2 : 1; }
 
 inline int Sci_GetCurrentEOL_A(LPCH eol)
 {

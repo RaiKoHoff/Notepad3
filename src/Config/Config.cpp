@@ -313,7 +313,7 @@ static size_t _CopyIniString(LPCWSTR value, LPWSTR output, size_t count, bool st
 }
 
 bool CopyToTmpCache(LPCSTR lpIniFileResource) {
-    if (StrIsEmptyA(lpIniFileResource)) {
+    if (StrIsEmpty(lpIniFileResource)) {
         return false;
     }
     // should be UTF-8 or CP-437
@@ -1760,10 +1760,10 @@ void LoadSettings()
 
 // encoding: internal<->external mapping
 #define GET_ENC_VALUE_FROM_INISECTION(VARNAME, DEFAULT, MIN, MAX)    \
-  Defaults.VARNAME = (cpi_enc_t)DEFAULT;                             \
-  int const defEncMap = Encoding_MapIniSetting(false, (int)DEFAULT); \
-  int const setEncNoMap = std::clamp<int>(IniSectionGetInt(IniSecSettings, _W(_STRG(VARNAME)), defEncMap), (int)MIN, (int)MAX); \
-  Settings.VARNAME = (cpi_enc_t)Encoding_MapIniSetting(true, setEncNoMap)
+  Defaults.VARNAME = static_cast<cpi_enc_t>(DEFAULT);                             \
+  int const defEncMap = Encoding_MapIniSetting(false, static_cast<int>(DEFAULT)); \
+  int const setEncNoMap = std::clamp<int>(IniSectionGetInt(IniSecSettings, _W(_STRG(VARNAME)), defEncMap), static_cast<int>(MIN), static_cast<int>(MAX)); \
+  Settings.VARNAME = static_cast<cpi_enc_t>(Encoding_MapIniSetting(true, setEncNoMap))
 
 
     // ---  remove deprecated  --------------------------------------------------

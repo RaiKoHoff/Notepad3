@@ -54,5 +54,5 @@ inline bool CheckDarkModeEnabled()
 }
 #endif
 
-#define UseDarkMode() (IsDarkModeSupported() && CheckDarkModeEnabled())
+inline bool UseDarkMode() { return IsDarkModeSupported() && CheckDarkModeEnabled(); }
 
