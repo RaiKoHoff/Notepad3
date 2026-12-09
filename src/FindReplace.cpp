@@ -93,15 +93,13 @@ void SetFindPattern(LPCWSTR wchFindPattern)
 //
 static bool SetFindPatternMB(LPCSTR chFindPattern)
 {
-    LPCSTR const input = chFindPattern ? chFindPattern : "";
-    int const length = MultiByteToWideChar(CP_UTF8, 0, input, -1, nullptr, 0);
-    if (length > 0) {
-        std::wstring pattern(static_cast<size_t>(length), L'\0');
-        if (MultiByteToWideChar(CP_UTF8, 0, input, -1, pattern.data(), length) == length) {
-            pattern.resize(static_cast<size_t>(length - 1));
-            s_currentFindPattern.swap(pattern);
-            return true;
-        }
+    std::string_view const input(chFindPattern ? chFindPattern : "");
+    std::wstring pattern;
+    if (ReadConvertedText(pattern, input.size(), [input](LPWSTR buffer, int capacity) {
+            return MultiByteToWideChar(CP_UTF8, 0, input.data(), static_cast<int>(input.size()), buffer, capacity);
+        }) == ERROR_SUCCESS) {
+        s_currentFindPattern.swap(pattern);
+        return true;
     }
     DiagLog(L"Find pattern conversion failed\n");
     return false;
@@ -342,13 +340,13 @@ static bool _ReadFindReplaceText(HWND hwndCtl, std::wstring& text)
     }
     SetLastError(ERROR_SUCCESS);
     int const length = GetWindowTextLengthW(hwndCtl);
-    if (length < 0 || length == INT_MAX || (length == 0 && GetLastError() != ERROR_SUCCESS)) {
+    if (length < 0 || (length == 0 && GetLastError() != ERROR_SUCCESS)) {
         return false;
     }
-    text.resize(static_cast<size_t>(length) + 1);
-    SetLastError(ERROR_SUCCESS);
-    int const copied = GetWindowTextW(hwndCtl, text.data(), length + 1);
-    if (copied != length || (copied == 0 && GetLastError() != ERROR_SUCCESS)) {
+    std::wstring copied;
+    if (ReadTruncatingText(copied, static_cast<size_t>(length), [hwndCtl](LPWSTR buffer, int capacity) {
+            return GetWindowTextW(hwndCtl, buffer, capacity);
+        }) != ERROR_SUCCESS || copied.size() != static_cast<size_t>(length)) {
         return false;
     }
     SetLastError(ERROR_SUCCESS);
@@ -356,17 +354,19 @@ static bool _ReadFindReplaceText(HWND hwndCtl, std::wstring& text)
     if (finalLength != length || (finalLength == 0 && GetLastError() != ERROR_SUCCESS) || !IsWindow(hwndCtl)) {
         return false;
     }
-    text.resize(static_cast<size_t>(copied));
+    text.swap(copied);
     return true;
 }
 
 static bool _SetFindComboTextMB(HWND hwnd, LPCSTR text)
 {
-    int const length = text ? MultiByteToWideChar(Encoding_SciCP, 0, text, -1, nullptr, 0) : 0;
-    if (length > 0) {
-        std::wstring wide(static_cast<size_t>(length), L'\0');
+    if (text) {
+        std::string_view const input(text);
+        std::wstring wide;
         HWND const control = GetDlgItem(hwnd, IDC_FINDTEXT);
-        if (MultiByteToWideChar(Encoding_SciCP, 0, text, -1, wide.data(), length) == length &&
+        if (ReadConvertedText(wide, input.size(), [input](LPWSTR buffer, int capacity) {
+                return MultiByteToWideChar(Encoding_SciCP, 0, input.data(), static_cast<int>(input.size()), buffer, capacity);
+            }) == ERROR_SUCCESS &&
             control && SetWindowTextW(control, wide.c_str())) {
             return true;
         }

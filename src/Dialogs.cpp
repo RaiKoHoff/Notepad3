@@ -1607,8 +1607,13 @@ CASE_WM_CTLCOLOR_SET:
                 if (length > CMDLN_LENGTH_LIMIT) {
                     return ERROR_INSUFFICIENT_BUFFER;
                 }
-                std::wstring command(length + 1, L'\0');
-                command.resize(GetDlgItemText(hwnd, IDC_COMMANDLINE, command.data(), static_cast<int>(command.size())));
+                std::wstring command;
+                DWORD const readError = ReadTruncatingText(command, static_cast<size_t>(length), [hwnd](LPWSTR buffer, int capacity) {
+                    return static_cast<int>(GetDlgItemText(hwnd, IDC_COMMANDLINE, buffer, capacity));
+                });
+                if (readError != ERROR_SUCCESS) {
+                    return readError;
+                }
                 DWORD const expansionError = Path_ExpandEnvironment(command);
                 if (expansionError != ERROR_SUCCESS) {
                     return expansionError;
@@ -1681,8 +1686,13 @@ CASE_WM_CTLCOLOR_SET:
                 if (!textLength) {
                     return ERROR_SUCCESS;
                 }
-                std::wstring command(textLength + 1, L'\0');
-                command.resize(GetDlgItemText(hwnd, IDC_COMMANDLINE, command.data(), static_cast<int>(command.size())));
+                std::wstring command;
+                DWORD const readError = ReadTruncatingText(command, static_cast<size_t>(textLength), [hwnd](LPWSTR buffer, int capacity) {
+                    return static_cast<int>(GetDlgItemText(hwnd, IDC_COMMANDLINE, buffer, capacity));
+                });
+                if (readError != ERROR_SUCCESS) {
+                    return readError;
+                }
                 DWORD const expansionError = Path_ExpandCommandLine(command);
                 if (expansionError != ERROR_SUCCESS) {
                     return expansionError;
@@ -2357,8 +2367,11 @@ CASE_WM_CTLCOLOR_SET:
         case IDOK: {
             auto const name = reinterpret_cast<std::wstring*>(GetWindowLongPtr(hwnd, DWLP_USER));
             HWND const hwndName = GetDlgItem(hwnd, IDC_ADDFAV_FILES);
-            name->resize(static_cast<size_t>(GetWindowTextLengthW(hwndName)) + 1);
-            name->resize(static_cast<size_t>(GetWindowTextW(hwndName, name->data(), static_cast<int>(name->size()))));
+            if (ReadTruncatingText(*name, static_cast<size_t>(GetWindowTextLengthW(hwndName)), [hwndName](LPWSTR buffer, int capacity) {
+                    return GetWindowTextW(hwndName, buffer, capacity);
+                }) != ERROR_SUCCESS) {
+                name->clear();
+            }
             EndDialog(hwnd, IDOK);
         }
         break;
@@ -5834,20 +5847,20 @@ void DialogAdminExe(HWND hwnd, bool bExecInstaller)
 
     DWORD error = ERROR_SUCCESS;
     std::wstring const tool = Settings2.AdministrationTool;
-    std::wstring exe(PATHLONG_MAX_CCH, L'\0');
-    DWORD const length = SearchPathW(nullptr, tool.c_str(), L".exe",
-                                     PATHLONG_MAX_CCH, exe.data(), nullptr);
-    if (length >= PATHLONG_MAX_CCH) {
-        error = ERROR_INSUFFICIENT_BUFFER;
+    std::wstring exe;
+    DWORD const searchError = ReadRequiredSizeText(exe, MAX_PATH, [&tool](LPWSTR buffer, DWORD capacity) {
+        return SearchPathW(nullptr, tool.c_str(), L".exe", capacity, buffer, nullptr);
+    });
+    if (searchError == ERROR_INSUFFICIENT_BUFFER) {
+        error = searchError;
     }
-    else if (length) {
-        exe.resize(length);
-    }
-    else if (Path_GetAppDirectoryText(exe) && !exe.empty()) {
-        Path_AppendText(exe, tool.c_str());
-    }
-    else {
-        error = ERROR_PATH_NOT_FOUND;
+    else if (searchError != ERROR_SUCCESS) {
+        if (Path_GetAppDirectoryText(exe) && !exe.empty()) {
+            Path_AppendText(exe, tool.c_str());
+        }
+        else {
+            error = ERROR_PATH_NOT_FOUND;
+        }
     }
     if (error == ERROR_SUCCESS) {
         sei.lpFile = exe.c_str();

@@ -156,6 +156,7 @@
 
 #include "Dialogs.h"
 #include "PathLib.h"
+#include "Win32Buffer.h"
 
 namespace fs = std::filesystem;
 
@@ -313,18 +314,13 @@ static bool _LongPathPrefix(LPCWSTR path, std::wstring& prefixed, size_t limit =
     if (view.starts_with(PATHLONG_PREFIX) || (view.starts_with(NETSHARE_PREFIX) && view[2] == L'.')) {
         return false;
     }
-    DWORD const size = GetFullPathNameW(path, 0, nullptr, nullptr);
-    if (size == 0) {
+    std::wstring full;
+    if (ReadRequiredSizeText(full, 0, [path](LPWSTR buffer, DWORD capacity) {
+            return GetFullPathNameW(path, capacity, buffer, nullptr);
+        }) != ERROR_SUCCESS) {
         _LogPathFailure(L"Long path: resolution failed\n");
         return false;
     }
-    std::wstring full(size, L'\0');
-    DWORD const length = GetFullPathNameW(path, size, full.data(), nullptr);
-    if (length == 0 || length >= size) {
-        _LogPathFailure(L"Long path: resolution failed\n");
-        return false;
-    }
-    full.resize(length);
     if (full.starts_with(NETSHARE_PREFIX)) {
         prefixed.assign(PATHUNC_PREFIX1).append(full, wcslen(NETSHARE_PREFIX));
     }
@@ -1431,19 +1427,16 @@ DWORD Path_GetLongPathNameText(std::wstring& path)
 {
     _PrependLongPathPrefixText(path);
 
-    DWORD const _len = GetLongPathNameW(path.c_str(), nullptr, 0);
-    if (!_len) {
-        DWORD const error = GetLastError();
-        return error ? error : ERROR_INVALID_DATA;
+    std::wstring buffer;
+    DWORD const error = ReadRequiredSizeText(buffer, 0, [&path](LPWSTR output, DWORD capacity) {
+        return GetLongPathNameW(path.c_str(), output, capacity);
+    });
+    if (error != ERROR_SUCCESS) {
+        if (error != ERROR_FILE_NOT_FOUND && error != ERROR_PATH_NOT_FOUND) { // a missing path is no failure
+            _LogPathFailure(L"Long path: conversion failed or result exceeds buffer\n");
+        }
+        return error;
     }
-    std::wstring buffer(_len, L'\0');
-    DWORD const len = GetLongPathNameW(path.c_str(), buffer.data(), _len);
-    if (!len || len >= _len || buffer[len] != L'\0' || wcslen(buffer.c_str()) != len) {
-        DWORD const error = len ? ERROR_INSUFFICIENT_BUFFER : GetLastError();
-        _LogPathFailure(L"Long path: conversion failed or result exceeds buffer\n");
-        return error ? error : ERROR_INVALID_DATA;
-    }
-    buffer.resize(len);
     LPWSTR const drive = buffer.data() + (_Path_SkipLPPrefixText(buffer.c_str()) - buffer.c_str());
     if (drive[0] && drive[1] == L':') {
         CharUpperBuffW(drive, 1);

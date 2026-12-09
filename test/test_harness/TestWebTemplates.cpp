@@ -62,9 +62,6 @@ bool zeroAssociationLength = false;
 bool browserQueriesOnly = true;
 int associationQueries = 0;
 bool environmentExpansionFails = false;
-bool environmentFailureOnRead = false;
-int environmentRetriesRemaining = 0;
-int environmentReadCalls = 0;
 int oversizedBufferCalls = 0;
 int conversionCalls = 0;
 std::wstring defaultBrowserClass;
@@ -96,21 +93,14 @@ std::vector<Launch> launches;
 
 bool StrIsNotEmpty(LPCWSTR value) { return value && *value; }
 bool StrIsEmpty(LPCWSTR value) { return !value || !*value; }
-DWORD TestExpandEnvironmentStringsW(LPCWSTR input, LPWSTR output, DWORD size) {
-    if (environmentExpansionFails && (!environmentFailureOnRead || output)) {
-        SetLastError(ERROR_ACCESS_DENIED);
-        return 0;
-    }
-    if (output) {
-        ++environmentReadCalls;
-        if (environmentRetriesRemaining > 0) {
-            --environmentRetriesRemaining;
-            return size + 8;
-        }
-    }
-    return ExpandEnvironmentStringsW(input, output, size);
+DWORD Path_ExpandEnvironment(std::wstring& text) {
+    if (environmentExpansionFails) { return ERROR_ACCESS_DENIED; }
+    DWORD const size = ExpandEnvironmentStringsW(text.c_str(), nullptr, 0);
+    std::wstring expanded(size, L'\0');
+    expanded.resize(ExpandEnvironmentStringsW(text.c_str(), expanded.data(), size) - 1);
+    text.swap(expanded);
+    return ERROR_SUCCESS;
 }
-#define ExpandEnvironmentStringsW TestExpandEnvironmentStringsW
 DWORD Path_GetFileAttributesPath(LPCWSTR) {
     return fileExists ? FILE_ATTRIBUTE_NORMAL : INVALID_FILE_ATTRIBUTES;
 }
@@ -394,9 +384,6 @@ int wmain() {
         browserQueriesOnly = true;
         associationQueries = 0;
         environmentExpansionFails = false;
-        environmentFailureOnRead = false;
-        environmentRetriesRemaining = 0;
-        environmentReadCalls = 0;
         trackBrowserAllocation = false;
         browserAllocation = nullptr;
         browserAllocationSize = 0;
@@ -1083,26 +1070,6 @@ int wmain() {
     RunAction();
     check("environment expansion failure reports an error without launch",
         launches.empty() && reportedErrors == 1 && reportedError == ERROR_ACCESS_DENIED);
-    preview();
-    first = L"%NP3_WEBTEMPLATE_TEST%${FILE_URL}";
-    environmentExpansionFails = true;
-    environmentFailureOnRead = true;
-    RunAction();
-    check("failed environment expansion read reports an error without launch",
-        launches.empty() && reportedErrors == 1 && reportedError == ERROR_ACCESS_DENIED);
-    preview();
-    first = L"%NP3_WEBTEMPLATE_TEST%${FILE_URL}";
-    environmentRetriesRemaining = 1;
-    RunAction();
-    check("environment expansion retries a changed required size",
-        launches.size() == 1 && launches[0].arguments == L"\"prefix%20/file:///C:/Notes/readme.md\""
-        && environmentReadCalls == 2 && reportedErrors == 0);
-    preview();
-    environmentRetriesRemaining = 3;
-    RunAction();
-    check("repeated environment growth stops without launching",
-        launches.empty() && environmentReadCalls == 3 && reportedErrors == 1
-        && reportedError == ERROR_INSUFFICIENT_BUFFER);
     SetEnvironmentVariableW(L"NP3_WEBTEMPLATE_TEST", nullptr);
     preview();
     first = L"${FILE_URL}?selection=%s";

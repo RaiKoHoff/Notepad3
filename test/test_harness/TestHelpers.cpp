@@ -280,6 +280,90 @@ static void TestHeapMemPtr(void)
     HeapDestroy(heap);
 }
 
+// Copies value as GetWindowTextW does: truncated to the capacity, returning the copied length.
+static int CopyTruncated(LPCWSTR value, LPWSTR buffer, int capacity)
+{
+    int const length = std::min<int>(static_cast<int>(wcslen(value)), capacity - 1);
+    wmemcpy(buffer, value, static_cast<size_t>(length));
+    buffer[length] = L'\0';
+    return length;
+}
+
+// Copies value as GetFullPathNameW does: the length, or the required capacity when the buffer is too small.
+static DWORD CopyRequiredSize(LPCWSTR value, LPWSTR buffer, DWORD capacity)
+{
+    auto const length = static_cast<DWORD>(wcslen(value));
+    if (capacity <= length) { return length + 1; }
+    wmemcpy(buffer, value, length + 1);
+    return length;
+}
+
+static void TestWin32Buffer(void)
+{
+    std::wstring text = L"unchanged";
+    int calls = 0;
+    std::wstring value = L"C:\\dir";
+    auto const requiredSize = [&](LPWSTR buffer, DWORD capacity) {
+        ++calls;
+        return CopyRequiredSize(value.c_str(), buffer, capacity);
+    };
+    CHECK(ReadRequiredSizeText(text, 0, requiredSize) == ERROR_SUCCESS && text == L"C:\\dir" && calls == 2);
+    calls = 0;
+    CHECK(ReadRequiredSizeText(text, 7, requiredSize) == ERROR_SUCCESS && text == L"C:\\dir" && calls == 1);
+    calls = 0;
+    auto const growing = [&](LPWSTR buffer, DWORD capacity) {
+        if (++calls == 2) { value = L"C:\\dir\\grown"; }
+        return CopyRequiredSize(value.c_str(), buffer, capacity);
+    };
+    CHECK(ReadRequiredSizeText(text, 0, growing) == ERROR_SUCCESS && text == L"C:\\dir\\grown" && calls == 3);
+    text = L"unchanged";
+    CHECK(ReadRequiredSizeText(text, MAX_PATH, [](LPWSTR, DWORD) -> DWORD { SetLastError(ERROR_FILE_NOT_FOUND); return 0; })
+        == ERROR_FILE_NOT_FOUND && text == L"unchanged");
+    CHECK(ReadRequiredSizeText(text, MAX_PATH, [](LPWSTR, DWORD) -> DWORD { return 0; }) == ERROR_INVALID_DATA && text == L"unchanged");
+    calls = 0;
+    CHECK(ReadRequiredSizeText(text, MAX_PATH, [&calls](LPWSTR, DWORD capacity) { ++calls; return capacity + 1; })
+        == ERROR_INSUFFICIENT_BUFFER && calls == 3 && text == L"unchanged");
+    CHECK(ReadRequiredSizeText(text, MAX_PATH, [](LPWSTR buffer, DWORD) -> DWORD { wmemcpy(buffer, L"a\0b", 4); return 3; })
+        == ERROR_INVALID_DATA && text == L"unchanged");
+
+    value = L"window text";
+    calls = 0;
+    auto const truncating = [&](LPWSTR buffer, int capacity) {
+        ++calls;
+        return CopyTruncated(value.c_str(), buffer, capacity);
+    };
+    CHECK(ReadTruncatingText(text, value.size(), truncating) == ERROR_SUCCESS && text == value && calls == 1);
+    calls = 0;
+    CHECK(ReadTruncatingText(text, value.size() + 5, truncating) == ERROR_SUCCESS && text == value && calls == 1);
+    calls = 0;
+    CHECK(ReadTruncatingText(text, value.size() - 3, truncating) == ERROR_SUCCESS && text == value && calls == 2);
+    text = L"unchanged";
+    CHECK(ReadTruncatingText(text, 4, [](LPWSTR, int) { SetLastError(ERROR_INVALID_WINDOW_HANDLE); return 0; })
+        == ERROR_INVALID_WINDOW_HANDLE && text == L"unchanged");
+    CHECK(ReadTruncatingText(text, 1000, [](LPWSTR buffer, int capacity) { return CopyTruncated(L"0123456789", buffer, capacity); })
+        == ERROR_SUCCESS && text == L"0123456789");
+    CHECK(ReadTruncatingText(text, 0, [](LPWSTR buffer, int capacity) { return CopyTruncated(L"", buffer, capacity); })
+        == ERROR_SUCCESS && text.empty());
+    text = L"unchanged";
+    CHECK(ReadTruncatingText(text, 0, [](LPWSTR buffer, int capacity) { return CopyTruncated(L"text that keeps growing", buffer, capacity); })
+        == ERROR_INSUFFICIENT_BUFFER && text == L"unchanged");
+
+    std::string_view const utf8 = "a\xc3\xa4";
+    auto const convert = [&](DWORD flags, std::string_view input) {
+        return [&calls, flags, input](LPWSTR buffer, int capacity) {
+            ++calls;
+            return MultiByteToWideChar(CP_UTF8, flags, input.data(), static_cast<int>(input.size()), buffer, capacity);
+        };
+    };
+    calls = 0;
+    CHECK(ReadConvertedText(text, utf8.size(), convert(0, utf8)) == ERROR_SUCCESS && text == L"a\u00e4" && calls == 2);
+    text = L"unchanged";
+    CHECK(ReadConvertedText(text, 1, convert(MB_ERR_INVALID_CHARS, "\xff")) == ERROR_NO_UNICODE_TRANSLATION && text == L"unchanged");
+    CHECK(ReadConvertedText(text, 3, [](LPWSTR buffer, int) { return buffer ? 2 : 3; }) == ERROR_INVALID_DATA && text == L"unchanged");
+    calls = 0;
+    CHECK(ReadConvertedText(text, 0, convert(0, "")) == ERROR_SUCCESS && text.empty() && calls == 0);
+}
+
 int main(void)
 {
     int argc = 0;
@@ -290,6 +374,7 @@ int main(void)
     LocalFree(argv);
     Globals.hndlProcessHeap = GetProcessHeap();
     TestHeapMemPtr();
+    TestWin32Buffer();
     CheckExtraction("  '<some path.txt>'  \nignored", 29, 0, 29, 0, L"some path.txt");
     CheckExtraction("abc\tdef", 7, 0, 7, 0, L"abc");
     CheckExtraction("a\0b", 3, 0, 3, 0, L"a");

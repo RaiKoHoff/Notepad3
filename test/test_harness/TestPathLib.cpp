@@ -15,6 +15,7 @@ int TestFinalCalls();
 void TestSetLongPathMode(int mode);
 int TestLongPathCalls();
 void TestSetExpandMode(int mode);
+int TestExpandReads();
 void TestSetPersistenceMode(int mode);
 void TestSetCacheMode(int mode);
 int TestModuleCalls();
@@ -250,6 +251,16 @@ int main()
     TestSetExpandMode(1);
     CHECK(!Path_ExpandEnvStringsText(path));
     CHECK(path == L"\"%CSIDL:DESKTOP%\\item.txt\"");
+    std::wstring expanded = L"%SystemRoot%\\item.txt";
+    TestSetExpandMode(2);
+    CHECK(Path_ExpandEnvironment(expanded) == ERROR_ACCESS_DENIED && TestExpandReads() == 1);
+    CHECK(expanded == L"%SystemRoot%\\item.txt");
+    TestSetExpandMode(4);
+    CHECK(Path_ExpandEnvironment(expanded) == ERROR_INSUFFICIENT_BUFFER && TestExpandReads() == 3);
+    CHECK(expanded == L"%SystemRoot%\\item.txt");
+    TestSetExpandMode(3);
+    CHECK(Path_ExpandEnvironment(expanded) == ERROR_SUCCESS && TestExpandReads() == 2);
+    CHECK(expanded.find(L'%') == std::wstring::npos && expanded.ends_with(L"\\item.txt"));
     TestSetExpandMode(0);
     Path_ReleaseCaches();
     TestSetPersistenceMode(0);
@@ -610,7 +621,7 @@ int main()
         int const before = TestDiagnosticCount();
         CHECK(LongPathName(shortPath) == 0);
         CHECK(TestDiagnosticCount() == before + 1);
-        CHECK(TestLongPathCalls() == 2);
+        CHECK(TestLongPathCalls() == (mode == 4 ? 3 : 2)); // a result that outgrows the buffer is read once more
         CHECK(shortPath == L"C:\\fixture\\name");
     }
     std::wstring const prefixInput = L"C:\\" + std::wstring(297, L'a');

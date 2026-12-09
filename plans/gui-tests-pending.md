@@ -38,3 +38,14 @@ Manual checks for C++ migration batches that the test runners do not cover. Tick
 - [ ] Full-screen mode on and off restores the window position.
 - [ ] Customize Schemes: Select Font for the global default, the current lexer's default and a normal style; foreground and background colors apply.
 - [ ] Find/Replace: the status bar reports found, not found and wrapped in both directions; typing a search text that has no match, and an invalid regex, shows the matching indication in the dialog.
+
+## Win32 buffer helpers (continuation item 1)
+
+- [ ] Run dialog: a command with `%ENVVAR%` runs; Browse opens the file dialog at the expanded command; a command of several hundred characters is read whole.
+- [ ] Add to Favorites: the prefilled name, an edited name and a name with non-ASCII characters create the matching `.lnk`.
+- [ ] Administration tool (`AdministrationTool` in `[Settings2]`): a name on `PATH` starts it; a name not on `PATH` falls back to the program directory.
+- [ ] Find/Replace: a selection with non-ASCII text in a UTF-8 and in an ANSI document fills the find box correctly; typed find and replace texts are used as typed.
+- [ ] Open the file name at the caret, and Ctrl+click a file path, both with non-ASCII characters.
+- [ ] Hover over a `file:///` URL with non-ASCII and `%20` characters: the tip names the file and its state.
+- [ ] Web actions 1 and 2 with a `%ENVVAR%` in the template launch the expanded URL.
+- [ ] Open a file in a folder path longer than 260 characters, and a file given by its 8.3 short name: the title shows the long name.

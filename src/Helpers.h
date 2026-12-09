@@ -24,6 +24,7 @@
 #include <string_view>
 
 #include "TypeDefs.h"
+#include "Win32Buffer.h"
 
 #include <heapapi.h>
 #include <process.h>

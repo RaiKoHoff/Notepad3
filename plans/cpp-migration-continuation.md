@@ -12,7 +12,7 @@ Evidence was collected at `0dd8f4c4a` over the 113 first-party files of Notepad3
 
 | Item | Decision | State |
 |---|---|---|
-| 1 Win32 buffer helpers | Accepted: helpers for the commonest families, no sweep | Open |
+| 1 Win32 buffer helpers | Accepted: helpers for the commonest families, no sweep | Done: three families, their sites converted |
 | 2 Worker state | Accepted: `std::atomic` only | Open, low priority |
 | 3 Enumerations | Accepted: constants and closed sets; flag enumerations stay | Done |
 | 4 Byte-wise operation guard | Accepted | Done |
@@ -22,7 +22,7 @@ Evidence was collected at `0dd8f4c4a` over the 113 first-party files of Notepad3
 | 8 `[[nodiscard]]` | Accepted; `UNREFERENCED_PARAMETER` stays | Open |
 | 9 Result structs | Accepted for two functions | Open |
 | 10 Conversion range check | Accepted; `std::span` for new functions only | Open; deferred until the user reviews its [detailed plan](#10-conversion-range-check) |
-| 14 Designated initializers | Convention for new and touched code | Open (convention text) |
+| 14 Designated initializers | Convention for new and touched code | Done |
 | 15 MiniPath | Separate plan after a read-only inventory | Open |
 | 17 Comparison rule | Added after the triage: finish the ordinal switch, one rule per intent; linguistic order follows the selected Notepad3 language | Done; the autocomplete GUI check is open |
 | 12 Settings drift | Table rejected; drift check instead | Done |
@@ -58,6 +58,7 @@ Per batch: focused runners for the touched boundaries (`test\RunTests.ps1`, plai
 - **Evidence:** the sites hand-write the stage 6 rule (resize, call, reconcile, retry) in differing variants: `Path_ExpandEnvStringsText` loops on the returned length, other PathLib sites cut with `wcslen(c_str())`.
 - **Steps:** inventory which Win32 functions the 59 sites call and pick the families by count. Per family, write one function template that takes a lambda `(wchar_t* buffer, size_t capacity)`, in the shape of `_CallWithLongPath` (`src\PathLib.cpp`). The families differ in whether the returned length counts the terminator and in how truncation is signalled (`GetModuleFileNameW`, `ExpandEnvironmentStringsW`, `GetWindowTextW`), so each gets its own policy; no single generic loop.
 - **Done when:** each helper has harness cases for an exact fit, one retry, a failure and an empty result, and the coding conventions name the helpers as the form for new code.
+- **Result:** `src\Win32Buffer.h` holds `ReadRequiredSizeText`, `ReadTruncatingText` and `ReadConvertedText` (code-page conversion has no retry case: its size query is exact); the sites of these families are converted. The remaining sites stay hand-written: about 20 `wcslen` reconciliations after in-place C helpers and single sites of other contracts (`GetModuleFileNameW`, `DragQueryFileW`, `AssocQueryStringW`, `IShellLinkW::GetPath`, the INI readers). Fixed `std::wstring` buffers of the covered families that use no `resize(` (`GetCurrentDirectoryW` in `_EnsureCurrentDirectory`, `SearchPathW` in path normalization, `GetEnvironmentVariableW` in `Path_UnExpandEnvStringsText`) convert when a batch touches them.
 
 ### 2. `std::atomic` for the worker state
 

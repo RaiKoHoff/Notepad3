@@ -5167,34 +5167,9 @@ static HRESULT _GetDefaultBrowserClass(std::wstring& browserClass)
     return S_OK;
 }
 
-static DWORD _ExpandWebTemplateEnvironment(std::wstring& text)
-{
-    DWORD length = ExpandEnvironmentStringsW(text.c_str(), nullptr, 0);
-    if (!length) {
-        DWORD const error = GetLastError();
-        return error ? error : ERROR_INVALID_DATA;
-    }
-    std::wstring expanded;
-    for (int attempt = 0; attempt < 3; ++attempt) {
-        expanded.resize(length);
-        DWORD const written = ExpandEnvironmentStringsW(text.c_str(), expanded.data(), length);
-        if (!written) {
-            DWORD const error = GetLastError();
-            return error ? error : ERROR_INVALID_DATA;
-        }
-        if (written <= length) {
-            expanded.resize(written - 1);
-            text.swap(expanded);
-            return ERROR_SUCCESS;
-        }
-        length = written;
-    }
-    return ERROR_INSUFFICIENT_BUFFER;
-}
-
 static DWORD _AppendEncodedWebTemplateSelection(std::wstring& result, std::wstring part, bool replaceBreaks)
 {
-    DWORD const error = _ExpandWebTemplateEnvironment(part);
+    DWORD const error = Path_ExpandEnvironment(part);
     if (error != ERROR_SUCCESS) {
         return error;
     }
@@ -5252,7 +5227,7 @@ static bool _FormatSelectionWebTemplate(LPCWSTR webTemplate, const std::wstring&
     for (;;) {
         size_t const token = format.find(L"${SEL}", begin);
         std::wstring part = format.substr(begin, token == std::wstring::npos ? token : token - begin);
-        DWORD const error = _ExpandWebTemplateEnvironment(part);
+        DWORD const error = Path_ExpandEnvironment(part);
         if (error != ERROR_SUCCESS) {
             InfoBoxLastError(webTemplate, error);
             return false;
@@ -5386,7 +5361,7 @@ static bool _PrepareWebTemplate(LPCWSTR webTemplate, std::wstring& target,
             return false;
         }
         result.resize(static_cast<size_t>(length));
-        DWORD const error = _ExpandWebTemplateEnvironment(result);
+        DWORD const error = Path_ExpandEnvironment(result);
         if (error != ERROR_SUCCESS) {
             InfoBoxLastError(webTemplate, error);
             return false;
@@ -5399,7 +5374,7 @@ static bool _PrepareWebTemplate(LPCWSTR webTemplate, std::wstring& target,
         return false;
     }
     result.assign(webTemplate);
-    DWORD const expansionError = _ExpandWebTemplateEnvironment(result);
+    DWORD const expansionError = Path_ExpandEnvironment(result);
     if (expansionError != ERROR_SUCCESS) {
         InfoBoxLastError(webTemplate, expansionError);
         return false;
@@ -9472,10 +9447,10 @@ static DWORD _PrepareFileUrlTooltip(const char* url, DocPos length, std::wstring
 {
     if (!url || length <= 0 || length > INT_MAX) { return ERROR_INVALID_DATA; }
 
-    int const required = MultiByteToWideChar(Encoding_SciCP, 0, url, static_cast<int>(length), nullptr, 0);
-    if (required <= 0) { return ERROR_INVALID_DATA; }
-    std::wstring text(static_cast<size_t>(required), L'\0');
-    if (MultiByteToWideChar(Encoding_SciCP, 0, url, static_cast<int>(length), text.data(), required) != required) {
+    std::wstring text;
+    if (ReadConvertedText(text, static_cast<size_t>(length), [url, length](LPWSTR buffer, int capacity) {
+            return MultiByteToWideChar(Encoding_SciCP, 0, url, static_cast<int>(length), buffer, capacity);
+        }) != ERROR_SUCCESS) {
         return ERROR_INVALID_DATA;
     }
     StrTrim(text.data(), L" \r\n\t");

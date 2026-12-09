@@ -1511,16 +1511,10 @@ bool ExtractSelectionOrTokenAtCaret(std::wstring& token)
             InfoBoxLastError(L"ExtractSelectionOrTokenAtCaret", ERROR_INVALID_DATA);
             return false;
         }
-        int const wlen = MultiByteToWideChar(Encoding_SciCP, 0, pszRange, static_cast<int>(length), nullptr, 0);
-        if (wlen <= 0) {
-            InfoBoxLastError(L"ExtractSelectionOrTokenAtCaret", GetLastError());
-            return false;
-        }
-        token.resize(static_cast<size_t>(wlen));
-        int const written = MultiByteToWideChar(Encoding_SciCP, 0, pszRange, static_cast<int>(length), token.data(), wlen);
-        if (written != wlen) {
-            DWORD const error = written ? ERROR_INVALID_DATA : GetLastError();
-            token.clear();
+        DWORD const error = ReadConvertedText(token, static_cast<size_t>(length), [pszRange, length](LPWSTR buffer, int capacity) {
+            return MultiByteToWideChar(Encoding_SciCP, 0, pszRange, static_cast<int>(length), buffer, capacity);
+        });
+        if (error != ERROR_SUCCESS) {
             InfoBoxLastError(L"ExtractSelectionOrTokenAtCaret", error);
             return false;
         }

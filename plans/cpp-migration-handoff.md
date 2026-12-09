@@ -2,7 +2,7 @@
 
 The remaining work and decision gates are in [cpp-migration.md](cpp-migration.md) (stages, post-plan open points) and [cpp-migration-continuation.md](cpp-migration-continuation.md) (modernization items after the triage, with their order); finished batches are recorded in [cpp-migration-done.md](cpp-migration-done.md#string-migration-progress). Read `AGENTS.md` and the relevant agent-trail guidance before continuing. This handoff is a snapshot, not permission to bypass decision gates; it is written so that a fresh session can continue from it alone.
 
-Snapshot: `cpp_dev_master`, 2026-12-08 end of day, HEAD `1865410e6`, worktree clean. Stages 6 (retire `HPATHL`/`HSTRINGW`/DynStrg), 7 (internal C++ linkage) and 8 (modernization and cleanup) are complete in code. Of the continuation plan, steps 1 and 2 are done except item 10 (deferred by the user) and item 1. Open: stage 9's completion gates (linked builds and GUI tests, the user's), item 1, item 10, the waiting steps 3 to 6, and the migration plan's post-plan open points.
+Snapshot: `cpp_dev_master`, 2026-12-08 end of day, HEAD `1865410e6`, worktree clean. Stages 6 (retire `HPATHL`/`HSTRINGW`/DynStrg), 7 (internal C++ linkage) and 8 (modernization and cleanup) are complete in code. Of the continuation plan, steps 1 and 2 are done except item 10 (deferred by the user); item 1 (Win32 buffer helpers) and item 14 followed on 2026-12-09, uncommitted at first. Open: stage 9's completion gates (linked builds and GUI tests, the user's), item 10, the waiting steps 3 to 6, and the migration plan's post-plan open points.
 
 ## Next session
 
@@ -33,8 +33,8 @@ The continuation plan's [Order](cpp-migration-continuation.md#order) decides; it
 1. **Step 1, safety nets (left):**
    - **Item 10, conversion range check:** deferred by the user until they review its detailed plan in the continuation plan (four open decisions: oversized input, output clamp, callers on 0, the disabled chunking code). Do not implement before the user has answered them.
    - The rest of step 1 is done: the clang-tidy follow-ups, and item 5, which was dropped.
-2. **Step 2, independent foundations:** only item 1 is left (Win32 buffer helpers; inventory the Win32 functions behind the 59 `resize(` sites first, then one tested helper per family; goes before "Inspect remaining legacy string code"). Items 17, 7, 3 and 6 groups 1 and 2 are done.
-3. **Steps 3 to 5** (item 6 groups 3 and 4, items 8 and 9, item 2) wait for migration-plan tracks; once item 1 is done and a track is not scheduled, ask whether to run the waiting item first or drop it (the plan's Order says not to leave it waiting). Step 6 is item 15 (MiniPath, read-only inventory first), then the final review. Item 14 (designated-initializer convention text) is small and can ride along with any batch.
+2. **Step 2, independent foundations:** done (items 17, 7, 3, 6 groups 1 and 2, and 1; `src\Win32Buffer.h`).
+3. **Steps 3 to 5** (item 6 groups 3 and 4, items 8 and 9, item 2) wait for migration-plan tracks; a track that is not scheduled means asking whether to run the waiting item first or drop it (the plan's Order says not to leave it waiting). Step 6 is item 15 (MiniPath, read-only inventory first), then the final review. Item 14 is done.
 4. **Migration-plan open points** worth offering beside the items: `EditSortLines` does not check its line buffer, per-line and result allocations ("Edit buffers"); the INI and MRU serialization points; find/replace reentry; multi-file relaunch failures.
 
 The remaining Visual Assist findings in `workspace\_inbox` are accepted nits: `modernize-use-auto` on short type names and `ListView_*` macros below clang-tidy's `MinTypeNameLength`, `readability-redundant-string-cstr` where `.c_str()` cuts at the first NUL on purpose, and `misc-include-cleaner` on headers that later headers or SDK umbrella headers need.
