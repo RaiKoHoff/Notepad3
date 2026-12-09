@@ -20,11 +20,11 @@
 #include <string_view>
 #include <vector>
 // Return Win32 errors and leave input unchanged on failure; string allocation can throw.
-DWORD Path_ExpandCommandLine(std::wstring& command);
-DWORD Path_ExpandToolSetting(std::wstring& command);
-DWORD Path_ExpandEnvironment(std::wstring& text);
+[[nodiscard]] DWORD Path_ExpandCommandLine(std::wstring& command);
+[[nodiscard]] DWORD Path_ExpandToolSetting(std::wstring& command);
+[[nodiscard]] DWORD Path_ExpandEnvironment(std::wstring& text);
 // Resolves folder tokens, strips quotes and expands variables; false and path unchanged on failure.
-bool Path_ExpandEnvStringsText(std::wstring& path);
+[[nodiscard]] bool Path_ExpandEnvStringsText(std::wstring& path);
 // Compares without normalizing, as the form below does with normalize false; allocation-free.
 int Path_StrgComparePathText(LPCWSTR first, LPCWSTR second);
 // With normalize, compares the paths as Path_NormalizeText leaves them; 0 also when Path_IsSameFileText.
@@ -40,23 +40,28 @@ void Path_NormalizeText(std::wstring& path, LPCWSTR base, bool realPath, bool se
 [[nodiscard]] DWORD Path_RelativeToAppText(std::wstring& path, bool sourceIsFile, bool unexpandEnv, bool unexpandMyDocs);
 // Steps of Path_RelativeToAppText, exported for tests.
 bool Path_IsPrefixText(LPCWSTR prefix, LPCWSTR path);
-// recv gets the relative path (*relative true) or, for different roots, the target (*relative false).
-[[nodiscard]] DWORD Path_RelativePathToText(std::wstring& recv, LPCWSTR from, DWORD attr_from, LPCWSTR to, DWORD attr_to, bool* relative);
+struct RelativePathResult {
+    DWORD error;
+    bool relative;
+};
+// recv gets the relative path (relative true) or, for different roots, the target (relative false);
+// on an error recv is unchanged and relative false.
+[[nodiscard]] RelativePathResult Path_RelativePathToText(std::wstring& recv, LPCWSTR from, DWORD attr_from, LPCWSTR to, DWORD attr_to);
 // For each known variable whose value starts path up to a separator (or equals it), replaces that value with %VAR%.
 void Path_UnExpandEnvStringsText(std::wstring& path);
 // An out-of-memory lookup reports ERROR_OUTOFMEMORY.
 [[nodiscard]] DWORD Path_GetKnownFolderText(REFKNOWNFOLDERID folder, std::wstring& output);
 bool Path_IsDirectoryWritablePath(LPCWSTR path);
 // Shares the module cache; leaves output unchanged on initialization failure. Copying can throw.
-bool Path_GetModuleFilePathText(std::wstring& output);
+[[nodiscard]] bool Path_GetModuleFilePathText(std::wstring& output);
 // Shares the application-directory cache; leaves output unchanged on initialization failure. Copying can throw.
-bool Path_GetAppDirectoryText(std::wstring& output);
+[[nodiscard]] bool Path_GetAppDirectoryText(std::wstring& output);
 // Shares the current-directory cache; leaves output unchanged on initialization failure. Copying can throw.
-bool Path_GetCurrentDirectoryText(std::wstring& output);
+[[nodiscard]] bool Path_GetCurrentDirectoryText(std::wstring& output);
 // Empties the module, application-directory and current-directory caches; they refill on next use.
 void Path_ReleaseCaches();
-bool Path_CreateFavLnkPath(LPCWSTR linkName, LPCWSTR target, LPCWSTR directory);
-DWORD Path_BrowseDirectoryText(HWND owner, LPCWSTR title, std::wstring& directory);
+[[nodiscard]] bool Path_CreateFavLnkPath(LPCWSTR linkName, LPCWSTR target, LPCWSTR directory);
+[[nodiscard]] DWORD Path_BrowseDirectoryText(HWND owner, LPCWSTR title, std::wstring& directory);
 // Joins with a backslash where needed and canonicalizes, like std::filesystem's operator/: a fully qualified
 // more (drive root, UNC, \\?\) replaces path, a root-relative more (\x) takes path's root, and a drive-relative
 // more (D:x) replaces path unless path is on that drive.
@@ -65,23 +70,23 @@ void Path_AppendText(std::wstring& path, std::wstring_view more);
 void Path_RenameExtensionText(std::wstring& path, std::wstring_view ext);
 // Appends the names of the files (not directories) in directory; ERROR_SUCCESS after the last entry,
 // otherwise the error that ended the listing, keeping the names listed before it.
-DWORD Path_ListFilesText(LPCWSTR directory, std::vector<std::wstring>& names);
+[[nodiscard]] DWORD Path_ListFilesText(LPCWSTR directory, std::vector<std::wstring>& names);
 // S_OK: created; HRESULT_FROM_WIN32(ERROR_ALREADY_EXISTS): directory already exists (FAILED() is true - compare explicitly);
 // any other value: failure (a conflicting file yields HRESULT_FROM_WIN32(ERROR_FILE_EXISTS))
-HRESULT Path_CreateDirectoryExPath(LPCWSTR path);
-bool Path_DeleteFilePath(LPCWSTR path);
+[[nodiscard]] HRESULT Path_CreateDirectoryExPath(LPCWSTR path);
+[[nodiscard]] bool Path_DeleteFilePath(LPCWSTR path);
 // Prefix only the replaced (destination) path for long-path support.
-bool Path_ReplaceFilePath(LPCWSTR replaced, LPCWSTR replacement);
-bool Path_MoveFileExPath(LPCWSTR source, LPCWSTR destination, DWORD flags);
+[[nodiscard]] bool Path_ReplaceFilePath(LPCWSTR replaced, LPCWSTR replacement);
+[[nodiscard]] bool Path_MoveFileExPath(LPCWSTR source, LPCWSTR destination, DWORD flags);
 // Prefixes both paths for long-path support; GetLastError reports a failure.
-bool Path_CopyFilePath(LPCWSTR source, LPCWSTR destination, bool failIfExists);
-bool Path_GetFileAttributesExPath(LPCWSTR path, GET_FILEEX_INFO_LEVELS level, LPVOID info);
-DWORD Path_GetFileAttributesPath(LPCWSTR path);
+[[nodiscard]] bool Path_CopyFilePath(LPCWSTR source, LPCWSTR destination, bool failIfExists);
+[[nodiscard]] bool Path_GetFileAttributesExPath(LPCWSTR path, GET_FILEEX_INFO_LEVELS level, LPVOID info);
+[[nodiscard]] DWORD Path_GetFileAttributesPath(LPCWSTR path);
 // ERROR_SUCCESS also for a missing path (ERROR_FILE_NOT_FOUND or ERROR_PATH_NOT_FOUND), which sets
 // dwFileAttributes to INVALID_FILE_ATTRIBUTES; any other Win32 error means the query failed.
 [[nodiscard]] DWORD Path_QueryAttributesPath(LPCWSTR path, WIN32_FILE_ATTRIBUTE_DATA* data);
-bool Path_SetFileAttributesPath(LPCWSTR path, DWORD attributes);
-HANDLE Path_CreateFilePath(LPCWSTR path, DWORD access, DWORD share, LPSECURITY_ATTRIBUTES sa,
+[[nodiscard]] bool Path_SetFileAttributesPath(LPCWSTR path, DWORD attributes);
+[[nodiscard]] HANDLE Path_CreateFilePath(LPCWSTR path, DWORD access, DWORD share, LPSECURITY_ATTRIBUTES sa,
                            DWORD creation, DWORD flagsAndAttributes, HANDLE templateFile);
 bool Path_IsValidUNCPath(std::wstring_view path);
 // True unless fully qualified: drive-relative (C:x) and root-relative (\x) paths are relative.
@@ -102,11 +107,11 @@ std::wstring_view Path_UnQuoteSpacesView(std::wstring_view path);
 // Abbreviates in the middle to fit, keeping surrogate pairs whole; replacement stands for an empty path.
 void Path_GetDisplayNamePath(LPWSTR display, DWORD capacity, LPCWSTR path, LPCWSTR replacement, bool stripPath);
 // Unvalidated links are left unchanged.
-bool Path_ResolveShortcutText(std::wstring& path);
+[[nodiscard]] bool Path_ResolveShortcutText(std::wstring& path);
 // Replaces path with its long form; on failure, path may have gained the long-path prefix.
 [[nodiscard]] DWORD Path_GetLongPathNameText(std::wstring& path);
 // Writes the canonicalized target of link (unchanged on failure); a null target only validates the link.
-bool Path_GetLnkPathText(LPCWSTR link, std::wstring* target);
+[[nodiscard]] bool Path_GetLnkPathText(LPCWSTR link, std::wstring* target);
 
 #define PTHAPI __stdcall
 
@@ -134,7 +139,7 @@ inline bool IsExistingDirectory(const DWORD dwFileAttr)
 
 // ----------------------------------------------------------------------------
 
-bool PTHAPI Path_CreateDeskLnk(LPCWSTR pszDocumentPath, LPCWSTR pszDescription);
+[[nodiscard]] bool PTHAPI Path_CreateDeskLnk(LPCWSTR pszDocumentPath, LPCWSTR pszDescription);
 
 
 // ============================================================================

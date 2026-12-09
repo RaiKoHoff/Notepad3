@@ -19,8 +19,8 @@ Evidence was collected at `0dd8f4c4a` over the 113 first-party files of Notepad3
 | 5 `constinit` | Trial compile only | Dropped: Debug builds reject three of the seven objects |
 | 6 Macros to functions | Accepted in full, four groups | Done; MiniPath's macros wait for item 15 |
 | 7 `std::min`/`max`/`clamp` | Accepted in full | Done |
-| 8 `[[nodiscard]]` | Accepted; `UNREFERENCED_PARAMETER` stays | Open |
-| 9 Result structs | Accepted for two functions | Open |
+| 8 `[[nodiscard]]` | Accepted; `UNREFERENCED_PARAMETER` stays | `PathLib.h` done; the other headers open |
+| 9 Result structs | Accepted for two functions | Done |
 | 10 Conversion range check | Accepted; `std::span` for new functions only | Open; deferred until the user reviews its [detailed plan](#10-conversion-range-check) |
 | 14 Designated initializers | Convention for new and touched code | Done |
 | 15 MiniPath | Separate plan after a read-only inventory | Open |
@@ -143,12 +143,14 @@ Per batch: focused runners for the touched boundaries (`test\RunTests.ps1`, plai
 - **Evidence:** 7 declarations in `src\PathLib.h` have the attribute. A further 261 declarations in first-party headers return `bool`, `DWORD` or `HRESULT` without it (`Config.h` 41, `Encoding.h` 32, `Helpers.h` 31, `Styles.h` 31, `Dialogs.h` 27, `PathLib.h` 26, `Edit.h` 25); how many report a failure, and how many callers ignore one, is not counted.
 - **Steps:** per header, add the attribute to the failure-reporting functions and compile: with `/WX` every ignoring caller is an error, which is the count. Each one is either a missed check to handle or a deliberate ignore written as `(void)`, as for the migration plan's fourteen deliberately unchecked calls. `PathLib.h` first.
 - **Done when:** per header, every failure-reporting function is attributed, all configurations compile, and each `(void)` at a call is justified in the review.
+- **Result for `PathLib.h`:** all 29 failure-reporting functions carry the attribute; the pure queries (comparisons, `Path_Is*`, `Path_Find*`, the views) do not. Of 13 ignoring callers, the INI search checks the module and application paths and reads a failed expansion as missing; the delete, attribute and link calls are best effort and say why at the `(void)`.
 
 ### 9. Result structs for the two-result functions
 
 - **Scope:** `ResolveSelectionToPath(token, output, bool* isDir)` and `Path_RelativePathToText(..., bool* relative)` only. The stage 7 three-tier contract and the other `std::wstring&` output parameters stay.
 - **Caution:** `Path_RelativePathToText` is `[[nodiscard]] DWORD` today, so its struct carries the error code as well as the flag, and the path stays an in/out parameter. `test\test_harness\TestPathLib.cpp` pins the signature.
 - **Done when:** neither function takes a `bool*`, their harness cases pass unchanged in meaning, and no caller reads a flag after a failed call.
+- **Result:** `Path_RelativePathToText` returns `RelativePathResult { error, relative }`, with `relative` false on an error; `ResolveSelectionToPath` returns `SelectionPathKind` (`None`, `File`, `Directory`), so a failure cannot carry a directory flag.
 
 ### 10. Conversion range check
 

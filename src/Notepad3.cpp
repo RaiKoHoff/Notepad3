@@ -2348,12 +2348,12 @@ HWND InitInstance(const HINSTANCE hInstance, int nCmdShow)
                                IsExistingFile(attributes.dwFileAttributes);
                     };
                     if (mayExist(snapshot)) {
-                        Path_DeleteFilePath(snapshot);
+                        (void)Path_DeleteFilePath(snapshot); // best effort
                         LPCWSTR const extension = Path_FindExtensionPath(snapshot);
                         std::wstring guard(snapshot, extension ? static_cast<size_t>(extension - snapshot) : wcslen(snapshot));
                         guard.append(L".tmp");
                         if (mayExist(guard.c_str())) {
-                            Path_DeleteFilePath(guard.c_str());
+                            (void)Path_DeleteFilePath(guard.c_str());
                         }
                         SetSaveNeeded(true);
                     }
@@ -4373,7 +4373,7 @@ static void _PruneOldDropSnapshots(DWORD maxAgeSecs)
         Path_AppendText(file, name.c_str());
         // Never delete our own currently-loaded snapshot.
         if (Path_StrgComparePathText(file.c_str(), Paths.CurrentFile.c_str(), Paths.ModuleDirectory.c_str(), true, Settings.ResolveToUNCPaths) != 0) {
-            Path_DeleteFilePath(file.c_str());
+            (void)Path_DeleteFilePath(file.c_str()); // best effort: the next sweep tries again
         }
     }
 }
@@ -4439,7 +4439,7 @@ static void _CleanupDropSnapshots(bool dropAll)
             ++i;
             continue;
         }
-        Path_DeleteFilePath(path);
+        (void)Path_DeleteFilePath(path); // best effort: the stale-snapshot sweep removes a leftover
         s_dropSnapshots.erase(s_dropSnapshots.begin() + i);
     }
 }
@@ -4527,7 +4527,7 @@ static bool _RegisterDropForDispatch(LPCWSTR path, bool created)
 {
     if (_RegisterDropSnapshot(path)) { return true; }
     DWORD const error = GetLastError() ? GetLastError() : ERROR_GEN_FAILURE;
-    if (created) { Path_DeleteFilePath(path); }
+    if (created) { (void)Path_DeleteFilePath(path); } // best effort, as in _CleanupDropSnapshots()
     InfoBoxLastError(L"Drop snapshot", error);
     return false;
 }
@@ -6882,7 +6882,11 @@ static bool _ResolveSelectionForOpen(std::wstring& path, int* lineNum, bool* isD
 
     SplitFilePathLineColNum(token.data(), lineNum, nullptr);
 
-    return ResolveSelectionToPath(token.c_str(), path, isDir);
+    SelectionPathKind const kind = ResolveSelectionToPath(token.c_str(), path);
+    if (isDir) {
+        *isDir = (kind == SelectionPathKind::Directory);
+    }
+    return kind != SelectionPathKind::None;
 }
 
 
@@ -13270,7 +13274,7 @@ bool DoElevatedRelaunch(EditFileIOStatus* pFioStatus, bool bAutoSaveOnRelaunch)
     }();
     if (!launched) {
         if (snapshotCreated) {
-            Path_DeleteFilePath(snapshot.c_str());
+            (void)Path_DeleteFilePath(snapshot.c_str()); // best effort
         }
         if (guardCreated) {
             DeleteFileW(wchTempFileName);

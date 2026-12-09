@@ -54,6 +54,11 @@ static bool QuoteText(LPCWSTR input, bool force, LPCWSTR quoted, LPCWSTR unquote
     return result == quoted && Path_UnQuoteSpacesView(result) == unquoted;
 }
 
+static bool IsRelativeResult(RelativePathResult result, DWORD error, bool relative)
+{
+    return result.error == error && result.relative == relative;
+}
+
 static size_t LongPathName(std::wstring& path)
 {
     return Path_GetLongPathNameText(path) == ERROR_SUCCESS ? path.length() : 0;
@@ -559,35 +564,34 @@ int main()
         { L"C:\\\u00C4rger", FILE_ATTRIBUTE_DIRECTORY, L"C:\\\u00E4rger\\f.txt", FILE_ATTRIBUTE_NORMAL, true, L"f.txt" }
     };
     std::wstring relative = L"previous";
-    bool sameRoot = false;
     for (const auto& c : relativeCases) {
-        CHECK(Path_RelativePathToText(relative, c.from, c.fromAttributes, c.to, c.toAttributes, &sameRoot) == ERROR_SUCCESS);
-        CHECK(sameRoot == c.sameRoot && relative == c.result);
+        CHECK(IsRelativeResult(Path_RelativePathToText(relative, c.from, c.fromAttributes, c.to, c.toAttributes), ERROR_SUCCESS, c.sameRoot));
+        CHECK(relative == c.result);
     }
     // The receiver may alias either input.
     path = L"C:\\base\\dir";
     other = L"C:\\base\\dir\\file.txt";
-    CHECK(Path_RelativePathToText(path, path.c_str(), FILE_ATTRIBUTE_DIRECTORY, other.c_str(), FILE_ATTRIBUTE_NORMAL, &sameRoot) == ERROR_SUCCESS && sameRoot);
+    CHECK(IsRelativeResult(Path_RelativePathToText(path, path.c_str(), FILE_ATTRIBUTE_DIRECTORY, other.c_str(), FILE_ATTRIBUTE_NORMAL), ERROR_SUCCESS, true));
     CHECK(path == L"file.txt");
     path = L"C:\\base\\dir";
-    CHECK(Path_RelativePathToText(other, path.c_str(), FILE_ATTRIBUTE_DIRECTORY, other.c_str(), FILE_ATTRIBUTE_NORMAL, &sameRoot) == ERROR_SUCCESS && sameRoot);
+    CHECK(IsRelativeResult(Path_RelativePathToText(other, path.c_str(), FILE_ATTRIBUTE_DIRECTORY, other.c_str(), FILE_ATTRIBUTE_NORMAL), ERROR_SUCCESS, true));
     CHECK(other == L"file.txt");
     path = L"C:\\base\\dir";
     other = L"D:\\other\\file.txt";
-    CHECK(Path_RelativePathToText(path, path.c_str(), FILE_ATTRIBUTE_DIRECTORY, other.c_str(), FILE_ATTRIBUTE_NORMAL, &sameRoot) == ERROR_SUCCESS && !sameRoot);
+    CHECK(IsRelativeResult(Path_RelativePathToText(path, path.c_str(), FILE_ATTRIBUTE_DIRECTORY, other.c_str(), FILE_ATTRIBUTE_NORMAL), ERROR_SUCCESS, false));
     CHECK(path == L"D:\\other\\file.txt");
     path = L"C:\\base\\dir";
-    CHECK(Path_RelativePathToText(other, path.c_str(), FILE_ATTRIBUTE_DIRECTORY, other.c_str(), FILE_ATTRIBUTE_NORMAL, &sameRoot) == ERROR_SUCCESS && !sameRoot);
+    CHECK(IsRelativeResult(Path_RelativePathToText(other, path.c_str(), FILE_ATTRIBUTE_DIRECTORY, other.c_str(), FILE_ATTRIBUTE_NORMAL), ERROR_SUCCESS, false));
     CHECK(other == L"D:\\other\\file.txt");
-    CHECK(Path_RelativePathToText(path, path.c_str(), FILE_ATTRIBUTE_DIRECTORY, path.c_str(), FILE_ATTRIBUTE_DIRECTORY, &sameRoot) == ERROR_SUCCESS && sameRoot);
+    CHECK(IsRelativeResult(Path_RelativePathToText(path, path.c_str(), FILE_ATTRIBUTE_DIRECTORY, path.c_str(), FILE_ATTRIBUTE_DIRECTORY), ERROR_SUCCESS, true));
     CHECK(path.empty());
 
     relative = L"previous";
-    CHECK(Path_RelativePathToText(relative, L"", FILE_ATTRIBUTE_NORMAL, other.c_str(), FILE_ATTRIBUTE_NORMAL, &sameRoot) == ERROR_INVALID_PARAMETER);
-    CHECK(Path_RelativePathToText(relative, path.c_str(), FILE_ATTRIBUTE_NORMAL, L"", FILE_ATTRIBUTE_NORMAL, &sameRoot) == ERROR_INVALID_PARAMETER);
+    CHECK(IsRelativeResult(Path_RelativePathToText(relative, L"", FILE_ATTRIBUTE_NORMAL, other.c_str(), FILE_ATTRIBUTE_NORMAL), ERROR_INVALID_PARAMETER, false));
+    CHECK(IsRelativeResult(Path_RelativePathToText(relative, path.c_str(), FILE_ATTRIBUTE_NORMAL, L"", FILE_ATTRIBUTE_NORMAL), ERROR_INVALID_PARAMETER, false));
     path = L"\"\"";
-    CHECK(Path_RelativePathToText(relative, path.c_str(), FILE_ATTRIBUTE_NORMAL, other.c_str(), FILE_ATTRIBUTE_NORMAL, &sameRoot) == ERROR_INVALID_PARAMETER);
-    CHECK(Path_RelativePathToText(relative, other.c_str(), FILE_ATTRIBUTE_NORMAL, path.c_str(), FILE_ATTRIBUTE_NORMAL, &sameRoot) == ERROR_INVALID_PARAMETER);
+    CHECK(IsRelativeResult(Path_RelativePathToText(relative, path.c_str(), FILE_ATTRIBUTE_NORMAL, other.c_str(), FILE_ATTRIBUTE_NORMAL), ERROR_INVALID_PARAMETER, false));
+    CHECK(IsRelativeResult(Path_RelativePathToText(relative, other.c_str(), FILE_ATTRIBUTE_NORMAL, path.c_str(), FILE_ATTRIBUTE_NORMAL), ERROR_INVALID_PARAMETER, false));
     CHECK(relative == L"previous");
     CHECK(TestLongPathPrefix());
     other = base;

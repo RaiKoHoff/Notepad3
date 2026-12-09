@@ -1837,7 +1837,7 @@ void Path_NormalizeText(std::wstring& path, LPCWSTR base, bool realPath, bool se
     (void)Path_GetLongPathNameText(candidate);
 
     if (_IsLnkFileText(candidate.c_str())) {
-        Path_GetLnkPathText(candidate.c_str(), &candidate);
+        (void)Path_GetLnkPathText(candidate.c_str(), &candidate); // an unresolvable link stays the path
     }
 
     if (realPath) {
@@ -1899,12 +1899,12 @@ DWORD Path_CanonicalizeText(std::wstring& path, LPCWSTR base)
 //
 //  Path_RelativePathToText()
 //
-DWORD Path_RelativePathToText(std::wstring& recv, LPCWSTR from, DWORD attr_from, LPCWSTR to, DWORD attr_to, bool* relative)
+RelativePathResult Path_RelativePathToText(std::wstring& recv, LPCWSTR from, DWORD attr_from, LPCWSTR to, DWORD attr_to)
 {
-    assert(from && to && relative);
+    assert(from && to);
     if (!from || !*from || !to || !*to) {
         _LogPathFailure(L"Relative path: invalid or empty input\n");
-        return ERROR_INVALID_PARAMETER;
+        return { ERROR_INVALID_PARAMETER, false };
     }
 
     // ensure comparable paths (no relatives(..\)
@@ -1913,7 +1913,7 @@ DWORD Path_RelativePathToText(std::wstring& recv, LPCWSTR from, DWORD attr_from,
         _PathCanonicalizeText(path);
         if (path.empty()) {
             _LogPathFailure(L"Relative path: canonicalization failed\n");
-            return ERROR_INVALID_PARAMETER;
+            return { ERROR_INVALID_PARAMETER, false };
         }
     }
     DWORD const attributes[] = { attr_from, attr_to };
@@ -1986,8 +1986,7 @@ DWORD Path_RelativePathToText(std::wstring& recv, LPCWSTR from, DWORD attr_from,
         recv.swap(paths[1]);
     }
 
-    *relative = same_root;
-    return ERROR_SUCCESS;
+    return { ERROR_SUCCESS, same_root };
 }
 
 // ----------------------------------------------------------------------------
@@ -2067,13 +2066,12 @@ DWORD Path_RelativeToAppText(std::wstring& path, bool bSrcIsFile, bool bUnexpand
         { favorites, PATH_CSIDL_FAVORITES, appFavorites, pathFavorites }
     };
     bool converted = false;
-    bool isRelativeTo = false;
     for (const auto& entry : folders) {
         if (bUnexpandMyDocs && !isRelative && !entry.appPrefix && entry.pathPrefix) {
-            error = Path_RelativePathToText(relative, entry.folder.c_str(), FILE_ATTRIBUTE_DIRECTORY,
-                candidate.c_str(), attributes, &isRelativeTo);
-            if (error != ERROR_SUCCESS) { return error; }
-            if (isRelativeTo) {
+            RelativePathResult const result = Path_RelativePathToText(relative, entry.folder.c_str(), FILE_ATTRIBUTE_DIRECTORY,
+                candidate.c_str(), attributes);
+            if (result.error != ERROR_SUCCESS) { return result.error; }
+            if (result.relative) {
                 std::wstring tokenized(entry.token);
                 _PathAppendText(tokenized, relative.c_str());
                 candidate.swap(tokenized);
@@ -2083,10 +2081,10 @@ DWORD Path_RelativeToAppText(std::wstring& path, bool bSrcIsFile, bool bUnexpand
         }
     }
     if (!converted && !isRelative && _PathCommonPrefixLength(app, programs) == 0) {
-        error = Path_RelativePathToText(relative, app.c_str(), FILE_ATTRIBUTE_DIRECTORY,
-            candidate.c_str(), attributes, &isRelativeTo);
-        if (error != ERROR_SUCCESS) { return error; }
-        if (isRelativeTo) { candidate.swap(relative); }
+        RelativePathResult const result = Path_RelativePathToText(relative, app.c_str(), FILE_ATTRIBUTE_DIRECTORY,
+            candidate.c_str(), attributes);
+        if (result.error != ERROR_SUCCESS) { return result.error; }
+        if (result.relative) { candidate.swap(relative); }
     }
     if (bUnexpandEnv) { Path_UnExpandEnvStringsText(candidate); }
     path.swap(candidate);

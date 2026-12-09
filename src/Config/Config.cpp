@@ -995,11 +995,9 @@ static bool _IniFileMayExist(LPCWSTR path)
 static bool _CheckAndSetIniFile(std::wstring& path)
 {
     std::wstring candidate(path);
-    Path_ExpandEnvStringsText(candidate);
-
-    bool result = true;
-    if (Path_IsRelativePath(candidate.c_str())) {
-        // A failed conversion reads as missing: the current directory is not the base.
+    // A failed expansion or conversion reads as missing: the current directory is not the base.
+    bool result = Path_ExpandEnvStringsText(candidate);
+    if (result && Path_IsRelativePath(candidate.c_str())) {
         result = Path_AbsoluteFromAppText(candidate, false) == ERROR_SUCCESS;
     }
     result = result && _IniFileMayExist(candidate.c_str());
@@ -1160,13 +1158,15 @@ bool FindIniFile()
         (void)Path_CanonicalizeText(ini, Paths.ModuleDirectory.c_str());
         bFound = _CheckAndSetIniFile(ini);
     } else {
-        // Notepad3.ini
-        Path_GetModuleFilePathText(ini);
+        // Notepad3.ini; _InitializeStartupDirectories() ends startup without a module path
+        if (!Path_GetModuleFilePathText(ini)) {
+            return false;
+        }
         Path_RenameExtensionText(ini, L".ini");
+        std::wstring const defaultIni(ini);
         bFound = _CheckAndSetIniFile(ini);
 
-        if (!bFound) {
-            Path_GetAppDirectoryText(ini);
+        if (!bFound && Path_GetAppDirectoryText(ini)) {
             Path_AppendText(ini, _W(SAPPNAME) L".ini");
             bFound = _CheckAndSetIniFile(ini);
         }
@@ -1179,9 +1179,7 @@ bool FindIniFile()
 
         } else { // force default name
 
-            ini.clear();
-            Path_GetModuleFilePathText(ini);
-            Path_RenameExtensionText(ini, L".ini");
+            ini = defaultIni;
         }
     }
 
@@ -2720,7 +2718,8 @@ void CmdSaveSettingsNow()
         }
         if (dwFileAttributes & FILE_ATTRIBUTE_READONLY) {
             if (IsYesOkay(InfoBoxLng(MB_YESNO | MB_ICONWARNING, nullptr, IDS_MUI_INIFILE_READONLY))) {
-                Path_SetFileAttributesPath(Paths.IniFile.c_str(), FILE_ATTRIBUTE_NORMAL); // override read-only attrib
+                // override read-only attrib; CanAccessPath() below reads whether it worked
+                (void)Path_SetFileAttributesPath(Paths.IniFile.c_str(), FILE_ATTRIBUTE_NORMAL);
                 Globals.bCanSaveIniFile = CanAccessPath(Paths.IniFile.c_str(), GENERIC_WRITE);
             }
         } else {
@@ -2730,7 +2729,8 @@ void CmdSaveSettingsNow()
     if (Globals.bCanSaveIniFile && SaveAllSettings(true)) {
         InfoBoxLng(MB_ICONINFORMATION, Constants.SuppressKey.MsgSaveSettingsInfo, IDS_MUI_SAVEDSETTINGS);
         if ((dwFileAttributes != 0) && (dwFileAttributes != INVALID_FILE_ATTRIBUTES)) {
-            Path_SetFileAttributesPath(Paths.IniFile.c_str(), dwFileAttributes); // reset
+            // reset; on failure the INI stays writable, which the CanAccessPath() below records
+            (void)Path_SetFileAttributesPath(Paths.IniFile.c_str(), dwFileAttributes);
         }
         Globals.bCanSaveIniFile = CanAccessPath(Paths.IniFile.c_str(), GENERIC_WRITE);
     } else {

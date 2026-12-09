@@ -50,9 +50,12 @@ bool TestResolveSelectionToPath(LPCWSTR token, WCHAR* output, size_t capacity, b
 {
     // A stale value shows that production clears its output on every path.
     std::wstring path(L"stale-output");
-    bool const exists = ResolveSelectionToPath(token, path, isDir);
+    SelectionPathKind const kind = ResolveSelectionToPath(token, path);
+    if (isDir) {
+        *isDir = (kind == SelectionPathKind::Directory);
+    }
     CopyOut(output, capacity, path);
-    return exists;
+    return kind != SelectionPathKind::None;
 }
 
 bool TestExtractSelection(WCHAR* output, size_t capacity)

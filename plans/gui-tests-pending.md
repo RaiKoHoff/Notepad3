@@ -67,3 +67,12 @@ Manual checks for C++ migration batches that the test runners do not cover. Tick
 - [ ] Column Wrap (Ctrl+Shift+W) on text with tabs, punctuation and several line breaks: the result is the same as before.
 - [ ] Open a file with a forced encoding (`/e`), a UTF-8 file with signature and a `.nfo` file with `LoadNFOasOEM`: each loads in the expected encoding.
 - [ ] An error message (for example saving to a folder without write access) shows no "do not show again" checkbox.
+
+## `[[nodiscard]]` for PathLib and result types (continuation items 8 and 9)
+
+- [ ] Start without an INI next to Notepad3.exe and with an INI in `%APPDATA%\Rizonesoft\Notepad3`: the found INI loads; with none, Save Settings creates `Notepad3.ini` next to the executable.
+- [ ] A read-only INI: Save Settings asks to override, saves, and the file is read-only again afterwards.
+- [ ] Open a `.lnk` file: the link target loads.
+- [ ] Ctrl+click or "Open file at caret" on a file path, a folder path and a non-existing name: the file opens, the folder behaves as before, the missing name beeps.
+- [ ] File > New Window with a selected folder path and with a selected `file.txt:12`: the folder opens without a line jump; the file opens at line 12.
+- [ ] Settings with `%CSIDL:MYDOCUMENTS%`-relative paths (themes, favorites) stay relative after a save.

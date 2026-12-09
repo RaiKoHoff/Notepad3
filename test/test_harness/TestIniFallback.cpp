@@ -159,6 +159,11 @@ int main()
     Paths.IniFile.clear();
     CHECK(!FindIniFile() && iniCheckCalls == 3);
     CHECK(Paths.IniFile == L"D:\\first\\Notepad3.ini");
+    // Without a module path the search ends and stores no name.
+    Path_ReleaseCaches();
+    TestSetCacheMode(3);
+    Paths.IniFile.clear();
+    CHECK(!FindIniFile() && iniCheckCalls == 3 && Paths.IniFile.empty());
     Path_ReleaseCaches();
     TestSetCacheMode(0);
     Paths.ModuleDirectory = L"C:\\App";
@@ -332,6 +337,13 @@ int main()
     firstQueriedPath.clear();
     CHECK(TestRealCheckIni(relativeIni) && relativeIni == L"D:\\first\\sub\\np3.ini");
     CHECK(firstQueriedPath == L"D:\\first\\sub\\np3.ini");
+    // A path that fails to expand is not looked up; the alternates are.
+    expandSuccess = false;
+    relativeIni = L"sub\\np3.ini";
+    firstQueriedPath.clear();
+    CHECK(TestRealCheckIni(relativeIni) && relativeIni != L"D:\\first\\sub\\np3.ini");
+    CHECK(firstQueriedPath.ends_with(L"\\Rizonesoft\\Notepad3\\np3.ini"));
+    expandSuccess = true;
     admin = L"C:\\admin.ini";
     redirectValue = L"sub\\np3.ini";
     redirectReads = 0;

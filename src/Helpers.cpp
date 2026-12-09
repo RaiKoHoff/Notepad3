@@ -1567,19 +1567,15 @@ bool Path_CanonicalizeWithDocAnchorText(std::wstring& path)
 //    - If relative: canonicalise against (1) the directory of Paths.CurrentFile
 //      when non-empty, otherwise (2) Paths.WorkingDirectory.
 //      NEVER against Paths.ModuleDirectory.
-//    - Probe filesystem; set *isDir true for an existing directory.
 //
-//  Returns true iff the resolved path exists. output is always populated
-//  with the best-effort resolution (caller may inspect on false).
+//  Returns File or Directory for an existing path, otherwise None. output holds
+//  the best-effort resolution, empty for an empty token.
 //
-bool ResolveSelectionToPath(LPCWSTR token, std::wstring& output, bool* isDir)
+SelectionPathKind ResolveSelectionToPath(LPCWSTR token, std::wstring& output)
 {
-    if (isDir) {
-        *isDir = false;
-    }
     output.clear();
     if (StrIsEmpty(token)) {
-        return false;
+        return SelectionPathKind::None;
     }
 
     // Defensive: callers may pass un-trimmed input. '<' '>' are shell-quote /
@@ -1588,7 +1584,7 @@ bool ResolveSelectionToPath(LPCWSTR token, std::wstring& output, bool* isDir)
     std::wstring text(token);
     _StripCommonQuoting(text);
     if (text.empty()) {
-        return false;
+        return SelectionPathKind::None;
     }
 
     // file:// / file:/// -> Windows path. Try Shell's PathCreateFromUrlW first;
@@ -1609,26 +1605,23 @@ bool ResolveSelectionToPath(LPCWSTR token, std::wstring& output, bool* isDir)
 
     // Canonicalization expands environment variables and strips quotes.
     if (!Path_CanonicalizeWithDocAnchorText(output)) {
-        return false;
+        return SelectionPathKind::None;
     }
 
     WIN32_FILE_ATTRIBUTE_DATA data;
     DWORD const queried = Path_QueryAttributesPath(output.c_str(), &data);
     if (queried != ERROR_SUCCESS) {
         InfoBoxLastError(L"ResolveSelectionToPath", queried);
-        return false;
+        return SelectionPathKind::None;
     }
     DWORD const attributes = data.dwFileAttributes;
     if (IsExistingFile(attributes)) {
-        return true;
+        return SelectionPathKind::File;
     }
     if (IsExistingDirectory(attributes)) {
-        if (isDir) {
-            *isDir = true;
-        }
-        return true;
+        return SelectionPathKind::Directory;
     }
-    return false;
+    return SelectionPathKind::None;
 }
 
 
