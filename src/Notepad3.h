@@ -84,7 +84,7 @@ using LPnp3params = np3params*;
 
 
 //==== Function Declarations ==================================================
-bool InitApplication(const HINSTANCE hInstance);
+[[nodiscard]] bool InitApplication(const HINSTANCE hInstance);
 //~bool InitToolbarWndClass(const HINSTANCE hInstance);
 HWND InitInstance(const HINSTANCE hInstance, int nCmdShow);
 void CreateBars(HWND hwnd, HINSTANCE hInstance);
@@ -93,9 +93,9 @@ WININFO GetWinInfoByFlag(HWND hwnd, const int flagsPos);
 int  CountRunningInstances();
 bool ActivatePrevInst(const bool bSetForground);
 bool LaunchNewInstance(HWND hwnd, LPCWSTR lpszParameter, LPCWSTR lpszFilePath);
-bool RelaunchMultiInst();
-bool RelaunchElevated(LPCWSTR lpNewCmdLnArgs);
-bool DoElevatedRelaunch(EditFileIOStatus* pFioStatus, bool bAutoSaveOnRelaunch);
+[[nodiscard]] bool RelaunchMultiInst();
+[[nodiscard]] bool RelaunchElevated(LPCWSTR lpNewCmdLnArgs);
+[[nodiscard]] bool DoElevatedRelaunch(EditFileIOStatus* pFioStatus, bool bAutoSaveOnRelaunch);
 void ShowNotifyIcon(HWND hwnd, bool bAdd);
 void SetNotifyIconTitle(HWND hwnd);
 void SetSaveDone();

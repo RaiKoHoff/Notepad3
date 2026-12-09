@@ -306,7 +306,7 @@ struct DLGTEMPLATEEX {
 #pragma pack(pop)
 #endif
 
-bool GetLocaleDefaultUIFont(LANGID lang, LPWSTR lpFaceName, WORD* wSize);
+[[nodiscard]] bool GetLocaleDefaultUIFont(LANGID lang, LPWSTR lpFaceName, WORD* wSize);
 bool GetThemedDialogFont(LPWSTR lpFaceName, WORD* wSize);
 DLGTEMPLATE* LoadThemedDialogTemplate(LPCTSTR lpDialogTemplateID, HINSTANCE hInstance);
 // noexcept: an exception must not unwind through the dialog manager's frames.

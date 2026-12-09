@@ -84,7 +84,7 @@ bool       Encoding_IsValid(cpi_enc_t iTestEncoding);
 cpi_enc_t  Encoding_GetByCodePage(const UINT codepage);
 cpi_enc_t  Encoding_MapSignature(cpi_enc_t iUni);
 void       Encoding_AddToListView(HWND hwnd, cpi_enc_t idSel, bool);
-bool       Encoding_GetFromListView(HWND hwnd, cpi_enc_t* pidEncoding);
+[[nodiscard]] bool       Encoding_GetFromListView(HWND hwnd, cpi_enc_t* pidEncoding);
 void       Encoding_AddToComboboxEx(HWND hwnd, cpi_enc_t idSel, bool);
 bool       Encoding_GetFromComboboxEx(HWND hwnd, cpi_enc_t* pidEncoding);
 

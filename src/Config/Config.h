@@ -106,7 +106,7 @@ bool      MRU_Destroy(LPMRULIST pmru);
 bool      MRU_Add(LPMRULIST pmru, LPCWSTR pszNew, cpi_enc_t iEnc, DocPos iPos, DocPos iSelAnc, LPCWSTR pszBookMarks);
 bool      MRU_FindPath(LPMRULIST pmru, LPCWSTR path, int* iIndex);
 bool      MRU_AddPath(LPMRULIST pmru, LPCWSTR path, bool bRelativePath, bool bUnexpandMyDocs, cpi_enc_t iEnc, DocPos iPos, DocPos iSelAnc, LPCWSTR pszBookMarks);
-bool MRU_AddPathChecked(LPMRULIST pmru, LPCWSTR path, bool bRelativePath, bool bUnexpandMyDocs, cpi_enc_t iEnc, DocPos iPos, DocPos iSelAnc, LPCWSTR pszBookMarks, bool* alreadyInList);
+[[nodiscard]] bool MRU_AddPathChecked(LPMRULIST pmru, LPCWSTR path, bool bRelativePath, bool bUnexpandMyDocs, cpi_enc_t iEnc, DocPos iPos, DocPos iSelAnc, LPCWSTR pszBookMarks, bool* alreadyInList);
 bool      MRU_Delete(LPMRULIST pmru, int iIndex);
 bool      MRU_Empty(LPMRULIST pmru, bool bExceptLeast, bool bDelete);
 int       MRU_Count(LPMRULIST pmru);
@@ -128,7 +128,7 @@ extern const WCHAR* const g_TextFontPrioList[7];
 bool FindIniFile();
 bool TestIniFile();
 bool CanAccessPath(LPCWSTR path, DWORD genericAccessRights);
-bool CreateIniFile(LPCWSTR iniPath, DWORD* pdwFileSize_out);
+[[nodiscard]] bool CreateIniFile(LPCWSTR iniPath, DWORD* pdwFileSize_out);
 
 bool LoadIniFileCache(LPCWSTR iniPath);
 bool SaveIniFileCache(LPCWSTR iniPath);
@@ -161,7 +161,7 @@ bool IniFileDelete(LPCWSTR iniPath, LPCWSTR lpSectionName, LPCWSTR lpKeyName, bo
 //  IniFileIterateSection():
 //
 using IterSectionFunc_t = void (CALLBACK*)(LPCWSTR key, LPCWSTR value);
-bool IniFileIterateSection(LPCWSTR iniPath, LPCWSTR lpSectionName, IterSectionFunc_t callBack);
+[[nodiscard]] bool IniFileIterateSection(LPCWSTR iniPath, LPCWSTR lpSectionName, IterSectionFunc_t callBack);
 
 
 

@@ -41,9 +41,9 @@ int    Style_NumOfLexers();  // Number of Lexers in pLexArray
 
 void   Style_InitFileExtensions();
 void   Style_Prerequisites();
-bool   Style_Import(HWND hwnd);
+[[nodiscard]] bool   Style_Import(HWND hwnd);
 bool   Style_ImportTheme(const int iThemeIdx);  // -1 => Factory Reset
-bool   Style_ImportFromFile(LPCWSTR path);  // non-null; "" => no file
+[[nodiscard]] bool   Style_ImportFromFile(LPCWSTR path);  // non-null; "" => no file
 void   Style_SaveSettings(bool bForceSaveSettings);
 bool   Style_Export(HWND hwnd);
 void   Style_FileExtToIniSection(bool bForceAll);

@@ -412,7 +412,7 @@ HRESULT PrivateSetCurrentProcessExplicitAppUserModelID(PCWSTR AppID);
 HRESULT SetWindowAppUserModelID(HWND hwnd, PCWSTR AppID, PCWSTR DisplayName);
 HRESULT ClearWindowAppUserModelID(HWND hwnd);
 HRESULT GetWindowAppUserModelID(HWND hwnd, LPWSTR AppID, size_t cchAppID);
-HRESULT GetLaunchLinkAppUserModelID(LPWSTR AppID, size_t cchAppID);
+[[nodiscard]] HRESULT GetLaunchLinkAppUserModelID(LPWSTR AppID, size_t cchAppID);
 
 bool IsProcessElevated();
 //bool IsUserAdmin();
@@ -432,9 +432,9 @@ inline bool BackgroundWorker_Continue(BackgroundWorker* worker) {
 inline void BackgroundWorker_End(BackgroundWorker* worker, unsigned int retcode) { if (worker) { _endthreadex(retcode); }}
 #endif
 
-bool BitmapMergeAlpha(HBITMAP hbmp,COLORREF crDest);
-bool BitmapAlphaBlend(HBITMAP hbmp,COLORREF crDest,BYTE alpha);
-bool BitmapGrayScale(HBITMAP hbmp);
+[[nodiscard]] bool BitmapMergeAlpha(HBITMAP hbmp,COLORREF crDest);
+[[nodiscard]] bool BitmapAlphaBlend(HBITMAP hbmp,COLORREF crDest,BYTE alpha);
+[[nodiscard]] bool BitmapGrayScale(HBITMAP hbmp);
 
 bool VerifyContrast(COLORREF cr1,COLORREF cr2);
 bool IsFontAvailable(LPCWSTR lpszFontName);
@@ -477,17 +477,17 @@ inline BOOL EnableCmdPos(HMENU hmenu, UINT pos, bool b) { return EnableMenuItem(
 inline DWORD CheckCmdPos(HMENU hmenu, UINT pos, bool b) { return CheckMenuItem(hmenu, pos, b ? MF_BYPOSITION | MF_CHECKED : MF_BYPOSITION | MF_UNCHECKED); }
 
 
-bool ReadFileXL(HANDLE hFile, char* const lpBuffer, const size_t nNumberOfBytesToRead, size_t* const lpNumberOfBytesRead);
-bool WriteFileXL(HANDLE hFile, const char* const lpBuffer, const size_t nNumberOfBytesToWrite, size_t* const lpNumberOfBytesWritten);
+[[nodiscard]] bool ReadFileXL(HANDLE hFile, char* const lpBuffer, const size_t nNumberOfBytesToRead, size_t* const lpNumberOfBytesRead);
+[[nodiscard]] bool WriteFileXL(HANDLE hFile, const char* const lpBuffer, const size_t nNumberOfBytesToWrite, size_t* const lpNumberOfBytesWritten);
 
 bool  SplitFilePathLineNum(LPWSTR lpszPath, int *lineNum);
 bool  SplitFilePathLineColNum(LPWSTR lpszPath, int *lineNum, int *colNum);
 
-bool ExtractSelectionOrTokenAtCaret(std::wstring& token);
+[[nodiscard]] bool ExtractSelectionOrTokenAtCaret(std::wstring& token);
 enum class SelectionPathKind { None, File, Directory };
 SelectionPathKind ResolveSelectionToPath(LPCWSTR token, std::wstring& output);
 // Leaves path unchanged on failure, which is reported.
-bool Path_CanonicalizeWithDocAnchorText(std::wstring& path);
+[[nodiscard]] bool Path_CanonicalizeWithDocAnchorText(std::wstring& path);
 
 bool StrLTrimI(LPWSTR pszSource,LPCWSTR pszTrimChars);
 

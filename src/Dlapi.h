@@ -34,7 +34,7 @@ using LPLV_ITEMDATA = LV_ITEMDATA*;
 
 //==== DlInit() ===============================================================
 
-bool DirList_Init(HWND hwnd, LPCWSTR pszHeader);
+[[nodiscard]] bool DirList_Init(HWND hwnd, LPCWSTR pszHeader);
 
 
 //==== DlDestroy() ============================================================
