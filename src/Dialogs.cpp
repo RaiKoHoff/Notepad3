@@ -5838,18 +5838,15 @@ void DialogAdminExe(HWND hwnd, bool bExecInstaller)
     }
     if (Settings2.AdministrationTool.empty()) { return; }
 
-    DWORD error = ERROR_SUCCESS;
     std::wstring const tool = Settings2.AdministrationTool;
     std::wstring exe;
-    DWORD const searchError = ReadRequiredSizeText(exe, MAX_PATH, [&tool](LPWSTR buffer, DWORD capacity) {
+    DWORD error = ReadRequiredSizeText(exe, MAX_PATH, [&tool](LPWSTR buffer, DWORD capacity) {
         return SearchPathW(nullptr, tool.c_str(), L".exe", capacity, buffer, nullptr);
     });
-    if (searchError == ERROR_INSUFFICIENT_BUFFER) {
-        error = searchError;
-    }
-    else if (searchError != ERROR_SUCCESS) {
+    if (error != ERROR_SUCCESS && error != ERROR_INSUFFICIENT_BUFFER) {
         if (Path_GetAppDirectoryText(exe) && !exe.empty()) {
             Path_AppendText(exe, tool.c_str());
+            error = ERROR_SUCCESS;
         }
         else {
             error = ERROR_PATH_NOT_FOUND;

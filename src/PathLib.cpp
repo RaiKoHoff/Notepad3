@@ -966,16 +966,14 @@ static DWORD _ExpandEnvironment(LPCWSTR input, std::wstring& output)
 {
     DWORD required = ExpandEnvironmentStringsW(input, nullptr, 0);
     if (!required) {
-        DWORD const error = GetLastError();
-        return error ? error : ERROR_INVALID_DATA;
+        return Win32BufferLastError();
     }
     std::wstring result;
     for (int attempt = 0; attempt < 3; ++attempt) {
         result.resize(required);
         DWORD const length = ExpandEnvironmentStringsW(input, result.data(), required);
         if (!length) {
-            DWORD const error = GetLastError();
-            return error ? error : ERROR_INVALID_DATA;
+            return Win32BufferLastError();
         }
         if (length <= required) {
             result.resize(length - 1);
