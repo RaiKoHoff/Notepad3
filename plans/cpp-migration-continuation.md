@@ -13,7 +13,7 @@ Evidence was collected at `0dd8f4c4a` over the 113 first-party files of Notepad3
 | Item | Decision | State |
 |---|---|---|
 | 1 Win32 buffer helpers | Accepted: helpers for the commonest families, no sweep | Done: three families, their sites converted |
-| 2 Worker state | Accepted: `std::atomic` only | Open, low priority |
+| 2 Worker state | Accepted: `std::atomic` only | Done; GUI check open |
 | 3 Enumerations | Accepted: constants and closed sets; flag enumerations stay | Done |
 | 4 Byte-wise operation guard | Accepted | Done |
 | 5 `constinit` | Trial compile only | Dropped: Debug builds reject three of the seven objects |
@@ -66,6 +66,7 @@ Per batch: focused runners for the touched boundaries (`test\RunTests.ps1`, plai
 - **Evidence:** four `volatile LONG` fields driven by 13 `Interlocked*` calls, some as `InterlockedCompareExchange(&x, 0, 0)` used as a read, with `TRUE`/`FALSE` stored in `LONG`.
 - **Caution:** a `std::atomic` member ends aggregate initialization and copying: `s_fileWatch = { SRWLOCK_INIT }` and `new (std::nothrow) FileWatchRun{}` need a second look. This code works and is harness-tested; the gain is readability only.
 - **Done when:** no `volatile` or `Interlocked*` remains on these fields, the watcher and list-icon harnesses pass plain and with `-Sanitize`, and the user's GUI check of file-change notification and the list-icon dialogs passes.
+- **Result:** `ListIconTask` holds `std::atomic<LONG> refs`, `std::atomic<bool> cancelled` and `posted`, and `std::atomic<int> ready`; the task id counter is `std::atomic<ULONG>`; `FileWatchRun::refs` is `std::atomic<LONG>`. The sequentially consistent defaults match the full barriers of the `Interlocked*` calls. Value-initialization (`new (std::nothrow) ...{}`) still compiles; `s_fileWatch` holds only a pointer to the run, so its initializer is unaffected.
 
 ### 3. Scoped enumerations and constants
 

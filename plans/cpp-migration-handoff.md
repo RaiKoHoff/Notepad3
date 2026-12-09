@@ -2,7 +2,7 @@
 
 The remaining work and decision gates are in [cpp-migration.md](cpp-migration.md) (stages, post-plan open points) and [cpp-migration-continuation.md](cpp-migration-continuation.md) (modernization items after the triage, with their order); finished batches are recorded in [cpp-migration-done.md](cpp-migration-done.md#string-migration-progress). Read `AGENTS.md` and the relevant agent-trail guidance before continuing. This handoff is a snapshot, not permission to bypass decision gates; it is written so that a fresh session can continue from it alone.
 
-Snapshot: `cpp_dev_master`, 2026-12-08 end of day, HEAD `1865410e6`, worktree clean. Stages 6 (retire `HPATHL`/`HSTRINGW`/DynStrg), 7 (internal C++ linkage) and 8 (modernization and cleanup) are complete in code. Of the continuation plan, steps 1 and 2 are done except item 10 (deferred by the user); item 1 (Win32 buffer helpers) and item 14 followed on 2026-12-09, uncommitted at first. Open: stage 9's completion gates (linked builds and GUI tests, the user's), item 10, the waiting steps 3 to 6, and the migration plan's post-plan open points.
+Snapshot: `cpp_dev_master`, 2026-12-09 end of day, HEAD `1dceb536f` (item 8 completed). The item 2 batch (`std::atomic` worker state, plus a trail line in `agent-trail\build-and-test\focused-native-tests.md`) is staged but not committed: check `git log` first; if it is still uncommitted, the user commits it with the message given at the end of the last session (subject "Converted the worker state to std::atomic (continuation item 2)."). Stages 6 (retire `HPATHL`/`HSTRINGW`/DynStrg), 7 (internal C++ linkage) and 8 (modernization and cleanup) are complete in code. Of the continuation plan, steps 1 to 5 are done except item 10 (deferred by the user); item 2 waits only for the user's GUI check. Open: item 15 (step 6) and the final review, item 10, stage 9's completion gates (linked builds and GUI tests, the user's), and the migration plan's post-plan open points.
 
 ## Next session
 
@@ -24,7 +24,8 @@ Top rule: vendored third-party code is outside the migration; the [plan's scope]
 6. Ask before material behavior changes; when recommending one, say why keeping the old behavior makes no sense. Record broader findings as plan open points.
 7. A batch that touches many runners can split harness work across parallel agents, one per runner group with disjoint files. Give each the working rules (read-only Git, CRLF, its own scratch subfolder, no edits under `src` or to shared runner files, both architectures green before reporting), keep production and shared files yourself, then review each report and rerun the sweep.
 8. Another session may edit the plans and the trail with the user's approval. Re-read a file before editing it; do not restructure the plan's post-plan section.
-9. Rendering default: `Defaults.RenderingTechnology` stays a D2D mode (`SC_TECHNOLOGY_DIRECTWRITE` or `DIRECTWRITERETAIN`; ARM64 uses `DIRECTWRITERETAIN`). Never make GDI (0) or `DIRECTWRITEDC` (3) the default without approval.
+9. `[[nodiscard]]` rule (item 8, user-approved): attribute a failure-reporting function only when all its callers check the result; functions whose callers ignore it by design (commands that report their own failure, best-effort writes, queries that leave defaults) stay unattributed instead of collecting `(void)` casts. A `(void)` at a call carries its reason. `crypto.h` takes no attribute (vendored C sources include it). `SciCall.h` wrappers take none either, and unused wrappers stay because the list mirrors the Scintilla API (in the trail).
+10. Rendering default: `Defaults.RenderingTechnology` stays a D2D mode (`SC_TECHNOLOGY_DIRECTWRITE` or `DIRECTWRITERETAIN`; ARM64 uses `DIRECTWRITERETAIN`). Never make GDI (0) or `DIRECTWRITEDC` (3) the default without approval.
 
 ## Next candidates
 
@@ -34,14 +35,15 @@ The continuation plan's [Order](cpp-migration-continuation.md#order) decides; it
    - **Item 10, conversion range check:** deferred by the user until they review its detailed plan in the continuation plan (four open decisions: oversized input, output clamp, callers on 0, the disabled chunking code). Do not implement before the user has answered them.
    - The rest of step 1 is done: the clang-tidy follow-ups, and item 5, which was dropped.
 2. **Step 2, independent foundations:** done (items 17, 7, 3, 6 groups 1 and 2, and 1; `src\Win32Buffer.h`).
-3. **Steps 3 to 5:** step 3 (item 6 groups 3 and 4) is done. Items 8 and 9 are done; item 2 (step 5) waits for migration-plan tracks; a track that is not scheduled means asking whether to run the waiting item first or drop it (the plan's Order says not to leave it waiting). Step 6 is item 15 (MiniPath, read-only inventory first), then the final review. Item 14 is done.
-4. **Migration-plan open points** worth offering beside the items: unchecked `AllocMem` results in the UTF-16 branch of `EditLoadFile`, `EditSwapClipboard` and `_SaveSelectionToBuffer` (`src\Notepad3.cpp`); the INI and MRU serialization points; find/replace reentry; multi-file relaunch failures.
+3. **Steps 3 to 5:** done (item 6 groups 3 and 4, items 9, 8 and 2).
+4. **Step 6, the recommended next batch:** item 15 (MiniPath), starting with a read-only inventory (its function-like macros, C idioms, string code) as the basis for its own plan; no code changes in that batch. Then the continuation plan's final review.
+5. **Migration-plan open points** worth offering beside the items (each a behavior change that needs approval): unchecked `AllocMem` results in the UTF-16 branch of `EditLoadFile`, `EditSwapClipboard` and `_SaveSelectionToBuffer` (`src\Notepad3.cpp`); the INI and MRU serialization points; find/replace reentry; multi-file relaunch failures.
 
 The remaining Visual Assist findings in `workspace\_inbox` are accepted nits: `modernize-use-auto` on short type names and `ListView_*` macros below clang-tidy's `MinTypeNameLength`, `readability-redundant-string-cstr` where `.c_str()` cuts at the first NUL on purpose, and `misc-include-cleaner` on headers that later headers or SDK umbrella headers need.
 
 ## Open GUI tests (the user's)
 
-The checklist of the last batches (items 17, 7, 6 groups 1 and 2, 3) is [gui-tests-pending.md](gui-tests-pending.md); the user ticks it. Older, unconfirmed: the recovery copy's terminate path; find/replace history, the recent-files dialog, MiniPath history and Copy/Move list (MRU as `std::wstring`); the converted `src\Edit.cpp` text commands (URL encode/decode, char/hex, tabs/spaces, align, pad, merge duplicates, wrap, join, find-dialog excerpt) and the item 18 functions (load/save in UTF-32 and 8-bit, encoding conversion, Base64, replace, clipboard append, TinyExpr); Copy as RTF; the autocomplete list order; stage 9's GUI smoke list.
+The checklist of the last batches (items 17, 7, 6, 3, 1, 8 and 9 for PathLib, 2) is [gui-tests-pending.md](gui-tests-pending.md); the user ticks it. Item 2's plan status stays "GUI check open" until the user confirms its section. Older, unconfirmed: the recovery copy's terminate path; find/replace history, the recent-files dialog, MiniPath history and Copy/Move list (MRU as `std::wstring`); the converted `src\Edit.cpp` text commands (URL encode/decode, char/hex, tabs/spaces, align, pad, merge duplicates, wrap, join, find-dialog excerpt) and the item 18 functions (load/save in UTF-32 and 8-bit, encoding conversion, Base64, replace, clipboard append, TinyExpr); Copy as RTF; the autocomplete list order; stage 9's GUI smoke list.
 
 MiniPath intermezzo (`75bf3aeb9`): with no Notepad3 window, MiniPath started one Notepad3 per blank-separated part of a selected file name. `LaunchTarget` passed the name unquoted after `GetShortPathName`, which returns the long name on a volume without 8.3 names; it quotes the name since. Not explained: Notepad3 starts an instance per part only in `RelaunchMultiInst`, gated by `MultiFileArg`, which is off in `Bin\Release_x64_v145\Notepad3.ini`. If the user's GUI test still splits, ask for the instances' window titles or command lines. MiniPath's quick-view launch (`minipath\src\minipath.cpp`, `GetShortPathName` before `szQuickviewParams`) and `minipath\src\Dialogs.cpp`'s `GetShortPathNameW(szParam, ...)` launch still pass unquoted short names.
 
@@ -99,6 +101,7 @@ Harness patterns and traps:
 
 ## Worktree and safety
 
+- Upstream leftovers from the `1edc8c5e7` merge, reported to the user and not fixed (outside the migration): `readme\KeyboardShortcuts.md:534` is stale, and `src\Version.h` has a duplicate `>= 195136260` branch.
 - Git warns that it cannot open a very long directory under `test\test_files`; that is expected test data. No fetch or remote-freshness check was performed.
 - An earlier mistyped MSBuild isolation import regenerated shared `Bin\Release_x86_v145` artifacts. Verify the exact import file and per-project output and post-build destinations before any build; see `agent-trail\build-and-test\windows-build-and-test.md`.
 - The optional `.venv` may not exist; if used, activate and deactivate it in the same shell call. Dependency installs are the user's.

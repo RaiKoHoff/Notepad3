@@ -94,7 +94,7 @@ int main()
     CHECK(worker != NULL);
     if (!worker) { return 1; }
     CHECK(WaitForSingleObject(lookupStarted, 5000) == WAIT_OBJECT_0);
-    InterlockedExchange(&task->cancelled, TRUE);
+    task->cancelled = true;
     ListIconTask_Release(task);
     CHECK(WaitForSingleObject(worker, 0) == WAIT_TIMEOUT && releases == 0);
     SetEvent(finishLookup);

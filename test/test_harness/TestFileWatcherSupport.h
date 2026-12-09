@@ -2,6 +2,7 @@
 
 #include <windows.h>
 #include <assert.h>
+#include <atomic>
 #include <new>
 #include <stdio.h>
 #include <stdlib.h>

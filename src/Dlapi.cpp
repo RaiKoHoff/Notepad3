@@ -21,6 +21,7 @@
 #include <shlwapi.h>
 #include <pathcch.h>
 #pragma comment(lib, "pathcch")
+#include <atomic>
 #include <cstring>
 #include <new>
 #include <string>
@@ -40,10 +41,10 @@ struct ListIconTask {
     UINT_PTR id;
     int count;
     int applied;
-    volatile LONG refs;
-    volatile LONG cancelled;
-    volatile LONG ready;
-    volatile LONG posted;
+    std::atomic<LONG> refs;
+    std::atomic<bool> cancelled;
+    std::atomic<int> ready;
+    std::atomic<bool> posted;
     bool noFadeHidden;
     ListIconLookup lookup;
     ListIconFree release;
@@ -61,7 +62,7 @@ static ListIconTask* ListIconTask_Current(HWND list)
 
 static void ListIconTask_Release(ListIconTask* task)
 {
-    if (InterlockedDecrement(&task->refs) == 0) {
+    if (--task->refs == 0) {
         for (int i = 0; i < task->count; ++i) {
             if (task->entries[i].input) {
                 task->release(task->entries[i].input);
@@ -76,7 +77,7 @@ void ListIconTask_Cancel(HWND list)
     ListIconTask* const task = ListIconTask_Current(list);
     if (task) {
         RemoveWindowSubclass(list, ListIconSubclass, 0);
-        InterlockedExchange(&task->cancelled, TRUE);
+        task->cancelled = true;
         ListIconTask_Release(task);
     }
 }
@@ -89,9 +90,9 @@ static LRESULT CALLBACK ListIconSubclass(HWND hwnd, UINT msg, WPARAM wParam, LPA
         auto* const task = reinterpret_cast<ListIconTask*>(data);
         if (wParam == task->id) {
             // Setting a row can notify the parent synchronously, including during teardown.
-            InterlockedIncrement(&task->refs);
-            InterlockedExchange(&task->posted, FALSE);
-            LONG const ready = InterlockedCompareExchange(&task->ready, 0, 0);
+            ++task->refs;
+            task->posted = false;
+            int const ready = task->ready;
             while (task->applied < ready && ListIconTask_Current(hwnd) == task) {
                 LVITEMW& item = task->entries[task->applied++].result;
                 if (item.mask) {
@@ -140,7 +141,7 @@ static unsigned int WINAPI ListIconTask_Run(LPVOID parameter) noexcept
     std::set_terminate(FatalTerminateHandler);
     auto* const task = static_cast<ListIconTask*>(parameter);
     HRESULT const com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_SPEED_OVER_MEMORY);
-    for (int i = 0; i < task->count && !InterlockedCompareExchange(&task->cancelled, 0, 0); ++i) {
+    for (int i = 0; i < task->count && !task->cancelled; ++i) {
         ListIconEntry& entry = task->entries[i];
         if (SUCCEEDED(com) && entry.input) {
             task->lookup(entry.input, task->noFadeHidden, &entry.result);
@@ -148,12 +149,11 @@ static unsigned int WINAPI ListIconTask_Run(LPVOID parameter) noexcept
             task->release(entry.input);
             entry.input = nullptr;
         }
-        if (InterlockedCompareExchange(&task->cancelled, 0, 0)) { break; }
-        InterlockedExchange(&task->ready, i + 1);
-        while (!InterlockedCompareExchange(&task->cancelled, 0, 0) &&
-               !InterlockedExchange(&task->posted, TRUE)) {
+        if (task->cancelled) { break; }
+        task->ready = i + 1;
+        while (!task->cancelled && !task->posted.exchange(true)) {
             if (PostMessage(task->list, WM_LISTICONSREADY, task->id, 0)) { break; }
-            InterlockedExchange(&task->posted, FALSE);
+            task->posted = false;
             if (i + 1 < task->count) { break; }
             Sleep(100); // No later row can retry the final wakeup.
         }
@@ -167,14 +167,14 @@ static unsigned int WINAPI ListIconTask_Run(LPVOID parameter) noexcept
 
 void ListIconTask_Start(ListIconTask* task)
 {
-    static volatile LONG nextId;
+    static std::atomic<ULONG> nextId;
     ListIconTask_Cancel(task->list);
-    task->id = static_cast<ULONG>(InterlockedIncrement(&nextId));
+    task->id = ++nextId;
     if (!SetWindowSubclass(task->list, ListIconSubclass, 0, reinterpret_cast<DWORD_PTR>(task))) {
         ListIconTask_Release(task);
         return;
     }
-    InterlockedIncrement(&task->refs);
+    ++task->refs;
     auto const thread = reinterpret_cast<HANDLE>(_beginthreadex(nullptr, 0, ListIconTask_Run, task, 0, nullptr));
     if (thread) {
         CloseHandle(thread);

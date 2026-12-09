@@ -17,6 +17,7 @@
 #include "tinyexprcpp/np3tinyexpr.h"
 
 #include <algorithm>
+#include <atomic>
 #include <new>
 #include <optional>
 #include <string>
@@ -613,7 +614,7 @@ struct FileWatchRun {
     HANDLE baselineChanged;
     std::wstring file;
     std::wstring directory;
-    volatile LONG refs;
+    std::atomic<LONG> refs;
     bool immediate;
     bool periodic;
     DWORD interval;
@@ -715,7 +716,7 @@ static inline void ResetFileObservationData(const bool bResetEvt) {
 }
 
 static inline void ReleaseFileWatchRun(FileWatchRun* run) {
-    if (InterlockedDecrement(&run->refs) == 0) {
+    if (--run->refs == 0) {
         if (run->cancel) { CloseHandle(run->cancel); }
         if (run->baselineChanged) { CloseHandle(run->baselineChanged); }
         delete run;

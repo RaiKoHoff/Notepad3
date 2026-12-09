@@ -76,3 +76,8 @@ Manual checks for C++ migration batches that the test runners do not cover. Tick
 - [ ] Ctrl+click or "Open file at caret" on a file path, a folder path and a non-existing name: the file opens, the folder behaves as before, the missing name beeps.
 - [ ] File > New Window with a selected folder path and with a selected `file.txt:12`: the folder opens without a line jump; the file opens at line 12.
 - [ ] Settings with `%CSIDL:MYDOCUMENTS%`-relative paths (themes, favorites) stay relative after a save.
+
+## `std::atomic` worker state (continuation item 2)
+
+- [ ] Edit the open file in another program with file watching on (both "notify" and "auto-reload" modes): Notepad3 notices the change; closing the file or switching files while a change is pending neither crashes nor reports a stale change.
+- [ ] Open the Recent Files dialog and Favorites with many entries and close them while icons are still loading: the icons fill in, closing early does not crash.

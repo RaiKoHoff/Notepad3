@@ -619,6 +619,10 @@ Stage 6 batches in recorded order. Limitations still open are tracked in the [pl
   - 25 declarations in `Helpers.h`, `Config.h`, `Notepad3.h`, `Encoding.h`, `Styles.h`, `Dialogs.h`, `Edit.h` and `Dlapi.h` carry the attribute: the failure-reporting functions whose callers all check the result.
   - Attributing all 74 candidates made the compiler list 154 ignoring calls to 47 functions. Each relies on a defined fallback (a command that reports its own failure, a best-effort write, or a query that leaves defaults), so those functions stay unattributed rather than collecting `(void)` casts; no missed check was found. `crypto.h` stays unattributed because `notepadcrypt.c` and `rijndael-api-fst.c` include it as C.
   - Debug symbol check (only the STL's `__ExceptionPtr*`), Release Win32/x64 `ClCompile` and `Test-CppIdioms.ps1` (166 runs) passed; `test\RunTests.ps1 -Suite all -Architecture x86,x64` passed all 44 runs plain and with `-Sanitize`.
+- **`std::atomic` for the worker state (continuation item 2).**
+  - `ListIconTask` (`src\Dlapi.cpp`) and `FileWatchRun` (`src\Notepad3.cpp`) hold `std::atomic` fields instead of `volatile LONG` driven by `Interlocked*`; flags are `bool`, the ready count `int`. Reference counting, threads and events are unchanged.
+  - `TestMRUIconLifetime.cpp` sets the cancel flag directly; `TestFileWatcherSupport.h` includes `<atomic>` for the extracted struct.
+  - Release Win32/x64 `ClCompile`, the Debug symbol check and `Test-CppIdioms.ps1` (166 runs) passed; `test\RunTests.ps1 -Suite all -Architecture x86,x64` passed all 44 runs plain and with `-Sanitize`.
 ## Completed conversion and integration stages
 
 These are the original stage instructions retained for context; inventory, characterization, and final validation still continue for remaining work in the active plan.
