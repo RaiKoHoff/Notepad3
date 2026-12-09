@@ -2,6 +2,13 @@
 
 Manual checks for C++ migration batches that the test runners do not cover. Tick an item when it passes; remove a batch's section once all of its items pass.
 
+## Unchecked allocations: info box, settings path buffer, Sort Lines
+
+- [ ] Message boxes with a system error text (save to a read-only folder, file locked by another process): text, layout and the "don't show again" check box are as before; resize the window across monitors with different DPI while one is open.
+- [ ] Start with an INI that sets `WebTemplate1`, `FileDlgFilters` and the toolbar bitmaps: the values load.
+- [ ] Sort Lines on a selection, on the whole document (no selection) and on a rectangular selection with column sort, each with remove duplicates, unique-only and remove blank lines: results and the selection afterwards are as before.
+- [ ] Sort Lines on a UTF-8 document with invalid bytes (paste part of a binary file): no line is cut or replaced by another; the invalid bytes become U+FFFD.
+
 ## One comparison rule per intent (continuation item 17)
 
 - [ ] Autocomplete: words that differ only in case or start with non-letters are listed in ASCII upper-case byte order after the typed root, the list keeps the selection while typing, and no word appears twice.

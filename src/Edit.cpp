@@ -5571,6 +5571,80 @@ static void _SortLines(SORTLINE* const pLines, DocLn const iLineCount, int const
     }
 }
 
+// Returns the sorted lines, without dropped duplicates, and then the zero-length lines, in an AllocMem
+// block, or NULL. The size comes from converting the lines back, not from the document's bytes: an
+// invalid UTF-8 byte comes back as U+FFFD, which takes three.
+static char* _JoinSortedLines(const SORTLINE* const pLines, DocLn const iLineCount, int const iSortFlags, DocLn iZeroLenLineCount,
+                              const char* const mszEOL)
+{
+    size_t lenRes = 1 + (2 * static_cast<size_t>(iLineCount)); // the terminator and an EOL per line
+    for (DocLn i = 0; i < iLineCount; ++i) {
+        if (pLines[i].pwszLine) {
+            lenRes += static_cast<size_t>(WideCharToMultiByte(Encoding_SciCP, 0, pLines[i].pwszLine, -1, nullptr, 0, nullptr, nullptr));
+        }
+    }
+    auto* const pmszResult = static_cast<char*>(AllocMem(lenRes, HEAP_ZERO_MEMORY));
+    if (!pmszResult) {
+        return nullptr;
+    }
+
+    FNSTRCMP const pFctStrCmp = (iSortFlags & SORT_NOCASE) ? ((iSortFlags & SORT_LEXICOGRAPH) ? _CmpOrdinalI : _CmpLinguisticI) :
+                                ((iSortFlags & SORT_LEXICOGRAPH) ? _wcscmp_s  : _CmpLinguistic);
+
+    // append at a write position: StringCchCat would re-scan the growing result for every line
+    char*  pResEnd = pmszResult;
+    size_t cchResLeft = lenRes;
+
+    bool bLastDup = false;
+    for (DocLn i = 0; i < iLineCount; ++i) {
+        if (pLines[i].pwszLine && ((iSortFlags & SORT_SHUFFLE) || StrIsNotEmpty(pLines[i].pwszLine))) {
+            bool bDropLine = false;
+            if (!(iSortFlags & SORT_SHUFFLE)) {
+                if (iSortFlags & SORT_UNITEDUP || iSortFlags & SORT_REMDUP || iSortFlags & SORT_UNIQUNIQ) {
+                    if (i < (iLineCount - 1)) {
+                        if (pFctStrCmp(pLines[i].pwszLine, pLines[i + 1].pwszLine) == 0) {
+                            bLastDup = true;
+                            bDropLine = (iSortFlags & SORT_UNITEDUP || iSortFlags & SORT_REMDUP);
+                        } else {
+                            bDropLine = (!bLastDup && (iSortFlags & SORT_UNIQUNIQ)) || (bLastDup && (iSortFlags & SORT_REMDUP));
+                            bLastDup = false;
+                        }
+                    } else {
+                        bDropLine = (!bLastDup && (iSortFlags & SORT_UNIQUNIQ)) || (bLastDup && (iSortFlags & SORT_REMDUP));
+                        bLastDup = false;
+                    }
+                }
+            }
+            if (!bDropLine) {
+                int const cchLine = WideCharToMultiByte(Encoding_SciCP, 0, pLines[i].pwszLine, -1, pResEnd,
+                                                        static_cast<int>(std::min<size_t>(cchResLeft, INT_MAX)), nullptr, nullptr);
+                if (cchLine > 0) { // counts the terminator, which the EOL overwrites
+                    pResEnd += cchLine - 1;
+                    cchResLeft -= static_cast<size_t>(cchLine) - 1;
+                }
+                StringCchCopyExA(pResEnd, cchResLeft, mszEOL, &pResEnd, &cchResLeft, 0);
+            }
+        }
+    }
+
+    // Handle empty (no whitespace or other char) lines (always at the end)
+    if (!(iSortFlags & SORT_REMDUP) || (iZeroLenLineCount == 0)) {
+        StrTrimUTF8(pmszResult, "\r\n"); // trim end only
+    }
+    if (((iSortFlags & SORT_REMDUP) && (iZeroLenLineCount > 1)) || (iSortFlags & SORT_UNITEDUP)) {
+        iZeroLenLineCount = 1; // removes duplicate empty lines
+    }
+    if (!(iSortFlags & SORT_REMZEROLEN)) {
+        // trimming above shortened the result: continue at its new end
+        pResEnd = pmszResult + StringCchLenA(pmszResult, lenRes);
+        cchResLeft = lenRes - static_cast<size_t>(pResEnd - pmszResult);
+        for (DocLn i = 0; i < iZeroLenLineCount; ++i) {
+            StringCchCopyExA(pResEnd, cchResLeft, mszEOL, &pResEnd, &cchResLeft, 0);
+        }
+    }
+    return pmszResult;
+}
+
 // ----------------------------------------------------------------------------
 
 void EditSortLines(HWND hwnd, int iSortFlags)
@@ -5637,16 +5711,12 @@ void EditSortLines(HWND hwnd, int iSortFlags)
     }
 
     DocPos      const iMaxLineLen = Sci_GetRangeMaxLineLength(iLineStart, iLineEnd);
-    char* const pmsz = static_cast<char*>(AllocMem(iMaxLineLen + 1, HEAP_ZERO_MEMORY));
+    std::string lineBuffer(static_cast<size_t>(iMaxLineLen) + 1, '\0');
+    char* const pmsz = lineBuffer.data();
 
-    int ichlMax = 3;
-    DocPos cchTotal = 0;
     DocLn iZeroLenLineCount = 0;
+    bool bLinesCopied = true;
     for (DocLn i = 0, iLn = iLineStart; iLn <= iLineEnd; ++iLn, ++i) {
-
-        int const cchm = static_cast<int>(SciCall_LineLength(iLn));
-        cchTotal += cchm;
-        ichlMax = std::max<int>(ichlMax, cchm);
 
         SciCall_GetLine_Safe(iLn, pmsz);
 
@@ -5664,6 +5734,10 @@ void EditSortLines(HWND hwnd, int iSortFlags)
             DocLn tabs = iTabWidth;
             ptrdiff_t const lnLen = (sizeof(WCHAR) * cchw);
             pLines[i].pwszLine = static_cast<wchar_t*>(AllocMem(lnLen, HEAP_ZERO_MEMORY));
+            if (!pLines[i].pwszLine) {
+                bLinesCopied = false;
+                break;
+            }
             MultiByteToWideChar(Encoding_SciCP, 0, pmsz, -1, pLines[i].pwszLine, cchw);
             pLines[i].pwszSortEntry = pLines[i].pwszLine;
             if (iSortFlags & SORT_COLUMN) {
@@ -5692,65 +5766,13 @@ void EditSortLines(HWND hwnd, int iSortFlags)
             ++iZeroLenLineCount;
         }
     }
-    FreeMem(pmsz);
+    std::string().swap(lineBuffer); // a line long: free it before the document-sized result
 
-    _SortLines(pLines, iLineCount, iSortFlags);
-
-    DocLn const lenRes = cchTotal + (2 * iLineCount) + 1;
-    char* const pmszResult = static_cast<char*>(AllocMem(lenRes, HEAP_ZERO_MEMORY));
-    char* const pmszResOffset = pmszResult;
-    char* const pmszBuf = static_cast<char*>(AllocMem(static_cast<size_t>(ichlMax) + 1LL, HEAP_ZERO_MEMORY));
-
-    FNSTRCMP const pFctStrCmp = (iSortFlags & SORT_NOCASE) ? ((iSortFlags & SORT_LEXICOGRAPH) ? _CmpOrdinalI : _CmpLinguisticI) :
-                                ((iSortFlags & SORT_LEXICOGRAPH) ? _wcscmp_s  : _CmpLinguistic);
-
-    // append at a write position: StringCchCat would re-scan the growing result for every line
-    char*  pResEnd = pmszResult;
-    auto cchResLeft = static_cast<size_t>(lenRes);
-
-    bool bLastDup = false;
-    for (DocLn i = 0; i < iLineCount; ++i) {
-        if (pLines[i].pwszLine && ((iSortFlags & SORT_SHUFFLE) || StrIsNotEmpty(pLines[i].pwszLine))) {
-            bool bDropLine = false;
-            if (!(iSortFlags & SORT_SHUFFLE)) {
-                if (iSortFlags & SORT_UNITEDUP || iSortFlags & SORT_REMDUP || iSortFlags & SORT_UNIQUNIQ) {
-                    if (i < (iLineCount - 1)) {
-                        if (pFctStrCmp(pLines[i].pwszLine, pLines[i + 1].pwszLine) == 0) {
-                            bLastDup = true;
-                            bDropLine = (iSortFlags & SORT_UNITEDUP || iSortFlags & SORT_REMDUP);
-                        } else {
-                            bDropLine = (!bLastDup && (iSortFlags & SORT_UNIQUNIQ)) || (bLastDup && (iSortFlags & SORT_REMDUP));
-                            bLastDup = false;
-                        }
-                    } else {
-                        bDropLine = (!bLastDup && (iSortFlags & SORT_UNIQUNIQ)) || (bLastDup && (iSortFlags & SORT_REMDUP));
-                        bLastDup = false;
-                    }
-                }
-            }
-            if (!bDropLine) {
-                WideCharToMultiByte(Encoding_SciCP, 0, pLines[i].pwszLine, -1, pmszBuf, (ichlMax + 1), nullptr, nullptr);
-                StringCchCopyExA(pResEnd, cchResLeft, pmszBuf, &pResEnd, &cchResLeft, 0);
-                StringCchCopyExA(pResEnd, cchResLeft, mszEOL, &pResEnd, &cchResLeft, 0);
-            }
-        }
-    }
-    FreeMem(pmszBuf);
-
-    // Handle empty (no whitespace or other char) lines (always at the end)
-    if (!(iSortFlags & SORT_REMDUP) || (iZeroLenLineCount == 0)) {
-        StrTrimUTF8(pmszResOffset, "\r\n"); // trim end only
-    }
-    if (((iSortFlags & SORT_REMDUP) && (iZeroLenLineCount > 1)) || (iSortFlags & SORT_UNITEDUP)) {
-        iZeroLenLineCount = 1; // removes duplicate empty lines
-    }
-    if (!(iSortFlags & SORT_REMZEROLEN)) {
-        // trimming above shortened the result: continue at its new end
-        pResEnd = pmszResult + StringCchLenA(pmszResult, lenRes);
-        cchResLeft = static_cast<size_t>(lenRes) - static_cast<size_t>(pResEnd - pmszResult);
-        for (DocLn i = 0; i < iZeroLenLineCount; ++i) {
-            StringCchCopyExA(pResEnd, cchResLeft, mszEOL, &pResEnd, &cchResLeft, 0);
-        }
+    // a failed line copy or result allocation skips the sort; a rectangular selection stays padded
+    char* pmszResult = nullptr;
+    if (bLinesCopied) {
+        _SortLines(pLines, iLineCount, iSortFlags);
+        pmszResult = _JoinSortedLines(pLines, iLineCount, iSortFlags, iZeroLenLineCount, mszEOL);
     }
 
     for (DocLn i = 0; i < iLineCount; ++i) {
@@ -5771,9 +5793,11 @@ void EditSortLines(HWND hwnd, int iSortFlags)
     }
 
     //SciCall_SetTargetRange(SciCall_PositionFromLine(iStartLine), SciCall_PositionFromLine(iEndLine + 1));
-    SciCall_SetTargetRange(SciCall_PositionFromLine(iLineStart), SciCall_GetLineEndPosition(iLineEnd));
-    Sci_ReplaceTargetTestChgHist(-1, pmszResult);
-    FreeMem(pmszResult);
+    if (pmszResult) {
+        SciCall_SetTargetRange(SciCall_PositionFromLine(iLineStart), SciCall_GetLineEndPosition(iLineEnd));
+        Sci_ReplaceTargetTestChgHist(-1, pmszResult);
+        FreeMem(pmszResult);
+    }
     if (bSelEmpty) {
         SciCall_SetSel(iResetPos, iResetPos);
     }

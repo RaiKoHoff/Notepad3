@@ -141,7 +141,7 @@ static WCHAR shownMessage[128];
 
 #include "DialogResources.inc"
 
-// Mirrors _InfoBoxLngDlgProc, which frees the message in WM_INITDIALOG; a failed dialog never reaches it.
+// The message stays with the caller whether or not the dialog is shown.
 static INT_PTR ThemedDialogBoxParam(HINSTANCE, LPCWSTR, HWND, DLGPROC, LPARAM lParam)
 {
     if (!dialogShown) {
@@ -149,8 +149,6 @@ static INT_PTR ThemedDialogBoxParam(HINSTANCE, LPCWSTR, HWND, DLGPROC, LPARAM lP
     }
     LPINFOBOXLNG const msgBox = (LPINFOBOXLNG)lParam;
     StringCchCopyW(shownMessage, ARRAYSIZE(shownMessage), msgBox->lpstrMessage);
-    FreeMem(msgBox->lpstrMessage);
-    msgBox->lpstrMessage = NULL;
     return IDOK;
 }
 

@@ -252,6 +252,29 @@ static int TestAutoCompleteWords(void)
     return 0;
 }
 
+// An invalid UTF-8 byte reads as U+FFFD, which takes three bytes when written back.
+static int TestJoinReplacementChars(void)
+{
+    const wchar_t* const lines[] = { L"����", nullptr, L"a�", nullptr };
+    CHECK(TestJoinSortedLines(lines, 4, TEST_JOIN_KEEP) ==
+          "\xef\xbf\xbd\xef\xbf\xbd\xef\xbf\xbd\xef\xbf\xbd\r\na\xef\xbf\xbd\r\n\r\n");
+    CHECK(TestJoinSortedLines(lines, 4, TEST_JOIN_REMZEROLEN) == "\xef\xbf\xbd\xef\xbf\xbd\xef\xbf\xbd\xef\xbf\xbd\r\na\xef\xbf\xbd");
+    return 0;
+}
+
+// Remove duplicates drops every copy, unique-only keeps only the duplicated lines, merge keeps one copy;
+// zero-length lines follow at the end, merged to one by remove duplicates and merge.
+static int TestJoinDuplicates(void)
+{
+    const wchar_t* const lines[] = { L"a", L"a", L"b", nullptr, nullptr };
+    CHECK(TestJoinSortedLines(lines, 5, TEST_JOIN_KEEP) == "a\r\na\r\nb\r\n\r\n");
+    CHECK(TestJoinSortedLines(lines, 5, TEST_JOIN_REMZEROLEN) == "a\r\na\r\nb");
+    CHECK(TestJoinSortedLines(lines, 5, TEST_JOIN_REMDUP) == "b\r\n\r\n");
+    CHECK(TestJoinSortedLines(lines, 5, TEST_JOIN_UNIQUNIQ) == "a\r\na\r\n\r\n");
+    CHECK(TestJoinSortedLines(lines, 5, TEST_JOIN_UNITEDUP) == "a\r\nb\r\n");
+    return 0;
+}
+
 static int TestShuffle(void)
 {
     WCHAR first[] = L"first", second[] = L"second", third[] = L"third";
@@ -317,7 +340,7 @@ static int TestTimestamp(void)
 
 int main(void)
 {
-    if (TestEOL() || TestNumbers() || TestSelection() || TestLogicalSort() || TestLogicalOrdering() || TestSortLineOrder() || TestShuffle() || TestAutoCompleteWords() || TestCChars() || TestTimestamp()) return 1;
+    if (TestEOL() || TestNumbers() || TestSelection() || TestLogicalSort() || TestLogicalOrdering() || TestSortLineOrder() || TestJoinReplacementChars() || TestJoinDuplicates() || TestShuffle() || TestAutoCompleteWords() || TestCChars() || TestTimestamp()) return 1;
     puts("Edit helper checks passed");
     return 0;
 }

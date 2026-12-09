@@ -21,8 +21,10 @@ try {
     if (!$sortOrder.Success) { throw 'Missing SortOrderMask' }
     $autoCWordLen = [regex]::Match($source, '(?m)^constexpr int _MAX_AUTOC_WORD_LEN .*$')
     if (!$autoCWordLen.Success) { throw 'Missing _MAX_AUTOC_WORD_LEN' }
-    $functions = foreach ($name in @('EditReplaceSelection', 'EditDetectEOLMode', '_BumpUInt', '_ParseUInt32', '_ModifyDec', '_ModifyHex', '_ModifyBin', 'CmpStd', 'CmpStdI', 'CmpLexicographical', 'CmpStdLogical', '_SortLines', '_InsertAutoCWord', '_ReplaceCCharsInUndo', '_EditCChars', 'EditEscapeCChars', 'EditUnescapeCChars', 'EditUpdateTimestamps')) {
-        $start = [regex]::Match($source, "(?m)^(?:static\s+)?(?:unsigned int|void|bool|int)\s+$name\(")
+    $strCmp = [regex]::Match($source, '(?m)^using FNSTRCMP = .*$')
+    if (!$strCmp.Success) { throw 'Missing FNSTRCMP' }
+    $functions = foreach ($name in @('EditReplaceSelection', 'EditDetectEOLMode', '_BumpUInt', '_ParseUInt32', '_ModifyDec', '_ModifyHex', '_ModifyBin', 'CmpStd', 'CmpStdI', 'CmpLexicographical', 'CmpStdLogical', '_SortLines', '_wcscmp_s', '_CmpLinguistic', '_CmpOrdinalI', '_CmpLinguisticI', '_JoinSortedLines', '_InsertAutoCWord', '_ReplaceCCharsInUndo', '_EditCChars', 'EditEscapeCChars', 'EditUnescapeCChars', 'EditUpdateTimestamps')) {
+        $start = [regex]::Match($source, "(?m)^(?:static\s+)?(?:unsigned int|void|bool|int|char\*)\s+$name\(")
         if (!$start.Success) { throw "Missing $name" }
         $body = $source.IndexOf('{', $start.Index)
         $end = [regex]::Match($source.Substring($body), '(?m)^}')
@@ -35,6 +37,11 @@ try {
         $sortLine.Value,
         $sortOrder.Value,
         $autoCWordLen.Value,
+        $strCmp.Value,
+        'static constexpr UINT Encoding_SciCP = CP_UTF8;',
+        'static size_t StringCchLenA(LPCSTR s, size_t n) { return s ? strnlen_s(s, n ? n : STRSAFE_MAX_CCH) : 0; }',
+        'static LPVOID AllocMem(size_t size, DWORD flags) { return HeapAlloc(GetProcessHeap(), flags, size); }',
+        'static void StrTrimUTF8(LPSTR text, LPCSTR chars) { size_t length = strlen(text); while (length && strchr(chars, text[length - 1])) { text[--length] = 0; } }',
         'GLOBALS_T Globals = {}; SETTINGS2_T Settings2{};',
         'void TestInitTimestamp(void) { Globals.hwndEdit = (HWND)1; StringCchCopyW(Settings2.TimeStampRegEx, COUNTOF(Settings2.TimeStampRegEx), L"timestamp-regular-expression"); }',
         'static void _GetCurrentTimeStamp(LPWSTR text, size_t size, bool) { StringCchCopyW(text, size, L"timestamp-replacement-value"); }',
@@ -45,6 +52,7 @@ try {
         'bool TestModifyHex(const char* s, bool inc, char* out, size_t size) { return _ModifyHex(s, inc, out, size); }',
         'bool TestModifyBin(const char* s, bool inc, char* out, size_t size) { return _ModifyBin(s, inc, out, size); }',
         'int TestLogicalCompare(wchar_t* a, wchar_t* ka, wchar_t* b, wchar_t* kb, bool reverse) { SORTLINE x = { a, ka }, y = { b, kb }; return reverse ? CmpStdLogical(&y, &x) : CmpStdLogical(&x, &y); }',
+        'std::string TestJoinSortedLines(const wchar_t* const* lines, int count, int mode) { static const int modes[] = { 0, SORT_REMZEROLEN, SORT_REMDUP, SORT_UNIQUNIQ, SORT_UNITEDUP }; std::vector<SORTLINE> sorted(static_cast<size_t>(count)); int zeroLen = 0; for (int i = 0; i < count; ++i) { sorted[i].pwszLine = sorted[i].pwszSortEntry = const_cast<wchar_t*>(lines[i]); zeroLen += lines[i] ? 0 : 1; } char* const result = _JoinSortedLines(sorted.data(), count, SORT_ASCENDING | modes[mode], zeroLen, "\r\n"); if (!result) { abort(); } std::string text(result); HeapFree(GetProcessHeap(), 0, result); return text; }',
         'bool TestInsertAutoCWord(std::vector<std::string>& words, const char* word, size_t length) { return _InsertAutoCWord(words, word, length); }',
         'void TestSortLines(wchar_t** lines, const int* keyOffsets, int count, int mode, bool descending) { static const int modes[] = { 0, SORT_NOCASE, SORT_LOGICAL, SORT_LEXICOGRAPH }; int const flags = (mode == TEST_SORT_SHUFFLE) ? SORT_SHUFFLE : (modes[mode] | (descending ? SORT_DESCENDING : SORT_ASCENDING)); SORTLINE sorted[16] = {}; if (count > (int)COUNTOF(sorted)) abort(); for (int i = 0; i < count; ++i) { sorted[i].pwszLine = lines[i]; sorted[i].pwszSortEntry = (lines[i] && keyOffsets) ? lines[i] + keyOffsets[i] : lines[i]; } _SortLines(sorted, count, flags); for (int i = 0; i < count; ++i) { lines[i] = sorted[i].pwszLine; } }'
     )

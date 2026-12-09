@@ -35,7 +35,7 @@ The continuation plan's [Order](cpp-migration-continuation.md#order) decides; it
    - The rest of step 1 is done: the clang-tidy follow-ups, and item 5, which was dropped.
 2. **Step 2, independent foundations:** done (items 17, 7, 3, 6 groups 1 and 2, and 1; `src\Win32Buffer.h`).
 3. **Steps 3 to 5** (item 6 groups 3 and 4, items 8 and 9, item 2) wait for migration-plan tracks; a track that is not scheduled means asking whether to run the waiting item first or drop it (the plan's Order says not to leave it waiting). Step 6 is item 15 (MiniPath, read-only inventory first), then the final review. Item 14 is done.
-4. **Migration-plan open points** worth offering beside the items: `EditSortLines` does not check its line buffer, per-line and result allocations ("Edit buffers"); the INI and MRU serialization points; find/replace reentry; multi-file relaunch failures.
+4. **Migration-plan open points** worth offering beside the items: unchecked `AllocMem` results in the UTF-16 branch of `EditLoadFile`, `EditSwapClipboard` and `_SaveSelectionToBuffer` (`src\Notepad3.cpp`); the INI and MRU serialization points; find/replace reentry; multi-file relaunch failures.
 
 The remaining Visual Assist findings in `workspace\_inbox` are accepted nits: `modernize-use-auto` on short type names and `ListView_*` macros below clang-tidy's `MinTypeNameLength`, `readability-redundant-string-cstr` where `.c_str()` cuts at the first NUL on purpose, and `misc-include-cleaner` on headers that later headers or SDK umbrella headers need.
 

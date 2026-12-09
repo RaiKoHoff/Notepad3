@@ -1351,7 +1351,8 @@ void LoadSettings()
 {
     WCHAR tchKeyName[MIDSZ_BUFFER] = { L'\0' };
 
-    auto* const pPathBuffer = static_cast<wchar_t*>(AllocMem(PATHLONG_MAX_CCH * sizeof(wchar_t), HEAP_ZERO_MEMORY));
+    std::wstring pathBuffer(PATHLONG_MAX_CCH, L'\0');
+    wchar_t* const pPathBuffer = pathBuffer.data();
 
     bool bDirtyFlag = false; // do we have to save the file on done
 
@@ -2169,8 +2170,6 @@ void LoadSettings()
     Style_Prerequisites();
 
     CloseSettingsFile(__func__, bDirtyFlag);
-
-    FreeMem(pPathBuffer);
 }
 // =============================================================================
 

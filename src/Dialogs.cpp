@@ -87,10 +87,10 @@ HWND GetParentOrDesktop(HWND hDlg)
 //
 
 struct INFOBOXLNG {
-    UINT   uType;
-    LPWSTR lpstrMessage;
-    LPWSTR lpstrSetting;
-    bool   bDisableCheckBox;
+    UINT    uType;
+    LPCWSTR lpstrMessage;
+    LPWSTR  lpstrSetting;
+    bool    bDisableCheckBox;
 };
 using LPINFOBOXLNG = INFOBOXLNG*;
 
@@ -388,9 +388,6 @@ static INT_PTR CALLBACK _InfoBoxLngDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, 
             DialogHideControl(hwnd, IDC_INFOBOXCHECK, true);
         }
 
-        FreeMem(lpMsgBox->lpstrMessage);
-        lpMsgBox->lpstrMessage = nullptr;
-
         CenterDlgInParent(hwnd, true);
         AttentionBeep(lpMsgBox->uType);
 
@@ -555,14 +552,15 @@ LONG InfoBoxLng(UINT uType, LPCWSTR lpstrSetting, UINT uidMsg, ...)
 
     INFOBOXLNG msgBox = { 0 };
     msgBox.uType = uType;
-    msgBox.lpstrMessage = static_cast<LPWSTR>(AllocMem((COUNTOF(wchMessage)+1) * sizeof(WCHAR), HEAP_ZERO_MEMORY));
+    std::wstring message(COUNTOF(wchMessage), L'\0');
+    msgBox.lpstrMessage = message.c_str();
 
     // Use va_list (not the &uidMsg+1 stack-walk hack): on Windows ARM64 the first 8
     // varargs are in registers X0–X7, not at &uidMsg+1, so the old code read garbage and
     // typically fell through to the no-args branch — leaving literal "%s" in the message.
     va_list args = nullptr;
     va_start(args, uidMsg);
-    StringCchVPrintfW(msgBox.lpstrMessage, COUNTOF(wchMessage), wchMessage, args);
+    StringCchVPrintfW(message.data(), COUNTOF(wchMessage), wchMessage, args);
     va_end(args);
 
     bool bLastError = false;
@@ -596,15 +594,15 @@ LONG InfoBoxLng(UINT uType, LPCWSTR lpstrSetting, UINT uidMsg, ...)
         }
 
         if (lpMsgBuf) {
-            StringCchCat(msgBox.lpstrMessage, COUNTOF(wchMessage), L"\n\n");
-            StringCchCat(msgBox.lpstrMessage, COUNTOF(wchMessage), static_cast<LPCWSTR>(lpMsgBuf));
+            StringCchCat(message.data(), COUNTOF(wchMessage), L"\n\n");
+            StringCchCat(message.data(), COUNTOF(wchMessage), static_cast<LPCWSTR>(lpMsgBuf));
             LocalFree(lpMsgBuf);
             lpMsgBuf = nullptr;
         }
 
-        WCHAR const wcht = *CharPrev(msgBox.lpstrMessage, StrEndW(msgBox.lpstrMessage, COUNTOF(wchMessage)));
+        WCHAR const wcht = *CharPrev(message.c_str(), StrEndW(message.c_str(), COUNTOF(wchMessage)));
         if (IsCharAlphaNumeric(wcht) || wcht == '"' || wcht == '\'') {
-            StringCchCat(msgBox.lpstrMessage, COUNTOF(wchMessage), L".");
+            StringCchCat(message.data(), COUNTOF(wchMessage), L".");
         }
     }
 
@@ -656,9 +654,6 @@ LONG InfoBoxLng(UINT uType, LPCWSTR lpstrSetting, UINT uidMsg, ...)
     HWND hwnd = focus ? focus : Globals.hwndMain;
 
     INT_PTR const answer = ThemedDialogBoxParam(Globals.hLngResContainer, MAKEINTRESOURCE(idDlg), hwnd, _InfoBoxLngDlgProc, reinterpret_cast<LPARAM>(&msgBox));
-    if (msgBox.lpstrMessage) {
-        FreeMem(msgBox.lpstrMessage);
-    }
     return MAKELONG(answer, iMode);
 }
 
@@ -703,9 +698,7 @@ DWORD InfoBoxLastError(LPCWSTR lpszMessage, DWORD dwErrID)
             HWND const hwnd = focus ? focus : Globals.hwndMain;
             ThemedDialogBoxParam(Globals.hLngResContainer, MAKEINTRESOURCE(IDD_MUI_INFOBOX),
                                  hwnd, _InfoBoxLngDlgProc, reinterpret_cast<LPARAM>(&msgBox));
-            if (msgBox.lpstrMessage) {
-                FreeMem(msgBox.lpstrMessage);
-            }
+            FreeMem(lpDisplayBuf);
         }
         LocalFree(lpMsgBuf);
     }

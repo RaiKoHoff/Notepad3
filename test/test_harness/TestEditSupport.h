@@ -41,6 +41,9 @@ int TestLogicalCompare(wchar_t* line1, wchar_t* key1, wchar_t* line2, wchar_t* k
 enum TestSortMode { TEST_SORT_STD, TEST_SORT_NOCASE, TEST_SORT_LOGICAL, TEST_SORT_LEXICOGRAPH, TEST_SORT_SHUFFLE };
 // keyOffsets (or NULL) gives each line's sort-column start; sorts lines in place
 void TestSortLines(wchar_t** lines, const int* keyOffsets, int count, int mode, bool descending);
+enum TestJoinMode { TEST_JOIN_KEEP, TEST_JOIN_REMZEROLEN, TEST_JOIN_REMDUP, TEST_JOIN_UNIQUNIQ, TEST_JOIN_UNITEDUP };
+// joins sorted lines in ascending mode with CRLF; a NULL line is a zero-length one
+std::string TestJoinSortedLines(const wchar_t* const* lines, int count, int mode);
 bool TestInsertAutoCWord(std::vector<std::string>& words, const char* word, size_t length);
 bool Sci_IsMultiOrRectangleSelection(void);
 LONG InfoBoxLng(UINT type, LPCWSTR setting, UINT id, ...);
