@@ -8,15 +8,15 @@
 #if !defined(NTDDI_VERSION)
 #define NTDDI_VERSION NTDDI_WIN10_RS5
 #endif
+#if !defined(NOMINMAX)
 #define NOMINMAX 1
+#endif
 #include <windows.h>
 #include <shlobj.h>
 
-// The application, Windows and known folders come from the test, so the results do not depend on the machine.
+// The application and the known folders come from the test, so the results do not depend on the machine.
 DWORD WINAPI TestMpGetModuleFileNameW(HMODULE module, LPWSTR buffer, DWORD cch);
-UINT WINAPI TestMpGetWindowsDirectoryW(LPWSTR buffer, UINT cch);
 HRESULT WINAPI TestMpGetKnownFolderPath(REFKNOWNFOLDERID id, DWORD flags, HANDLE token, PWSTR* path);
 
 #define GetModuleFileNameW TestMpGetModuleFileNameW
-#define GetWindowsDirectoryW TestMpGetWindowsDirectoryW
 #define SHGetKnownFolderPath TestMpGetKnownFolderPath

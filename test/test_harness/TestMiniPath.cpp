@@ -12,6 +12,7 @@
 #include "Dialogs.h"
 #include "minipath.h"
 #include "Config.h"  // includes Helpers.h, which has no include guard
+#include "..\..\src\PathLib.h"
 
 static int failures;
 static int messageBoxes;
@@ -32,9 +33,9 @@ static void CheckStr(int line, std::wstring_view actual, std::wstring_view expec
 HINSTANCE g_hInstance = nullptr;
 HMODULE g_hLngResContainer = nullptr;
 WCHAR g_UsedLngLocaleName[LOCALE_NAME_MAX_LENGTH] = L"";
-WCHAR g_wchIniFile[MAX_PATH] = L"";
-WCHAR g_wchIniFile2[MAX_PATH] = L"";
-WCHAR g_wchNP3IniFile[MAX_PATH] = L"";
+std::wstring g_wchIniFile;
+std::wstring g_wchIniFile2;
+std::wstring g_wchNP3IniFile;
 SETTINGS_T Settings;
 SETTINGS_T Defaults;
 SETTINGS2_T Settings2;
@@ -58,24 +59,18 @@ DWORD MsgBoxLastError(LPCWSTR, DWORD) { ++messageBoxes; return 0; }
 // ---- Fakes for TestMiniPathFaults.h ----
 
 static std::wstring s_module;
-static std::wstring s_windows;
+static std::wstring s_programs;  // on another drive, so application-relative paths stay relative
 static std::wstring s_documents;
 static std::wstring s_appData;
 static std::wstring s_profile;
 static std::wstring s_desktop;
+static std::wstring s_favorites;
 
 DWORD WINAPI TestMpGetModuleFileNameW(HMODULE, LPWSTR buffer, DWORD cch)
 {
     if (s_module.size() >= cch) { return 0; }
     StringCchCopyW(buffer, cch, s_module.c_str());
     return static_cast<DWORD>(s_module.size());
-}
-
-UINT WINAPI TestMpGetWindowsDirectoryW(LPWSTR buffer, UINT cch)
-{
-    if (s_windows.size() >= cch) { return static_cast<UINT>(s_windows.size() + 1); }
-    StringCchCopyW(buffer, cch, s_windows.c_str());
-    return static_cast<UINT>(s_windows.size());
 }
 
 HRESULT WINAPI TestMpGetKnownFolderPath(REFKNOWNFOLDERID id, DWORD, HANDLE, PWSTR* path)
@@ -86,6 +81,8 @@ HRESULT WINAPI TestMpGetKnownFolderPath(REFKNOWNFOLDERID id, DWORD, HANDLE, PWST
     else if (id == FOLDERID_RoamingAppData) { value = &s_appData; }
     else if (id == FOLDERID_Profile) { value = &s_profile; }
     else if (id == FOLDERID_Desktop) { value = &s_desktop; }
+    else if (id == FOLDERID_Favorites) { value = &s_favorites; }
+    else if (id == FOLDERID_ProgramFiles || id == FOLDERID_ProgramFilesX86) { value = &s_programs; }
     if (!value || value->empty()) { return E_FAIL; }
     size_t const bytes = (value->size() + 1) * sizeof(wchar_t);
     *path = static_cast<PWSTR>(CoTaskMemAlloc(bytes));
@@ -103,6 +100,7 @@ static void SetApp(std::wstring const& dir, LPCWSTR exeName = L"minipath.exe")
 {
     s_app = dir;
     s_module = dir + L"\\" + exeName;
+    Path_ReleaseCaches();
     SHCreateDirectoryExW(nullptr, dir.c_str(), nullptr);
 }
 
@@ -138,86 +136,6 @@ static std::wstring IniGet(std::wstring const& file, LPCWSTR section, LPCWSTR ke
     return value;
 }
 
-static std::wstring Absolute(LPCWSTR src, bool expandEnv = false)
-{
-    WCHAR buffer[MAX_PATH];
-    StringCchCopyW(buffer, COUNTOF(buffer), src);
-    PathAbsoluteFromApp(buffer, nullptr, COUNTOF(buffer), expandEnv);
-    return buffer;
-}
-
-static std::wstring Relative(std::wstring const& src, bool srcIsFile, bool unexpandEnv = false, bool unexpandMyDocs = false)
-{
-    WCHAR source[MAX_PATH];
-    WCHAR result[MAX_PATH] = L"";
-    StringCchCopyW(source, COUNTOF(source), src.c_str());
-    PathRelativeToApp(source, result, COUNTOF(result), srcIsFile, unexpandEnv, unexpandMyDocs);
-    return result;
-}
-
-// ---- Path functions ----
-
-static void TestPathAbsoluteFromApp()
-{
-    SetApp(s_base + L"\\app");
-    CHECK_STR(Absolute(L"sub\\file.txt"), s_app + L"\\sub\\file.txt");
-    CHECK_STR(Absolute(L".\\sub\\..\\file.txt"), s_app + L"\\file.txt");
-    CHECK_STR(Absolute(L"..\\other"), s_base + L"\\other");
-    CHECK_STR(Absolute(L"c:\\foo\\.\\bar"), L"C:\\foo\\bar");
-    CHECK_STR(Absolute(L"%CSIDL:MYDOCUMENTS%\\notes"), s_documents + L"\\notes");
-    CHECK_STR(Absolute(L"%csidl:mydocuments%\\notes"), s_documents + L"\\notes");
-
-    SetEnvironmentVariableW(L"MPTEST_DIR", (s_base + L"\\env").c_str());
-    CHECK_STR(Absolute(L"%MPTEST_DIR%\\a", true), s_base + L"\\env\\a");
-    CHECK_STR(Absolute(L"%MPTEST_DIR%\\a", false), s_app + L"\\%MPTEST_DIR%\\a");
-
-    // A separate destination leaves the source unchanged.
-    WCHAR source[MAX_PATH] = L"sub";
-    WCHAR dest[MAX_PATH] = L"";
-    PathAbsoluteFromApp(source, dest, COUNTOF(dest), false);
-    CHECK_STR(source, L"sub");
-    CHECK_STR(dest, s_app + L"\\sub");
-
-    // A result over MAX_PATH fails to append, and canonicalizing the emptied buffer gives the root.
-    std::wstring const longName(300, L'x');
-    CHECK_STR(Absolute(longName.c_str()), L"\\");
-}
-
-static void TestPathRelativeToApp()
-{
-    SetApp(s_base + L"\\app");
-    CHECK_STR(Relative(s_app + L"\\sub\\f.txt", true), L".\\sub\\f.txt");
-    CHECK_STR(Relative(s_app + L"\\sub", false), L".\\sub");
-    CHECK_STR(Relative(s_base + L"\\other\\f.txt", true), L"..\\other\\f.txt");
-    CHECK_STR(Relative(L"sub\\f.txt", true), L"sub\\f.txt");
-
-    // Another drive than the application's stays absolute.
-    std::wstring const otherDrive = std::wstring(1, s_base[0] == L'Y' ? L'Z' : L'Y') + L":\\x\\f.txt";
-    CHECK_STR(Relative(otherDrive, true), otherDrive);
-
-    // The application on the Windows drive: nothing becomes relative.
-    std::wstring const windows = s_windows;
-    s_windows = s_base.substr(0, 2) + L"\\Windows";
-    CHECK_STR(Relative(s_app + L"\\sub\\f.txt", true), s_app + L"\\sub\\f.txt");
-    s_windows = windows;
-
-    // Documents outside the application directory become %CSIDL:MYDOCUMENTS%.
-    CHECK_STR(Relative(s_documents + L"\\notes\\a.txt", true, false, true), L"%CSIDL:MYDOCUMENTS%\\notes\\a.txt");
-    CHECK_STR(Relative(s_documents + L"\\notes\\a.txt", true, false, false), L"..\\docs\\notes\\a.txt");
-    CHECK_STR(Absolute(L"%CSIDL:MYDOCUMENTS%\\notes\\a.txt"), s_documents + L"\\notes\\a.txt");
-    // ... but not when the application lies inside Documents.
-    std::wstring const documents = s_documents;
-    s_documents = s_base;
-    CHECK_STR(Relative(s_base + L"\\other\\a.txt", true, false, true), L"..\\other\\a.txt");
-    s_documents = documents;
-
-    // In place when the destination is null.
-    WCHAR inPlace[MAX_PATH];
-    StringCchCopyW(inPlace, COUNTOF(inPlace), (s_app + L"\\x.txt").c_str());
-    PathRelativeToApp(inPlace, nullptr, COUNTOF(inPlace), true, false, false);
-    CHECK_STR(inPlace, L".\\x.txt");
-}
-
 static void TestStringHelpers()
 {
     WCHAR canonical[MAX_PATH] = L"C:\\a\\.\\b\\..\\c";
@@ -243,6 +161,22 @@ static void TestStringHelpers()
     CHECK(!ExtractFirstArgument(L"", arg1, arg2));
     CHECK(ExtractFirstArgument(L"   ", arg1, arg2));
     CHECK_STR(arg1, L"");
+    WCHAR inPlace[MAX_PATH] = L"a b c";
+    CHECK(ExtractFirstArgument(inPlace, arg1, inPlace));
+    CHECK_STR(arg1, L"a");
+    CHECK_STR(inPlace, L"b c");
+
+    // The buffer form copies at most MAX_PATH - 1 characters into each argument; the string form keeps them whole.
+    std::wstring const longArg(300, L'x');
+    std::wstring const longArgs = L"\"" + longArg + L"\"  -p ";
+    CHECK(ExtractFirstArgument(longArgs.c_str(), arg1, arg2));
+    CHECK_STR(arg1, longArg.substr(0, MAX_PATH - 1));
+    CHECK_STR(arg2, L"-p");
+    std::wstring first;
+    std::wstring rest;
+    CHECK(ExtractFirstArgument(longArgs.c_str(), first, rest));
+    CHECK_STR(first, longArg);
+    CHECK_STR(rest, L"-p");
 
     WCHAR quoted[MAX_PATH] = L"C:\\a b\\c.txt";
     CHECK_STR(QuotateFilenameStr(quoted), L"\"C:\\a b\\c.txt\"");
@@ -315,8 +249,8 @@ static void TestSearchPathEx()
     MakeDir(favorites);
     WriteText(current + L"\\a.txt", "a");
     WriteText(favorites + L"\\b.txt", "b");
-    StringCchCopyW(Settings.szCurDir, COUNTOF(Settings.szCurDir), current.c_str());
-    StringCchCopyW(Settings.tchFavoritesDir, COUNTOF(Settings.tchFavoritesDir), favorites.c_str());
+    Settings.szCurDir = current;
+    Settings.tchFavoritesDir = favorites;
 
     WCHAR found[MAX_PATH];
     CHECK(SearchPathEx(L"a.txt", COUNTOF(found), found));
@@ -327,7 +261,7 @@ static void TestSearchPathEx()
     CHECK(SearchPathEx(L"..", COUNTOF(found), found));
     CHECK_STR(found, s_base);
 
-    StringCchCopyW(Settings.szCurDir, COUNTOF(Settings.szCurDir), s_base.substr(0, 3).c_str());
+    Settings.szCurDir = s_base.substr(0, 3);
     CHECK(SearchPathEx(L"..", COUNTOF(found), found));
     CHECK_STR(found, L"*.*");
 }
@@ -402,7 +336,7 @@ static void TestMru()
     // Saved values are quoted; loading strips the quotes and skips empty entries.
     std::wstring const ini = s_base + L"\\mru.ini";
     WriteText(ini, "[Copy/Move MRU]\r\n01=\"C:\\old\"\r\n02=\r\n03=C:\\unquoted\r\n");
-    StringCchCopyW(g_wchIniFile, COUNTOF(g_wchIniFile), ini.c_str());
+    g_wchIniFile = ini;
     MRU_AddOneItem(L"Copy/Move MRU", L"C:\\new dir");
     CHECK_STR(IniGet(ini, L"Copy/Move MRU", L"01"), L"\"C:\\new dir\"");
     CHECK_STR(IniGet(ini, L"Copy/Move MRU", L"02"), L"\"C:\\old\"");
@@ -415,7 +349,7 @@ static void TestMru()
     MRU_Destroy(loaded);
     MRU_AddOneItem(L"Copy/Move MRU", L"");
     CHECK_STR(IniGet(ini, L"Copy/Move MRU", L"01"), L"\"C:\\new dir\"");
-    g_wchIniFile[0] = L'\0';
+    g_wchIniFile.clear();
     CHECK(!IsIniFileCached());
 }
 
@@ -442,6 +376,16 @@ static void TestIniCache()
     CHECK(IniSectionGetBool(L"S", L"flag", false));
     CHECK(IniSectionGetString(L"S", L"text", L"", value, 3) == 2);
     CHECK_STR(value, L"va");
+
+    // The string form reads up to PATHLONG_MAX_CCH - 1 characters; its default may point into the result.
+    std::wstring const longValue(PATHLONG_MAX_CCH + 10, L'v');
+    CHECK(IniSectionSetString(L"S", L"long", longValue.c_str()));
+    std::wstring read;
+    CHECK(IniSectionGetString(L"S", L"long", L"", read) == PATHLONG_MAX_CCH - 1);
+    read = L"own";
+    CHECK(IniSectionGetString(L"S", L"missing", read.c_str(), read) == 3);
+    CHECK_STR(read, L"own");
+    CHECK(IniSectionDelete(L"S", L"long", false));
 
     CHECK(IniSectionSetString(L"S", L"path", L"C:\\a b"));
     CHECK(IniSectionSetInt(L"S", L"int", -5));
@@ -499,6 +443,13 @@ static void TestIniFileAccess()
     CHECK(IniFileGetInt(L"", L"S", L"n", 3) == 3);
     CHECK(IniFileDelete(ini.c_str(), L"S", L"f", false));
     CHECK(!IniFileGetBool(ini.c_str(), L"S", L"f", false));
+    std::wstring const longPath = L"C:\\" + std::wstring(400, L'p');
+    CHECK(IniFileSetString(ini.c_str(), L"S", L"long", longPath.c_str()));
+    std::wstring read;
+    CHECK(IniFileGetString(ini.c_str(), L"S", L"long", L"", read) == longPath.size());
+    CHECK_STR(read, longPath);
+    CHECK(IniFileGetString(L"", L"S", L"long", L"def", read) == 3);
+    CHECK(IniFileDelete(ini.c_str(), L"S", L"long", false));
     s_collected.clear();
     CHECK(IniFileIterateSection(ini.c_str(), L"S", CollectKey));
     CHECK_STR(s_collected, L"b=2;a=1;n=7;");
@@ -698,8 +649,6 @@ int wmain()
     MakeDir(s_base);
 
     if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED))) { return 2; }
-    TestPathAbsoluteFromApp();
-    TestPathRelativeToApp();
     TestStringHelpers();
     TestLinks();
     TestSearchPathEx();

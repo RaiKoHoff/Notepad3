@@ -197,7 +197,15 @@ function Invoke-Fixture($test, [string]$exe, [string]$runDir) {
     Copy-Binary $exe $runDir
     Get-ChildItem -LiteralPath $test.FullName | Where-Object Name -notin 'test.ahk', 'setup.ps1', 'teardown.ps1' | Copy-Item -Destination $runDir -Recurse
     $setup = Join-Path $test.FullName 'setup.ps1'
-    if (Test-Path -LiteralPath $setup) { & $setup -RunDir $runDir }
+    # A failing setup fails this fixture only; the run goes on with the next one.
+    if (Test-Path -LiteralPath $setup) {
+        try { & $setup -RunDir $runDir }
+        catch {
+            $teardown = Join-Path $test.FullName 'teardown.ps1'
+            if (Test-Path -LiteralPath $teardown) { & $teardown -RunDir $runDir }
+            return [pscustomobject]@{ Lines = @(); Problems = @("setup.ps1 failed: $($_.Exception.Message)") }
+        }
+    }
 
     $psi = [Diagnostics.ProcessStartInfo]::new($Ahk)
     $psi.Arguments = ('/ErrorStdOut', (Join-Path $test.FullName 'test.ahk'), $runDir | ForEach-Object { '"' + $_ + '"' }) -join ' '

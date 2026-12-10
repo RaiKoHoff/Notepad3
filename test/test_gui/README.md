@@ -69,7 +69,7 @@ One folder per check. The runner copies the binary and the folder's files
 | `test.ahk` | The test; includes [`lib\Np3Gui.ahk`](lib/Np3Gui.ahk) and ends with `Np3Finish()`. |
 | `settings.ini` | Passed with `/f`; English UI unless the test is about languages. Fixtures that start without `/f` (child instances, INI discovery and redirects) ship `Notepad3.ini` instead; a redirect must never target a tracked file, since Notepad3 may write its INI on exit. |
 | other files | Documents to load and `expected.*` results, compared byte for byte (see [`.gitattributes`](.gitattributes)). |
-| `setup.ps1` | Optional, `-RunDir`: generates data before the test (large files, long paths, links). |
+| `setup.ps1` | Optional, `-RunDir`: generates data before the test (large files, long paths, links). If it throws, the fixture fails with `runner: setup.ps1 failed`, its teardown runs, and the run goes on. |
 | `teardown.ps1` | Optional, `-RunDir`: runs after the test even when it timed out. |
 
 `ini-discovery` renames an existing `%APPDATA%\Rizonesoft\Notepad3\Notepad3.ini`
