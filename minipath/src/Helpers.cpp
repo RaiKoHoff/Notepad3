@@ -41,6 +41,7 @@
 #include "config.h"
 #include "resource.h"
 #include "..\..\src\PathLib.h"
+#include "..\..\src\Win32Buffer.h"
 
 #ifndef TMT_MSGBOXFONT
 #define TMT_MSGBOXFONT 805
@@ -811,48 +812,25 @@ void StrTab2Space(LPWSTR lpsz)
 
 //=============================================================================
 //
-//  ExpandEnvironmentStringsEx()
-//
-//  Adjusted for Windows 95
-//
-void ExpandEnvironmentStringsEx(LPWSTR lpSrc,DWORD dwSrc)
-{
-    WCHAR szBuf[312];
-
-    if (ExpandEnvironmentStrings(lpSrc,szBuf,COUNTOF(szBuf))) {
-        (void)StringCchCopy(lpSrc, dwSrc, szBuf);
-    }
-}
-
-
-//=============================================================================
-//
 //  SearchPathEx()
 //
-//  This Expansion also searches the L"Favorites" folder
+//  This Expansion also searches the L"Favorites" folder; found is unchanged on failure.
 //
-
-bool SearchPathEx(LPCWSTR lpFileName, DWORD nBufferLength, LPWSTR lpBuffer)
+static bool _SearchPathIn(LPCWSTR directory, LPCWSTR fileName, std::wstring& found)
 {
-    DWORD dwRetVal = 0;
+    return ReadRequiredSizeText(found, MAX_PATH, [directory, fileName](LPWSTR buffer, DWORD capacity) {
+        return SearchPathW(directory, fileName, nullptr, capacity, buffer, nullptr);
+    }) == ERROR_SUCCESS;
+}
 
-    if ((wcscmp(lpFileName, L"..") == 0) || (wcscmp(lpFileName, L".") == 0)) {
-        if ((wcscmp(lpFileName, L"..") == 0) && PathIsRoot(Settings.szCurDir.c_str())) {
-            (void)StringCchCopy(lpBuffer, nBufferLength, L"*.*");
-            dwRetVal = 1;
-        }
+bool SearchPathEx(LPCWSTR lpFileName, std::wstring& found)
+{
+    if ((wcscmp(lpFileName, L"..") == 0) && PathIsRoot(Settings.szCurDir.c_str())) {
+        found = L"*.*";
+        return true;
     }
-
-    if (!dwRetVal) {
-        dwRetVal = SearchPath(Settings.szCurDir.c_str(), lpFileName, nullptr, nBufferLength, lpBuffer, nullptr);
-    }
-
-    // Search Favorites if no result
-    if (!dwRetVal) {
-        dwRetVal = SearchPath(Settings.tchFavoritesDir.c_str(), lpFileName, nullptr, nBufferLength, lpBuffer, nullptr);
-    }
-
-    return dwRetVal != 0;
+    return _SearchPathIn(Settings.szCurDir.c_str(), lpFileName, found) ||
+           _SearchPathIn(Settings.tchFavoritesDir.c_str(), lpFileName, found);
 }
 
 
@@ -1138,7 +1116,7 @@ bool History_Add(PHISTORY ph,LPCWSTR pszNew)
     return true;
 }
 
-bool History_Forward(PHISTORY ph,LPWSTR pszItem,int cItem)
+bool History_Forward(PHISTORY ph, std::wstring& item)
 {
     if (!ph) {
         return false;
@@ -1147,14 +1125,14 @@ bool History_Forward(PHISTORY ph,LPWSTR pszItem,int cItem)
     if (ph->iCurItem < (HISTORY_ITEMS-1))
         if (!ph->psz[ph->iCurItem+1].empty()) {
             ph->iCurItem++;
-            (void)StringCchCopy(pszItem, cItem, ph->psz[ph->iCurItem].c_str());
+            item = ph->psz[ph->iCurItem];
             return true;
         }
 
     return false;
 }
 
-bool History_Back(PHISTORY ph,LPWSTR pszItem,int cItem)
+bool History_Back(PHISTORY ph, std::wstring& item)
 {
     if (!ph) {
         return false;
@@ -1163,7 +1141,7 @@ bool History_Back(PHISTORY ph,LPWSTR pszItem,int cItem)
     if (ph->iCurItem > 0)
         if (!ph->psz[ph->iCurItem-1].empty()) {
             ph->iCurItem--;
-            (void)StringCchCopy(pszItem, cItem, ph->psz[ph->iCurItem].c_str());
+            item = ph->psz[ph->iCurItem];
             return true;
         }
 

@@ -176,7 +176,7 @@ extern std::wstring g_wchIniFile;
 extern std::wstring g_wchIniFile2;
 extern std::wstring g_wchNP3IniFile;
 extern WCHAR  g_UsedLngLocaleName[LOCALE_NAME_MAX_LENGTH];
-extern LPWSTR lpFilterArg;
+extern std::wstring lpFilterArg;
 
 extern int flagNoReuseWindow;
 extern int flagStartAsTrayIcon;

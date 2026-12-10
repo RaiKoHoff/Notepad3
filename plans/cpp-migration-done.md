@@ -680,6 +680,12 @@ Stage 6 batches in recorded order. Limitations still open are tracked in the [op
   - Fixed on the way: `PathIsLnkToDirectory` and `OpenWithDlg` passed byte counts as character counts, letting a link target overrun the caller's buffer; `PathIsLnkFile` rejected links whose target exceeded 255 characters.
   - `PathCreateLnk` keeps `SHGetNewLinkInfo`'s `MAX_PATH` buffer until phase 5.
   - Release Win32/x64 `ClCompile` of MiniPath, the MiniPath Debug symbol check, `Test-CppIdioms.ps1` (166 runs) and `TestMiniPath` x86/x64, plain and with `-Sanitize`, passed; on the user's linked x64 build, `minipath\test\test_gui\RunGuiTests.ps1 -Tests '*' -Baseline` passed 65 checks with no regression (three manual remainders).
+- **MiniPath long-path phase 4, `minipath.cpp` (continuation item 15, phase M5; user-approved: the whole file, string forms of `SearchPathEx` and the expansion, `std::wstring` command-line globals).**
+  - Launches, Quick View, New file and Save as (`_MiniPathSaveFileDlg` returns `std::wstring`), the new window's command line, Go to Target, `DisplayPath`, `DisplayLnkFile`, `ChangeDirectory`'s current-directory check and `_LoadBitmapFile` (through `Path_AbsoluteFromAppText`) use `std::wstring`; `_SetCurrentDirectoryOf` replaces five copies of "make the file's directory current".
+  - `lpPathArg` and `lpFilterArg` are `std::wstring`, so a command-line path keeps its full length, also in the `WM_COPYDATA` hand-off to a running instance; an empty `""` argument counts as no argument.
+  - `SearchPathEx` returns `std::wstring` through `ReadRequiredSizeText`, so a result longer than the buffer is no longer reported as found with a truncated or empty path; PathLib's `Path_ExpandEnvironment` replaced `ExpandEnvironmentStringsEx` (which cut at 311 characters), also at its `Dialogs.cpp` callers. `History_Back`/`History_Forward` return `std::wstring`.
+  - Kept: buffers with a bounded value (the target application's file name for the menu label, status text, the Windows directory), those that feed `Dialogs.cpp`'s `GetDirectory`/`NewDirDlg` (its batch) and `DragQueryFile` (phase 5).
+  - Release Win32/x64 `ClCompile` of MiniPath, the MiniPath Debug symbol check, `Test-CppIdioms.ps1` (166 runs) and `TestMiniPath` x86/x64, plain and with `-Sanitize`, passed.
 ## Completed conversion and integration stages
 
 These are the original stage instructions retained for context; inventory, characterization, and final validation still continue for remaining work in the active plan.

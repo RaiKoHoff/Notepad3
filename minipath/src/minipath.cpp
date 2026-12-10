@@ -107,8 +107,8 @@ int       cyReBar;
 int       cyReBarFrame;
 int       cyDriveBoxFrame;
 
-LPWSTR    lpPathArg = nullptr;
-LPWSTR    lpFilterArg = nullptr;
+std::wstring lpPathArg;
+std::wstring lpFilterArg;
 
 UINT      wFuncCopyMove = FO_COPY;
 
@@ -606,9 +606,8 @@ HWND InitInstance(HINSTANCE hInstance,LPCWSTR pszCmdLine,int nCmdShow)
     }
 
     // Pathname parameter
-    if (lpPathArg) {
-        DisplayPath(lpPathArg,IDS_ERR_CMDLINE);
-        GlobalFree(lpPathArg);
+    if (!lpPathArg.empty()) {
+        DisplayPath(lpPathArg.c_str(),IDS_ERR_CMDLINE);
     }
 
     // Use a startup directory
@@ -696,7 +695,7 @@ static void __fastcall _SetTargetAppMenuEntry(HMENU hMenu)
 //
 //  _MiniPathSaveFileDlg()
 //
-static bool _MiniPathSaveFileDlg(HWND hwnd, LPWSTR szFile, int cchFile,
+static bool _MiniPathSaveFileDlg(HWND hwnd, std::wstring& file,
                                   LPCWSTR lpFilter, LPCWSTR lpInitialDir,
                                   LPCWSTR lpTitle)
 {
@@ -755,8 +754,8 @@ static bool _MiniPathSaveFileDlg(HWND hwnd, LPWSTR szFile, int cchFile,
         }
     }
 
-    if (szFile[0]) {
-        LPCWSTR fn = PathFindFileName(szFile);
+    if (!file.empty()) {
+        LPCWSTR fn = PathFindFileName(file.c_str());
         if (fn && *fn) {
             pfd->SetFileName(fn);
         }
@@ -771,7 +770,7 @@ static bool _MiniPathSaveFileDlg(HWND hwnd, LPWSTR szFile, int cchFile,
         if (SUCCEEDED(pfd->GetResult(&psi))) {
             LPWSTR path = nullptr;
             if (SUCCEEDED(psi->GetDisplayName(SIGDN_FILESYSPATH, &path))) {
-                StringCchCopy(szFile, cchFile, path);
+                file = path;
                 CoTaskMemFree(path);
                 result = true;
             }
@@ -781,6 +780,21 @@ static bool _MiniPathSaveFileDlg(HWND hwnd, LPWSTR szFile, int cchFile,
 
     pfd->Release();
     return result;
+}
+
+
+//=============================================================================
+//
+//  _SetCurrentDirectoryOf()
+//
+//  Makes the directory of a full path current; a bare name leaves it unchanged.
+//
+static void _SetCurrentDirectoryOf(LPCWSTR path)
+{
+    std::wstring const directory(Path_DirectoryViewText(path));
+    if (directory != path) {
+        SetCurrentDirectory(directory.c_str());
+    }
 }
 
 
@@ -1369,19 +1383,13 @@ LRESULT MsgCreate(HWND hwnd,WPARAM wParam,LPARAM lParam)
 //
 static HBITMAP _LoadBitmapFile(LPCWSTR path)
 {
-    WCHAR szTmp[MAX_PATH];
-    if (PathIsRelative(path)) {
-        GetModuleFileName(nullptr, szTmp, COUNTOF(szTmp));
-        if (SUCCEEDED(PathCchRemoveFileSpec(szTmp, COUNTOF(szTmp))) &&
-            SUCCEEDED(PathCchAppend(szTmp, COUNTOF(szTmp), path))) {
-            path = szTmp;
-        }
-    }
+    std::wstring file(path);
+    (void)Path_AbsoluteFromAppText(file, false); // unchanged on failure
 
-    if (!PathIsExistingFile(path)) {
+    if (!PathIsExistingFile(file.c_str())) {
         return nullptr;
     }
-    auto const hbmp = static_cast<HBITMAP>(LoadImage(nullptr, path, IMAGE_BITMAP, 0, 0, LR_CREATEDIBSECTION | LR_LOADFROMFILE));
+    auto const hbmp = static_cast<HBITMAP>(LoadImage(nullptr, file.c_str(), IMAGE_BITMAP, 0, 0, LR_CREATEDIBSECTION | LR_LOADFROMFILE));
     return hbmp;
 }
 
@@ -2047,8 +2055,6 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
 
     case IDM_FILE_QUICKVIEW: {
         DLITEM dli;
-        WCHAR szParam[MAX_PATH] = { L'\0' };
-        WCHAR szTmp[MAX_PATH] = { L'\0' };
 
         if (!DirList_IsFileSelected(hwndDirList)) {
             MessageBeep(0);
@@ -2065,14 +2071,11 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
         if (!(PathIsLnkFile(dli.szFileName.c_str()) && PathGetLnkPath(dli.szFileName.c_str(),target))) {
             target = dli.szFileName;
         }
-        StringCchCopy(szTmp, COUNTOF(szTmp), target.c_str());
-        PathQuoteSpaces(szTmp);
-
+        std::wstring params;
         if (!Settings.szQuickviewParams.empty()) {
-            StrCatBuff(szParam, Settings.szQuickviewParams.c_str(),COUNTOF(szParam));
-            StrCatBuff(szParam,L" ",COUNTOF(szParam));
+            params = Settings.szQuickviewParams + L' ';
         }
-        StrCatBuff(szParam,szTmp,COUNTOF(szParam));
+        Path_AppendQuotedSpaces(params, target, false);
 
         SHELLEXECUTEINFO sei = { 0 };
         sei.cbSize = sizeof(SHELLEXECUTEINFO);
@@ -2080,7 +2083,7 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
         sei.hwnd = hwnd;
         sei.lpVerb = nullptr;
         sei.lpFile = Settings.szQuickview.c_str();
-        sei.lpParameters = szParam;
+        sei.lpParameters = params.c_str();
         sei.lpDirectory = Settings.szCurDir.c_str();
         sei.nShow = SW_SHOWNORMAL;
 
@@ -2114,22 +2117,20 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
 
     case IDM_FILE_NEW: {
         HANDLE       hFile;
-        WCHAR szNewFile[MAX_PATH];
+        std::wstring newFile;
         WCHAR szFilter[128];
         WCHAR szTitle[32];
-        WCHAR szPath[MAX_PATH];
 
-        StringCchCopy(szNewFile, COUNTOF(szNewFile), L"");
         GetLngString(IDS_FILTER_ALL,szFilter,COUNTOF(szFilter));
         PrepareFilterStr(szFilter);
         GetLngString(IDS_NEWFILE,szTitle,COUNTOF(szTitle));
 
-        if (!_MiniPathSaveFileDlg(hwnd, szNewFile, COUNTOF(szNewFile),
+        if (!_MiniPathSaveFileDlg(hwnd, newFile,
                 szFilter, Settings.szCurDir.c_str(), szTitle)) {
             break;
         }
 
-        hFile = CreateFile(szNewFile,
+        hFile = CreateFile(newFile.c_str(),
                            GENERIC_READ | GENERIC_WRITE,
                            FILE_SHARE_READ | FILE_SHARE_WRITE,
                            nullptr,
@@ -2142,15 +2143,12 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
 
             CloseHandle(hFile);
 
-            // Extract dir from filename
-            StringCchCopy(szPath, COUNTOF(szPath), szNewFile);
-            PathCchRemoveFileSpec(szPath, COUNTOF(szPath));
-            SetCurrentDirectory(szPath);
+            _SetCurrentDirectoryOf(newFile.c_str());
 
             // Select new file
             SendWMCommand(hwnd, IDM_VIEW_UPDATE);
-            SHGetFileInfo(szNewFile,0,&shfi,sizeof(SHFILEINFO),SHGFI_DISPLAYNAME);
-            if (!DirList_SelectItem(hwndDirList,shfi.szDisplayName,szNewFile)) {
+            SHGetFileInfo(newFile.c_str(),0,&shfi,sizeof(SHFILEINFO),SHGFI_DISPLAYNAME);
+            if (!DirList_SelectItem(hwndDirList,shfi.szDisplayName,newFile.c_str())) {
                 ListView_EnsureVisible(hwndDirList,0,FALSE);
             }
         }
@@ -2196,7 +2194,7 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
 
     case IDM_FILE_SAVEAS: {
         DLITEM dli;
-        WCHAR szNewFile[MAX_PATH];
+        std::wstring newFile;
         WCHAR tch[MAX_PATH];
         WCHAR szFilter[128];
         bool bSuccess = false;
@@ -2211,11 +2209,11 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
             break;
         }
 
-        StringCchCopy(szNewFile, COUNTOF(szNewFile), dli.szFileName.c_str());
+        newFile = dli.szFileName;
         GetLngString(IDS_FILTER_ALL,szFilter,COUNTOF(szFilter));
         PrepareFilterStr(szFilter);
 
-        if (!_MiniPathSaveFileDlg(hwnd, szNewFile, COUNTOF(szNewFile),
+        if (!_MiniPathSaveFileDlg(hwnd, newFile,
                 szFilter, nullptr, nullptr)) {
             break;
         }
@@ -2228,17 +2226,17 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
         InvalidateRect(hwndStatus,nullptr,TRUE);
         UpdateWindow(hwndStatus);
 
-        bSuccess = CopyFile(dli.szFileName.c_str(),szNewFile,FALSE);
+        bSuccess = CopyFile(dli.szFileName.c_str(),newFile.c_str(),FALSE);
 
         if (!bSuccess) {
             ErrorMessage(2,IDS_ERR_SAVEAS1,dli.szDisplayName.c_str());
         }
 
         if (bSuccess && Settings.bClearReadOnly) {
-            DWORD dwFileAttributes = GetFileAttributes(szNewFile);
+            DWORD dwFileAttributes = GetFileAttributes(newFile.c_str());
             if (dwFileAttributes & FILE_ATTRIBUTE_READONLY) {
                 dwFileAttributes &= ~FILE_ATTRIBUTE_READONLY;
-                if (!SetFileAttributes(szNewFile,dwFileAttributes)) {
+                if (!SetFileAttributes(newFile.c_str(),dwFileAttributes)) {
                     ErrorMessage(2,IDS_ERR_SAVEAS2);
                 }
             }
@@ -2342,8 +2340,8 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
 
 
     case IDM_VIEW_NEWWINDOW: {
-        WCHAR szModuleName[MAX_PATH];
-        WCHAR szParameters[MAX_PATH+64];
+        std::wstring moduleName;
+        std::wstring parameters;
 
         MONITORINFO mi;
         HMONITOR hMonitor;
@@ -2351,21 +2349,22 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
         int x,y,cx,cy;
         WCHAR tch[64];
 
-        GetModuleFileName(nullptr,szModuleName,COUNTOF(szModuleName));
-
-        StringCchCopy(szParameters, COUNTOF(szParameters), Settings.szCurDir.c_str());
-        PathQuoteSpaces(szParameters);
-
-        StringCchCat(szParameters, COUNTOF(szParameters), L" -f");
-        if (!g_wchIniFile.empty()) {
-            StringCchCat(szParameters, COUNTOF(szParameters), L" \"");
-            StringCchCat(szParameters, COUNTOF(szParameters), g_wchIniFile.c_str());
-            StringCchCat(szParameters, COUNTOF(szParameters), L"\"");
-        } else {
-            StringCchCat(szParameters, COUNTOF(szParameters), L"0");
+        if (!Path_GetModuleFilePathText(moduleName)) {
+            break;
         }
 
-        StringCchCat(szParameters, COUNTOF(szParameters), L" -n");
+        Path_AppendQuotedSpaces(parameters, Settings.szCurDir, false);
+
+        parameters += L" -f";
+        if (!g_wchIniFile.empty()) {
+            parameters += L" \"";
+            parameters += g_wchIniFile;
+            parameters += L'"';
+        } else {
+            parameters += L'0';
+        }
+
+        parameters += L" -n";
 
         wndpl.length = sizeof(WINDOWPLACEMENT);
         GetWindowPlacement(hwnd,&wndpl);
@@ -2387,9 +2386,9 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
         }
 
         StringCchPrintf(tch, COUNTOF(tch), L" -p %i,%i,%i,%i", x, y, cx, cy);
-        StringCchCat(szParameters, COUNTOF(szParameters), tch);
+        parameters += tch;
 
-        ShellExecute(hwnd,nullptr,szModuleName,szParameters,nullptr,SW_SHOWNORMAL);
+        ShellExecute(hwnd,nullptr,moduleName.c_str(),parameters.c_str(),nullptr,SW_SHOWNORMAL);
     }
     break;
 
@@ -2708,27 +2707,15 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
 
             if (PathIsLnkFile(dli.szFileName.c_str())) {
 
-                WCHAR szFullPath[MAX_PATH];
-                WCHAR szDir[MAX_PATH];
-                WCHAR *p;
                 std::wstring target;
 
                 //SetFocus(hwndDirList);
                 if (PathGetLnkPath(dli.szFileName.c_str(),target)) {
-                    StringCchCopy(szFullPath, COUNTOF(szFullPath), target.c_str());
-                    if (PathFileExists(szFullPath)) {
-                        StringCchCopy(szDir, COUNTOF(szDir), szFullPath);
-                        p = StrRChr(szDir, nullptr, L'\\');
-                        if (p) {
-                            *(p+1) = 0;
-                            if (!PathIsRoot(szDir)) {
-                                *p = 0;
-                            }
-                            SetCurrentDirectory(szDir);
-                            SendWMCommand(hwnd, IDM_VIEW_UPDATE);
-                            if (!DirList_SelectItem(hwndDirList,nullptr,szFullPath)) {
-                                ListView_EnsureVisible(hwndDirList,0,FALSE);
-                            }
+                    if (PathFileExists(target.c_str())) {
+                        _SetCurrentDirectoryOf(target.c_str());
+                        SendWMCommand(hwnd, IDM_VIEW_UPDATE);
+                        if (!DirList_SelectItem(hwndDirList,nullptr,target.c_str())) {
+                            ListView_EnsureVisible(hwndDirList,0,FALSE);
                         }
                     }
                 }
@@ -2768,9 +2755,9 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
 
     case IDT_HISTORY_BACK:
         if (History_CanBack(&g_mHistory)) {
-            WCHAR tch[MAX_PATH];
-            History_Back(&g_mHistory,tch,COUNTOF(tch));
-            if (!ChangeDirectory(hwnd,tch,false)) {
+            std::wstring directory;
+            History_Back(&g_mHistory,directory);
+            if (!ChangeDirectory(hwnd,directory.c_str(),false)) {
                 ErrorMessage(2,IDS_ERR_CD);
             }
         } else {
@@ -2783,9 +2770,9 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
 
     case IDT_HISTORY_FORWARD:
         if (History_CanForward(&g_mHistory)) {
-            WCHAR tch[MAX_PATH];
-            History_Forward(&g_mHistory,tch,COUNTOF(tch));
-            if (!ChangeDirectory(hwnd,tch,false)) {
+            std::wstring directory;
+            History_Forward(&g_mHistory,directory);
+            if (!ChangeDirectory(hwnd,directory.c_str(),false)) {
                 ErrorMessage(2,IDS_ERR_CD);
             }
         } else {
@@ -3206,11 +3193,14 @@ bool ChangeDirectory(HWND hwnd,LPCWSTR lpszNewDir,bool bUpdateHistory)
     }
 
     if (!lpszNewDir) { // Update call
-        WCHAR szTest[MAX_PATH];
+        std::wstring current;
         WCHAR szWinDir[MAX_PATH];
 
-        GetCurrentDirectory(COUNTOF(szTest),szTest);
-        if (!PathFileExists(szTest)) {
+        // empty on failure, which reads as missing
+        (void)ReadRequiredSizeText(current, MAX_PATH, [](LPWSTR buffer, DWORD capacity) {
+            return GetCurrentDirectoryW(capacity, buffer);
+        });
+        if (!PathFileExists(current.c_str())) {
             (void)GetWindowsDirectory(szWinDir,COUNTOF(szWinDir));
             SetCurrentDirectory(szWinDir);
             ErrorMessage(2,IDS_ERR_CD);
@@ -3372,15 +3362,7 @@ void ParseCommandLine()
 
             case L'M':
                 if (ExtractFirstArgument(rest.c_str(), arg, rest)) {
-                    if (lpFilterArg) {
-                        GlobalFree(lpFilterArg);
-                    }
-
-                    size_t const cchFilter = arg.size() + 1;
-                    lpFilterArg = static_cast<LPWSTR>(GlobalAlloc(GPTR, sizeof(WCHAR) * cchFilter));
-                    if (lpFilterArg) {
-                        StringCchCopy(lpFilterArg, cchFilter, arg.c_str());
-                    }
+                    lpFilterArg = arg;
                 }
                 break;
 
@@ -3393,14 +3375,7 @@ void ParseCommandLine()
 
         // pathname
         else {
-            if (lpPathArg) {
-                GlobalFree(lpPathArg);
-            }
-
-            lpPathArg = static_cast<LPWSTR>(GlobalAlloc(GPTR,sizeof(WCHAR)*(MAX_PATH+2)));
-            if (lpPathArg) {
-                StringCchCopy(lpPathArg, MAX_PATH + 2, arg.c_str());
-            }
+            lpPathArg = arg;
         }
 
     }
@@ -3417,27 +3392,26 @@ bool DisplayPath(LPCWSTR lpPath,UINT uIdError)
 {
 
     DWORD dwAttr;
-    WCHAR  szPath[MAX_PATH];
-    WCHAR  szTmp[MAX_PATH];
 
     if (StrIsEmpty(lpPath)) {
         return false;
     }
 
-    StringCchCopy(szTmp, COUNTOF(szTmp), lpPath);
-    ExpandEnvironmentStringsEx(szTmp,COUNTOF(szTmp));
+    std::wstring path(lpPath);
+    (void)Path_ExpandEnvironment(path); // unexpanded on failure
 
-    if (!SearchPathEx(szTmp, COUNTOF(szPath), szPath)) {
-        StringCchCopy(szPath, COUNTOF(szPath), szTmp);
+    std::wstring found;
+    if (SearchPathEx(path.c_str(), found)) {
+        path.swap(found);
     }
-    if (PathIsLnkFile(szPath)) {
-        return DisplayLnkFile(szPath);
+    if (PathIsLnkFile(path.c_str())) {
+        return DisplayLnkFile(path.c_str());
     }
-    dwAttr = GetFileAttributes(szPath);
+    dwAttr = GetFileAttributes(path.c_str());
 
     if (dwAttr != INVALID_FILE_ATTRIBUTES) {
         if (dwAttr & FILE_ATTRIBUTE_DIRECTORY) {
-            if (!SetCurrentDirectory(szPath)) {
+            if (!SetCurrentDirectory(path.c_str())) {
                 ErrorMessage(2,uIdError);
                 return false;
             } else {
@@ -3448,25 +3422,14 @@ bool DisplayPath(LPCWSTR lpPath,UINT uIdError)
         }
 
         else { // dwAttr & FILE_ATTRIBUTE_DIRECTORY
-            // szPath will be modified...
-            StringCchCopy(szTmp, COUNTOF(szTmp), szPath);
+            SHFILEINFO shfi = {};
+            SHGetFileInfo(path.c_str(),0,&shfi,sizeof(SHFILEINFO),SHGFI_DISPLAYNAME);
 
-            SHFILEINFO shfi;
-            ZeroMemory(&shfi, sizeof(SHFILEINFO));
-            SHGetFileInfo(szPath,0,&shfi,sizeof(SHFILEINFO),SHGFI_DISPLAYNAME);
-
-            WCHAR *p = StrRChr(szPath, nullptr, L'\\');
-            if (p) {
-                *(p+1) = 0;
-                if (!PathIsRoot(szPath)) {
-                    *p = 0;
-                }
-                SetCurrentDirectory(szPath);
-            }
+            _SetCurrentDirectoryOf(path.c_str());
 
             SendWMCommand(hwndMain, IDM_VIEW_UPDATE);
 
-            if (!DirList_SelectItem(hwndDirList,shfi.szDisplayName,szTmp)) {
+            if (!DirList_SelectItem(hwndDirList,shfi.szDisplayName,path.c_str())) {
                 ListView_EnsureVisible(hwndDirList,0,FALSE);
             }
 
@@ -3491,8 +3454,6 @@ bool DisplayLnkFile(LPCWSTR pszLnkFile)
 {
 
     DWORD dwAttr;
-    WCHAR  szPath[MAX_PATH];
-    WCHAR  szTmp[MAX_PATH];
     std::wstring target;
 
     if (!PathGetLnkPath(pszLnkFile,target)) {
@@ -3500,9 +3461,7 @@ bool DisplayLnkFile(LPCWSTR pszLnkFile)
         if (PathIsExistingFile(pszLnkFile)) {
             SHFILEINFO shfi = {};
 
-            StringCchCopy(szTmp, COUNTOF(szTmp), pszLnkFile);
-            PathCchRemoveFileSpec(szTmp, COUNTOF(szTmp));
-            SetCurrentDirectory(szTmp);
+            _SetCurrentDirectoryOf(pszLnkFile);
 
             // Select new file
             SendMessage(hwndMain,WM_COMMAND,MAKELONG(IDM_VIEW_UPDATE,1),0);
@@ -3516,16 +3475,15 @@ bool DisplayLnkFile(LPCWSTR pszLnkFile)
         return false;
     }
 
-    StringCchCopy(szTmp, COUNTOF(szTmp), target.c_str());
-
-    if (!SearchPathEx(szTmp, COUNTOF(szPath), szPath)) {
-        StringCchCopy(szPath, COUNTOF(szPath), szTmp);
+    std::wstring found;
+    if (SearchPathEx(target.c_str(), found)) {
+        target.swap(found);
     }
-    dwAttr = GetFileAttributes(szPath);
+    dwAttr = GetFileAttributes(target.c_str());
 
     if (dwAttr != INVALID_FILE_ATTRIBUTES) {
         if (dwAttr & FILE_ATTRIBUTE_DIRECTORY) {
-            if (!SetCurrentDirectory(szPath)) {
+            if (!SetCurrentDirectory(target.c_str())) {
                 ErrorMessage(2,IDS_ERR_LNK_NOACCESS);
                 return false;
             } else {
@@ -3541,18 +3499,9 @@ bool DisplayLnkFile(LPCWSTR pszLnkFile)
             LV_FINDINFO lvfi;
 
             // Current file is ShellLink, get dir and desc
-            StringCchCopy(szPath, COUNTOF(szPath), pszLnkFile);
+            SHGetFileInfo(pszLnkFile,0,&shfi,sizeof(SHFILEINFO),SHGFI_DISPLAYNAME);
 
-            SHGetFileInfo(szPath,0,&shfi,sizeof(SHFILEINFO),SHGFI_DISPLAYNAME);
-
-            WCHAR *p = StrRChr(szPath, nullptr, L'\\');
-            if (p) {
-                *(p+1) = 0;
-                if (!PathIsRoot(szPath)) {
-                    *p = 0;
-                }
-                SetCurrentDirectory(szPath);
-            }
+            _SetCurrentDirectoryOf(pszLnkFile);
 
             lvfi.flags = LVFI_STRING;
             lvfi.psz   = shfi.szDisplayName;
@@ -3579,9 +3528,7 @@ bool DisplayLnkFile(LPCWSTR pszLnkFile)
         if (PathIsExistingFile(pszLnkFile)) {
             SHFILEINFO shfi = {};
 
-            StringCchCopy(szTmp, COUNTOF(szTmp), pszLnkFile);
-            PathCchRemoveFileSpec(szTmp, COUNTOF(szTmp));
-            SetCurrentDirectory(szTmp);
+            _SetCurrentDirectoryOf(pszLnkFile);
 
             // Select new file
             SendMessage(hwndMain,WM_COMMAND,MAKELONG(IDM_VIEW_UPDATE,1),0);
@@ -3655,23 +3602,23 @@ bool ActivatePrevInst()
 
             SetForegroundWindow(hwnd);
 
-            if (lpPathArg) {
-                ExpandEnvironmentStringsEx(lpPathArg,static_cast<DWORD>(GlobalSize(lpPathArg))/sizeof(WCHAR));
+            if (!lpPathArg.empty()) {
+                (void)Path_ExpandEnvironment(lpPathArg); // unexpanded on failure
 
-                if (PathIsRelative(lpPathArg)) {
-                    WCHAR tchTmp[MAX_PATH];
-                    GetCurrentDirectory(COUNTOF(tchTmp), tchTmp);
-                    PathCchAppend(tchTmp, COUNTOF(tchTmp), lpPathArg);
-                    StringCchCopy(lpPathArg, GlobalSize(lpPathArg) / sizeof(WCHAR), tchTmp);
+                std::wstring current;
+                if (PathIsRelative(lpPathArg.c_str()) &&
+                        ReadRequiredSizeText(current, MAX_PATH, [](LPWSTR buffer, DWORD capacity) {
+                            return GetCurrentDirectoryW(capacity, buffer);
+                        }) == ERROR_SUCCESS) {
+                    Path_AppendText(current, lpPathArg);
+                    lpPathArg.swap(current);
                 }
                 cds.dwData = DATA_MINIPATH_PATHARG;
-                cds.cbData = static_cast<DWORD>(GlobalSize(lpPathArg));
-                cds.lpData = lpPathArg;
+                cds.cbData = static_cast<DWORD>((lpPathArg.size() + 1) * sizeof(WCHAR));
+                cds.lpData = lpPathArg.data();
 
                 // Send lpPathArg to previous instance
                 SendMessage(hwnd,WM_COPYDATA,0,reinterpret_cast<LPARAM>(&cds));
-
-                GlobalFree(lpPathArg);
             }
             return(true);
         }
@@ -3838,7 +3785,6 @@ void LaunchTarget(LPCWSTR lpFileName,bool bOpenNew)
             }
         } else { // Either no window or disabled - run target.exe
             LPCWSTR lpParam;
-            WCHAR  szParam[MAX_PATH] = L"";
             std::wstring target;
 
             if (hwnd) { // disabled window
@@ -3868,15 +3814,11 @@ void LaunchTarget(LPCWSTR lpFileName,bool bOpenNew)
             }
 
             // a volume without 8.3 names keeps the blanks, so quote instead of shortening
-            WCHAR szQuoted[MAX_PATH];
-            StringCchCopy(szQuoted, COUNTOF(szQuoted), lpParam);
-            PathQuoteSpaces(szQuoted);
-
+            std::wstring params;
             if (!szTargetApplicationParams.empty()) {
-                StrCpyN(szParam,szTargetApplicationParams.c_str(),COUNTOF(szParam));
-                StrCatBuff(szParam,L" ",COUNTOF(szParam));
+                params = szTargetApplicationParams + L' ';
             }
-            StrCatBuff(szParam,szQuoted,COUNTOF(szParam));
+            Path_AppendQuotedSpaces(params, lpParam, false);
 
             std::wstring targetFile(szTargetApplication);
             (void)Path_AbsoluteFromAppText(targetFile, true); // unchanged on failure: launched as configured
@@ -3895,7 +3837,7 @@ void LaunchTarget(LPCWSTR lpFileName,bool bOpenNew)
             sei.hwnd = hwndMain;
             sei.lpVerb = nullptr;
             sei.lpFile = targetFile.c_str();
-            sei.lpParameters = szParam;
+            sei.lpParameters = params.c_str();
             sei.lpDirectory = Settings.szCurDir.c_str();
             sei.nShow = SW_SHOWNORMAL;
 
@@ -3903,7 +3845,6 @@ void LaunchTarget(LPCWSTR lpFileName,bool bOpenNew)
         }
     } else {
         LPCWSTR lpParam;
-        WCHAR  szParam[MAX_PATH] = { L'\0' };
         std::wstring target;
 
         if ((eUseTargetApplication != UseTargetApp::UTA_UNDEFINED) &&
@@ -3925,15 +3866,11 @@ void LaunchTarget(LPCWSTR lpFileName,bool bOpenNew)
                 lpParam = lpFileName;
             }
 
-            WCHAR szQuoted[MAX_PATH];
-            StringCchCopy(szQuoted, COUNTOF(szQuoted), lpParam);
-            PathQuoteSpaces(szQuoted);
-
+            std::wstring params;
             if (!szTargetApplicationParams.empty()) {
-                StrCpyN(szParam,szTargetApplicationParams.c_str(),COUNTOF(szParam));
-                StrCatBuff(szParam,L" ",COUNTOF(szParam));
+                params = szTargetApplicationParams + L' ';
             }
-            StrCatBuff(szParam,szQuoted,COUNTOF(szParam));
+            Path_AppendQuotedSpaces(params, lpParam, false);
 
             std::wstring targetFile(szTargetApplication);
 
@@ -3959,7 +3896,7 @@ void LaunchTarget(LPCWSTR lpFileName,bool bOpenNew)
             sei.lpVerb = nullptr;
             if (eUseTargetApplication != UseTargetApp::UTA_UNDEFINED) {
                 sei.lpFile = targetFile.c_str();
-                sei.lpParameters = szParam;
+                sei.lpParameters = params.c_str();
             } else {
                 sei.lpFile = lpParam;
                 sei.lpParameters = nullptr;

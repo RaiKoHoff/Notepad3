@@ -45,7 +45,7 @@ int flagNoFadeHidden = 0;
 int flagToolbarLook = 0;
 int flagPosParam = 0;
 HWND hwndMain = nullptr;
-LPWSTR lpFilterArg = nullptr;
+std::wstring lpFilterArg;
 
 int DirList_GetItem(HWND, int, LPDLITEM) { return -1; }
 LANGID GetLangIdByLocaleName(LPCWSTR) { return 0; }
@@ -138,10 +138,6 @@ static std::wstring IniGet(std::wstring const& file, LPCWSTR section, LPCWSTR ke
 
 static void TestStringHelpers()
 {
-    WCHAR expand[MAX_PATH] = L"%MPTEST_DIR%\\x";
-    ExpandEnvironmentStringsEx(expand, COUNTOF(expand));
-    CHECK_STR(expand, s_base + L"\\env\\x");
-
     std::wstring arg1;
     std::wstring arg2;
     CHECK(ExtractFirstArgument(L"  \"C:\\a b\\x.exe\"  -p 1 ", arg1, arg2));
@@ -235,17 +231,18 @@ static void TestSearchPathEx()
     Settings.szCurDir = current;
     Settings.tchFavoritesDir = favorites;
 
-    WCHAR found[MAX_PATH];
-    CHECK(SearchPathEx(L"a.txt", COUNTOF(found), found));
+    std::wstring found;
+    CHECK(SearchPathEx(L"a.txt", found));
     CHECK_STR(found, current + L"\\a.txt");
-    CHECK(SearchPathEx(L"b.txt", COUNTOF(found), found));
+    CHECK(SearchPathEx(L"b.txt", found));
     CHECK_STR(found, favorites + L"\\b.txt");
-    CHECK(!SearchPathEx(L"missing.txt", COUNTOF(found), found));
-    CHECK(SearchPathEx(L"..", COUNTOF(found), found));
+    CHECK(!SearchPathEx(L"missing.txt", found));
+    CHECK_STR(found, favorites + L"\\b.txt");
+    CHECK(SearchPathEx(L"..", found));
     CHECK_STR(found, s_base);
 
     Settings.szCurDir = s_base.substr(0, 3);
-    CHECK(SearchPathEx(L"..", COUNTOF(found), found));
+    CHECK(SearchPathEx(L"..", found));
     CHECK_STR(found, L"*.*");
 }
 
@@ -261,20 +258,20 @@ static void TestHistory()
     CHECK(!History_Add(&history, L"c:\\B"));
     CHECK(History_Add(&history, L"C:\\c"));
 
-    WCHAR item[MAX_PATH];
-    CHECK(History_Back(&history, item, COUNTOF(item)));
+    std::wstring item;
+    CHECK(History_Back(&history, item));
     CHECK_STR(item, L"C:\\b");
     CHECK(History_CanForward(&history));
-    CHECK(History_Back(&history, item, COUNTOF(item)));
+    CHECK(History_Back(&history, item));
     CHECK_STR(item, L"C:\\a");
-    CHECK(!History_Back(&history, item, COUNTOF(item)));
-    CHECK(History_Forward(&history, item, COUNTOF(item)));
+    CHECK(!History_Back(&history, item));
+    CHECK(History_Forward(&history, item));
     CHECK_STR(item, L"C:\\b");
 
     // Adding after going back drops the forward entries.
     CHECK(History_Add(&history, L"C:\\d"));
     CHECK(!History_CanForward(&history));
-    CHECK(History_Back(&history, item, COUNTOF(item)));
+    CHECK(History_Back(&history, item));
     CHECK_STR(item, L"C:\\b");
 
     // A full history drops the oldest entry.

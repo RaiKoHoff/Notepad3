@@ -216,8 +216,9 @@ INT_PTR CALLBACK RunDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) noe
             WCHAR szFilter[256];
 
             GetDlgItemText(hwnd,IDC_COMMANDLINE,szArgs,COUNTOF(szArgs));
-            ExpandEnvironmentStringsEx(szArgs,COUNTOF(szArgs));
-            ExtractFirstArgument(szArgs,file,arg2);
+            std::wstring args(szArgs);
+            (void)Path_ExpandEnvironment(args); // unexpanded on failure
+            ExtractFirstArgument(args.c_str(),file,arg2);
 
             GetLngString(IDS_SEARCHEXE,szTitle,COUNTOF(szTitle));
             GetLngString(IDS_FILTER_EXE,szFilter,COUNTOF(szFilter));
@@ -318,8 +319,9 @@ INT_PTR CALLBACK RunDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) noe
                 }
 
                 else {
-                    ExpandEnvironmentStringsEx(command,COUNTOF(command));
-                    ExtractFirstArgument(command,arg1,arg2);
+                    std::wstring expanded(command);
+                    (void)Path_ExpandEnvironment(expanded); // unexpanded on failure
+                    ExtractFirstArgument(expanded.c_str(),arg1,arg2);
 
                     SHELLEXECUTEINFO sei = { 0 };
                     sei.cbSize = sizeof(SHELLEXECUTEINFO);
@@ -1856,7 +1858,9 @@ INT_PTR CALLBACK CopyMoveDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam
         case IDC_BROWSEDESTINATION: {
             WCHAR tch[MAX_PATH];
             GetDlgItemText(hwnd,IDC_DESTINATION,tch,COUNTOF(tch));
-            ExpandEnvironmentStringsEx(tch,COUNTOF(tch));
+            std::wstring expanded(tch);
+            (void)Path_ExpandEnvironment(expanded); // unexpanded on failure
+            StringCchCopy(tch, COUNTOF(tch), expanded.c_str());
             if (GetDirectory(hwnd,IDS_COPYMOVE,tch,tch,true)) {
                 SetDlgItemText(hwnd,IDC_DESTINATION,tch);
             }
@@ -1941,13 +1945,14 @@ bool CopyMoveDlg(HWND hwnd,UINT *wFunc)
 
         // Save item
         MRU_AddOneItem(L"Copy/Move MRU",fod.szDestination);
-        ExpandEnvironmentStringsEx(fod.szDestination,COUNTOF(fod.szDestination));
+        std::wstring destination(fod.szDestination);
+        (void)Path_ExpandEnvironment(destination); // unexpanded on failure
 
         // Double null terminated strings are essential!!!
         ZeroMemory(tchSource,sizeof(WCHAR)*COUNTOF(tchSource));
         ZeroMemory(tchDestination,sizeof(WCHAR)*COUNTOF(tchDestination));
         StringCchCopy(tchSource, COUNTOF(tchSource), dli.szFileName.c_str());
-        StringCchCopy(tchDestination, COUNTOF(tchDestination), fod.szDestination);
+        StringCchCopy(tchDestination, COUNTOF(tchDestination), destination.c_str());
 
         // tchDestination is always assumed to be a directory
         // if it doesn't exist, the file name of tchSource is added

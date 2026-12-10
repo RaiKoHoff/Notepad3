@@ -168,6 +168,16 @@ Automated on x64 by `minipath\test\test_gui` after the linked build; by hand:
 - [ ] Links: open a link to a file (launches the target), a link to a folder (navigates), Go to Target (Alt+G) and Open With onto a link to a folder (copies there).
 - [ ] Window title over a folder and a drive root.
 
+## MiniPath long-path phase 4: `minipath.cpp` (continuation item 15)
+
+Automated on x64 by `minipath\test\test_gui` after the linked build; by hand:
+
+- [ ] With MiniPath running, start a second `minipath.exe <relative folder>` and `minipath.exe %TEMP%`: the running window shows that folder.
+- [ ] New File (`Ctrl+N`) and Save As (`Ctrl+S`): the dialog starts in the current folder; the new or copied file is selected afterwards.
+- [ ] New Window (`Alt+N`): the second window opens on the same folder and INI, offset by 10 pixels.
+- [ ] "Run w/ Arguments..." with `/<name>` of a file that only the Favorites folder holds: MiniPath shows and selects it.
+- [ ] Custom toolbar bitmap given relative to `minipath.exe` (`[Toolbar Images] BitmapDefault=`): it loads.
+
 ## Manual remainders of the automated GUI tests (`test\test_gui`)
 
 The parts the fixtures report as `MANUAL` are steps in [`test\test_gui\manual-checklist.md`](../test/test_gui/manual-checklist.md), MiniPath's in [`minipath\test\test_gui\manual-checklist.md`](../minipath/test/test_gui/manual-checklist.md).

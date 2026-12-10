@@ -1030,15 +1030,15 @@ void LoadSettings()
         GET_BOOL_VALUE_FROM_INISECTION(fSortRev, L"SortReverse", false);
 
         StringCchCopy(Defaults.tchFilter, COUNTOF(Defaults.tchFilter), L"*.*");
-        if (!lpFilterArg) {
+        if (lpFilterArg.empty()) {
             IniSectionGetString(Settings_Section, L"FileFilter", Defaults.tchFilter, Settings.tchFilter, COUNTOF(Settings.tchFilter));
         } else { // ignore filter if /m was specified
-            if (*(lpFilterArg) == L'-') {
+            if (lpFilterArg.starts_with(L'-')) {
                 Settings.bNegFilter = true;
-                (void)StringCchCopy(Settings.tchFilter, COUNTOF(Settings.tchFilter), lpFilterArg + 1);
+                (void)StringCchCopy(Settings.tchFilter, COUNTOF(Settings.tchFilter), lpFilterArg.c_str() + 1);
             } else {
                 Settings.bNegFilter = false;
-                (void)StringCchCopy(Settings.tchFilter, COUNTOF(Settings.tchFilter), lpFilterArg);
+                (void)StringCchCopy(Settings.tchFilter, COUNTOF(Settings.tchFilter), lpFilterArg.c_str());
             }
         }
         GET_BOOL_VALUE_FROM_INISECTION(bNegFilter, L"NegativeFilter", false);

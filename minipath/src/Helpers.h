@@ -110,8 +110,7 @@ LPWSTR GetFilenameStr(LPWSTR);
 
 void PrepareFilterStr(LPWSTR);
 void StrTab2Space(LPWSTR);
-void ExpandEnvironmentStringsEx(LPWSTR,DWORD);
-bool SearchPathEx(LPCWSTR,DWORD,LPWSTR);
+bool SearchPathEx(LPCWSTR,std::wstring&);
 int  FormatNumberStr(LPWSTR);
 
 void GetDefaultFavoritesDir(LPWSTR,int);
@@ -186,8 +185,8 @@ extern HISTORY g_mHistory;
 bool History_Init(PHISTORY);
 bool History_Uninit(PHISTORY);
 bool History_Add(PHISTORY,LPCWSTR);
-bool History_Forward(PHISTORY,LPWSTR,int);
-bool History_Back(PHISTORY,LPWSTR,int);
+bool History_Forward(PHISTORY,std::wstring&);
+bool History_Back(PHISTORY,std::wstring&);
 bool History_CanForward(PHISTORY);
 bool History_CanBack(PHISTORY);
 void History_UpdateToolbar(PHISTORY,HWND,int,int);
