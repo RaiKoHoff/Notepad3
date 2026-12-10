@@ -5,16 +5,23 @@ dialogs and Scintilla messages. CI runs none of them; the CI smoke test is
 [`TestAhkNotepad3.ahk`](../TestAhkNotepad3.ahk).
 
 ```powershell
-# All fixtures against bin\Release_x64_v145\Notepad3.exe.
+# The fixtures selected in test-selection.md, against bin\Release_x64_v145\Notepad3.exe.
 pwsh -NoProfile -File test\test_gui\RunGuiTests.ps1
 
-# Selected fixtures, compared with the baseline build in _baseline_exe.
-pwsh -NoProfile -File test\test_gui\RunGuiTests.ps1 -Tests sort-lines-options,find-statusbar -Baseline
+# Named fixtures, compared with the baseline build in _baseline_exe.
+pwsh -NoProfile -File test\test_gui\RunGuiTests.ps1 -Tests 'sort-*',find-statusbar -Baseline
 ```
+
+Without fixture names (no `-Tests`, or a bare `-Tests`) the runner reads
+`test-selection.md` next to it, a gitignored checklist it creates with nothing
+ticked and rewrites to list every fixture folder; a ticked entry without a
+folder stays ticked and is skipped. A ticked `all fixtures` runs every fixture;
+otherwise a non-empty `pattern:` line (wildcards, comma-separated) selects;
+otherwise the ticked fixtures run.
 
 | Option | Meaning |
 |---|---|
-| `-Tests a,b,...` | Fixture folders to run; default all. |
+| `-Tests a,b,...` | Fixture folders to run in that order, wildcards allowed (`'*'` runs all); default from `test-selection.md`. |
 | `-Binary path` | Notepad3.exe to test; its `lng\` and `Themes\` are copied along. |
 | `-Baseline` | Also run each fixture on [`_baseline_exe\Notepad3.exe`](_baseline_exe/baseline.md) and classify failures (see [Results](#results)). |
 | `-TimeoutSec n` | Per test and build; default 90. |
@@ -29,12 +36,12 @@ clicks. A test that changes the clipboard does not restore it.
 ## Results
 
 Each test prints one line per check: `PASS`, `FAIL`, `WARN` (an environment
-limit, the check was skipped), `MANUAL` (a part that needs a human look) or
+limit, the check was skipped), `MANUAL` (cyan: a part that needs a human look, not a failure) or
 `INFO` (values for diagnosis). The check name runs up to the first `": "`.
 
 A test is FAIL when a check failed, the script exited non-zero, timed out,
 printed no PASS, or showed an AutoHotkey dialog (detected and killed at once);
-WARN when it printed WARN or MANUAL lines. A Notepad3 still running from the
+WARN when it printed WARN lines; MANUAL when its only other lines are MANUAL. A Notepad3 still running from the
 run folder after its test is killed and fails the test.
 
 With `-Baseline` a failing check is a `REGRESSION` when the baseline passes it
@@ -44,7 +51,8 @@ A check only the baseline fails is `IMPROVED` until it is listed in
 pass in the current build.
 
 Logs stay in `test\test_tmp\gui\<timestamp>\<fixture>[.baseline]\output.log`
-next to the files the test produced; the script exits with 1 if any test failed.
+next to the files the test produced. Exit codes: 0 all passed, warned or need a manual look, 1 a
+test failed, 2 nothing selected, 3 argument or setup error.
 
 ## Fixtures
 

@@ -1,33 +1,115 @@
+<#
+RunGuiTests.ps1 - runs the AutoHotkey GUI fixtures in test\test_gui against a built Notepad3 (not run in CI).
+
+  -Tests a,b,sort-*   fixtures to run, in that order, wildcards allowed; '*' runs all.
+                      Bare -Tests or none: test-selection.md decides (see README.md)
+  -Binary path        Notepad3.exe under test (default bin\Release_x64_v145)
+  -Baseline           also run each fixture on _baseline_exe\Notepad3.exe and classify failures
+  -TimeoutSec n       per fixture and build (default 90)
+  -Ahk path           AutoHotkey v2 executable
+
+Each fixture runs in its own folder under test\test_tmp\gui\<timestamp>; see README.md for the output protocol.
+Exit codes: 0 all passed, warned or need a manual look, 1 a fixture failed, 2 nothing selected, 3 argument or setup error.
+#>
+# PowerShell has no parameter with an optional value: -Tests is a switch and the names after it are
+# the remaining arguments, so a bare -Tests is accepted.
+[CmdletBinding(PositionalBinding = $false)]
 param(
-    [string[]]$Tests,
+    [switch]$Tests,
     [string]$Binary = (Join-Path $PSScriptRoot '..\..\bin\Release_x64_v145\Notepad3.exe'),
     [switch]$Baseline,
     [int]$TimeoutSec = 90,
-    [string]$Ahk
+    [string]$Ahk,
+    [Parameter(ValueFromRemainingArguments, DontShow)][string[]]$RemainingArgs
 )
 
 $ErrorActionPreference = 'Stop'
-$Tests = @($Tests | ForEach-Object { $_ -split ',' } | ForEach-Object Trim | Where-Object { $_ })
+function Stop-Setup([string]$message) {
+    Write-Host $message -ForegroundColor Red
+    exit 3
+}
+
+if ($RemainingArgs -and !$Tests) { Stop-Setup "Unknown arguments: $RemainingArgs; fixture names follow -Tests." }
+# pwsh -File passes quotes from a calling PowerShell ('sort-*') through as text
+$names = @($RemainingArgs | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim(" '`"") } | Where-Object { $_ })
+if ($RemainingArgs -and !$names) { Stop-Setup "-Tests got only empty names." }
 
 if (!$Ahk) {
     $Ahk = @("$env:ProgramFiles\AutoHotkey\v2\AutoHotkey64.exe", "$env:ProgramFiles\AutoHotkey\AutoHotkey64.exe", "$env:ProgramFiles\AutoHotkey\AutoHotkey.exe") |
         Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
 }
-if (!$Ahk -or !(Test-Path -LiteralPath $Ahk)) { throw 'AutoHotkey v2 not found; pass -Ahk <path to AutoHotkey64.exe>.' }
+if (!$Ahk -or !(Test-Path -LiteralPath $Ahk)) { Stop-Setup 'AutoHotkey v2 not found; pass -Ahk <path to AutoHotkey64.exe>.' }
+if (!(Test-Path -LiteralPath $Binary)) { Stop-Setup "Binary $Binary not found." }
 $Binary = (Resolve-Path -LiteralPath $Binary).Path
 $baselineDir = Join-Path $PSScriptRoot '_baseline_exe'
 $baselineExe = Join-Path $baselineDir 'Notepad3.exe'
-if ($Baseline -and !(Test-Path -LiteralPath $baselineExe)) { throw "-Baseline needs $baselineExe." }
+if ($Baseline -and !(Test-Path -LiteralPath $baselineExe)) { Stop-Setup "-Baseline needs $baselineExe." }
 
-$all = Get-ChildItem -LiteralPath $PSScriptRoot -Directory | Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'test.ahk') }
-$selected = if ($Tests) {
-    foreach ($name in $Tests) {
-        $dir = $all | Where-Object Name -eq $name
-        if (!$dir) { throw "Test folder $name not found in $PSScriptRoot." }
-        $dir
+# --- Fixture selection -------------------------------------------------------
+$all = @(Get-ChildItem -LiteralPath $PSScriptRoot -Directory | Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'test.ahk') })
+
+# Fixtures matching the wildcard patterns, in pattern order without repeats; a pattern that matches nothing is an error.
+function Select-Fixtures([string[]]$patterns, [string]$source) {
+    $hits = [ordered]@{}
+    foreach ($p in $patterns) {
+        $m = @($all | Where-Object Name -like $p)
+        if (!$m) { Stop-Setup "No fixture matches '$p' ($source)." }
+        foreach ($f in $m) { if (!$hits.Contains($f.Name)) { $hits[$f.Name] = $f } }
     }
-} else { $all }
+    @($hits.Values)
+}
 
+# test-selection.md: personal, gitignored checklist the runner keeps in step with the fixture folders.
+function Read-Selection([string]$file) {
+    $sel = @{ All = $false; Pattern = ''; Ticked = @{} }
+    if (!(Test-Path -LiteralPath $file)) { return $sel }
+    foreach ($line in Get-Content -LiteralPath $file -Encoding utf8) {
+        if ($line -match '^\s*[-*+]\s+\[([ xX])\]\s+all fixtures\s*$') { $sel.All = $Matches[1] -ne ' ' }
+        elseif ($line -match '^\s*pattern:(.*)$') { $sel.Pattern = $Matches[1].Trim() }
+        elseif ($line -match '^\s*[-*+]\s+\[([ xX])\]\s+(\S+)\s*$') { $sel.Ticked[$Matches[2]] = $Matches[1] -ne ' ' }
+    }
+    $sel
+}
+# Rewrites the list from the fixture folders; a ticked entry without a folder stays ticked (a fixture
+# being written, or one on another branch).
+function Write-Selection([string]$file, $sel) {
+    $missing = @($sel.Ticked.Keys | Where-Object { $sel.Ticked[$_] -and $_ -notin $all.Name } | Sort-Object)
+    foreach ($name in $missing) { Write-Host "test-selection.md: '$name' is ticked but has no fixture folder; skipped" -ForegroundColor Yellow }
+    $text = @(
+        '# GUI test selection'
+        ''
+        '<!-- Used by RunGuiTests.ps1 when -Tests names no fixtures; personal, gitignored, rewritten by the runner.'
+        '     Tick "all fixtures" to run everything; else a pattern (wildcards, comma-separated,'
+        '     for example "pattern: sort-*, ini-*") selects; with an empty pattern the ticked fixtures run. -->'
+        ''
+        "- [$(if ($sel.All) { 'x' } else { ' ' })] all fixtures"
+        "pattern: $($sel.Pattern)".TrimEnd()
+        ''
+        '## Fixtures'
+        ''
+        foreach ($name in @($all.Name) + $missing | Sort-Object) { "- [$(if ($sel.Ticked[$name]) { 'x' } else { ' ' })] $name" }
+    ) -join "`r`n"
+    $exists = Test-Path -LiteralPath $file
+    $old = if ($exists) { (Get-Content -LiteralPath $file -Raw -Encoding utf8) } else { '' }
+    if ("$old".TrimEnd() -cne $text) { Set-Content -LiteralPath $file -Value $text -Encoding utf8NoBOM }
+    if (!$exists) { Write-Host "Created $file with no fixture ticked." -ForegroundColor Yellow }
+}
+
+$selectionFile = Join-Path $PSScriptRoot 'test-selection.md'
+$selected = if ($names) { Select-Fixtures $names '-Tests' }
+            else {
+                $selection = Read-Selection $selectionFile
+                Write-Selection $selectionFile $selection
+                if ($selection.All) { $all }
+                elseif ($selection.Pattern) { Select-Fixtures ($selection.Pattern -split ',' | ForEach-Object Trim | Where-Object { $_ }) 'pattern in test-selection.md' }
+                else { @($all | Where-Object { $selection.Ticked[$_.Name] }) }
+            }
+if (!$selected) {
+    Write-Host "Nothing selected: pass -Tests, or tick fixtures, 'all fixtures' or set a pattern in $selectionFile" -ForegroundColor Yellow
+    exit 2
+}
+
+# --- Run folder and banner ----------------------------------------------------
 $runRoot = Join-Path $PSScriptRoot ('..\test_tmp\gui\' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
 [void](New-Item -ItemType Directory -Force -Path $runRoot)
 $runRoot = (Resolve-Path -LiteralPath $runRoot).Path
@@ -37,6 +119,7 @@ Write-Host "Binary:   $Binary"
 if ($Baseline) { Write-Host "Baseline: $baselineExe" }
 Write-Host "Runs:     $runRoot`n"
 
+# --- Helpers: run folder, process cleanup, dialog detection, one fixture run ----
 # Copies the exe with the lng\ and Themes\ found next to it; a build's resources are never mixed with another's.
 function Copy-Binary([string]$exe, [string]$runDir) {
     $binDir = Split-Path -Parent $exe
@@ -154,6 +237,7 @@ function Invoke-Fixture($test, [string]$exe, [string]$runDir) {
     [pscustomobject]@{ Lines = $lines; Problems = $problems }
 }
 
+# --- Baseline comparison ------------------------------------------------------
 # Check results by name; a name printed more than once gets #2, #3, ...
 function Get-Checks($lines) {
     $checks = [ordered]@{}
@@ -183,8 +267,9 @@ function Test-BaselineException($exceptions, [string]$fixture, [string]$key) {
     $false
 }
 
+# --- Main loop: run, classify and print each fixture ---------------------------
 $exceptions = if ($Baseline) { Get-BaselineExceptions } else { @() }
-$colors = @{ PASS = 'Green'; FAIL = 'Red'; WARN = 'Yellow'; MANUAL = 'Yellow'; INFO = 'Gray' }
+$colors = @{ PASS = 'Green'; FAIL = 'Red'; WARN = 'Yellow'; MANUAL = 'Cyan'; INFO = 'Gray' }
 $results = [Collections.Generic.List[object]]::new()
 
 foreach ($test in $selected) {
@@ -194,7 +279,7 @@ foreach ($test in $selected) {
         $results.Add([pscustomobject]@{ Test = "$($test.Name) and later"; Result = 'FAIL'; Pass = 0; Fail = 0; Warn = 0; Manual = 0; Regress = 0; Known = 0; Seconds = 0 })
         break
     }
-    Write-Host "=== $($test.Name)" -ForegroundColor Cyan
+    Write-Host "=== $($test.Name)" -ForegroundColor White
     $timer = [Diagnostics.Stopwatch]::StartNew()
     $current = Invoke-Fixture $test $Binary (Join-Path $runRoot $test.Name)
     $base = if ($Baseline) { Invoke-Fixture $test $baselineExe (Join-Path $runRoot "$($test.Name).baseline") } else { $null }
@@ -236,21 +321,24 @@ foreach ($test in $selected) {
 
     $hardFails = $counts.FAIL - $counts['PRE-EXISTING']
     $result = if ($hardFails -or $current.Problems) { 'FAIL' }
-              elseif ($counts['PRE-EXISTING'] -or $counts.IMPROVED -or $counts.WARN -or $counts.MANUAL -or ($base -and $base.Problems)) { 'WARN' }
+              elseif ($counts['PRE-EXISTING'] -or $counts.IMPROVED -or $counts.WARN -or ($base -and $base.Problems)) { 'WARN' }
+              elseif ($counts.MANUAL) { 'MANUAL' }
               else { 'PASS' }
     $results.Add([pscustomobject]@{ Test = $test.Name; Result = $result; Pass = $counts.PASS; Fail = $counts.FAIL; Warn = $counts.WARN; Manual = $counts.MANUAL
                                     Regress = $counts.REGRESSION; Known = $counts['PRE-EXISTING']; Seconds = [int]$timer.Elapsed.TotalSeconds })
 }
 
+# --- Summary and exit code ----------------------------------------------------
 Write-Host "`n=== Summary"
 foreach ($r in $results) {
-    $line = '{0,-34} {1,-5} pass {2,3}  fail {3,3}  warn {4,3}  manual {5,3}' -f $r.Test, $r.Result, $r.Pass, $r.Fail, $r.Warn, $r.Manual
+    $line = '{0,-34} {1,-6} pass {2,3}  fail {3,3}  warn {4,3}  manual {5,3}' -f $r.Test, $r.Result, $r.Pass, $r.Fail, $r.Warn, $r.Manual
     if ($Baseline) { $line += '  regression {0,3}  pre-existing {1,3}' -f $r.Regress, $r.Known }
     $line += '  {0,4} s' -f $r.Seconds
-    Write-Host $line -ForegroundColor @{ PASS = 'Green'; FAIL = 'Red'; WARN = 'Yellow' }[$r.Result]
+    Write-Host $line -ForegroundColor @{ PASS = 'Green'; FAIL = 'Red'; WARN = 'Yellow'; MANUAL = 'Cyan' }[$r.Result]
 }
 $failed = @($results | Where-Object Result -eq 'FAIL')
 $warned = @($results | Where-Object Result -eq 'WARN')
-$summary = "{0} passed, {1} with warnings, manual checks or pre-existing failures, {2} failed; logs in {3}" -f ($results.Count - $failed.Count - $warned.Count), $warned.Count, $failed.Count, $runRoot
-Write-Host $summary -ForegroundColor $(if ($failed) { 'Red' } elseif ($warned) { 'Yellow' } else { 'Green' })
+$manual = @($results | Where-Object Result -eq 'MANUAL')
+$summary = "{0} passed, {1} need a manual look, {2} with warnings or pre-existing failures, {3} failed; logs in {4}" -f ($results.Count - $failed.Count - $warned.Count - $manual.Count), $manual.Count, $warned.Count, $failed.Count, $runRoot
+Write-Host $summary -ForegroundColor $(if ($failed) { 'Red' } elseif ($warned) { 'Yellow' } elseif ($manual) { 'Cyan' } else { 'Green' })
 if ($failed) { exit 1 }
