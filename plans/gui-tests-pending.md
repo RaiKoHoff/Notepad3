@@ -50,7 +50,7 @@ Manual checks for C++ migration batches that the test runners do not cover. Tick
 
 - [ ] Run dialog: a command with `%ENVVAR%` runs; Browse opens the file dialog at the expanded command; a command of several hundred characters is read whole.
 - [ ] Add to Favorites: the prefilled name, an edited name and a name with non-ASCII characters create the matching `.lnk`.
-- [ ] Administration tool (`AdministrationTool` in `[Settings2]`): a name on `PATH` starts it; a name not on `PATH` falls back to the program directory.
+- [ ] Administration tool (`AdministrationTool.exe` in `[Settings2]`): a name on `PATH` starts it; a name not on `PATH` falls back to the program directory. Both start (fixture `admin-tool`), but `DialogAdminExe` (`src\Dialogs.cpp`) then always shows "No administration executable found / Check website?", also after a successful launch, and the program-directory fallback does not check that the file exists; open until that is decided.
 - [x] Find/Replace: a selection with non-ASCII text in a UTF-8 and in an ANSI document fills the find box correctly; typed find and replace texts are used as typed.
 - [ ] Open the file name at the caret, and Ctrl+click a file path, both with non-ASCII characters.
 - [ ] Hover over a `file:///` URL with non-ASCII and `%20` characters: the tip names the file and its state.
@@ -115,3 +115,34 @@ Manual checks for C++ migration batches that the test runners do not cover. Tick
 - [ ] Copy/Move: copy a file twice to the same destination typed in different case: the destination list holds one entry.
 - [ ] History: navigate into a folder, then to the same folder typed in different case: Back does not stop at a duplicate.
 - [ ] Select item: after renaming or creating a file in the current folder (and in a folder with an 8.3 short name), MiniPath selects that file.
+
+## Manual remainders of the automated GUI tests (`test\test_gui`)
+
+The parts the fixtures report as `MANUAL`; their automated checks pass or are listed under "Known failures" in `test\test_gui\README.md`. Start Notepad3 from a fixture's run folder (`test\test_tmp\gui\<timestamp>\<fixture>\`, it holds the exe and the fixture's files) with `Notepad3.exe /f settings.ini <file>`, or without `/f` where the fixture ships `Notepad3.ini`. Remove an item's line from the fixture's `Manual(...)` call when the check becomes automated.
+
+- [ ] `autocomplete-order`: move the list selection to `alphabet` and type `h`: the selection stays and does not jump.
+- [ ] `colordef-hotspot`: hover over `#112233` and `#80112233` in each `ColorDefHotspot` mode: the tip shows the color (with alpha) and readable text.
+- [ ] `context-menus`: real right-click on text, margin, menu bar and status bar, and Shift+F10: each menu opens at the right place; the tray icon menu (Minimize to Tray) opens at the cursor; repeat a right-click on a second monitor with another scaling.
+- [ ] `csidl-relative-paths`: a theme or toolbar bitmap path under Documents is saved starting with `%CSIDL:MYDOCUMENTS%`.
+- [ ] `customize-schemes-clamp`: Mark Occurrences with `alpha:300` renders opaque; a caret with `alpha:5` stays faintly visible.
+- [ ] `customize-schemes-font`: the preview and the editor show the chosen font and colors, also in dark mode.
+- [ ] `dark-mode-setting`, `dark-mode-print-default`: title bar, menus, toolbar, status bar, editor and dialogs follow dark and light mode.
+- [ ] `dialog-placement`: on a second monitor (other DPI, negative coordinates), Encoding, Find/Replace and Customize Schemes open on that monitor, inside its work area.
+- [ ] `edit-commands`: with the caret next to `( ) [ ] { }` in a C++ file the matching brace highlights; an unmatched one shows the bad-brace style.
+- [ ] `favorites-names`: File > Favorites lists the three links, and they open the file.
+- [ ] `find-next-prev-close`: F3 through matches far apart scrolls each into view; closing the dialog does not jump back.
+- [ ] `find-statusbar`: a text without match, then an invalid regex (regex on): the find box shows the no-match and error coloring.
+- [ ] `folding-commands`: clicking the fold margin markers works; the +/- symbols and folded lines render correctly.
+- [ ] `fullscreen-restore`: F11 by hand shows no flicker or leftover frame, also on a second monitor.
+- [ ] `ini-webtemplate-filters`: with real `BitmapDefault`/`BitmapHot`/`BitmapDisabled` bitmaps, the toolbar shows those images in normal, hot and disabled state.
+- [ ] `lexer-encoding-list-language`: in a non-Latin language (ja-JP, ru-RU) both lists look ordered to a native reader.
+- [ ] `menu-toolbar-states`: check marks and greyed items in View and on the toolbar render as their states.
+- [ ] `msgbox-system-error`: move the locked-file box to a monitor with another DPI: its layout holds; saving into a read-only folder shows the elevation question (or, elevated, the "Access is denied." error) as before.
+- [ ] `new-window-folder-line`: the new window's Open dialog starts in the selected folder.
+- [ ] `open-at-caret-kinds`: a missing name beeps; Ctrl+click on a `file:///` link opens a file with its program and a folder in Explorer.
+- [ ] `open-at-caret-nonascii`: hovering a non-ASCII link underlines the whole path including the `:line` suffix.
+- [ ] `recent-favorites-icons`: the Recent Files and Favorites dialogs show each entry with its file-type icon.
+- [ ] `resizable-dialogs`: resizing each dialog by hand, no control overlaps or is clipped; in dialogs with two lists both share the extra height.
+- [ ] `run-dialog`: Browse with a command in another folder: the file dialog opens in that folder, and a picked file replaces the command, keeping its arguments.
+- [ ] `theme-menu`: Settings > Themes shows the theme names with the radio mark on the selected one; the editor colors match the theme.
+- [ ] `zoom-tooltip-limits`: at both limits the tip reads "Zoom: 1000%" / "Zoom: 10%" and is readable; repeat on a second monitor.

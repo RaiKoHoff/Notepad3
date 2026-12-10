@@ -258,6 +258,25 @@ Undecided; collect, do not fix yet. `test\test_gui\RunGuiTests.ps1 -Baseline` co
 
 Later migration steps and new fixtures may add baseline problems. Before the final step, decide per failure: fix it in the product, mark it as a test bug and fix the fixture, or accept it; a fix of a bug the baseline has gets a line in `test\test_gui\_baseline_exe\baseline.md` until the baseline exe is replaced.
 
+Manual to-dos: the parts the fixtures cannot automate are listed in [Manual remainders of the automated GUI tests](gui-tests-pending.md#manual-remainders-of-the-automated-gui-tests-testtest_gui); they belong to the same decision and are done before the final step.
+
+Unverified test infrastructure: a full fixture run under Windows PowerShell 5.1 (only `ci-smoke` and the first ten fixtures ran), the runner's timeout and AutoHotkey-dialog kill path through `taskkill`, and the first GitHub Actions run of `ci-smoke` (desktop guards on the hosted runner, `de-DE` language pack in the CI build).
+
+### Proposed bug fixes
+
+Causes read from the code, not yet approved; each fix needs the user's decision. The fixture named first fails until the fix lands (`baseline.md` then lists the check if the baseline has the bug).
+
+- **Silent file-watch indicator** (regression of `8174ca02a`; `file-watch-modes`, `silent indicator - …`): `PostFileWatchChange` (`src\Notepad3.cpp`) clears the changed flag after posting, while the silent mode's title, the toolbar Save button and the save-needed check read `IsFileChangedFlagSet()` later. Fix: keep the flag until the notification is handled (cleared on reload, save or File > New).
+- **Modeline and tab settings lost on load** (`modelines-encoding`, `vim modeline - …`, `emacs file variables - …`): `_PrepareDocBuffer` applies the file variables, then `CreateNewDocument` (`src\Config\Config.cpp`) creates a new Scintilla document with default tab width, indent and use-tabs; INI tab settings are lost the same way, only File > New applies them. Fix: apply the file variables (or the INI defaults) after the document is created.
+- **ARGB color swap** (`colordef-hotspot`, `mode 1 - …`): `ARGB_TO_COLREF` (`src\TypeDefs.h`) keeps the bytes as `0x00RRGGBB`, which a COLORREF reads as BGR, so `#80112233` opens the color dialog as 51,34,17 and OK writes `#80332211`. Fix: swap red and blue in the conversion and its inverse.
+- **Stroke-width clamp** (`customize-schemes-clamp`, `mark occurrences - size 999 -> stroke 1000`): `src\Styles.cpp` clamps the indicator stroke width to 100..64000, Scintilla accepts at most 1000 and ignores larger values, keeping the old one. Fix: clamp to Scintilla's maximum.
+- **Print color default ignores dark mode** (since `ba67fe266`; `dark-mode-print-default`, `restart dark - print color mode default`): `LoadSettings` computes the `PrintColorMode` default before dark mode is probed. Fix: compute the default after the probe, or when printing.
+- **Toggle View toolbar state** (`menu-toolbar-states`, `toggle view …`): the `IDM_VIEW_TOGGLE_VIEW` and `IDM_VIEW_MARKOCCUR_ONOFF` handlers (`src\Notepad3.cpp`) do not call `UpdateToolbar`. Fix: call it there.
+- **Zoom past the limits** (since `399b95a5b`; `zoom-tooltip-limits`, `mode N - zoom level stays at the … limit`): `NP3_ZoomIn`/`NP3_ZoomOut` (`src\Notepad3.cpp`) force one more Scintilla level when the clamped percentage maps to the current level, so a step at 1000 % or 10 % goes beyond it. Fix: leave the zoom unchanged when the percentage is already at the limit.
+- **Zoom calltip at 1000 %** (`zoom-tooltip-limits`, `mode N at 1000 % - calltip …`): the calltip is wider than the editor and is placed beyond it, here at the next monitor's left edge. Fix: in `ShowZoomCallTip`, clamp the position into the editor's work area (or cap the calltip's font size).
+- **Administration tool box** (`admin-tool`, no failing check yet): `DialogAdminExe` (`src\Dialogs.cpp`) shows "No administration executable found / Check website?" after every launch, also a successful one, and its program-directory fallback does not check that the file exists. Fix: show the box only when the tool is not found or `ShellExecuteExW` fails; check the fallback path.
+- **`%ENVVAR%` in a `%s` web template** (pre-existing since `8b7926ec8`; found while writing `web-actions-envvar`, which uses `${SEL}` templates): the template shows an error box instead of launching. Fix: confirm the cause in `_CanRunWebTemplate` (`src\Notepad3.cpp`) first.
+
 ## Final step: overall code review, simplification and cross-cutting audit
 
 Moved here from the migration plan's post-plan open points; it runs last, after the accepted items above and the migration plan's domain tracks, so it reviews the code in its final shape.

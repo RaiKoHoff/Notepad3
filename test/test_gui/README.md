@@ -98,7 +98,7 @@ hand. Known product failures are in [Known failures](#known-failures).
 | `dark-mode-setting` | Auto, dark and light save to `WinThemeDarkMode` and survive a restart. | Look. |
 | `dialog-placement` | Encoding, Find/Replace and Customize Schemes stay in the work area from off-screen positions. | Second monitor. |
 | `edit-commands` | Go To beyond the end, Align, Pad with Spaces, Split Lines, line comments. | Brace highlighting. |
-| `error-msgbox-no-checkbox` | A save error box has no "don't show again" check box. | Layout gap. |
+| `error-msgbox-no-checkbox` | A save error box and the "Save changes?" prompt have no "don't show again" check box; the prompt keeps no gap where it would be. | – |
 | `favorites-names` | Add to Favorites with the prefilled, an edited and a non-ASCII name creates the `.lnk`. | Listing in the Favorites dialog. |
 | `file-change-dialog-modes` | Each of the five file-watching modes is preselected, saves its `FileWatchingMode` number and survives a restart. | – |
 | `file-watch-modes` | Message box, auto-reload and silent modes on quick external changes; no stale state after File > New. | – |
@@ -156,7 +156,6 @@ product is fixed.
 | `menu-toolbar-states` | `toggle view …` | Toggle View and Mark Occurrences on/off do not refresh the toolbar. |
 | `zoom-tooltip-limits` | `mode N - zoom level stays at the … limit` | Zoom in and out step the Scintilla zoom past the 10 % and 1000 % limits. |
 | `zoom-tooltip-limits` | `mode N at 1000 % - calltip …` | At 1000 % the calltip is wider than the editor and is placed beyond it. |
-
 Failing on the baseline build too, cause not yet decided (product or test): `customize-schemes-font`
 (foreground colour), `file-watch-modes` (`message box - switched to a new document`: a save
 prompt after a declined reload), `find-statusbar` (search-state symbols), `mark-occurrences-large`
@@ -187,6 +186,10 @@ Start from the closest fixture. The library's functions are documented in
   `[Window]` INI keys carry the virtual-screen size in physical pixels.
 - **Child instances** (New Window, open at caret) start without `/f` and read
   `Notepad3.ini` next to the exe: ship that name, and close them yourself.
+- **Message box layouts:** only the Yes/No/Cancel InfoBox (`IDD_MUI_INFOBOX4`
+  in `language\np3_en_us\dialogs_en_us.rc`) puts the "don't display again"
+  check box between text and buttons; the other templates keep it in the
+  button row.
 - **Syntax check without running:** `AutoHotkey64.exe /ErrorStdOut /Validate test.ahk`.
 - Mark what cannot be automated with `Manual`, environment limits with `Warn`,
   and print the values that decide an unclear failure with `Info`.

@@ -317,10 +317,10 @@ static INT_PTR CALLBACK _InfoBoxLngDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, 
             bool const checkboxInGapZone = (buttonTopTpl != INT_MAX) &&
                                            (checkboxTopTpl    >  textBottomY) &&
                                            (checkboxBottomTpl <= buttonTopTpl);
+            // Reclaim the whole template band: the buttons' shift adds extraGap back, leaving one blank line.
             int vReclaim = 0;
             if (lpMsgBox->bDisableCheckBox && checkboxInGapZone) {
-                vReclaim = (buttonTopTpl - textBottomY) - extraGap;
-                if (vReclaim < 0) vReclaim = 0;
+                vReclaim = buttonTopTpl - textBottomY;
             }
 
             if (origDlgWidth + deltaX > maxDlgWidth) {

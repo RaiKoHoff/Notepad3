@@ -8,6 +8,20 @@ CheckBoxVisible(box) {
 }
 ; Answers No where offered, cancels anything that is not an InfoBox (a Save As dialog), else OK.
 Dismiss(box) => DlgEnd(box, !DlgItem(box, 18083) ? IDCANCEL : (DlgItem(box, IDNO) ? IDNO : IDOK))
+; Screen rectangle [left, top, right, bottom] of a dialog control.
+CtlRect(box, id) {
+    rc := Buffer(16)
+    DllCall("GetWindowRect", "Ptr", DlgItem(box, id), "Ptr", rc)
+    return [NumGet(rc, 0, "Int"), NumGet(rc, 4, "Int"), NumGet(rc, 8, "Int"), NumGet(rc, 12, "Int")]
+}
+; Pixels between the message text (IDC_INFOBOXTEXT) and the topmost visible button.
+TextToButtonGap(box) {
+    top := 0x7FFFFFFF
+    for id in [IDOK, IDCANCEL, 3, 4, 5, IDYES, IDNO, 10, 11]
+        if (DlgItem(box, id) && DllCall("IsWindowVisible", "Ptr", DlgItem(box, id)))
+            top := Min(top, CtlRect(box, id)[2])
+    return top - CtlRect(box, 18083)[4]
+}
 BoxText(box) =>DlgItem(box, 18083) ? DlgGetText(box, 18083) : WinGetText("ahk_id " . box) ; IDC_INFOBOXTEXT
 
 Np3Start('"locked.txt"')
@@ -22,6 +36,7 @@ if !box {
 } else {
     text := BoxText(box)
     Info("save error box text", StrReplace(text, "`r`n", " | "))
+    errorGap := DlgItem(box, 18083) ? TextToButtonGap(box) : ""
     ExpectTrue("save error box: no check box", !CheckBoxVisible(box), "the check box is visible")
     ; An access-denied failure asks to relaunch elevated: answer No, never Yes.
     Dismiss(box)
@@ -57,5 +72,24 @@ if !box {
 }
 DlgEnd(dlg, IDCANCEL)
 
-Manual("box layout", "the error box without check box has no empty gap where the check box would be")
+; Only the Yes/No/Cancel template (IDD_MUI_INFOBOX4) puts the check box between text and buttons; the others
+; keep it in the button row. "Save changes?" hides it, and its band must be collapsed: its text-to-button
+; gap matches that of the OK error box, which has no band.
+SciRemote(2001, 1, HexBytes("78")) ; SCI_ADDTEXT "x": the document needs saving
+Np3Cmd(40000) ; IDM_FILE_NEW
+ask := WaitDlg("", 5)
+if !ask {
+    Fail("save prompt", "no prompt for a modified document")
+} else {
+    ExpectTrue("save prompt: no check box", !CheckBoxVisible(ask), "the check box is visible")
+    if (IsSet(errorGap) && errorGap != "") {
+        askGap := TextToButtonGap(ask)
+        ExpectTrue("box layout - no gap where the check box would be", askGap <= errorGap + 4
+            , "text-to-button gap " . askGap . " px in the save prompt, " . errorGap . " px in the OK error box")
+    } else {
+        Fail("box layout - no gap where the check box would be", "the save error box was not an InfoBox")
+    }
+    DlgEnd(ask, IDCANCEL)
+}
+
 Np3Finish()

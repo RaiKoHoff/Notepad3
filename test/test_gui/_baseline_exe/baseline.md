@@ -20,13 +20,11 @@ every section below count alike.
 - autocomplete-order | order by upper-case bytes | the baseline lists AL_X first; one comparison rule per intent
 - autocomplete-order | no word twice | the baseline lists "alpha" twice; one comparison rule per intent
 - ci-smoke | exit with SaveSettings=0 leaves Notepad3_distrib.ini unchanged | the baseline rewrites SaveSettings and the styles on exit with saving off
-
-## Behaviour differences, to be checked
-
-- run-dialog | env - dialog closes after the launch | the baseline's Run dialog stays open and runs nothing
-- run-dialog | command with %ENVVAR% runs | the baseline runs nothing
-- run-dialog | long - dialog closes after the launch | the baseline's Run dialog stays open and runs nothing
-- run-dialog | command of 440 characters is read whole | the baseline runs nothing
+- error-msgbox-no-checkbox | box layout - no gap where the check box would be | the baseline leaves two blank lines above the buttons of a Yes/No/Cancel box with a hidden check box
+- run-dialog | env - dialog closes after the launch | the baseline keeps the closing quote of a quoted command in the file name and launches nothing
+- run-dialog | command with %ENVVAR% runs | the baseline keeps the closing quote of a quoted command in the file name and launches nothing
+- run-dialog | long - dialog closes after the launch | the baseline keeps the closing quote of a quoted command in the file name and launches nothing
+- run-dialog | command of 440 characters is read whole | the baseline keeps the closing quote of a quoted command in the file name and launches nothing
 
 ## Features the baseline lacks
 
