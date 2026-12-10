@@ -6,18 +6,18 @@ Manual checks for C++ migration batches that the test runners do not cover. Tick
 
 - [ ] Message boxes with a system error text (save to a read-only folder, file locked by another process): text, layout and the "don't show again" check box are as before; resize the window across monitors with different DPI while one is open.
 - [ ] Start with an INI that sets `WebTemplate1`, `FileDlgFilters` and the toolbar bitmaps: the values load.
-- [ ] Sort Lines on a selection, on the whole document (no selection) and on a rectangular selection with column sort, each with remove duplicates, unique-only and remove blank lines: results and the selection afterwards are as before.
-- [ ] Sort Lines on a UTF-8 document with invalid bytes (paste part of a binary file): no line is cut or replaced by another; the invalid bytes become U+FFFD.
+- [x] Sort Lines on a selection, on the whole document (no selection) and on a rectangular selection with column sort, each with remove duplicates, unique-only and remove blank lines: results and the selection afterwards are as before.
+- [x] Sort Lines on a UTF-8 document with invalid bytes (paste part of a binary file): no line is cut or replaced by another; the invalid bytes become U+FFFD.
 
 ## One comparison rule per intent (continuation item 17)
 
 - [ ] Autocomplete: words that differ only in case or start with non-letters are listed in ASCII upper-case byte order after the typed root, the list keeps the selection while typing, and no word appears twice.
-- [ ] Sort Lines with umlauts, `ß`, mixed case and numbers: the standard and case-insensitive modes order as before; logical mode orders numbers by value and follows the selected Notepad3 language.
+- [x] Sort Lines with umlauts, `ß`, mixed case and numbers: the standard and case-insensitive modes order as before; logical mode orders numbers by value and follows the selected Notepad3 language.
 - [ ] Switch the UI language (for example German, then English): the lexer list (Select Scheme) and the encoding list are ordered linguistically and case-insensitively in that language.
 
 ## Standard `min`, `max` and `clamp` (continuation item 7)
 
-- [ ] Start with a non-default `Notepad3.ini` (zoom, long-line limit, opacity, `FileCheckInterval`, `IMEInteraction`): the values load, and out-of-range entries are still clamped.
+- [x] Start with a non-default `Notepad3.ini` (zoom, long-line limit, opacity, `FileCheckInterval`, `IMEInteraction`): the values load, and out-of-range entries are still clamped.
 - [ ] Dialogs larger than the work area, and on a second monitor (Encoding, Find/Replace, Customize Schemes): placement is correct.
 - [ ] Zoom in and out to the limits: the zoom tooltip is positioned correctly.
 - [ ] Customize Schemes: alpha and stroke-width values beyond their range are clamped; the margin style can be edited.
@@ -29,18 +29,18 @@ Manual checks for C++ migration batches that the test runners do not cover. Tick
 ## Function-like macros, groups 1 and 2 (continuation item 6), and the item 3 constants
 
 - [ ] Change the open file outside Notepad3 in each file-watching mode (message box, auto-reload, silent indicator), several times in quick succession: one prompt or reload per change, and no stuck state afterwards.
-- [ ] Delete and re-create the open file (atomic save from another editor): the document reloads.
+- [x] Delete and re-create the open file (atomic save from another editor): the document reloads.
 - [ ] Color definitions in a document (`#RRGGBB`, `#AARRGGBB`) with each `ColorDefHotspot` mode (1 ARGB, 2 RGBA, 3 BGRA): the hover tip shows the right color, and Ctrl+click opens the color dialog with it.
 - [ ] Customize Schemes: colors with and without alpha (`fore:#80FF0000`), dark mode on and off: styles, current-line highlight, caret and whitespace colors render as before.
-- [ ] Bookmarks: toggle, Next and Previous, clear all; change-history markers: Next and Previous.
-- [ ] An INI from an older version (`SettingsVersion` below 5) loads its zoom, long-line marker and file-watching settings as before.
+- [x] Bookmarks: toggle, Next and Previous, clear all; change-history markers: Next and Previous.
+- [x] An INI from an older version (`SettingsVersion` below 5) loads its zoom, long-line marker and file-watching settings as before.
 
 ## Scoped enumerations (continuation item 3)
 
-- [ ] File Change Notification dialog: each of the five modes is preselected correctly, saves, and survives a restart (`FileWatchingMode` in the INI keeps its number).
+- [x] File Change Notification dialog: each of the five modes is preselected correctly, saves, and survives a restart (`FileWatchingMode` in the INI keeps its number).
 - [ ] Dark mode setting (auto, dark, light) switches, saves and survives a restart (`WinThemeDarkMode` in the INI keeps its number).
-- [ ] Folding: Toggle All Folds, Expand All, fold/expand at the caret, and the fold navigation keys (next/previous fold point, fold and expand the current one).
-- [ ] Line comments: add, remove and toggle on a selection.
+- [x] Folding: Toggle All Folds, Expand All, fold/expand at the caret, and the fold navigation keys (next/previous fold point, fold and expand the current one).
+- [x] Line comments: add, remove and toggle on a selection.
 - [ ] Resizable dialogs grow and shrink as before, including the ones that resize in one direction only and the two-pane ones.
 - [ ] Full-screen mode on and off restores the window position.
 - [ ] Customize Schemes: Select Font for the global default, the current lexer's default and a normal style; foreground and background colors apply.
@@ -51,7 +51,7 @@ Manual checks for C++ migration batches that the test runners do not cover. Tick
 - [ ] Run dialog: a command with `%ENVVAR%` runs; Browse opens the file dialog at the expanded command; a command of several hundred characters is read whole.
 - [ ] Add to Favorites: the prefilled name, an edited name and a name with non-ASCII characters create the matching `.lnk`.
 - [ ] Administration tool (`AdministrationTool` in `[Settings2]`): a name on `PATH` starts it; a name not on `PATH` falls back to the program directory.
-- [ ] Find/Replace: a selection with non-ASCII text in a UTF-8 and in an ANSI document fills the find box correctly; typed find and replace texts are used as typed.
+- [x] Find/Replace: a selection with non-ASCII text in a UTF-8 and in an ANSI document fills the find box correctly; typed find and replace texts are used as typed.
 - [ ] Open the file name at the caret, and Ctrl+click a file path, both with non-ASCII characters.
 - [ ] Hover over a `file:///` URL with non-ASCII and `%20` characters: the tip names the file and its state.
 - [ ] Web actions 1 and 2 with a `%ENVVAR%` in the template launch the expanded URL.
@@ -63,16 +63,16 @@ Manual checks for C++ migration batches that the test runners do not cover. Tick
 - [ ] View > Dark Mode toggles and survives a restart; the print color mode default follows it on a fresh INI.
 - [ ] Context menus: right-click in the text, the margin, the menu bar and the tray icon, and Shift+F10 (no mouse position): each menu opens at the right place.
 - [ ] Find/Replace: Find Next and Find Previous (F3, Shift+F3, Ctrl+F3), then close the dialog: the selection and scroll position stay where the search left them; Replace with wrap-around asks once and continues.
-- [ ] Toggle line comment and stream comment in C++, VB, Python, Batch, HTML with embedded PHP and JavaScript, and XML: the comment strings are the language's.
-- [ ] Column Wrap (Ctrl+Shift+W) on text with tabs, punctuation and several line breaks: the result is the same as before.
-- [ ] Open a file with a forced encoding (`/e`), a UTF-8 file with signature and a `.nfo` file with `LoadNFOasOEM`: each loads in the expected encoding.
+- [x] Toggle line comment and stream comment in C++, VB, Python, Batch, HTML with embedded PHP and JavaScript, and XML: the comment strings are the language's.
+- [x] Column Wrap (Ctrl+Shift+W) on text with tabs, punctuation and several line breaks: the result is the same as before.
+- [x] Open a file with a forced encoding (`/e`), a UTF-8 file with signature and a `.nfo` file with `LoadNFOasOEM`: each loads in the expected encoding.
 - [ ] An error message (for example saving to a folder without write access) shows no "do not show again" checkbox.
 
 ## `[[nodiscard]]` for PathLib and result types (continuation items 8 and 9)
 
 - [ ] Start without an INI next to Notepad3.exe and with an INI in `%APPDATA%\Rizonesoft\Notepad3`: the found INI loads; with none, Save Settings creates `Notepad3.ini` next to the executable.
-- [ ] A read-only INI: Save Settings asks to override, saves, and the file is read-only again afterwards.
-- [ ] Open a `.lnk` file: the link target loads.
+- [x] A read-only INI: Save Settings asks to override, saves, and the file is read-only again afterwards.
+- [x] Open a `.lnk` file: the link target loads.
 - [ ] Ctrl+click or "Open file at caret" on a file path, a folder path and a non-existing name: the file opens, the folder behaves as before, the missing name beeps.
 - [ ] File > New Window with a selected folder path and with a selected `file.txt:12`: the folder opens without a line jump; the file opens at line 12.
 - [ ] Settings with `%CSIDL:MYDOCUMENTS%`-relative paths (themes, favorites) stay relative after a save.

@@ -45,4 +45,4 @@ Each phase builds both architectures and needs the user's linked build and manua
 
 ## Tests
 
-No harness covers MiniPath today; `test\test_harness\TestRunDialog.cpp` covers only Notepad3's Run dialog. Add characterization harnesses for the pure path and INI functions before changing them, following [Focused native tests](../../agent-trail/build-and-test/focused-native-tests.md). Shell and GUI behavior need the manual check in phase 6.
+`test\test_harness\TestMiniPath.ps1` characterizes `Helpers.cpp` and `Config.cpp` (path helpers, history, MRU, INI access and discovery, settings round trip); a phase that changes their results updates its checks. Code in `minipath.cpp`, `Dlapi.cpp` and `Dialogs.cpp` has no harness. Shell and GUI behavior need the manual check in phase 6.

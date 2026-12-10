@@ -49,6 +49,7 @@ Use the default solution target for integration, as CI does. If a narrower targe
 - Docs CI is `.github\workflows\docs.yml`; it runs the existing docs checker independently, including Markdown-only changes that skip the product build.
 - `cmd /d /c "call test\TestFileVersion.cmd"` checks existing x86/x64 binaries against today's date and `Versions\build.txt`. Old local binaries can fail without a source regression; compare the reported expected/actual versions.
 - The GUI smoke test requires AutoHotkey v2 and an available desktop: `cmd /d /c "cd /d test && call TestAhkNotepad3.cmd"`. It creates `test\_TESTDIR`, copies an executable/config, and writes `test.log` in `test`; do not run it in a read-only review or on a shared desktop without approval.
+- The fixture GUI tests run with `pwsh -NoProfile -File test\test_gui\RunGuiTests.ps1 [-Tests a,b] [-Baseline]` under the same desktop conditions; `-Baseline` also runs each fixture on `test\test_gui\_baseline_exe\Notepad3.exe` and separates regressions from pre-existing failures. Authoring rules and known failures: [GUI tests](../../test/test_gui/README.md).
 - In the shared CI `shell: cmd` test step, preserve `|| exit /b 1` after the version test so the GUI command cannot mask its failure.
 - The About-box smoke test uses `PostMessage(WM_COMMAND, ...)` rather than `ControlClick`, which was unreliable on the runner desktop. Query dates/versions with PowerShell, not `wmic`.
 

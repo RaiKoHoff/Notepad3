@@ -27,7 +27,7 @@ void LoadSettings();
 void SaveSettings(bool);
 void LoadFlags();
 int  CheckIniFile(LPWSTR, LPCWSTR);
-int  CheckIniFileRedirect(LPWSTR, LPWSTR, LPWSTR, LPCWSTR);
+int  CheckIniFileRedirect(LPCWSTR, LPCWSTR, LPWSTR, LPCWSTR);
 int  FindIniFile();
 int  TestIniFile();
 int  CreateIniFile();
