@@ -33,6 +33,7 @@
 #include "dlapi.h"
 #include "config.h"
 #include "..\..\src\DarkMode\DarkMode.h"
+#include "..\..\src\PathLib.h"
 #include "dialogs.h"
 #include "resource.h"
 
@@ -1266,7 +1267,7 @@ INT_PTR CALLBACK ProgPageProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) n
                 StrTrim(Settings.tchFavoritesDir,L" \"");
             }
 
-            if (lstrcmpi(tch, Settings.tchFavoritesDir) != 0) {
+            if (Path_StrgComparePathText(tch, Settings.tchFavoritesDir) != 0) {
                 Settings.bNP3sFavoritesSettings = false;
             }
 

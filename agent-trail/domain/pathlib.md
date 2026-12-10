@@ -17,6 +17,8 @@ Evidence scope: code inspection of comparison normalization and empty inputs. Hu
 
 Win32 and `<filesystem>` calls on path text follow [Long paths and Win32 wrappers](long-paths.md).
 
+`src\PathLib.h` and `src\PathLib.cpp` include no Notepad3 header, because `minipath\minipath.vcxproj` compiles `PathLib.cpp` as well. Code that uses `TypeDefs.h` names (`SETTINGS_T`, `MAX_PATH_EXPLICIT`) or `<strsafe.h>` includes them itself, test harnesses too.
+
 Shell's [`StrRetToBufW`](https://learn.microsoft.com/en-us/windows/win32/api/shlwapi/nf-shlwapi-strrettobufw) truncates names that do not fit; a successful conversion does not by itself establish a complete path. `src\Dlapi.cpp:IL_GetDisplayName` uses this API for selected filenames.
 
 - Compare nonempty paths with `Path_StrgComparePathText()` (`src\PathLib.cpp`): it normalizes only when `normalize` is true, then uses locale-independent, case-insensitive `CompareStringOrdinal`. Empty inputs are special: an empty first path returns `-1`, otherwise an empty second path returns `+1`; two empty paths do not compare equal. With `normalize`, both copies are normalized first, best-effort as below, and two names of one existing file (hard link, short name, mapped drive and its UNC path) compare equal through `Path_IsSameFileText` (`std::filesystem::equivalent`); a missing path falls back to the text result. For raw wide strings, prefer `CompareStringOrdinal(s1, -1, s2, -1, TRUE)` to retain ordinal rather than locale-dependent comparison. Never compare paths with `StrCmpIW` (`StringCchCompareXI`): it is linguistic and ignores characters such as the soft hyphen, so it can equate two different file names; `Path_IsPrefixText`, `Path_RelativePathToText` and the MRU lookup use the ordinal rule.

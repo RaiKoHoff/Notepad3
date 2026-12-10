@@ -154,7 +154,6 @@
 #include <vector>
 
 
-#include "Dialogs.h"
 #include "PathLib.h"
 #include "Win32Buffer.h"
 
@@ -195,6 +194,11 @@ LPCWSTR const PATH_CSIDL_FAVORITES   = L"%CSIDL:FAVORITES%";
 static bool StrIsEmptyW(LPCWSTR s)
 {
     return (!s || (*s == L'\0'));
+}
+
+static bool _IsValidHandle(HANDLE h)
+{
+    return h && (h != INVALID_HANDLE_VALUE);
 }
 
 // ----------------------------------------------------------------------------
@@ -290,7 +294,7 @@ static void _LogPathFailure(LPCWSTR message)
 //   Retained when: Path_NormalizeText() with realPath=false, or standalone Canonicalize.
 //
 // Only activates when RtlAreLongPathsEnabled() is false (no system opt-in) AND
-// path length >= MAX_PATH_EXPLICIT (260). On modern Windows 10+ with the long-path
+// path length >= MAX_PATH (260). On modern Windows 10+ with the long-path
 // registry key enabled, this is a no-op.
 //
 // External code should use PathLib wrapper functions (Path_CreateFilePath, Path_DeleteFilePath,
@@ -300,7 +304,7 @@ static void _LogPathFailure(LPCWSTR message)
 // resolution, so GetFullPathNameW first does what the unprefixed call would: '/', '.', '..' and relative paths.
 // A failed resolution leaves the path unprefixed; paths shorter than limit stay unprefixed too.
 // Can throw std::bad_alloc or std::length_error.
-static bool _LongPathPrefix(LPCWSTR path, std::wstring& prefixed, size_t limit = MAX_PATH_EXPLICIT)
+static bool _LongPathPrefix(LPCWSTR path, std::wstring& prefixed, size_t limit = MAX_PATH)
 {
     std::wstring_view const view(path);
     if (HasOptInToRemoveMaxPathLimit() || view.size() < limit) {
@@ -1301,7 +1305,7 @@ bool Path_CopyFilePath(LPCWSTR source, LPCWSTR destination, bool failIfExists)
 static fs::path _FilesystemPath(LPCWSTR path)
 {
     std::wstring prefixed;
-    if (_LongPathPrefix(path, prefixed, MAX_PATH_EXPLICIT - 12)) {
+    if (_LongPathPrefix(path, prefixed, MAX_PATH - 12)) {
         return fs::path(std::move(prefixed));
     }
     return fs::path(path);
@@ -1561,7 +1565,7 @@ bool Path_IsDirectoryWritablePath(LPCWSTR path)
         _PathAppendText(probe, name);
         HANDLE const hFile = Path_CreateFilePath(probe.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW,
                                                  FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, nullptr);
-        if (IS_VALID_HANDLE(hFile)) {
+        if (_IsValidHandle(hFile)) {
             CloseHandle(hFile);
             return true;
         }
@@ -1860,13 +1864,13 @@ void Path_NormalizeText(std::wstring& path, LPCWSTR base, bool realPath, bool se
                 FILE_FLAG_BACKUP_SEMANTICS,
                 nullptr);
 
-            if (IS_VALID_HANDLE(hFile)) {
+            if (_IsValidHandle(hFile)) {
                 std::wstring buffer(PATHLONG_MAX_CCH, L'\0');
                 DWORD const length = GetFinalPathNameByHandleW(hFile, buffer.data(), PATHLONG_MAX_CCH, FILE_NAME_OPENED);
                 if (length > 0 && length < buffer.size()) {
                     LPWSTR ptr = buffer.data();
                     // remove prefix
-                    if ((length < MAX_PATH_EXPLICIT) || HasOptInToRemoveMaxPathLimit()) {
+                    if ((length < MAX_PATH) || HasOptInToRemoveMaxPathLimit()) {
                         if ((wcsstr(ptr, PATHUNC_PREFIX1) == ptr) ||
                             (wcsstr(ptr, PATHUNC_PREFIX2) == ptr)) {
                             ptr += (wcslen(PATHUNC_PREFIX1) - 2);

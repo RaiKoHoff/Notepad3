@@ -5,6 +5,7 @@
 #include <string>
 #include <new>
 #include <stdexcept>
+#include "TypeDefs.h"
 #include "PathLib.h"
 #include "TestDesktopLinkFakes.h"
 SETTINGS_T Settings{};

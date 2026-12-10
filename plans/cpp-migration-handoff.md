@@ -36,7 +36,7 @@ The continuation plan's [Order](cpp-migration-continuation.md#order) decides; it
    - The rest of step 1 is done: the clang-tidy follow-ups, and item 5, which was dropped.
 2. **Step 2, independent foundations:** done (items 17, 7, 3, 6 groups 1 and 2, and 1; `src\Win32Buffer.h`).
 3. **Steps 3 to 5:** done (item 6 groups 3 and 4, items 9, 8 and 2).
-4. **Step 6:** item 15 (MiniPath). Its plan, [cpp-migration-minipath.md](cpp-migration-minipath.md), is approved with all six decisions; phases M1, M3, M6 and M2 (except the path comparisons) are done and wait for the user's GUI checks. Next is M4 (share PathLib, with M2's path comparisons), then M5. Then the continuation plan's final review.
+4. **Step 6:** item 15 (MiniPath). Its plan, [cpp-migration-minipath.md](cpp-migration-minipath.md), is approved with all six decisions; phases M1 to M4 and M6 are done and wait for the user's GUI checks. Next is M5 (strings and long paths), starting with the characterization harnesses for MiniPath's pure path and INI functions. Then the continuation plan's final review.
 5. **Migration-plan open points** worth offering beside the items (each a behavior change that needs approval): unchecked `AllocMem` results in the UTF-16 branch of `EditLoadFile`, `EditSwapClipboard` and `_SaveSelectionToBuffer` (`src\Notepad3.cpp`); the INI and MRU serialization points; find/replace reentry; multi-file relaunch failures.
 
 The remaining Visual Assist findings in `workspace\_inbox` are accepted nits: `modernize-use-auto` on short type names and `ListView_*` macros below clang-tidy's `MinTypeNameLength`, `readability-redundant-string-cstr` where `.c_str()` cuts at the first NUL on purpose, and `misc-include-cleaner` on headers that later headers or SDK umbrella headers need.

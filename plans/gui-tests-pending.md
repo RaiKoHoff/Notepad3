@@ -107,3 +107,11 @@ Manual checks for C++ migration batches that the test runners do not cover. Tick
 - [ ] Parent directory: `..` at a drive root and in a subfolder, `.` in the address/run field: behave as before.
 - [ ] Second instance and target application: starting MiniPath again activates the running window; with a target application window class set, MiniPath snaps to and sends files to it.
 - [ ] INI cache: change options, filters, history and MRU (Copy/Move list), target application settings, close and restart: everything persists; read-only INI: MiniPath does not crash.
+
+## MiniPath phase M4: shared PathLib, path comparisons (continuation item 15)
+
+- [ ] Linked build of Notepad3 and MiniPath, Win32 and x64: both link (MiniPath links `PathLib.cpp`).
+- [ ] Favorites: in Options, re-enter the favorites directory with different case or a trailing blank: the "use Notepad3's favorites" setting stays; a different directory clears it.
+- [ ] Copy/Move: copy a file twice to the same destination typed in different case: the destination list holds one entry.
+- [ ] History: navigate into a folder, then to the same folder typed in different case: Back does not stop at a duplicate.
+- [ ] Select item: after renaming or creating a file in the current folder (and in a folder with an 8.3 short name), MiniPath selects that file.

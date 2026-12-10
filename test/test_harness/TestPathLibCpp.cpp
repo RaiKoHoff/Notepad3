@@ -2,6 +2,7 @@
 #include <shlobj.h>
 #include <shobjidl.h>
 #include <shlwapi.h>
+#include <strsafe.h>
 #include <cstdlib>
 #include <new>
 #include <stdexcept>
@@ -286,7 +287,7 @@ bool TestRelativePathText() {
             { L"relative\\", true }, { L"C:\\", false }, { L"\\\\server\\share\\", false },
             { L"\\\\?\\C:\\", false }, { L"\\\\?\\UNC\\server\\share\\", false },
             { L"\\\\?\\Volume{00000000-0000-0000-0000-000000000000}\\", false } }) {
-        std::wstring const input = std::wstring(c.prefix) + std::wstring(MAX_PATH_EXPLICIT + 5, L'x');
+        std::wstring const input = std::wstring(c.prefix) + std::wstring(MAX_PATH + 5, L'x');
         if (Path_IsRelativePath(input.c_str()) != c.relative) { return false; }
         if (Path_IsRootRelativePath(input.c_str())) { return false; }
     }
@@ -506,7 +507,7 @@ DWORD WINAPI TestPathGetFullPathNameW(LPCWSTR path, DWORD size, LPWSTR output, L
 
 bool TestLongPathPrefix()
 {
-    std::wstring const tail = std::wstring(MAX_PATH_EXPLICIT, L'x');
+    std::wstring const tail = std::wstring(MAX_PATH, L'x');
     WCHAR cwd[MAX_PATH];
     DWORD const cwdLength = GetCurrentDirectoryW(ARRAYSIZE(cwd), cwd);
     if (cwdLength == 0 || cwdLength >= ARRAYSIZE(cwd)) { return false; }

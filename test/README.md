@@ -11,6 +11,9 @@ with the Visual C++ build tools installed.
 
 CI runs none of these tests.
 
+AutoHotkey GUI tests against a built Notepad3 live in [`test_gui`](test_gui/README.md)
+with their own runner, `RunGuiTests.ps1`.
+
 ## Examples
 
 ```powershell

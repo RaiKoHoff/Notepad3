@@ -40,6 +40,7 @@
 #include "dlapi.h"
 #include "config.h"
 #include "resource.h"
+#include "..\..\src\PathLib.h"
 
 #ifndef TMT_MSGBOXFONT
 #define TMT_MSGBOXFONT 805
@@ -1327,7 +1328,7 @@ bool History_Add(PHISTORY ph,LPCWSTR pszNew)
 
     // Item to be added is equal to current item
     if ((ph->iCurItem >= 0) && (ph->iCurItem < HISTORY_ITEMS))
-        if (!lstrcmpi(pszNew,ph->psz[ph->iCurItem].c_str())) {
+        if (Path_StrgComparePathText(pszNew,ph->psz[ph->iCurItem].c_str()) == 0) {
             return false;
         }
 
@@ -1455,9 +1456,9 @@ int MRU_Compare(LPMRULIST pmru,LPCWSTR psz1,LPCWSTR psz2)
 {
 
     if (pmru->iFlags & MRU_NOCASE) {
-        return(lstrcmpi(psz1,psz2));
+        return Path_StrgComparePathText(psz1,psz2);
     } else {
-        return(lstrcmp(psz1,psz2));
+        return wcscmp(psz1,psz2);
     }
 }
 

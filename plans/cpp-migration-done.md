@@ -638,6 +638,11 @@ Stage 6 batches in recorded order. Limitations still open are tracked in the [pl
   - `IniCacheResetGuard` and `IniCacheSaveGuard` in `Config.h` replace the eight `__try`/`__finally` blocks; each block keeps its extent, so `EndDialog`, `return` and `fLoaded` still follow the cleanup.
   - DLL hardening as in Notepad3: `SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32)` first in `wWinMain`, `/DEPENDENTLOADFLAG:0x800` in all nine link configurations, and an absolute `mplng.dll` path through `PathAbsoluteFromApp`.
   - Release Win32/x64 `ClCompile`, the Debug MiniPath symbol check and `Test-CppIdioms.ps1` (166 runs) passed; the link flag is unverified until the linked build. No runner covers MiniPath.
+- **MiniPath phase M4: PathLib shared (continuation item 15, user-approved).**
+  - `PathLib.h` includes `<windows.h>` and `<shtypes.h>` instead of `TypeDefs.h`, so no Notepad3 type layer reaches MiniPath. `PathLib.cpp` drops the unused `Dialogs.h`, uses `MAX_PATH` (the value of `MAX_PATH_EXPLICIT`) and a file-local `_IsValidHandle` (the body of `IS_VALID_HANDLE`).
+  - `TestPathLib.cpp` and `TestPathLibCpp.cpp` include `<strsafe.h>`, `TestPathLibCpp.cpp` uses `MAX_PATH`, and `TestDesktopLink.cpp` includes `TypeDefs.h` for `SETTINGS_T`; they had received them through `PathLib.h`.
+  - `minipath.vcxproj` (and its filters) compiles `src\PathLib.cpp` and lists `PathLib.h` and `Win32Buffer.h`. MiniPath's four path comparisons (favorites directory, `DirList_SelectItem`, `History_Add`, `MRU_Compare` with `MRU_NOCASE`) use `Path_StrgComparePathText`; the case-sensitive `MRU_Compare` branch uses `wcscmp`.
+  - Release `ClCompile` of Notepad3 x64 and MiniPath Win32/x64, both Debug symbol checks, `Test-CppIdioms.ps1` (166 runs), `TestPathLib.ps1` x86/x64 and the full sweep (44 passed, 2 skipped) passed. Of three `-Sanitize` sweeps the first exited 1 with its output not captured; the next two passed 44/44.
 ## Completed conversion and integration stages
 
 These are the original stage instructions retained for context; inventory, characterization, and final validation still continue for remaining work in the active plan.

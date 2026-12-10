@@ -5,6 +5,7 @@
 #include <string>
 #include <shlobj.h>
 #include <shlwapi.h>
+#include <strsafe.h>
 #include "PathLib.h"
 
 void TestSetEnvMode(int mode);

@@ -25,6 +25,7 @@
 #include <strsafe.h>
 #include <pathcch.h>
 #include "..\..\src\DarkMode\DarkMode.h"
+#include "..\..\src\PathLib.h"
 #include "helpers.h"
 #include "dlapi.h"
 
@@ -1003,7 +1004,7 @@ bool DirList_SelectItem(HWND hwnd,LPCWSTR lpszDisplayName,LPCWSTR lpszFullPath)
         DirList_GetItem(hwnd,i,&dli);
         GetShortPathName(dli.szFileName,dli.szFileName,MAX_PATH);
 
-        if (!lstrcmpi(dli.szFileName,szShortPath)) {
+        if (Path_StrgComparePathText(dli.szFileName,szShortPath) == 0) {
             ListView_SetItemState(hwnd,i,LVIS_FLAGS,LVIS_FLAGS);
             ListView_EnsureVisible(hwnd,i,FALSE);
 
