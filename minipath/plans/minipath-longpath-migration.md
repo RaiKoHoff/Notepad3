@@ -10,7 +10,7 @@ MiniPath, Notepad3's companion file browser (`Ctrl+M`), handles paths only up to
   - Globals in `minipath.cpp`: `g_wchIniFile`, `g_wchIniFile2`, `g_wchNP3IniFile`, `szTargetApplication`, `szTargetApplicationParams`, `szTargetApplicationWndClass`.
   - `SETTINGS_T` in `minipath.h` (both the `Settings` and `Defaults` instances): `szCurDir`, `szQuickview`, `szQuickviewParams`, `tchFavoritesDir`, `tchOpenWithDir` and the three toolbar bitmap paths.
   - `DLITEM` in `Dlapi.h`: `szFileName` and `szDisplayName`.
-- **String handling:** about 40 `lstrcpy` and 10 `lstrcat` calls in `minipath.cpp`, most of them on path buffers, plus unbounded copies in `Dlapi.cpp`.
+- **String handling:** copies into the path buffers are `StringCch*` calls bounded by the fixed buffer sizes, so a longer path is truncated or rejected, not overrun.
 - **Path operations:** MAX_PATH-bound shlwapi helpers (`PathAppend`, `PathRemoveFileSpec`, `PathCanonicalize`, `PathRelativePathTo`, `PathQuoteSpaces`, `PathFindFileName`, `PathIsRelative`, `PathIsDirectory`) and fixed-size Win32 calls (`GetModuleFileName`, `GetCurrentDirectory`, `SetCurrentDirectory`, `ExpandEnvironmentStrings`, `SearchPath`, `GetShortPathName`, `GetLongPathName`, `GetFileAttributes`).
 - **Shell calls with path limits:** `SHFileOperation` (`minipath.cpp`, `Dialogs.cpp`), `SHGetPathFromIDListW` (`Dlapi.cpp`, `Helpers.cpp`), the deprecated `SHGetSpecialFolderLocation` (`Dlapi.cpp`, `Helpers.cpp`), `IShellLinkW::GetPath`/`SetPath` and `IPersistFile::Load` (`Helpers.cpp`), `IShellFolder::ParseDisplayName` (`Dlapi.cpp`), `DragQueryFile` (`minipath.cpp`) and `ShellExecute`.
 - **Length-independent sources, fixed-size callers:** the file and folder dialogs use `IFileOpenDialog`/`IFileSaveDialog` and known folders come from `SHGetKnownFolderPath`, both returning allocated strings, but their callers copy the result into `MAX_PATH` buffers (for example the folder browser in `Dialogs.cpp`).
@@ -24,7 +24,7 @@ MiniPath, Notepad3's companion file browser (`Ctrl+M`), handles paths only up to
 
 ## Decisions before implementation
 
-1. **Share PathLib or not.** Linking `src\PathLib.cpp` into MiniPath gives the tested long-path layer, but PathLib reads Notepad3's `Settings.ResolveToUNCPaths` (`src\PathLib.cpp`, in the real-path normalization) and includes Notepad3's `Dialogs.h`, while MiniPath has its own `SETTINGS_T`. Options: pass that setting as a parameter (changes a Notepad3 interface and its harnesses), give MiniPath a link-level definition, or write MiniPath-local helpers on the same rules (a second implementation to keep in step). Recommendation: decouple PathLib from `Settings` and share it.
+1. **Share PathLib or not.** Linking `src\PathLib.cpp` into MiniPath gives the tested long-path layer. What it needs from Notepad3's headers, and the recommendation to share it, are in the [MiniPath C++ migration](../../plans/cpp-migration-minipath.md#pathlib-sharing) plan.
 2. **Replacements for MAX_PATH-bound Shell calls:**
    - `SHGetPathFromIDListW` requires a `MAX_PATH` buffer; `SHGetPathFromIDListEx` takes a length.
    - `SHGetSpecialFolderLocation` becomes `SHGetKnownFolderIDList` or `SHGetKnownFolderPath`.

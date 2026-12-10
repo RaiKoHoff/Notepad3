@@ -2,7 +2,7 @@
 
 The remaining work and decision gates are in [cpp-migration.md](cpp-migration.md) (stages, post-plan open points) and [cpp-migration-continuation.md](cpp-migration-continuation.md) (modernization items after the triage, with their order); finished batches are recorded in [cpp-migration-done.md](cpp-migration-done.md#string-migration-progress). Read `AGENTS.md` and the relevant agent-trail guidance before continuing. This handoff is a snapshot, not permission to bypass decision gates; it is written so that a fresh session can continue from it alone.
 
-Snapshot: `cpp_dev_master`, 2026-12-09 end of day, HEAD `1dceb536f` (item 8 completed). The item 2 batch (`std::atomic` worker state, plus a trail line in `agent-trail\build-and-test\focused-native-tests.md`) is staged but not committed: check `git log` first; if it is still uncommitted, the user commits it with the message given at the end of the last session (subject "Converted the worker state to std::atomic (continuation item 2)."). Stages 6 (retire `HPATHL`/`HSTRINGW`/DynStrg), 7 (internal C++ linkage) and 8 (modernization and cleanup) are complete in code. Of the continuation plan, steps 1 to 5 are done except item 10 (deferred by the user); item 2 waits only for the user's GUI check. Open: item 15 (step 6) and the final review, item 10, stage 9's completion gates (linked builds and GUI tests, the user's), and the migration plan's post-plan open points.
+Snapshot: `cpp_dev_master`, 2026-12-09 end of day, HEAD `662fc3e08` (item 2, `std::atomic` worker state, committed with its trail line in `agent-trail\build-and-test\focused-native-tests.md`). Stages 6 (retire `HPATHL`/`HSTRINGW`/DynStrg), 7 (internal C++ linkage) and 8 (modernization and cleanup) are complete in code. Of the continuation plan, steps 1 to 5 are done except item 10 (deferred by the user); item 2 waits only for the user's GUI check. Open: item 15 (step 6) and the final review, item 10, stage 9's completion gates (linked builds and GUI tests, the user's), and the migration plan's post-plan open points.
 
 ## Next session
 
@@ -32,11 +32,11 @@ Top rule: vendored third-party code is outside the migration; the [plan's scope]
 The continuation plan's [Order](cpp-migration-continuation.md#order) decides; its status table is current. Item 4 (byte-wise guard), item 12, item 16 (report) and item 18 (heap buffer ownership, `HeapMemPtr`, `ListIconTask::entries`) are done.
 
 1. **Step 1, safety nets (left):**
-   - **Item 10, conversion range check:** deferred by the user until they review its detailed plan in the continuation plan (four open decisions: oversized input, output clamp, callers on 0, the disabled chunking code). Do not implement before the user has answered them.
+   - **Item 10, conversion range check:** deferred by the user until they review its detailed plan in the continuation plan (five open decisions: oversized input, output clamp, callers on 0, the disabled chunking code, the `EditTabsToSpaces` counters). Do not implement before the user has answered them.
    - The rest of step 1 is done: the clang-tidy follow-ups, and item 5, which was dropped.
 2. **Step 2, independent foundations:** done (items 17, 7, 3, 6 groups 1 and 2, and 1; `src\Win32Buffer.h`).
 3. **Steps 3 to 5:** done (item 6 groups 3 and 4, items 9, 8 and 2).
-4. **Step 6, the recommended next batch:** item 15 (MiniPath), starting with a read-only inventory (its function-like macros, C idioms, string code) as the basis for its own plan; no code changes in that batch. Then the continuation plan's final review.
+4. **Step 6:** item 15 (MiniPath). The inventory and the proposed plan are in [cpp-migration-minipath.md](cpp-migration-minipath.md); the user approves its six decisions and scope before phase M1. Then the continuation plan's final review.
 5. **Migration-plan open points** worth offering beside the items (each a behavior change that needs approval): unchecked `AllocMem` results in the UTF-16 branch of `EditLoadFile`, `EditSwapClipboard` and `_SaveSelectionToBuffer` (`src\Notepad3.cpp`); the INI and MRU serialization points; find/replace reentry; multi-file relaunch failures.
 
 The remaining Visual Assist findings in `workspace\_inbox` are accepted nits: `modernize-use-auto` on short type names and `ListView_*` macros below clang-tidy's `MinTypeNameLength`, `readability-redundant-string-cstr` where `.c_str()` cuts at the first NUL on purpose, and `misc-include-cleaner` on headers that later headers or SDK umbrella headers need.
@@ -68,7 +68,7 @@ Scripts are in the ignored `workspace\cpp-migration\` (recreate them from these 
 
 Steps:
 
-1. **Select runners:** grep both `test\test_harness` and `test\test_regression` for every changed signature, newly called PathLib function and old source text used in `$source.Contains(...)` markers or extraction anchors. `src\EditRTF.cpp` has no runner; MiniPath is covered only where `TestPathPersistence` and `TestRunDialog` extract its functions.
+1. **Select runners:** grep both `test\test_harness` and `test\test_regression` for every changed signature, newly called PathLib function and old source text used in `$source.Contains(...)` markers or extraction anchors. `src\EditRTF.cpp` has no runner; no runner compiles or extracts MiniPath code (`TestPathPersistence` and `TestRunDialog` mention `minipath.exe` only as a string Notepad3 handles).
 2. **Run in parallel** (one message, separate calls): `pwsh -NoProfile -File test\RunTests.ps1 -Tests <names> -Architecture x86,x64`, `np3symcheck.ps1` and `mpcompile.ps1`.
 3. **Full sweep** after those pass: `pwsh -NoProfile -File test\RunTests.ps1 -Suite all -Architecture x86,x64`, then again with `-Sanitize`. Baseline at HEAD: 44 passed, 2 skipped (the two window runners), both ways. A single runner script can also be run directly, e.g. `pwsh -NoProfile -File test\test_harness\TestDialogs.ps1 [-Architecture x86]`.
 4. **Code size** (fatal out-of-memory style batches): compile the changed `.cpp` files from HEAD and from the working tree with the Release flags plus `/GL-`, sum the `.text*` lines of `dumpbin /summary` per object, compute the deltas in Python. Put copies under `workspace\cpp-migration\build\size\` and delete them afterwards: copied `AGENTS.md` files make the docs check fail.

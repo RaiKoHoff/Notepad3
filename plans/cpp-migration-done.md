@@ -623,6 +623,10 @@ Stage 6 batches in recorded order. Limitations still open are tracked in the [pl
   - `ListIconTask` (`src\Dlapi.cpp`) and `FileWatchRun` (`src\Notepad3.cpp`) hold `std::atomic` fields instead of `volatile LONG` driven by `Interlocked*`; flags are `bool`, the ready count `int`. Reference counting, threads and events are unchanged.
   - `TestMRUIconLifetime.cpp` sets the cancel flag directly; `TestFileWatcherSupport.h` includes `<atomic>` for the extracted struct.
   - Release Win32/x64 `ClCompile`, the Debug symbol check and `Test-CppIdioms.ps1` (166 runs) passed; `test\RunTests.ps1 -Suite all -Architecture x86,x64` passed all 44 runs plain and with `-Sanitize`.
+- **MiniPath inventory and plan (continuation item 15, read-only).**
+  - `plans\cpp-migration-minipath.md` holds the inventory of `minipath\src` (macros, C idioms, string and path code, functions duplicated from Notepad3, known defects) and a proposed plan: six decisions and phases M1 to M6. The long-path plan becomes phase M5.
+  - PathLib can be shared: its object has no undefined first-party symbol, and a copy without `Dialogs.h`, with `PathLib.h` on the Windows headers instead of `TypeDefs.h` and only `MAX_PATH_EXPLICIT` and `IS_VALID_HANDLE` supplied, compiles for x64 with `/W4 /WX`. The long-path plan's statements that PathLib reads `Settings.ResolveToUNCPaths` and that MiniPath has unbounded `lstrcpy`/`lstrcat` copies are corrected.
+  - No code changed; no build or test ran beyond the scratch compile.
 ## Completed conversion and integration stages
 
 These are the original stage instructions retained for context; inventory, characterization, and final validation still continue for remaining work in the active plan.

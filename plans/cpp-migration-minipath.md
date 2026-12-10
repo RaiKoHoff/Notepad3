@@ -1,0 +1,88 @@
+# MiniPath C++ migration
+
+Continuation item 15 ([continuation plan](cpp-migration-continuation.md#15-minipath)): a read-only inventory of MiniPath's first-party sources, and the plan built on it. Vendored code stays out, as in the [migration plan's scope](cpp-migration.md#goal-and-scope); MiniPath also compiles the shared `src\DarkMode\DarkMode.cpp` and includes `src\Config\SimpleIni.h`, which are not part of this plan. Long-path support has its own plan, [MiniPath: Long Path Support](../minipath/plans/minipath-longpath-migration.md); this plan schedules it and settles its first decision.
+
+## Inventory
+
+Taken at `662fc3e08` over the 15 files of `minipath\src` (13,212 lines) as regular-expression counts with comments and string literals stripped. Counts are approximate; recount by symbol before a batch.
+
+### Build and tooling
+
+- `minipath\minipath.vcxproj` compiles C++20 with `/W4 /WX`, `/EHs` and `STRICT_TYPED_ITEMIDS`, the same as Notepad3. It builds MiniPath's six `.cpp` files plus `src\DarkMode\DarkMode.cpp`.
+- `minipath\.clang-tidy` enforces the same idiom checks as `src\.clang-tidy`; `Build\scripts\Test-CppIdioms.ps1` runs it. There are no `NULL` and no `lstrcpy`, `lstrcat` or `wsprintf` calls; 222 `StringCch*` calls bound the copies.
+- No harness compiles or extracts MiniPath code. `test\test_harness\TestRunDialog.cpp` and `TestPathPersistence.cpp` mention `minipath.exe` only as a string Notepad3 handles. Every MiniPath batch depends on the user's linked build and GUI check.
+- DLL loading is not hardened, unlike Notepad3: there is no `SetDefaultDllDirectories` and no `/DEPENDENTLOADFLAG`, and `LoadMUILibraryW(L"lng/mplng.dll", ...)` (`minipath.cpp`) passes a relative path.
+- `minipath\res\MiniPath.exe.manifest` has `longPathAware` removed, with a comment that gives the reason.
+
+### Function-like macros (31)
+
+- `Helpers.h` (21): `UNUSED`, `COUNTOF`, `CSTRLEN`, `StrEnd`, `StatusSetSimple`, `DlgBtnChk`, `EnableCmd`, `CheckCmd`, `Has_UTF16_BOM`, `GetLngString`, `GetLngStringA`, `SendWMCommand(Ex)`, `PostWMCommand(Ex)`, `StrIsEmpty`/`StrIsNotEmpty` (a `UNICODE` and an ANSI pair), `StrEqual` and `ThemedDialogBox`.
+- `Config.cpp` (4): the INI load and save macros `GET_BOOL_VALUE_FROM_INISECTION`, `GET_INT_VALUE_FROM_INISECTION`, `SAVE_VALUE_IF_NOT_EQ_DEFAULT` and `SAVE_STRING_IF_NOT_EQ_DEFAULT`. Notepad3's counterparts are macros as well, so these stay unless the user wants a different rule for MiniPath.
+- `Dlapi.h`: `_IL_Next`; `Dialogs.h`: `SetExplorerTheme`.
+- `version.h` (4): `_T`, `DO_STRINGIFY` and `STRINGIFY` (also used by the resource script). They stay.
+- The only C-style casts left are inside macros or a macro argument (`_IL_Next`, `StatusSetSimple`, `GetLngString((UINT)pnmh->idFrom, ...)` in `minipath.cpp`). Converting the macros removes them.
+
+### Other C idioms
+
+- **Constants:** 88 object-like `#define`s. The candidates for item 3's rules are the closed sets in `Dlapi.h` (`DL_*`, `DS_*`, `DLE_*`, `DLI_*`, `DL_FILTER_BUFSIZE`, defined again in `minipath.h`) and `minipath.h`'s control and timer IDs. Resource IDs, version strings, `_WIN32_WINNT` and the `WS_*` style combinations stay.
+- **Enumerations:** `UseTargetApp` and `TargetAppMode` (`minipath.h`) are unscoped.
+- **`BOOL`:** 307 uses and 426 `TRUE`/`FALSE`. 140 of them are in MiniPath's own headers (`Helpers.h` 47, `Config.h` 30, `minipath.h` 30, `Dlapi.h` 24, `Dialogs.h` 9): function signatures and `SETTINGS_T` members, not Win32 boundaries. Notepad3's own interfaces use `bool`; only 55 `BOOL`s are left in `src`.
+- **Cross-unit globals:** about 30 `extern` declarations repeated in `.cpp` files (`g_wchIniFile`, the `flag*` variables, `szTargetApplication*`, `szDDE*`, `hwndMain`) instead of one declaration in a header. A mismatch fails at link time, since C++ mangles the type into the name.
+- **Allocation:** 41 `LocalAlloc`/`GlobalAlloc` calls. Clipboard, `HDROP` and Win32 contracts (`FormatMessage`, the property-sheet dialog templates) stay. `GlobalAlloc` is used as a plain heap for `lpPathArg`, `lpFilterArg` (command line) and `DLDATA` (`Dlapi.cpp`), and `LocalAlloc` for the command-line copies `lp1`/`lp2`, the language list, the file-dialog filter spec and the `WM_COPYDATA` copy. The [size-source rule](../agent-trail/architecture/codebase-and-conventions.md#coding-conventions) decides each: a size from a constant or `MAX_PATH` takes a container, while a size from the command line or `WM_COPYDATA` stays a checked allocation.
+- **SEH:** eight `__try`/`__finally` blocks (`LoadFlags`, `LoadSettings`, `SaveSettings`, the INI dialog's save in `Dialogs.cpp`, `MRU_Load`, `MRU_Save`, the toolbar-label load and the startup INI read) release or save the INI cache. MSVC rejects `__try` in a function that has objects to unwind (C2712), so these functions cannot hold a `std::wstring` until a scope guard replaces the block. The guard runs on C++ unwinding only; a `__finally` also runs during an SEH exception.
+- **Comparisons:** 15 `lstrcmp`, 15 `lstrcmpi`, one `StrCmpNI` and the `StrEqual` macro, all linguistic. Under [item 17's rule](../agent-trail/architecture/codebase-and-conventions.md#coding-conventions) the filter, class-name, `.lnk`, locale, `"*?"` and `"(none)"` comparisons are identifiers (ordinal). The path comparisons (favorites directory, short-path match in `DirList_SelectItem`, history and MRU de-duplication) need the PathLib decision below.
+- **Already modern:** `noexcept` on the Win32 callbacks; `std::wstring` history and MRU entries (`Helpers.h`); `std::min` in three places (seven calls still use the SDK `min`/`max` macros, item 7); C++ COM with typed PIDLs. No `[[nodiscard]]` (item 8).
+
+### String and path code
+
+- 203 fixed `WCHAR` arrays, 170 of them sized with `MAX_PATH`; `std::wstring` exists only in the history and MRU entries.
+- 75 shlwapi `Path*` calls (`Config.cpp` 26, `Helpers.cpp` 17 plus 2 in `Helpers.h`, `minipath.cpp` 17, `Dialogs.cpp` 11, `Dlapi.cpp` 2), most of them `MAX_PATH`-bound.
+- Fixed-size Win32 calls: `ExpandEnvironmentStrings` 18, `Get/SetCurrentDirectory` 16, `ShellExecute` 10, `GetModuleFileName` 9, `GetFileAttributes` 7, `SearchPath` 6, `GetShortPathName` 5, `DragQueryFile` 2. Shell calls with path limits: `SHFileOperation` 4, `SHGetPathFromIDList` 3, the deprecated `SHGetSpecialFolderLocation` 3.
+- Settings dialogs read 27 `GetDlgItemText` values into fixed buffers and set 10 `EM_LIMITTEXT` limits.
+- `SETTINGS_T`, `DLITEM` and the globals hold the `MAX_PATH` storage listed in the long-path plan's "Current state".
+
+### Code shared in name with Notepad3
+
+MiniPath keeps its own copies of functions Notepad3 has in a newer form:
+
+- `Config.cpp`: 35 of 43 functions have Notepad3 namesakes (the `IniSection*`/`IniFile*` layer, the file locks, `FindIniFile`, `CreateIniFile`, `TestIniFile`). MiniPath returns `BOOL`, Notepad3 `bool`; both fill caller buffers.
+- `Dlapi.cpp`: 17 of 30 (`DirList_*`, `IL_*`). Notepad3's `DLITEM` takes caller-owned buffers; MiniPath's embeds `MAX_PATH` arrays.
+- `Helpers.cpp`: 10 (`ExtractFirstArgument`, `PrepareFilterStr`, `TrimStringW`, `StrNextTokW`, the bitmap helpers and others); `Dialogs.cpp`: 5 (Run, Open With, About).
+
+Unverified: how far each pair has diverged. A shared implementation would need a diff of each pair; the plan below does not depend on it.
+
+### PathLib sharing
+
+- `src\PathLib.cpp` reads no Notepad3 global: its x64 object has no undefined first-party symbol. The UNC setting is a `resolveUNC` parameter (`Path_StrgComparePathText`, `Path_NormalizeText`), not a read of `Settings`.
+- PathLib uses two names from `src\TypeDefs.h`, `MAX_PATH_EXPLICIT` and `IS_VALID_HANDLE`, plus `src\Win32Buffer.h`, and nothing from `src\Dialogs.h`. A copy of `PathLib.cpp` without `#include "Dialogs.h"`, with `PathLib.h` including `<windows.h>`, `<shlobj.h>` and `<pathcch.h>` instead of `TypeDefs.h` and only those two names supplied, compiles for x64 with `/std:c++20 /EHs /W4 /WX`.
+- `PathLib.h` including `TypeDefs.h` is the obstacle: `TypeDefs.h` pulls in `Scintilla.h` and Notepad3's type layer, which would mix into MiniPath's units next to MiniPath's own `Helpers.h`.
+
+### Known defects and open points
+
+- `DirList_SelectItem` ignores both `GetShortPathName` results (the migration plan's open point "MiniPath directory-list short-name conversion").
+- The quick-view launch (`minipath.cpp`, `GetShortPathName` before `szQuickviewParams`) and `Dialogs.cpp`'s `GetShortPathNameW(szParam, ...)` launch pass unquoted short names. On a volume without 8.3 names `GetShortPathName` returns the long name, so a name with blanks splits. `LaunchTarget` quotes the name instead (`75bf3aeb9`).
+- Linguistic comparison of identifiers (above).
+
+## Plan
+
+Proposed; the user approves the scope before any code changes. Each batch needs the user's linked MiniPath build (Win32 and x64) and a GUI check of the features it touches. The automated part is the Release `ClCompile`, `np3symcheck.ps1 -Project minipath\minipath.vcxproj -Name mpsym` and `Test-CppIdioms.ps1`.
+
+### Decisions
+
+1. **PathLib: share it (recommended), or keep MiniPath-local helpers.** Sharing needs two Notepad3-side edits: `PathLib.h` includes the Windows headers it needs instead of `TypeDefs.h`, and `PathLib.cpp` drops the unused `Dialogs.h` and defines or includes its two `TypeDefs.h` names. MiniPath then compiles `src\PathLib.cpp` and `src\Win32Buffer.h` like `DarkMode.cpp`. The tested long-path layer and its harness cover both programs. Local helpers would be a second implementation of the same rules.
+2. **`BOOL` to `bool` in MiniPath's own interfaces (recommended) or not.** It matches Notepad3 and is mechanical: about 140 header uses plus their definitions and callers; Win32 boundaries (window procedures, `EnumWindows` callbacks, Win32 results) keep `BOOL`.
+3. **Comparison rule (recommended: apply item 17's rule).** Identifiers become ordinal; this changes results only for ignorable code points and composed versus decomposed forms. Path comparisons use PathLib's ordinal comparison once decision 1 is taken.
+4. **The two short-name launches (recommended: fix in phase M2).** Quote the name instead of converting it to its short name, as `LaunchTarget` does. This is a behavior change: a name with blanks on a volume without 8.3 names opens instead of splitting.
+5. **DLL hardening as in Notepad3 (recommended, outside the migration):** `SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32)` first in `wWinMain`, `/DEPENDENTLOADFLAG:0x800`, and an absolute path for `mplng.dll`. This needs the user's language-switch GUI test.
+6. **Shared INI and directory-list code: not in this plan (recommended).** Merging MiniPath's `Config.cpp` and `Dlapi.cpp` with Notepad3's needs a divergence diff first; the final review can take it up.
+
+### Phases
+
+- **M1, idioms without behavior change:** the 23 convertible macros to `inline`/`constexpr` functions (item 6's rules; the INI macros and `version.h` stay); `UseTargetApp` and `TargetAppMode` to `enum class`, `Dlapi.h`'s closed sets to `constexpr` (item 3), with the duplicate `DL_FILTER_BUFSIZE` removed; the SDK `min`/`max` to `std::` (item 7); one header declaration per cross-unit global; `BOOL` to `bool` if decision 2 approves it.
+- **M2, comparisons and the launch defects:** decisions 3 and 4, and `DirList_SelectItem`'s short-name handling once its open point is characterized.
+- **M3, SEH to scope guards:** replace the eight `__try`/`__finally` blocks with a small RAII guard that resets or saves the INI cache. This is a prerequisite for `std::wstring` in those functions.
+- **M4, PathLib for MiniPath:** decision 1's two Notepad3 edits, the project entry, and `[[nodiscard]]` handling where MiniPath ignores a result (item 8's rule).
+- **M5, strings and long paths:** the long-path plan's phases 2 to 6 (globals and settings, `DLITEM`, local buffers and shlwapi calls, Shell calls, manifest), with `LocalAlloc`/`GlobalAlloc` heap uses moving under the size-source rule as their functions are converted. Re-enabling `longPathAware` is the behavior change that plan names.
+- **M6, hardening:** decision 5, independent of the others; it can run at any point.
+
+M1 and M3 do not depend on each other; M4 comes before M5. Characterization harnesses for MiniPath's pure path and INI functions follow the long-path plan's "Tests" section and go in before M5 changes them.
