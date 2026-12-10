@@ -59,4 +59,7 @@ if !FileExist(RunDir . "\lng\de-DE\np3lng.dll.mui") {
         Fail("language menu", "no Settings popup starting with IDM_SET_TABSASSPACES")
 }
 
+Np3Close()
+; SaveSettings=0 in the distrib INI: exiting leaves the INI as shipped.
+ExpectFile("exit with SaveSettings=0 leaves Notepad3_distrib.ini unchanged", distrib, A_ScriptDir . "\..\..\config\Notepad3_distrib.ini")
 Np3Finish()

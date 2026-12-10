@@ -19,6 +19,7 @@ every section below count alike.
 
 - autocomplete-order | order by upper-case bytes | the baseline lists AL_X first; one comparison rule per intent
 - autocomplete-order | no word twice | the baseline lists "alpha" twice; one comparison rule per intent
+- ci-smoke | exit with SaveSettings=0 leaves Notepad3_distrib.ini unchanged | the baseline rewrites SaveSettings and the styles on exit with saving off
 
 ## Behaviour differences, to be checked
 

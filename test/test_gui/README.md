@@ -63,7 +63,7 @@ One folder per check. The runner copies the binary and the folder's files
 | File | Role |
 |---|---|
 | `test.ahk` | The test; includes [`lib\Np3Gui.ahk`](lib/Np3Gui.ahk) and ends with `Np3Finish()`. |
-| `settings.ini` | Passed with `/f`; English UI unless the test is about languages. Fixtures that start without `/f` (child instances, INI discovery and redirects) ship `Notepad3.ini` instead; Notepad3 rewrites it on exit even with `SaveSettings=0`, so a redirect must never target a tracked file. |
+| `settings.ini` | Passed with `/f`; English UI unless the test is about languages. Fixtures that start without `/f` (child instances, INI discovery and redirects) ship `Notepad3.ini` instead; a redirect must never target a tracked file, since Notepad3 may write its INI on exit. |
 | other files | Documents to load and `expected.*` results, compared byte for byte (see [`.gitattributes`](.gitattributes)). |
 | `setup.ps1` | Optional, `-RunDir`: generates data before the test (large files, long paths, links). |
 | `teardown.ps1` | Optional, `-RunDir`: runs after the test even when it timed out. |
@@ -82,7 +82,7 @@ hand. Known product failures are in [Known failures](#known-failures).
 | `admin-tool` | `AdministrationTool.exe` in `[Settings2]`: a name on `PATH` and one in the program directory start. | A name that exists nowhere. |
 | `autocomplete-order` | Complete Word lists case variants and non-letter words in upper-case byte order, no duplicates; typing keeps the list. | The selection while typing. |
 | `bookmarks-changehistory` | Bookmark toggle, next, previous, clear; change-history next and previous. | – |
-| `ci-smoke` | CI smoke test: `Notepad3.ini` next to the exe redirects to a copy of `test\config\Notepad3_distrib.ini`, whose toolbar loads; title, About box, language menu filled once. | – |
+| `ci-smoke` | CI smoke test: `Notepad3.ini` next to the exe redirects to a copy of `test\config\Notepad3_distrib.ini`, whose toolbar loads; title, About box, language menu filled once; with `SaveSettings=0` the INI is unchanged after exit. | – |
 | `colordef-hotspot` | Ctrl+click on `#RRGGBB`/`#AARRGGBB` per `ColorDefHotspot` mode opens the color dialog with the color; OK keeps the text. | The hover tip. |
 | `column-wrap` | Column Wrap at 20 on the document and a selection. | – |
 | `comments-per-language` | Line and stream comments in C++, VB, Python, Batch, XML and HTML with PHP and JavaScript. | – |

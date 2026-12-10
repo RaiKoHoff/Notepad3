@@ -2226,8 +2226,11 @@ static bool _SaveSettings(bool bForceSaveSettings)
     // --------------------------------------------------------------------------
 
     if (!(Settings.SaveSettings || bForceSaveSettings)) {
+        // only the "Save Settings on Exit" toggle itself persists; an equal stored value ("0", "no") stays as written
         if (Settings.SaveSettings != Defaults.SaveSettings) {
-            IniSectionSetBool(IniSecSettings, L"SaveSettings", Settings.SaveSettings);
+            if (IniSectionGetBool(IniSecSettings, L"SaveSettings", Defaults.SaveSettings) != Settings.SaveSettings) {
+                IniSectionSetBool(IniSecSettings, L"SaveSettings", Settings.SaveSettings);
+            }
         } else {
             IniSectionDelete(IniSecSettings, L"SaveSettings", false);
         }
@@ -2648,10 +2651,13 @@ bool SaveAllSettings(bool bForceSaveSettings)
     if (Globals.bIniFileFromScratch) {
         Style_CanonicalSectionToIniCache();
     }
-    if (Globals.uCurrentThemeIndex == 0) {
-        Style_ToIniSection(false);
+    // like Style_SaveSettings() for theme files: styles reach the INI only when settings are saved
+    if (Settings.SaveSettings || bForceSaveSettings) {
+        if (Globals.uCurrentThemeIndex == 0) {
+            Style_ToIniSection(false);
+        }
+        Style_FileExtToIniSection(false);
     }
-    Style_FileExtToIniSection(false);
 
     ok = (ok ? CloseSettingsFile(__func__, true) : true);
 
