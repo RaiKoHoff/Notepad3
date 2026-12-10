@@ -31,6 +31,7 @@
 // ----------------------------------------------------------------------------
 
 #include "..\..\src\Config\SimpleIni.h"
+#include "..\..\src\PathLib.h"
 #include "Config.h"
 
 // ============================================================================
@@ -210,6 +211,20 @@ size_t IniSectionGetString(LPCWSTR lpSectionName, LPCWSTR lpKeyName, LPCWSTR lpD
     //assert(!bHasMultiple);
     return wcslen(lpReturnedString);
 }
+
+// Copies first, so source may point into value.
+static size_t _AssignIniValue(std::wstring& value, LPCWSTR source)
+{
+    std::wstring copy(source ? source : L"", source ? wcsnlen(source, PATHLONG_MAX_CCH - 1) : 0);
+    value.swap(copy);
+    return value.size();
+}
+
+size_t IniSectionGetString(LPCWSTR lpSectionName, LPCWSTR lpKeyName, LPCWSTR lpDefault, std::wstring& value)
+{
+    bool bHasMultiple = false;
+    return _AssignIniValue(value, s_INI.GetValue(lpSectionName, lpKeyName, lpDefault, &bHasMultiple));
+}
 // ============================================================================
 
 
@@ -352,11 +367,10 @@ bool IniClearAllSections(LPCWSTR lpPrefix, bool bRemoveEmpty)
 
 
 size_t IniFileGetString(LPCWSTR lpFilePath, LPCWSTR lpSectionName, LPCWSTR lpKeyName, LPCWSTR lpDefault,
-                                   LPWSTR lpReturnedString, size_t cchReturnedString)
+                        std::wstring& value)
 {
     if (StrIsEmpty(lpFilePath)) {
-        StringCchCopyW(lpReturnedString, cchReturnedString, lpDefault);
-        return wcslen(lpReturnedString);
+        return _AssignIniValue(value, lpDefault);
     }
 
     CSimpleIni Ini(s_bIsUTF8, s_bUseMultiKey, s_bUseMultiLine);
@@ -364,8 +378,7 @@ size_t IniFileGetString(LPCWSTR lpFilePath, LPCWSTR lpSectionName, LPCWSTR lpKey
     OVERLAPPED ovrLpd = { 0 };
     HANDLE hFile = AcquireReadFileLock(lpFilePath, ovrLpd);
     if (hFile == INVALID_HANDLE_VALUE) {
-        StringCchCopyW(lpReturnedString, cchReturnedString, lpDefault);
-        return wcslen(lpReturnedString);
+        return _AssignIniValue(value, lpDefault);
     }
 
     SI_Error const rc = Ini.LoadFile(hFile);
@@ -373,11 +386,17 @@ size_t IniFileGetString(LPCWSTR lpFilePath, LPCWSTR lpSectionName, LPCWSTR lpKey
 
     if (SI_Success(rc)) {
         bool bHasMultiple = false;
-        StringCchCopyW(lpReturnedString, cchReturnedString, Ini.GetValue(lpSectionName, lpKeyName, lpDefault, &bHasMultiple));
-        //assert(!bHasMultiple);
-    } else {
-        StringCchCopyW(lpReturnedString, cchReturnedString, lpDefault);
+        return _AssignIniValue(value, Ini.GetValue(lpSectionName, lpKeyName, lpDefault, &bHasMultiple));
     }
+    return _AssignIniValue(value, lpDefault);
+}
+
+size_t IniFileGetString(LPCWSTR lpFilePath, LPCWSTR lpSectionName, LPCWSTR lpKeyName, LPCWSTR lpDefault,
+                                   LPWSTR lpReturnedString, size_t cchReturnedString)
+{
+    std::wstring value;
+    IniFileGetString(lpFilePath, lpSectionName, lpKeyName, lpDefault, value);
+    StringCchCopyW(lpReturnedString, cchReturnedString, value.c_str());
     return wcslen(lpReturnedString);
 }
 // ============================================================================
@@ -592,16 +611,16 @@ bool IniFileIterateSection(LPCWSTR lpFilePath, LPCWSTR lpSectionName, IterSectio
 //
 void InitDefaultSettings()
 {
-    Defaults.szQuickview[0] = L'\0';
-    Defaults.szQuickviewParams[0] = L'\0';
-    Defaults.tchFavoritesDir[0] = L'\0';
-    Defaults.tchOpenWithDir[0] = L'\0';
+    Defaults.szQuickview.clear();
+    Defaults.szQuickviewParams.clear();
+    Defaults.tchFavoritesDir.clear();
+    Defaults.tchOpenWithDir.clear();
     Defaults.tchToolbarButtons[0] = L'\0';
-    Defaults.tchToolbarBitmap[0] = L'\0';
-    Defaults.tchToolbarBitmapHot[0] = L'\0';
-    Defaults.tchToolbarBitmapDisabled[0] = L'\0';
+    Defaults.tchToolbarBitmap.clear();
+    Defaults.tchToolbarBitmapHot.clear();
+    Defaults.tchToolbarBitmapDisabled.clear();
     Defaults.tchFilter[0] = L'\0';
-    Defaults.szCurDir[0] = L'\0';
+    Defaults.szCurDir.clear();
 
     // Initialize custom colors for ChooseColor()
     Defaults.crCustom[0] = RGB(0, 0, 128);
@@ -639,13 +658,12 @@ static int CreateIniFileEx(LPCWSTR lpszPath)
     int result = 0;
     if (lpszPath[0] != L'\0') {
 
-        WCHAR tchDir[MAX_PATH];
-        StringCchCopy(tchDir, COUNTOF(tchDir), lpszPath);
-        WCHAR* pwchTail = StrRChrW(tchDir, nullptr, L'\\');
+        std::wstring dir(lpszPath);
+        size_t const tail = dir.rfind(L'\\');
 
-        if (pwchTail) {
-            *pwchTail = 0;
-            SHCreateDirectoryEx(nullptr, tchDir, nullptr);
+        if (tail != std::wstring::npos) {
+            dir.resize(tail);
+            SHCreateDirectoryEx(nullptr, dir.c_str(), nullptr);
         }
 
         DWORD dwFileSize = 0UL;
@@ -688,7 +706,7 @@ static int CreateIniFileEx(LPCWSTR lpszPath)
 //
 int CreateIniFile()
 {
-    return CreateIniFileEx(g_wchIniFile);
+    return CreateIniFileEx(g_wchIniFile.c_str());
 }
 //=============================================================================
 
@@ -699,210 +717,176 @@ int CreateIniFile()
 //  FindIniFile()
 //
 //
-int CheckIniFile(LPWSTR lpszFile, LPCWSTR lpszModule)
+// The directory of path, with its trailing separator, followed by name.
+static std::wstring _ReplaceFileName(LPCWSTR path, std::wstring_view name)
 {
-    WCHAR tchFileExpanded[MAX_PATH];
-    WCHAR tchBuild[MAX_PATH];
-    ExpandEnvironmentStrings(lpszFile, tchFileExpanded, COUNTOF(tchFileExpanded));
+    std::wstring result(path, static_cast<size_t>(PathFindFileName(path) - path));
+    result.append(name);
+    return result;
+}
 
-    if (PathIsRelative(tchFileExpanded)) {
+int CheckIniFile(std::wstring& file, LPCWSTR lpszModule)
+{
+    std::wstring expanded(file);
+    (void)Path_ExpandEnvironment(expanded); // unexpanded on failure
+
+    if (PathIsRelative(expanded.c_str())) {
         // program directory
-        StringCchCopy(tchBuild, COUNTOF(tchBuild), lpszModule);
-        StringCchCopy(PathFindFileName(tchBuild), COUNTOF(tchBuild) - (PathFindFileName(tchBuild) - tchBuild), tchFileExpanded);
-        if (PathIsExistingFile(tchBuild)) {
-            StringCchCopy(lpszFile, MAX_PATH, tchBuild);
+        std::wstring build = _ReplaceFileName(lpszModule, expanded);
+        if (PathIsExistingFile(build.c_str())) {
+            file.swap(build);
             return 1;
         }
         // Application Data (%APPDATA%)
-        {
-            PWSTR pszPath = nullptr;
-            if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_RoamingAppData, 0, nullptr, &pszPath))) {
-                StringCchCopy(tchBuild, COUNTOF(tchBuild), pszPath);
-                CoTaskMemFree(pszPath);
-                if (SUCCEEDED(PathCchAppend(tchBuild, COUNTOF(tchBuild), L"Rizonesoft")) &&
-                    SUCCEEDED(PathCchAppend(tchBuild, COUNTOF(tchBuild), L"Notepad3")) &&
-                    SUCCEEDED(PathCchAppend(tchBuild, COUNTOF(tchBuild), tchFileExpanded))) {
-                    if (PathIsExistingFile(tchBuild)) {
-                        StringCchCopy(lpszFile, MAX_PATH, tchBuild);
-                        return 1;
-                    }
-                }
+        if (Path_GetKnownFolderText(FOLDERID_RoamingAppData, build) == ERROR_SUCCESS) {
+            Path_AppendText(build, L"Rizonesoft\\Notepad3");
+            Path_AppendText(build, expanded);
+            if (PathIsExistingFile(build.c_str())) {
+                file.swap(build);
+                return 1;
             }
         }
         // Home (%HOMEPATH%)
-        {
-            PWSTR pszPath = nullptr;
-            if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Profile, 0, nullptr, &pszPath))) {
-                StringCchCopy(tchBuild, COUNTOF(tchBuild), pszPath);
-                CoTaskMemFree(pszPath);
-                if (SUCCEEDED(PathCchAppend(tchBuild, COUNTOF(tchBuild), tchFileExpanded))) {
-                    if (PathIsExistingFile(tchBuild)) {
-                        StringCchCopy(lpszFile, MAX_PATH, tchBuild);
-                        return 1;
-                    }
-                }
+        if (Path_GetKnownFolderText(FOLDERID_Profile, build) == ERROR_SUCCESS) {
+            Path_AppendText(build, expanded);
+            if (PathIsExistingFile(build.c_str())) {
+                file.swap(build);
+                return 1;
             }
         }
-    } else if (PathIsExistingFile(tchFileExpanded)) {
-        StringCchCopy(lpszFile, MAX_PATH, tchFileExpanded);
+    } else if (PathIsExistingFile(expanded.c_str())) {
+        file.swap(expanded);
         return 1;
     }
 
     return 0;
 }
 
-int CheckIniFileRedirect(LPCWSTR lpszAppName, LPCWSTR lpszKeyName, LPWSTR lpszFile, LPCWSTR lpszModule)
+int CheckIniFileRedirect(LPCWSTR lpszAppName, LPCWSTR lpszKeyName, std::wstring& file, LPCWSTR lpszModule)
 {
-    WCHAR tch[MAX_PATH];
+    std::wstring redirect;
 
-    if (IniFileGetString(lpszFile, lpszAppName, lpszKeyName, L"", tch, COUNTOF(tch))) {
-        if (CheckIniFile(tch, lpszModule)) {
-            StringCchCopy(lpszFile, MAX_PATH, tch);
-            return(1);
-        } else {
-            WCHAR tchFileExpanded[MAX_PATH];
-            ExpandEnvironmentStrings(tch, tchFileExpanded, COUNTOF(tchFileExpanded));
-            if (PathIsRelative(tchFileExpanded)) {
-                StringCchCopy(lpszFile, MAX_PATH, lpszModule);
-                StringCchCopy(PathFindFileName(lpszFile), MAX_PATH - (PathFindFileName(lpszFile) - lpszFile), tchFileExpanded);
-            } else {
-                StringCchCopy(lpszFile, MAX_PATH, tchFileExpanded);
-            }
-            // Redirect target doesn't exist — try to create it
-            CreateIniFileEx(lpszFile);
-            return(1);
-        }
+    if (!IniFileGetString(file.c_str(), lpszAppName, lpszKeyName, L"", redirect)) {
+        return(0);
     }
-    return(0);
+    if (!CheckIniFile(redirect, lpszModule)) {
+        (void)Path_ExpandEnvironment(redirect); // unexpanded on failure
+        if (PathIsRelative(redirect.c_str())) {
+            redirect = _ReplaceFileName(lpszModule, redirect);
+        }
+        // Redirect target doesn't exist — try to create it
+        CreateIniFileEx(redirect.c_str());
+    }
+    file.swap(redirect);
+    return(1);
 }
 
 int FindIniFile()
 {
 
     int bFound = 0;
-    WCHAR tchTest[MAX_PATH];
-    WCHAR tchModule[MAX_PATH];
-    GetModuleFileName(nullptr, tchModule, COUNTOF(tchModule));
+    std::wstring module;
+    (void)Path_GetModuleFilePathText(module); // an empty module name finds no INI file beside the program
 
-    if (StrIsNotEmpty(g_wchIniFile)) {
-        if (StrEqualsOrdinalI(g_wchIniFile, L"*?")) {
+    if (!g_wchIniFile.empty()) {
+        if (StrEqualsOrdinalI(g_wchIniFile.c_str(), L"*?")) {
             return(0);
         } else {
-            if (!CheckIniFile(g_wchIniFile, tchModule)) {
-                ExpandEnvironmentStringsEx(g_wchIniFile, COUNTOF(g_wchIniFile));
-                if (PathIsRelative(g_wchIniFile)) {
-                    StringCchCopy(tchTest, COUNTOF(tchTest), tchModule);
-                    if (SUCCEEDED(PathCchRemoveFileSpec(tchTest, COUNTOF(tchTest))) &&
-                        SUCCEEDED(PathCchAppend(tchTest, COUNTOF(tchTest), g_wchIniFile))) {
-                        StringCchCopy(g_wchIniFile, COUNTOF(g_wchIniFile), tchTest);
-                    }
+            if (!CheckIniFile(g_wchIniFile, module.c_str())) {
+                (void)Path_ExpandEnvironment(g_wchIniFile); // unexpanded on failure
+                if (PathIsRelative(g_wchIniFile.c_str())) {
+                    std::wstring path(Path_DirectoryViewText(module.c_str()));
+                    Path_AppendText(path, g_wchIniFile);
+                    g_wchIniFile.swap(path);
                 }
             }
         }
         return(1);
     }
 
-    StringCchCopy(tchTest, COUNTOF(tchTest), PathFindFileName(tchModule));
-    if (FAILED(PathCchRenameExtension(tchTest, COUNTOF(tchTest), L".ini"))) {
-        StringCchCopy(tchTest, COUNTOF(tchTest), L"minipath.ini");
-    }
-    bFound = CheckIniFile(tchTest, tchModule);
+    std::wstring test(PathFindFileName(module.c_str()));
+    Path_RenameExtensionText(test, L".ini");
+    bFound = CheckIniFile(test, module.c_str());
 
     if (!bFound) {
-        StringCchCopy(tchTest, COUNTOF(tchTest), L"minipath.ini");
-        bFound = CheckIniFile(tchTest, tchModule);
+        test = L"minipath.ini";
+        bFound = CheckIniFile(test, module.c_str());
     }
 
     if (bFound) {
         // allow two redirections: administrator -> user -> custom
-        if (CheckIniFileRedirect(L"minipath", L"minipath.ini", tchTest, tchModule)) {
-            CheckIniFileRedirect(L"minipath", L"minipath.ini", tchTest, tchModule);
+        if (CheckIniFileRedirect(L"minipath", L"minipath.ini", test, module.c_str())) {
+            CheckIniFileRedirect(L"minipath", L"minipath.ini", test, module.c_str());
         }
-        StringCchCopy(g_wchIniFile, COUNTOF(g_wchIniFile), tchTest);
+        g_wchIniFile = test;
     } else {
-        StringCchCopy(g_wchIniFile, COUNTOF(g_wchIniFile), tchModule);
-        if (FAILED(PathCchRenameExtension(g_wchIniFile, COUNTOF(g_wchIniFile), L".ini"))) {
-            StringCchCopy(g_wchIniFile, COUNTOF(g_wchIniFile), L"");
-        }
+        g_wchIniFile = module;
+        Path_RenameExtensionText(g_wchIniFile, L".ini");
     }
 
     // --- check for Notepad3.ini to synchronize some settings ---
-    if (SUCCEEDED(PathCchRemoveFileSpec(tchModule, COUNTOF(tchModule)))) {
-        StringCchCat(tchModule, COUNTOF(tchModule), L"\\Notepad3.exe");
-    }
-    StringCchCopy(tchTest, COUNTOF(tchTest), PathFindFileName(tchModule));
-    if (FAILED(PathCchRenameExtension(tchTest, COUNTOF(tchTest), L".ini"))) {
-        StringCchCopy(tchTest, COUNTOF(tchTest), L"notepad3.ini");
-    }
-    bFound = CheckIniFile(tchTest, tchModule);
+    std::wstring np3Module(Path_DirectoryViewText(module.c_str()));
+    Path_AppendText(np3Module, L"Notepad3.exe");
+    test = PathFindFileName(np3Module.c_str());
+    Path_RenameExtensionText(test, L".ini");
+    bFound = CheckIniFile(test, np3Module.c_str());
     if (!bFound) {
-        StringCchCopy(tchTest, COUNTOF(tchTest), L"notepad3.ini");
-        bFound = CheckIniFile(tchTest, tchModule);
+        test = L"notepad3.ini";
+        bFound = CheckIniFile(test, np3Module.c_str());
     }
     if (bFound) {
         // allow two redirections: administrator -> user -> custom
-        if (CheckIniFileRedirect(L"notepad3", L"notepad3.ini", tchTest, tchModule)) {
-            CheckIniFileRedirect(L"notepad3", L"notepad3.ini", tchTest, tchModule);
+        if (CheckIniFileRedirect(L"notepad3", L"notepad3.ini", test, np3Module.c_str())) {
+            CheckIniFileRedirect(L"notepad3", L"notepad3.ini", test, np3Module.c_str());
         }
-        StringCchCopy(g_wchNP3IniFile, COUNTOF(g_wchNP3IniFile), tchTest);
+        g_wchNP3IniFile = test;
     } else {
-        StringCchCopy(g_wchNP3IniFile, COUNTOF(g_wchNP3IniFile), tchModule);
-        if (FAILED(PathCchRenameExtension(g_wchNP3IniFile, COUNTOF(g_wchNP3IniFile), L".ini"))) {
-            StringCchCopy(g_wchNP3IniFile, COUNTOF(g_wchNP3IniFile), L"");
-        }
+        g_wchNP3IniFile = np3Module;
+        Path_RenameExtensionText(g_wchNP3IniFile, L".ini");
     }
     return (bFound ? 1 : 0);
 }
 
 
+// Appends the module's INI name to the directory path; when that file does not exist but fallbackName does,
+// takes fallbackName.
+static void _AppendIniFileName(std::wstring& path, LPCWSTR moduleName, LPCWSTR fallbackName)
+{
+    Path_AppendText(path, moduleName);
+    Path_RenameExtensionText(path, L".ini");
+    if (!PathIsExistingFile(path.c_str())) {
+        std::wstring fallback = _ReplaceFileName(path.c_str(), fallbackName);
+        if (PathIsExistingFile(fallback.c_str())) {
+            path.swap(fallback);
+        }
+    }
+}
+
 int TestIniFile()
 {
 
-    if (StrEqualsOrdinalI(g_wchIniFile, L"*?")) {
-        StringCchCopy(g_wchIniFile2, COUNTOF(g_wchIniFile2), L"");
-        StringCchCopy(g_wchIniFile, COUNTOF(g_wchIniFile), L"");
+    if (StrEqualsOrdinalI(g_wchIniFile.c_str(), L"*?")) {
+        g_wchIniFile2.clear();
+        g_wchIniFile.clear();
         return(0);
     }
 
-    if (PathIsDirectory(g_wchIniFile) || *CharPrev(g_wchIniFile, StrEnd(g_wchIniFile)) == L'\\') {
-        WCHAR wchModule[MAX_PATH];
-        GetModuleFileName(nullptr, wchModule, COUNTOF(wchModule));
-        if (SUCCEEDED(PathCchAppend(g_wchIniFile, COUNTOF(g_wchIniFile), PathFindFileName(wchModule)))) {
-            PathCchRenameExtension(g_wchIniFile, COUNTOF(g_wchIniFile), L".ini");
-        }
-        if (!PathIsExistingFile(g_wchIniFile)) {
-            StringCchCopy(PathFindFileName(g_wchIniFile), COUNTOF(g_wchIniFile) - (PathFindFileName(g_wchIniFile) - g_wchIniFile), L"minipath.ini");
-            if (!PathIsExistingFile(g_wchIniFile)) {
-                StringCchCopy(PathFindFileName(g_wchIniFile), COUNTOF(g_wchIniFile) - (PathFindFileName(g_wchIniFile) - g_wchIniFile), PathFindFileName(wchModule));
-                PathCchRenameExtension(g_wchIniFile, COUNTOF(g_wchIniFile), L".ini");
-            }
-        }
+    if (PathIsDirectory(g_wchIniFile.c_str()) || g_wchIniFile.ends_with(L'\\')) {
+        std::wstring module;
+        (void)Path_GetModuleFilePathText(module); // an empty module name leaves .ini as the file name
+        _AppendIniFileName(g_wchIniFile, PathFindFileName(module.c_str()), L"minipath.ini");
     }
     // --- test for Notepad3.ini ---
-    if (PathIsDirectory(g_wchNP3IniFile) || *CharPrev(g_wchNP3IniFile, StrEnd(g_wchNP3IniFile)) == L'\\') {
-        WCHAR wchModule[MAX_PATH];
-        GetModuleFileName(nullptr, wchModule, COUNTOF(wchModule));
-        if (SUCCEEDED(PathCchRemoveFileSpec(wchModule, COUNTOF(wchModule)))) {
-            StringCchCat(wchModule, COUNTOF(wchModule), L"\\Notepad3.exe");
-        }
-        if (SUCCEEDED(PathCchAppend(g_wchNP3IniFile, COUNTOF(g_wchNP3IniFile), PathFindFileName(wchModule)))) {
-            PathCchRenameExtension(g_wchNP3IniFile, COUNTOF(g_wchNP3IniFile), L".ini");
-        }
-        if (!PathIsExistingFile(g_wchNP3IniFile)) {
-            StringCchCopy(PathFindFileName(g_wchNP3IniFile), COUNTOF(g_wchNP3IniFile) - (PathFindFileName(g_wchNP3IniFile) - g_wchNP3IniFile), L"notepad3.ini");
-            if (!PathIsExistingFile(g_wchNP3IniFile)) {
-                StringCchCopy(PathFindFileName(g_wchNP3IniFile), COUNTOF(g_wchNP3IniFile) - (PathFindFileName(g_wchNP3IniFile) - g_wchNP3IniFile), PathFindFileName(wchModule));
-                PathCchRenameExtension(g_wchNP3IniFile, COUNTOF(g_wchNP3IniFile), L".ini");
-            }
-        }
+    if (PathIsDirectory(g_wchNP3IniFile.c_str()) || g_wchNP3IniFile.ends_with(L'\\')) {
+        _AppendIniFileName(g_wchNP3IniFile, L"Notepad3.exe", L"notepad3.ini");
     }
-    if (!PathIsExistingFile(g_wchNP3IniFile) || PathIsDirectory(g_wchNP3IniFile)) {
-        StringCchCopy(g_wchNP3IniFile, COUNTOF(g_wchNP3IniFile), L"");
+    if (!PathIsExistingFile(g_wchNP3IniFile.c_str()) || PathIsDirectory(g_wchNP3IniFile.c_str())) {
+        g_wchNP3IniFile.clear();
     }
 
-    if (!PathFileExists(g_wchIniFile) || PathIsDirectory(g_wchIniFile)) {
-        StringCchCopy(g_wchIniFile2, COUNTOF(g_wchIniFile2), g_wchIniFile);
-        StringCchCopy(g_wchIniFile, COUNTOF(g_wchIniFile), L"");
+    if (!PathFileExists(g_wchIniFile.c_str()) || PathIsDirectory(g_wchIniFile.c_str())) {
+        g_wchIniFile2 = g_wchIniFile;
+        g_wchIniFile.clear();
         return(0);
     } else {
         return(1);
@@ -920,7 +904,7 @@ void LoadFlags()
     {
         IniCacheResetGuard const iniCache;
 
-        LoadIniFileCache(g_wchIniFile);
+        LoadIniFileCache(g_wchIniFile.c_str());
 
         const WCHAR* const Settings_Section2 = L"Settings2";
 
@@ -930,7 +914,7 @@ void LoadFlags()
             // try to fetch Locale Name from Notepad3.ini
             WCHAR wchUserPrefUILng[LOCALE_NAME_MAX_LENGTH];
             GetUserPreferredLanguage(wchUserPrefUILng, COUNTOF(wchUserPrefUILng));
-            IniFileGetString(g_wchNP3IniFile, Settings_Section2, PrefLngLocName, wchUserPrefUILng, g_UsedLngLocaleName, LOCALE_NAME_MAX_LENGTH);
+            IniFileGetString(g_wchNP3IniFile.c_str(), Settings_Section2, PrefLngLocName, wchUserPrefUILng, g_UsedLngLocaleName, LOCALE_NAME_MAX_LENGTH);
         }
 #else
         StringCchCopy(g_UsedLngLocaleName, COUNTOF(g_UsedLngLocaleName), MUI_BASE_LNG_ID);
@@ -980,7 +964,7 @@ void LoadSettings()
     {
         IniCacheResetGuard const iniCache;
 
-        LoadIniFileCache(g_wchIniFile);
+        LoadIniFileCache(g_wchIniFile.c_str());
 
         const WCHAR* const Settings_Section = L"Settings";
 
@@ -999,57 +983,46 @@ void LoadSettings()
         GET_INT_VALUE_FROM_INISECTION(iEscFunction, L"EscFunction", 2, 0, 2);
         GET_INT_VALUE_FROM_INISECTION(iStartupDir, L"StartupDirectory", 2, 0, 2);
 
-        Defaults.tchFavoritesDir[0] = L'\0';
-        if (!IniSectionGetString(Settings_Section, L"Favorites", Defaults.tchFavoritesDir,
-                                 Settings.tchFavoritesDir, COUNTOF(Settings.tchFavoritesDir))) {
+        Defaults.tchFavoritesDir.clear();
+        if (!IniSectionGetString(Settings_Section, L"Favorites", Defaults.tchFavoritesDir.c_str(),
+                                 Settings.tchFavoritesDir)) {
             // try to fetch Favorites dir from Notepad3.ini
-            if (StrIsNotEmpty(g_wchNP3IniFile)) {
+            if (!g_wchNP3IniFile.empty()) {
                 Settings.bNP3sFavoritesSettings = true;
-                IniFileGetString(g_wchNP3IniFile, L"Settings", L"Favorites", L"", Settings.tchFavoritesDir, COUNTOF(Settings.tchFavoritesDir));
+                IniFileGetString(g_wchNP3IniFile.c_str(), L"Settings", L"Favorites", L"", Settings.tchFavoritesDir);
             }
         }
-        if (StrIsEmpty(Settings.tchFavoritesDir)) {
-            PWSTR pszPath = nullptr;
-            if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Documents, 0, nullptr, &pszPath))) {
-                StringCchCopy(Settings.tchFavoritesDir, COUNTOF(Settings.tchFavoritesDir), pszPath);
-                CoTaskMemFree(pszPath);
-            }
+        if (Settings.tchFavoritesDir.empty()) {
+            (void)Path_GetKnownFolderText(FOLDERID_Documents, Settings.tchFavoritesDir); // stays empty on failure
         } else {
-            PathAbsoluteFromApp(Settings.tchFavoritesDir, nullptr, COUNTOF(Settings.tchFavoritesDir), true);
+            (void)Path_AbsoluteFromAppText(Settings.tchFavoritesDir, true); // kept as stored on failure
         }
 
 
-        Defaults.szQuickview[0] = L'\0';
-        if (!IniSectionGetString(Settings_Section, L"Quikview.exe", Defaults.szQuickview,
-                                 Settings.szQuickview, COUNTOF(Settings.szQuickview))) {
-            GetSystemDirectory(Settings.szQuickview, COUNTOF(Settings.szQuickview));
-            PathCchAddBackslash(Settings.szQuickview, COUNTOF(Settings.szQuickview));
-            StringCchCat(Settings.szQuickview, COUNTOF(Settings.szQuickview), L"Viewers\\Quikview.exe");
+        Defaults.szQuickview.clear();
+        if (!IniSectionGetString(Settings_Section, L"Quikview.exe", Defaults.szQuickview.c_str(),
+                                 Settings.szQuickview)) {
+            Settings.szQuickview = SystemQuickviewPath();
         } else {
-            PathAbsoluteFromApp(Settings.szQuickview, nullptr, COUNTOF(Settings.szQuickview), true);
+            (void)Path_AbsoluteFromAppText(Settings.szQuickview, true); // kept as stored on failure
         }
 
-        Settings.bHasQuickview = PathIsExistingFile(Settings.szQuickview);
+        Settings.bHasQuickview = PathIsExistingFile(Settings.szQuickview.c_str());
 
-        Defaults.szQuickviewParams[0] = L'\0';
-        IniSectionGetString(Settings_Section, L"QuikviewParams", Defaults.szQuickviewParams,
-                            Settings.szQuickviewParams, COUNTOF(Settings.szQuickviewParams));
+        Defaults.szQuickviewParams.clear();
+        IniSectionGetString(Settings_Section, L"QuikviewParams", Defaults.szQuickviewParams.c_str(),
+                            Settings.szQuickviewParams);
 
 
-        StringCchCopy(Defaults.tchOpenWithDir, COUNTOF(Defaults.tchOpenWithDir), L"%USERPROFILE%\\Desktop");
-        if (IniSectionGetString(Settings_Section, L"OpenWithDir", L"",
-                                Settings.tchOpenWithDir, COUNTOF(Settings.tchOpenWithDir)) == 0) {
+        Defaults.tchOpenWithDir = L"%USERPROFILE%\\Desktop";
+        if (IniSectionGetString(Settings_Section, L"OpenWithDir", L"", Settings.tchOpenWithDir) == 0) {
             // try to fetch Open With dir from Notepad3.ini
-            IniFileGetString(g_wchNP3IniFile, L"Settings", L"OpenWithDir", L"", Settings.tchOpenWithDir, COUNTOF(Settings.tchOpenWithDir));
+            IniFileGetString(g_wchNP3IniFile.c_str(), L"Settings", L"OpenWithDir", L"", Settings.tchOpenWithDir);
         }
-        if (StrIsEmpty(Settings.tchOpenWithDir)) {
-            PWSTR pszPath = nullptr;
-            if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Desktop, 0, nullptr, &pszPath))) {
-                StringCchCopy(Settings.tchOpenWithDir, COUNTOF(Settings.tchOpenWithDir), pszPath);
-                CoTaskMemFree(pszPath);
-            }
+        if (Settings.tchOpenWithDir.empty()) {
+            (void)Path_GetKnownFolderText(FOLDERID_Desktop, Settings.tchOpenWithDir); // stays empty on failure
         } else {
-            PathAbsoluteFromApp(Settings.tchOpenWithDir, nullptr, COUNTOF(Settings.tchOpenWithDir), true);
+            (void)Path_AbsoluteFromAppText(Settings.tchOpenWithDir, true); // kept as stored on failure
         }
 
         GET_INT_VALUE_FROM_INISECTION(dwFillMask, L"FillMask", DL_ALLOBJECTS, DL_FOLDERS, DL_ALLOBJECTS);
@@ -1094,9 +1067,9 @@ void LoadSettings()
 
         const WCHAR* const ToolbarImages_Section = L"Toolbar Images";
 
-        IniSectionGetString(ToolbarImages_Section, L"BitmapDefault", L"", Settings.tchToolbarBitmap, COUNTOF(Settings.tchToolbarBitmap));
-        IniSectionGetString(ToolbarImages_Section, L"BitmapHot", L"", Settings.tchToolbarBitmapHot, COUNTOF(Settings.tchToolbarBitmap));
-        IniSectionGetString(ToolbarImages_Section, L"BitmapDisabled", L"", Settings.tchToolbarBitmapDisabled, COUNTOF(Settings.tchToolbarBitmap));
+        IniSectionGetString(ToolbarImages_Section, L"BitmapDefault", L"", Settings.tchToolbarBitmap);
+        IniSectionGetString(ToolbarImages_Section, L"BitmapHot", L"", Settings.tchToolbarBitmapHot);
+        IniSectionGetString(ToolbarImages_Section, L"BitmapDisabled", L"", Settings.tchToolbarBitmapDisabled);
 
         if (!flagPosParam) { // ignore window position if /p was specified
 
@@ -1153,11 +1126,17 @@ void LoadSettings()
 
 // ----------------------------------------------------------------------------
 
+// The application-relative form of a setting path; a failed conversion keeps it absolute.
+static std::wstring _RelativeToApp(std::wstring const& path, bool isFile)
+{
+    std::wstring relative(path);
+    (void)Path_RelativeToAppText(relative, isFile, true, flagPortableMyDocs); // unchanged on failure
+    return relative;
+}
+
 void SaveSettings(bool bSaveSettingsNow)
 {
-    WCHAR wchTmp[MAX_PATH] = { L'\0' };
-
-    if (StrIsEmpty(g_wchIniFile)) {
+    if (g_wchIniFile.empty()) {
         return;
     }
 
@@ -1165,16 +1144,16 @@ void SaveSettings(bool bSaveSettingsNow)
 
     if (!Settings.bSaveSettings && !bSaveSettingsNow) {
         if (Settings.iStartupDir == 1) {
-            IniFileSetString(g_wchIniFile, L"Settings", L"MRUDirectory", Settings.szCurDir);
+            IniFileSetString(g_wchIniFile.c_str(), L"Settings", L"MRUDirectory", Settings.szCurDir.c_str());
         }
-        IniFileSetBool(g_wchIniFile, L"Settings", L"SaveSettings", Settings.bSaveSettings);
+        IniFileSetBool(g_wchIniFile.c_str(), L"Settings", L"SaveSettings", Settings.bSaveSettings);
         return;
     }
 
     {
-        IniCacheSaveGuard const iniCache(g_wchIniFile);
+        IniCacheSaveGuard const iniCache(g_wchIniFile.c_str());
 
-        LoadIniFileCache(g_wchIniFile);
+        LoadIniFileCache(g_wchIniFile.c_str());
 
         const WCHAR* const Settings_Section = L"Settings";
 
@@ -1195,20 +1174,22 @@ void SaveSettings(bool bSaveSettingsNow)
 
         SAVE_VALUE_IF_NOT_EQ_DEFAULT(Int, L"StartupDirectory", iStartupDir);
         if (Settings.iStartupDir == 1) {
-            IniSectionSetString(Settings_Section, L"MRUDirectory", Settings.szCurDir);
+            IniSectionSetString(Settings_Section, L"MRUDirectory", Settings.szCurDir.c_str());
         }
         if (!Settings.bNP3sFavoritesSettings) {
-            PathRelativeToApp(Settings.tchFavoritesDir, wchTmp, COUNTOF(wchTmp), false, true, flagPortableMyDocs);
-            IniSectionSetString(Settings_Section, L"Favorites", wchTmp);
+            IniSectionSetString(Settings_Section, L"Favorites", _RelativeToApp(Settings.tchFavoritesDir, false).c_str());
         }
 
-        PathRelativeToApp(Settings.szQuickview, wchTmp, COUNTOF(wchTmp), false, true, flagPortableMyDocs);
-        IniSectionSetString(Settings_Section, L"Quikview.exe", wchTmp);
-        SAVE_STRING_IF_NOT_EQ_DEFAULT(L"Quikview.exe", szQuickviewParams);
+        IniSectionSetString(Settings_Section, L"Quikview.exe", _RelativeToApp(Settings.szQuickview, true).c_str());
+        if (Settings.szQuickviewParams != Defaults.szQuickviewParams) {
+            IniSectionSetString(Settings_Section, L"QuikviewParams", Settings.szQuickviewParams.c_str());
+        } else {
+            IniSectionDelete(Settings_Section, L"QuikviewParams", false);
+        }
 
-        PathRelativeToApp(Settings.tchOpenWithDir, wchTmp, COUNTOF(wchTmp), false, true, flagPortableMyDocs);
-        if (wcscmp(wchTmp, Defaults.tchOpenWithDir) != 0) {
-            IniSectionSetString(Settings_Section, L"OpenWithDir", wchTmp);
+        std::wstring const openWithDir = _RelativeToApp(Settings.tchOpenWithDir, false);
+        if (openWithDir != Defaults.tchOpenWithDir) {
+            IniSectionSetString(Settings_Section, L"OpenWithDir", openWithDir.c_str());
         }
 
         SAVE_VALUE_IF_NOT_EQ_DEFAULT(Int, L"FillMask", dwFillMask);

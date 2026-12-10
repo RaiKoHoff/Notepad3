@@ -98,9 +98,6 @@ inline int GetLngStringA(UINT uID, LPSTR lpBuffer, int nBufferMax) { return Load
 int FormatLngStringW(LPWSTR, int, UINT, ...);
 int FormatLngStringA(LPSTR, int, UINT, ...);
 
-void PathRelativeToApp(LPWSTR,LPWSTR,int,bool,bool,bool);
-void PathAbsoluteFromApp(LPWSTR,LPWSTR,int,bool);
-
 bool PathIsLnkFile(LPCWSTR);
 bool PathGetLnkPath(LPCWSTR,LPWSTR,int);
 bool PathIsLnkToDirectory(LPCWSTR,LPWSTR,int);
@@ -108,6 +105,7 @@ bool PathCreateLnk(LPCWSTR,LPCWSTR);
 
 bool TrimStringW(LPWSTR);
 bool ExtractFirstArgument(LPCWSTR, LPWSTR, LPWSTR);
+bool ExtractFirstArgument(LPCWSTR, std::wstring&, std::wstring&);
 
 LPWSTR QuotateFilenameStr(LPWSTR);
 LPWSTR GetFilenameStr(LPWSTR);
@@ -115,11 +113,11 @@ LPWSTR GetFilenameStr(LPWSTR);
 void PrepareFilterStr(LPWSTR);
 void StrTab2Space(LPWSTR);
 void ExpandEnvironmentStringsEx(LPWSTR,DWORD);
-void PathCanonicalizeEx(LPWSTR);
 bool SearchPathEx(LPCWSTR,DWORD,LPWSTR);
 int  FormatNumberStr(LPWSTR);
 
 void GetDefaultFavoritesDir(LPWSTR,int);
+std::wstring SystemQuickviewPath();
 void GetDefaultOpenWithDir(LPWSTR,int);
 
 HDROP CreateDropHandle(LPCWSTR);

@@ -131,17 +131,13 @@ static std::string ReadText(std::wstring const& path)
 
 static std::wstring IniGet(std::wstring const& file, LPCWSTR section, LPCWSTR key)
 {
-    WCHAR value[MAX_PATH];
-    IniFileGetString(file.c_str(), section, key, L"<none>", value, COUNTOF(value));
+    std::wstring value;
+    IniFileGetString(file.c_str(), section, key, L"<none>", value);
     return value;
 }
 
 static void TestStringHelpers()
 {
-    WCHAR canonical[MAX_PATH] = L"C:\\a\\.\\b\\..\\c";
-    PathCanonicalizeEx(canonical);
-    CHECK_STR(canonical, L"C:\\a\\c");
-
     WCHAR expand[MAX_PATH] = L"%MPTEST_DIR%\\x";
     ExpandEnvironmentStringsEx(expand, COUNTOF(expand));
     CHECK_STR(expand, s_base + L"\\env\\x");
@@ -467,35 +463,35 @@ static void TestCheckIniFile()
     WriteText(s_appData + L"\\Rizonesoft\\Notepad3\\only_appdata.ini", "");
     WriteText(s_profile + L"\\only_home.ini", "");
 
-    WCHAR file[MAX_PATH] = L"minipath.ini";
+    std::wstring file = L"minipath.ini";
     CHECK(CheckIniFile(file, s_module.c_str()) == 1);
     CHECK_STR(file, s_app + L"\\minipath.ini");
-    StringCchCopyW(file, COUNTOF(file), L"only_appdata.ini");
+    file = L"only_appdata.ini";
     CHECK(CheckIniFile(file, s_module.c_str()) == 1);
     CHECK_STR(file, s_appData + L"\\Rizonesoft\\Notepad3\\only_appdata.ini");
-    StringCchCopyW(file, COUNTOF(file), L"only_home.ini");
+    file = L"only_home.ini";
     CHECK(CheckIniFile(file, s_module.c_str()) == 1);
     CHECK_STR(file, s_profile + L"\\only_home.ini");
-    StringCchCopyW(file, COUNTOF(file), L"nowhere.ini");
+    file = L"nowhere.ini";
     CHECK(CheckIniFile(file, s_module.c_str()) == 0);
     CHECK_STR(file, L"nowhere.ini");
     SetEnvironmentVariableW(L"MPTEST_APP", s_app.c_str());
-    StringCchCopyW(file, COUNTOF(file), L"%MPTEST_APP%\\minipath.ini");
+    file = L"%MPTEST_APP%\\minipath.ini";
     CHECK(CheckIniFile(file, s_module.c_str()) == 1);
     CHECK_STR(file, s_app + L"\\minipath.ini");
-    StringCchCopyW(file, COUNTOF(file), (s_app + L"\\absent.ini").c_str());
+    file = s_app + L"\\absent.ini";
     CHECK(CheckIniFile(file, s_module.c_str()) == 0);
 
     // Redirection: an existing target replaces the file; a missing one is created with a [minipath] section.
     WriteText(s_app + L"\\redirect.ini", "");
     WriteText(s_app + L"\\admin.ini", "[minipath]\r\nminipath.ini=redirect.ini\r\n");
-    StringCchCopyW(file, COUNTOF(file), (s_app + L"\\admin.ini").c_str());
+    file = s_app + L"\\admin.ini";
     CHECK(CheckIniFileRedirect(L"minipath", L"minipath.ini", file, s_module.c_str()) == 1);
     CHECK_STR(file, s_app + L"\\redirect.ini");
     CHECK(CheckIniFileRedirect(L"minipath", L"minipath.ini", file, s_module.c_str()) == 0);
     CHECK_STR(file, s_app + L"\\redirect.ini");
     WriteText(s_app + L"\\admin.ini", "[minipath]\r\nminipath.ini=created\\new.ini\r\n");
-    StringCchCopyW(file, COUNTOF(file), (s_app + L"\\admin.ini").c_str());
+    file = s_app + L"\\admin.ini";
     CHECK(CheckIniFileRedirect(L"minipath", L"minipath.ini", file, s_module.c_str()) == 1);
     CHECK_STR(file, s_app + L"\\created\\new.ini");
     CHECK(ReadText(s_app + L"\\created\\new.ini").find("[minipath]") != std::string::npos);
@@ -506,30 +502,36 @@ static void TestFindIniFile()
     SetApp(s_base + L"\\find2");
     WriteText(s_app + L"\\minipath.ini", "");
     WriteText(s_app + L"\\Notepad3.ini", "");
-    g_wchIniFile[0] = L'\0';
+    g_wchIniFile.clear();
     CHECK(FindIniFile() == 1);
     CHECK_STR(g_wchIniFile, s_app + L"\\minipath.ini");
     CHECK_STR(g_wchNP3IniFile, s_app + L"\\Notepad3.ini");
 
     SetApp(s_base + L"\\find3");
-    g_wchIniFile[0] = L'\0';
+    g_wchIniFile.clear();
     CHECK(FindIniFile() == 0);
     CHECK_STR(g_wchIniFile, s_app + L"\\minipath.ini");
     CHECK_STR(g_wchNP3IniFile, s_app + L"\\Notepad3.ini");
 
-    StringCchCopyW(g_wchIniFile, COUNTOF(g_wchIniFile), L"*?");
+    g_wchIniFile = L"*?";
     CHECK(FindIniFile() == 0);
     CHECK_STR(g_wchIniFile, L"*?");
 
-    StringCchCopyW(g_wchIniFile, COUNTOF(g_wchIniFile), L"rel\\x.ini");
+    g_wchIniFile = L"rel\\x.ini";
     CHECK(FindIniFile() == 1);
     CHECK_STR(g_wchIniFile, s_app + L"\\rel\\x.ini");
+
+    // A path given with /f is not cut at MAX_PATH.
+    std::wstring const longName(300, L'n');
+    g_wchIniFile = L"rel\\" + longName + L".ini";
+    CHECK(FindIniFile() == 1);
+    CHECK(g_wchIniFile.ends_with(s_app + L"\\rel\\" + longName + L".ini"));
 }
 
 static void TestTestIniFile()
 {
-    StringCchCopyW(g_wchIniFile, COUNTOF(g_wchIniFile), L"*?");
-    StringCchCopyW(g_wchIniFile2, COUNTOF(g_wchIniFile2), L"x");
+    g_wchIniFile = L"*?";
+    g_wchIniFile2 = L"x";
     CHECK(TestIniFile() == 0);
     CHECK_STR(g_wchIniFile, L"");
     CHECK_STR(g_wchIniFile2, L"");
@@ -539,15 +541,21 @@ static void TestTestIniFile()
     std::wstring const dir = s_base + L"\\inidir";
     MakeDir(dir);
     WriteText(dir + L"\\minipath.ini", "");
-    StringCchCopyW(g_wchIniFile, COUNTOF(g_wchIniFile), dir.c_str());
-    g_wchNP3IniFile[0] = L'\0';
+    g_wchIniFile = dir;
+    g_wchNP3IniFile.clear();
     CHECK(TestIniFile() == 1);
     CHECK_STR(g_wchIniFile, dir + L"\\minipath.ini");
     CHECK_STR(g_wchNP3IniFile, L"");
 
+    // Notepad3's directory gets Notepad3.ini.
+    WriteText(dir + L"\\Notepad3.ini", "");
+    g_wchNP3IniFile = dir + L"\\";
+    CHECK(TestIniFile() == 1);
+    CHECK_STR(g_wchNP3IniFile, dir + L"\\Notepad3.ini");
+
     std::wstring const empty = s_base + L"\\emptydir\\";
     MakeDir(empty);
-    StringCchCopyW(g_wchIniFile, COUNTOF(g_wchIniFile), empty.c_str());
+    g_wchIniFile = empty;
     CHECK(TestIniFile() == 0);
     CHECK_STR(g_wchIniFile, L"");
     CHECK_STR(g_wchIniFile2, empty + L"mp64.ini");
@@ -557,8 +565,8 @@ static void TestTestIniFile()
 
 static void LoadFrom(std::wstring const& ini, std::wstring const& np3Ini)
 {
-    StringCchCopyW(g_wchIniFile, COUNTOF(g_wchIniFile), ini.c_str());
-    StringCchCopyW(g_wchNP3IniFile, COUNTOF(g_wchNP3IniFile), np3Ini.c_str());
+    g_wchIniFile = ini;
+    g_wchNP3IniFile = np3Ini;
     Settings = SETTINGS_T{};
     Defaults = SETTINGS_T{};
     InitDefaultSettings();
@@ -582,19 +590,32 @@ static void TestSettings()
     CHECK_STR(Settings.tchToolbarBitmap, L"tb.bmp");
     CHECK(!IsIniFileCached());
 
-    // Saving makes the paths application-relative again; the Quick View parameters overwrite the Quick View path key.
+    // Saving makes the paths application-relative again (directories end in a separator) and keeps the Quick View
+    // path and parameters apart.
     SaveSettings(false);
     CHECK(IsIniFileCached());  // the save guard does not reset the cache
-    CHECK_STR(IniGet(ini, L"Settings", L"Favorites"), L".\\fav");
-    CHECK_STR(IniGet(ini, L"Settings", L"Quikview.exe"), L"-x");
+    CHECK_STR(IniGet(ini, L"Settings", L"Favorites"), L"fav\\");
+    CHECK_STR(IniGet(ini, L"Settings", L"Quikview.exe"), L"qv\\viewer.exe");
     CHECK_STR(IniGet(ini, L"Settings", L"QuikviewParams"), L"-x");
-    CHECK_STR(IniGet(ini, L"Settings", L"OpenWithDir"), L"..\\env\\ow");
+    CHECK_STR(IniGet(ini, L"Settings", L"OpenWithDir"), L"..\\env\\ow\\");
     CHECK_STR(IniGet(ini, L"Settings", L"FileFilter"), L"*.txt");
     CHECK_STR(IniGet(ini, L"Settings", L"SaveSettings"), L"<none>");
-    // ... and empty parameters delete it.
-    Settings.szQuickviewParams[0] = L'\0';
+    LoadFrom(ini, L"");
+    CHECK_STR(Settings.szQuickview, s_app + L"\\qv\\viewer.exe");
+    CHECK_STR(Settings.szQuickviewParams, L"-x");
+    // Empty parameters delete their key only.
+    Settings.szQuickviewParams.clear();
     SaveSettings(false);
-    CHECK_STR(IniGet(ini, L"Settings", L"Quikview.exe"), L"<none>");
+    CHECK_STR(IniGet(ini, L"Settings", L"Quikview.exe"), L"qv\\viewer.exe");
+    CHECK_STR(IniGet(ini, L"Settings", L"QuikviewParams"), L"<none>");
+
+    // Values over MAX_PATH load and save whole.
+    std::wstring const longDir = L"Q:\\" + std::wstring(300, L'l');
+    WriteText(ini, ("[Settings]\r\nFavorites=Q:\\" + std::string(300, 'l') + "\r\n").c_str());
+    LoadFrom(ini, L"");
+    CHECK(Settings.tchFavoritesDir.ends_with(longDir.substr(2)));
+    SaveSettings(false);
+    CHECK(IniGet(ini, L"Settings", L"Favorites").ends_with(longDir.substr(2)));
 
     // Missing values: known folders and the system viewer.
     WriteText(ini, "[Settings]\r\n");
@@ -603,6 +624,7 @@ static void TestSettings()
     WCHAR viewer[MAX_PATH];
     GetSystemDirectoryW(viewer, COUNTOF(viewer));
     CHECK_STR(Settings.szQuickview, std::wstring(viewer) + L"\\Viewers\\Quikview.exe");
+    CHECK_STR(SystemQuickviewPath(), Settings.szQuickview);
     CHECK_STR(Settings.tchOpenWithDir, s_desktop);
     CHECK_STR(Settings.tchFilter, L"*.*");
 
@@ -623,14 +645,14 @@ static void TestSettings()
     LoadFrom(ini, L"");
     Settings.bSaveSettings = false;
     Settings.iStartupDir = 1;
-    StringCchCopyW(Settings.szCurDir, COUNTOF(Settings.szCurDir), L"C:\\cur");
-    StringCchCopyW(Settings.tchFavoritesDir, COUNTOF(Settings.tchFavoritesDir), L"C:\\changed");
+    Settings.szCurDir = L"C:\\cur";
+    Settings.tchFavoritesDir = L"C:\\changed";
     SaveSettings(false);
     CHECK_STR(IniGet(ini, L"Settings", L"SaveSettings"), L"false");
     CHECK_STR(IniGet(ini, L"Settings", L"MRUDirectory"), L"C:\\cur");
     CHECK_STR(IniGet(ini, L"Settings", L"Favorites"), L".\\fav");
 
-    g_wchIniFile[0] = L'\0';
+    g_wchIniFile.clear();
     SaveSettings(true);  // no INI file: nothing to do
 }
 
@@ -645,8 +667,10 @@ int wmain()
     s_appData = s_base + L"\\appdata";
     s_profile = s_base + L"\\home";
     s_desktop = s_base + L"\\desktop";
-    s_windows = std::wstring(1, s_base[0] == L'W' ? L'V' : L'W') + L":\\Windows";
+    s_favorites = s_base + L"\\favorites";
+    s_programs = std::wstring(1, s_base[0] == L'W' ? L'V' : L'W') + L":\\Program Files";
     MakeDir(s_base);
+    SetEnvironmentVariableW(L"MPTEST_DIR", (s_base + L"\\env").c_str());
 
     if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED))) { return 2; }
     TestStringHelpers();

@@ -14,6 +14,7 @@
 *                                                                             *
 *******************************************************************************/
 
+#include <string>
 #include "resource.h"
 #include "Dlapi.h"
 
@@ -139,15 +140,15 @@ struct SETTINGS_T {
     int       nSortFlags;
     bool      fSortRev;
 
-    WCHAR     szCurDir[MAX_PATH + 40];
-    WCHAR     szQuickview[MAX_PATH];
-    WCHAR     szQuickviewParams[MAX_PATH];
-    WCHAR     tchFavoritesDir[MAX_PATH];
-    WCHAR     tchOpenWithDir[MAX_PATH];
+    std::wstring szCurDir;
+    std::wstring szQuickview;
+    std::wstring szQuickviewParams;
+    std::wstring tchFavoritesDir;
+    std::wstring tchOpenWithDir;
     WCHAR     tchToolbarButtons[512];
-    WCHAR     tchToolbarBitmap[MAX_PATH];
-    WCHAR     tchToolbarBitmapHot[MAX_PATH];
-    WCHAR     tchToolbarBitmapDisabled[MAX_PATH];
+    std::wstring tchToolbarBitmap;
+    std::wstring tchToolbarBitmapHot;
+    std::wstring tchToolbarBitmapDisabled;
     WCHAR     tchFilter[DL_FILTER_BUFSIZE];
 
 };
@@ -171,9 +172,9 @@ extern SETTINGS2_T Settings2;
 extern HWND   hwndMain;
 extern HWND   hwndDirList;
 extern HICON  g_hDlgIconSmall;
-extern WCHAR  g_wchIniFile[MAX_PATH];
-extern WCHAR  g_wchIniFile2[MAX_PATH];
-extern WCHAR  g_wchNP3IniFile[MAX_PATH];
+extern std::wstring g_wchIniFile;
+extern std::wstring g_wchIniFile2;
+extern std::wstring g_wchNP3IniFile;
 extern WCHAR  g_UsedLngLocaleName[LOCALE_NAME_MAX_LENGTH];
 extern LPWSTR lpFilterArg;
 
@@ -187,9 +188,9 @@ extern int flagPosParam;
 
 extern UseTargetApp  eUseTargetApplication;
 extern TargetAppMode eTargetApplicationMode;
-extern WCHAR szTargetApplication[MAX_PATH];
-extern WCHAR szTargetApplicationParams[MAX_PATH];
-extern WCHAR szTargetApplicationWndClass[MAX_PATH];
+extern std::wstring szTargetApplication;
+extern std::wstring szTargetApplicationParams;
+extern std::wstring szTargetApplicationWndClass;
 extern WCHAR szDDEMsg[256];
 extern WCHAR szDDEApp[256];
 extern WCHAR szDDETopic[256];

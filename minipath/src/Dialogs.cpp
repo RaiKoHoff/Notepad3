@@ -326,7 +326,7 @@ INT_PTR CALLBACK RunDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) noe
                     sei.lpVerb = nullptr;
                     sei.lpFile = arg1;
                     sei.lpParameters = arg2;
-                    sei.lpDirectory = Settings.szCurDir;
+                    sei.lpDirectory = Settings.szCurDir.c_str();
                     sei.nShow = SW_SHOWNORMAL;
 
                     if (ShellExecuteEx(&sei)) {
@@ -672,7 +672,7 @@ INT_PTR CALLBACK GeneralPageProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam
             SendMessage(hwnd, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(g_hDlgIconSmall));
         }
 
-        if (StrIsNotEmpty(g_wchIniFile)) {
+        if (!g_wchIniFile.empty()) {
             if (Settings.bSaveSettings) {
                 CheckDlgButton(hwnd,IDC_SAVESETTINGS,BST_CHECKED);
             }
@@ -704,7 +704,7 @@ INT_PTR CALLBACK GeneralPageProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam
             CheckDlgButton(hwnd,IDC_MINIMIZETOTRAY,BST_CHECKED);
         }
 
-        if (IniFileGetInt(g_wchIniFile, L"Settings2", L"ReuseWindow", 1)) {
+        if (IniFileGetInt(g_wchIniFile.c_str(), L"Settings2", L"ReuseWindow", 1)) {
             CheckDlgButton(hwnd, IDC_REUSEWINDOW, BST_CHECKED);
         }
         return TRUE;
@@ -761,7 +761,7 @@ INT_PTR CALLBACK GeneralPageProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam
             }
 
             int const rw = IsDlgButtonChecked(hwnd, IDC_REUSEWINDOW) ? 1 : 0;
-            IniFileSetInt(g_wchIniFile, L"Settings2", L"ReuseWindow", rw);
+            IniFileSetInt(g_wchIniFile.c_str(), L"Settings2", L"ReuseWindow", rw);
 
             SetWindowLongPtr(hwnd,DWLP_MSGRESULT,PSNRET_NOERROR);
 
@@ -1121,18 +1121,18 @@ INT_PTR CALLBACK ProgPageProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) n
         MakeBitmapButton(hwnd,IDC_BROWSE_Q,g_hInstance,IDB_OPEN);
         MakeBitmapButton(hwnd,IDC_BROWSE_F,g_hInstance,IDB_OPEN);
 
-        StringCchCopy(tch, COUNTOF(tch), Settings.szQuickview);
+        StringCchCopy(tch, COUNTOF(tch), Settings.szQuickview.c_str());
         PathQuoteSpaces(tch);
-        if (StrIsNotEmpty(Settings.szQuickviewParams)) {
+        if (!Settings.szQuickviewParams.empty()) {
             StrCatBuff(tch,L" ",COUNTOF(tch));
-            StrCatBuff(tch, Settings.szQuickviewParams,COUNTOF(tch));
+            StrCatBuff(tch, Settings.szQuickviewParams.c_str(),COUNTOF(tch));
         }
         SendDlgItemMessage(hwnd,IDC_QUICKVIEW,EM_LIMITTEXT,MAX_PATH - 2,0);
         SetDlgItemText(hwnd,IDC_QUICKVIEW,tch);
         SHAutoComplete(GetDlgItem(hwnd,IDC_QUICKVIEW),SHACF_FILESYSTEM);
 
         SendDlgItemMessage(hwnd,IDC_FAVORITES,EM_LIMITTEXT,MAX_PATH - 2,0);
-        SetDlgItemText(hwnd,IDC_FAVORITES, Settings.tchFavoritesDir);
+        SetDlgItemText(hwnd,IDC_FAVORITES, Settings.tchFavoritesDir.c_str());
         SHAutoComplete(GetDlgItem(hwnd,IDC_FAVORITES),SHACF_FILESYSTEM);
     }
     return TRUE;
@@ -1251,23 +1251,23 @@ INT_PTR CALLBACK ProgPageProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) n
 
             if (!GetDlgItemText(hwnd,IDC_QUICKVIEW,tch,MAX_PATH)) {
 
-                GetSystemDirectory(Settings.szQuickview,MAX_PATH);
-                PathCchAddBackslash(Settings.szQuickview, COUNTOF(Settings.szQuickview));
-                StringCchCat(Settings.szQuickview, COUNTOF(Settings.szQuickview), L"Viewers\\Quikview.exe");
-                PathQuoteSpaces(Settings.szQuickview);
-                StringCchCopy(Settings.szQuickviewParams, COUNTOF(Settings.szQuickviewParams), L"");
+                std::wstring const viewer = SystemQuickviewPath();
+                Settings.szQuickview.clear();
+                Path_AppendQuotedSpaces(Settings.szQuickview, viewer, false);
+                Settings.szQuickviewParams.clear();
             } else {
                 ExtractFirstArgument(tch, Settings.szQuickview, Settings.szQuickviewParams);
             }
 
-            StringCchCopy(tch, COUNTOF(tch), Settings.tchFavoritesDir);
-            if (!GetDlgItemText(hwnd, IDC_FAVORITES, Settings.tchFavoritesDir, MAX_PATH)) {
-                GetDefaultFavoritesDir(Settings.tchFavoritesDir, COUNTOF(Settings.tchFavoritesDir));
+            std::wstring const previousFavorites(Settings.tchFavoritesDir);
+            if (!GetDlgItemText(hwnd, IDC_FAVORITES, tch, MAX_PATH)) {
+                GetDefaultFavoritesDir(tch, COUNTOF(tch));
             } else {
-                StrTrim(Settings.tchFavoritesDir,L" \"");
+                StrTrim(tch,L" \"");
             }
+            Settings.tchFavoritesDir = tch;
 
-            if (Path_StrgComparePathText(tch, Settings.tchFavoritesDir) != 0) {
+            if (Path_StrgComparePathText(previousFavorites.c_str(), Settings.tchFavoritesDir.c_str()) != 0) {
                 Settings.bNP3sFavoritesSettings = false;
             }
 
@@ -1448,7 +1448,7 @@ INT_PTR CALLBACK GetFilterDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lPara
             s_hMenu = CreatePopupMenu();
             GetDlgItemText(hwnd, IDC_FILTER, s_szTypedFilter, COUNTOF(s_szTypedFilter));
 
-            IniFileIterateSection(g_wchIniFile, L"Filters", _AppendFilterMenu);
+            IniFileIterateSection(g_wchIniFile.c_str(), L"Filters", _AppendFilterMenu);
 
             if (s_dwCheck != 0xFFFF) { // check description for current filter
                 CheckMenuRadioItem(s_hMenu, 0, s_dwIndex, s_dwCheck, MF_BYPOSITION);
@@ -1468,7 +1468,7 @@ INT_PTR CALLBACK GetFilterDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lPara
                     WCHAR tchValue[256];
                     GetMenuString(s_hMenu,dwCmd,tchName,COUNTOF(tchName),MF_BYCOMMAND);
 
-                    if (IniFileGetString(g_wchIniFile, L"Filters", tchName, L"", tchValue, COUNTOF(tchValue))) {
+                    if (IniFileGetString(g_wchIniFile.c_str(), L"Filters", tchName, L"", tchValue, COUNTOF(tchValue))) {
                         if (tchValue[0] == L'-') { // Negative Filter
                             if (tchValue[1]) {
                                 SetDlgItemText(hwnd,IDC_FILTER,&tchValue[1]);
@@ -2040,7 +2040,7 @@ INT_PTR CALLBACK OpenWithDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam
         ListView_SetExtendedListViewStyle(GetDlgItem(hwnd,IDC_OPENWITHDIR),/*LVS_EX_FULLROWSELECT|*/LVS_EX_DOUBLEBUFFER|LVS_EX_LABELTIP);
         ListView_InsertColumn(GetDlgItem(hwnd,IDC_OPENWITHDIR),0,&lvc);
         DirList_Init(GetDlgItem(hwnd,IDC_OPENWITHDIR),nullptr);
-        DirList_Fill(GetDlgItem(hwnd,IDC_OPENWITHDIR), Settings.tchOpenWithDir,DL_ALLOBJECTS,nullptr,false, flagNoFadeHidden,DS_NAME,false);
+        DirList_Fill(GetDlgItem(hwnd,IDC_OPENWITHDIR), Settings.tchOpenWithDir.c_str(),DL_ALLOBJECTS,nullptr,false, flagNoFadeHidden,DS_NAME,false);
         DirList_StartIconThread(GetDlgItem(hwnd,IDC_OPENWITHDIR));
         ListView_SetItemState(GetDlgItem(hwnd,IDC_OPENWITHDIR),0,LVIS_FOCUSED,LVIS_FOCUSED);
 
@@ -2156,8 +2156,10 @@ INT_PTR CALLBACK OpenWithDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam
         switch(LOWORD(wParam)) {
 
         case IDC_GETOPENWITHDIR: {
-            if (GetDirectory(hwnd,IDS_OPENWITH,Settings.tchOpenWithDir, Settings.tchOpenWithDir,true)) {
-                DirList_Fill(GetDlgItem(hwnd,IDC_OPENWITHDIR), Settings.tchOpenWithDir,DL_ALLOBJECTS,nullptr,false,flagNoFadeHidden,DS_NAME,false);
+            WCHAR wchFolder[MAX_PATH];
+            if (GetDirectory(hwnd,IDS_OPENWITH,wchFolder, Settings.tchOpenWithDir.c_str(),true)) {
+                Settings.tchOpenWithDir = wchFolder;
+                DirList_Fill(GetDlgItem(hwnd,IDC_OPENWITHDIR), Settings.tchOpenWithDir.c_str(),DL_ALLOBJECTS,nullptr,false,flagNoFadeHidden,DS_NAME,false);
                 DirList_StartIconThread(GetDlgItem(hwnd,IDC_OPENWITHDIR));
                 ListView_EnsureVisible(GetDlgItem(hwnd,IDC_OPENWITHDIR),0,FALSE);
                 ListView_SetItemState(GetDlgItem(hwnd,IDC_OPENWITHDIR),0,LVIS_FOCUSED,LVIS_FOCUSED);
@@ -2254,7 +2256,7 @@ bool OpenWithDlg(HWND hwnd,LPDLITEM lpdliParam)
             sei.lpVerb = nullptr;
             sei.lpFile = dliOpenWith.szFileName;
             sei.lpParameters = szParam;
-            sei.lpDirectory = Settings.szCurDir;
+            sei.lpDirectory = Settings.szCurDir.c_str();
             sei.nShow = SW_SHOWNORMAL;
 
             // resolve links; a volume without 8.3 names keeps the blanks, so quote instead of shortening
@@ -2478,7 +2480,9 @@ INT_PTR CALLBACK FindWinDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
                 WCHAR tch[MAX_PATH] = L"";
                 if (LOWORD(wParam) == IDOK) {
                     if (GetDlgItemText(hwnd,IDC_WINMODULE,tch,COUNTOF(tch))) {
-                        PathRelativeToApp(tch,tch,COUNTOF(tch),true,true,flagPortableMyDocs);
+                        std::wstring module(tch);
+                        (void)Path_RelativeToAppText(module, true, true, flagPortableMyDocs); // unchanged on failure
+                        StringCchCopy(tch, COUNTOF(tch), module.c_str());
                         PathQuoteSpaces(tch);
                         SetDlgItemText(GetParent(hwnd),IDC_TARGETPATH,tch);
                     }
@@ -2577,11 +2581,11 @@ INT_PTR CALLBACK FindTargetDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lPar
             CheckRadioButton(hwnd,IDC_LAUNCH,IDC_TARGET,IDC_LAUNCH);
         }
 
-        StringCchCopy(wch, COUNTOF(wch), szTargetApplication);
+        StringCchCopy(wch, COUNTOF(wch), szTargetApplication.c_str());
         PathQuoteSpaces(wch);
-        if (StrIsNotEmpty(szTargetApplicationParams)) {
+        if (!szTargetApplicationParams.empty()) {
             StrCatBuff(wch,L" ",COUNTOF(wch));
-            StrCatBuff(wch, szTargetApplicationParams,COUNTOF(wch));
+            StrCatBuff(wch, szTargetApplicationParams.c_str(),COUNTOF(wch));
         }
         SetDlgItemText(hwnd,IDC_TARGETPATH,wch);
 
@@ -2590,7 +2594,7 @@ INT_PTR CALLBACK FindTargetDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lPar
             CheckRadioButton(hwnd,IDC_ALWAYSRUN,IDC_USEDDE,IDC_ALWAYSRUN + i);
         }
 
-        StringCchCopy(szTargetWndClass, COUNTOF(szTargetWndClass), szTargetApplicationWndClass);
+        StringCchCopy(szTargetWndClass, COUNTOF(szTargetWndClass), szTargetApplicationWndClass.c_str());
 
         SetDlgItemText(hwnd,IDC_DDEMSG, szDDEMsg);
         SetDlgItemText(hwnd,IDC_DDEAPP, szDDEApp);
@@ -2614,14 +2618,14 @@ INT_PTR CALLBACK FindTargetDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lPar
 
         case IDC_BROWSE: {
             WCHAR tchBuf[MAX_PATH];
-            WCHAR szFile[MAX_PATH];
-            WCHAR szParams[MAX_PATH];
+            std::wstring file;
+            std::wstring params;
             WCHAR szTitle[32];
             WCHAR szFilter[256];
 
             GetDlgItemText(hwnd,IDC_TARGETPATH,tchBuf,COUNTOF(tchBuf));
-            ExtractFirstArgument(tchBuf,szFile,szParams);
-            PathAbsoluteFromApp(szFile,szFile,COUNTOF(szFile),true);
+            ExtractFirstArgument(tchBuf,file,params);
+            (void)Path_AbsoluteFromAppText(file, true); // unchanged on failure
 
             GetLngString(IDS_SEARCHEXE,szTitle,COUNTOF(szTitle));
             GetLngString(IDS_FILTER_EXE,szFilter,COUNTOF(szFilter));
@@ -2657,8 +2661,8 @@ INT_PTR CALLBACK FindTargetDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lPar
                     pfd->SetFileTypes(static_cast<UINT>(filterCount), filterSpec);
                 }
 
-                if (szFile[0]) {
-                    pfd->SetFileName(szFile);
+                if (!file.empty()) {
+                    pfd->SetFileName(file.c_str());
                 }
 
                 hr = pfd->Show(hwnd);
@@ -2669,13 +2673,14 @@ INT_PTR CALLBACK FindTargetDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lPar
                         LPWSTR pszPath = nullptr;
                         hr = psiResult->GetDisplayName(SIGDN_FILESYSPATH, &pszPath);
                         if (SUCCEEDED(hr) && pszPath) {
-                            StrCpyN(tchBuf, pszPath, COUNTOF(tchBuf));
+                            std::wstring target(pszPath);
                             CoTaskMemFree(pszPath);
-                            PathRelativeToApp(tchBuf,tchBuf,COUNTOF(tchBuf),true,true,flagPortableMyDocs);
+                            (void)Path_RelativeToAppText(target, true, true, flagPortableMyDocs); // unchanged on failure
+                            StringCchCopy(tchBuf, COUNTOF(tchBuf), target.c_str());
                             PathQuoteSpaces(tchBuf);
-                            if (StrIsNotEmpty(szParams)) {
+                            if (!params.empty()) {
                                 StrCatBuff(tchBuf,L" ",COUNTOF(tchBuf));
-                                StrCatBuff(tchBuf,szParams,COUNTOF(tchBuf));
+                                StrCatBuff(tchBuf,params.c_str(),COUNTOF(tchBuf));
                             }
                             SetDlgItemText(hwnd,IDC_TARGETPATH,tchBuf);
                         }
@@ -2778,9 +2783,9 @@ INT_PTR CALLBACK FindTargetDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lPar
             else {
 
                 {
-                    IniCacheSaveGuard const iniCache(g_wchIniFile);
+                    IniCacheSaveGuard const iniCache(g_wchIniFile.c_str());
 
-                    LoadIniFileCache(g_wchIniFile);
+                    LoadIniFileCache(g_wchIniFile.c_str());
 
                     const WCHAR* const TargetApp_Section = L"Target Application";
 
@@ -2792,11 +2797,11 @@ INT_PTR CALLBACK FindTargetDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lPar
                         GetDlgItemText(hwnd, IDC_TARGETPATH, tch, COUNTOF(tch));
                         ExtractFirstArgument(tch, szTargetApplication, szTargetApplicationParams);
                     } else {
-                        StringCchCopy(szTargetApplication, COUNTOF(szTargetApplication), L"");
-                        StringCchCopy(szTargetApplicationParams, COUNTOF(szTargetApplicationParams), L"");
+                        szTargetApplication.clear();
+                        szTargetApplicationParams.clear();
                     }
-                    IniSectionSetString(TargetApp_Section, L"TargetApplicationPath", szTargetApplication);
-                    IniSectionSetString(TargetApp_Section, L"TargetApplicationParams", szTargetApplicationParams);
+                    IniSectionSetString(TargetApp_Section, L"TargetApplicationPath", szTargetApplication.c_str());
+                    IniSectionSetString(TargetApp_Section, L"TargetApplicationParams", szTargetApplicationParams.c_str());
 
                     if (eUseTargetApplication == UseTargetApp::UTA_UNDEFINED) {
                         eTargetApplicationMode = TargetAppMode::TAM_ALWAYS_RUN;
@@ -2815,11 +2820,11 @@ INT_PTR CALLBACK FindTargetDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lPar
                     }
 
                     if (BST_CHECKED == IsDlgButtonChecked(hwnd, IDC_SENDDROPMSG) && !i) {
-                        StringCchCopy(szTargetApplicationWndClass, COUNTOF(szTargetApplicationWndClass), szTargetWndClass);
-                        IniSectionSetString(TargetApp_Section, L"TargetApplicationWndClass", szTargetApplicationWndClass);
+                        szTargetApplicationWndClass = szTargetWndClass;
+                        IniSectionSetString(TargetApp_Section, L"TargetApplicationWndClass", szTargetApplicationWndClass.c_str());
                     } else {
-                        StringCchCopy(szTargetApplicationWndClass, COUNTOF(szTargetApplicationWndClass), L"");
-                        IniSectionSetString(TargetApp_Section, L"TargetApplicationWndClass", szTargetApplicationWndClass);
+                        szTargetApplicationWndClass.clear();
+                        IniSectionSetString(TargetApp_Section, L"TargetApplicationWndClass", szTargetApplicationWndClass.c_str());
                     }
 
                     i = (BST_CHECKED == IsDlgButtonChecked(hwnd, IDC_USEDDE));

@@ -580,113 +580,6 @@ LRESULT SendWMSize(HWND hwnd)
 }
 
 
-//=============================================================================
-//
-//  PathRelativeToApp()
-//
-void PathRelativeToApp(
-    LPWSTR lpszSrc,LPWSTR lpszDest,int cchDest,bool bSrcIsFile,
-    bool bUnexpandEnv,bool bUnexpandMyDocs)
-{
-
-    WCHAR wchAppPath[MAX_PATH];
-    WCHAR wchWinDir[MAX_PATH];
-    WCHAR wchUserFiles[MAX_PATH];
-    WCHAR wchPath[MAX_PATH];
-    WCHAR wchResult[MAX_PATH];
-    DWORD const dwAttrTo = (bSrcIsFile) ? 0 : FILE_ATTRIBUTE_DIRECTORY;
-
-    GetModuleFileName(nullptr,wchAppPath,COUNTOF(wchAppPath));
-    PathRemoveFileSpec(wchAppPath);
-    (void)GetWindowsDirectory(wchWinDir,COUNTOF(wchWinDir));
-    {
-        PWSTR pszPath = nullptr;
-        if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Documents, 0, nullptr, &pszPath))) {
-            StringCchCopy(wchUserFiles, COUNTOF(wchUserFiles), pszPath);
-            CoTaskMemFree(pszPath);
-        }
-    }
-
-    if (bUnexpandMyDocs &&
-            !PathIsRelative(lpszSrc) &&
-            !PathIsPrefix(wchUserFiles,wchAppPath) &&
-            PathIsPrefix(wchUserFiles,lpszSrc) &&
-            PathRelativePathTo(wchPath,wchUserFiles,FILE_ATTRIBUTE_DIRECTORY,lpszSrc,dwAttrTo)) {
-        StringCchCopy(wchUserFiles, COUNTOF(wchUserFiles), L"%CSIDL:MYDOCUMENTS%");
-        PathCchAppend(wchUserFiles, COUNTOF(wchUserFiles), wchPath);
-        StringCchCopy(wchPath, COUNTOF(wchPath), wchUserFiles);
-    } else if (PathIsRelative(lpszSrc) || PathCommonPrefix(wchAppPath,wchWinDir,nullptr)) {
-        (void)StringCchCopy(wchPath, COUNTOF(wchPath), lpszSrc);
-    } else {
-        if (!PathRelativePathTo(wchPath,wchAppPath,FILE_ATTRIBUTE_DIRECTORY,lpszSrc,dwAttrTo)) {
-            (void)StringCchCopy(wchPath, COUNTOF(wchPath), lpszSrc);
-        }
-    }
-
-    if (bUnexpandEnv) {
-        if (!PathUnExpandEnvStrings(wchPath,wchResult,COUNTOF(wchResult))) {
-            (void)StringCchCopy(wchResult, COUNTOF(wchResult), wchPath);
-        }
-    } else {
-        (void)StringCchCopy(wchResult, COUNTOF(wchResult), wchPath);
-    }
-
-    if (lpszDest == nullptr || lpszSrc == lpszDest) {
-        (void)StringCchCopy(lpszSrc, (cchDest == 0) ? MAX_PATH : cchDest, wchResult);
-    } else {
-        (void)StringCchCopy(lpszDest, (cchDest == 0) ? MAX_PATH : cchDest, wchResult);
-    }
-}
-
-
-//=============================================================================
-//
-//  PathAbsoluteFromApp()
-//
-void PathAbsoluteFromApp(LPWSTR lpszSrc,LPWSTR lpszDest,int cchDest,bool bExpandEnv)
-{
-
-    WCHAR wchPath[MAX_PATH];
-    WCHAR wchResult[MAX_PATH];
-
-    if (StrStartsWithOrdinalI(lpszSrc,L"%CSIDL:MYDOCUMENTS%")) {
-        {
-            PWSTR pszPath = nullptr;
-            if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Documents, 0, nullptr, &pszPath))) {
-                StringCchCopy(wchPath, COUNTOF(wchPath), pszPath);
-                CoTaskMemFree(pszPath);
-            }
-        }
-        PathCchAppend(wchPath, COUNTOF(wchPath), lpszSrc+ CSTRLEN("%CSIDL:MYDOCUMENTS%"));
-    } else {
-        (void)StringCchCopy(wchPath, COUNTOF(wchPath), lpszSrc);
-    }
-
-    if (bExpandEnv) {
-        ExpandEnvironmentStringsEx(wchPath,COUNTOF(wchPath));
-    }
-
-    if (PathIsRelative(wchPath)) {
-        GetModuleFileName(nullptr,wchResult,COUNTOF(wchResult));
-        PathCchRemoveFileSpec(wchResult, COUNTOF(wchResult));
-        PathCchAppend(wchResult, COUNTOF(wchResult), wchPath);
-    } else {
-        (void)StringCchCopy(wchResult, COUNTOF(wchResult), wchPath);
-    }
-
-    PathCanonicalizeEx(wchResult);
-    if (PathGetDriveNumber(wchResult) != -1) {
-        CharUpperBuff(wchResult,1);
-    }
-
-    if (lpszDest == nullptr || lpszSrc == lpszDest) {
-        (void)StringCchCopy(lpszSrc, (cchDest == 0) ? MAX_PATH : cchDest, wchResult);
-    } else {
-        (void)StringCchCopy(lpszDest, (cchDest == 0) ? MAX_PATH : cchDest, wchResult);
-    }
-}
-
-
 ///////////////////////////////////////////////////////////////////////////////
 //
 //
@@ -918,48 +811,50 @@ bool TrimStringW(LPWSTR lpString)
 //
 //  ExtractFirstArgument()
 //
+static void _TrimSpaces(std::wstring& text)
+{
+    size_t const last = text.find_last_not_of(L' ');
+    text.erase(last == std::wstring::npos ? 0 : last + 1);
+    text.erase(0, text.find_first_not_of(L' '));
+}
+
+bool ExtractFirstArgument(LPCWSTR lpArgs, std::wstring& arg1, std::wstring& arg2)
+{
+    std::wstring first(lpArgs);
+    std::wstring rest;
+    bool const found = !first.empty();
+
+    _TrimSpaces(first);
+    bool const bQuoted = first.starts_with(L'\"');
+    if (bQuoted) {
+        first.erase(0, 1);
+        _TrimSpaces(first);
+    }
+
+    size_t const end = first.find(bQuoted ? L'\"' : L' ');
+    if (end != std::wstring::npos) {
+        rest.assign(first, end + 1);
+        first.resize(end);
+    }
+    _TrimSpaces(first);
+    _TrimSpaces(rest);
+
+    arg1.swap(first);
+    arg2.swap(rest);
+    return found;
+}
+
+// Copies at most MAX_PATH - 1 characters into each argument; lpArg2 may be null and may equal lpArgs.
 bool ExtractFirstArgument(LPCWSTR lpArgs,LPWSTR lpArg1,LPWSTR lpArg2)
 {
-
-    LPWSTR psz;
-    bool bQuoted = false;
-
-    StringCchCopy(lpArg1, MAX_PATH, lpArgs);
+    std::wstring arg1;
+    std::wstring arg2;
+    bool const found = ExtractFirstArgument(lpArgs, arg1, arg2);
+    StringCchCopy(lpArg1, MAX_PATH, arg1.c_str());
     if (lpArg2) {
-        *lpArg2 = L'\0';
+        StringCchCopy(lpArg2, MAX_PATH, arg2.c_str());
     }
-
-    if (!TrimStringW(lpArg1)) {
-        return false;
-    }
-
-    if (*lpArg1 == L'\"') {
-        *lpArg1 = L' ';
-        TrimStringW(lpArg1);
-        bQuoted = true;
-    }
-
-    if (bQuoted) {
-        psz = StrChr(lpArg1,L'\"');
-    } else {
-        psz = StrChr(lpArg1,L' ');
-    };
-
-    if (psz) {
-        *psz = L'\0';
-        if (lpArg2) {
-            StringCchCopy(lpArg2, MAX_PATH, psz + 1);
-        }
-    }
-
-    TrimStringW(lpArg1);
-
-    if (lpArg2) {
-        TrimStringW(lpArg2);
-    }
-
-    return true;
-
+    return found;
 }
 
 
@@ -1041,21 +936,6 @@ void ExpandEnvironmentStringsEx(LPWSTR lpSrc,DWORD dwSrc)
 
 //=============================================================================
 //
-//  PathCanonicalizeEx()
-//
-//
-void PathCanonicalizeEx(LPWSTR lpSrc)
-{
-    WCHAR szDst[MAX_PATH];
-
-    if (SUCCEEDED(PathCchCanonicalize(szDst, COUNTOF(szDst), lpSrc))) {
-        StringCchCopy(lpSrc, MAX_PATH, szDst);
-    }
-}
-
-
-//=============================================================================
-//
 //  SearchPathEx()
 //
 //  This Expansion also searches the L"Favorites" folder
@@ -1066,19 +946,19 @@ bool SearchPathEx(LPCWSTR lpFileName, DWORD nBufferLength, LPWSTR lpBuffer)
     DWORD dwRetVal = 0;
 
     if ((wcscmp(lpFileName, L"..") == 0) || (wcscmp(lpFileName, L".") == 0)) {
-        if ((wcscmp(lpFileName, L"..") == 0) && PathIsRoot(Settings.szCurDir)) {
+        if ((wcscmp(lpFileName, L"..") == 0) && PathIsRoot(Settings.szCurDir.c_str())) {
             (void)StringCchCopy(lpBuffer, nBufferLength, L"*.*");
             dwRetVal = 1;
         }
     }
 
     if (!dwRetVal) {
-        dwRetVal = SearchPath(Settings.szCurDir, lpFileName, nullptr, nBufferLength, lpBuffer, nullptr);
+        dwRetVal = SearchPath(Settings.szCurDir.c_str(), lpFileName, nullptr, nBufferLength, lpBuffer, nullptr);
     }
 
     // Search Favorites if no result
     if (!dwRetVal) {
-        dwRetVal = SearchPath(Settings.tchFavoritesDir, lpFileName, nullptr, nBufferLength, lpBuffer, nullptr);
+        dwRetVal = SearchPath(Settings.tchFavoritesDir.c_str(), lpFileName, nullptr, nBufferLength, lpBuffer, nullptr);
     }
 
     return dwRetVal != 0;
@@ -1130,6 +1010,20 @@ void GetDefaultFavoritesDir(LPWSTR lpFavDir,int cchFavDir)
     } else {
         (void)GetWindowsDirectory(lpFavDir,cchFavDir);
     }
+}
+
+
+//=============================================================================
+//
+//  SystemQuickviewPath()
+//
+std::wstring SystemQuickviewPath()
+{
+    WCHAR wchSystem[MAX_PATH] = { L'\0' };
+    GetSystemDirectory(wchSystem, COUNTOF(wchSystem));
+    std::wstring path(wchSystem);
+    Path_AppendText(path, L"Viewers\\Quikview.exe");
+    return path;
 }
 
 
@@ -1532,7 +1426,7 @@ bool MRU_Load(LPMRULIST pmru)
     MRU_Empty(pmru);
     {
         IniCacheResetGuard const iniCache;
-        LoadIniFileCache(g_wchIniFile);
+        LoadIniFileCache(g_wchIniFile.c_str());
 
         const WCHAR* const RegKey_Section = pmru->szRegKey;
 
@@ -1557,8 +1451,8 @@ bool MRU_Save(LPMRULIST pmru)
 {
 
     {
-        IniCacheSaveGuard const iniCache(g_wchIniFile);
-        LoadIniFileCache(g_wchIniFile);
+        IniCacheSaveGuard const iniCache(g_wchIniFile.c_str());
+        LoadIniFileCache(g_wchIniFile.c_str());
 
         WCHAR tchName[32];
         WCHAR tchItem[1024] = { L'\0' };

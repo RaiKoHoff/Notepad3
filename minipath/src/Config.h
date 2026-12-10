@@ -26,8 +26,8 @@ void InitDefaultSettings();
 void LoadSettings();
 void SaveSettings(bool);
 void LoadFlags();
-int  CheckIniFile(LPWSTR, LPCWSTR);
-int  CheckIniFileRedirect(LPCWSTR, LPCWSTR, LPWSTR, LPCWSTR);
+int  CheckIniFile(std::wstring&, LPCWSTR);
+int  CheckIniFileRedirect(LPCWSTR, LPCWSTR, std::wstring&, LPCWSTR);
 int  FindIniFile();
 int  TestIniFile();
 int  CreateIniFile();
@@ -64,6 +64,8 @@ private:
 
 size_t IniSectionGetString(LPCWSTR lpSectionName, LPCWSTR lpKeyName, LPCWSTR lpDefault,
                            LPWSTR lpReturnedString, size_t cchReturnedString);
+// Reads up to PATHLONG_MAX_CCH - 1 characters; lpDefault may point into value.
+size_t IniSectionGetString(LPCWSTR lpSectionName, LPCWSTR lpKeyName, LPCWSTR lpDefault, std::wstring& value);
 int IniSectionGetInt(LPCWSTR lpSectionName, LPCWSTR lpKeyName, int iDefault);
 double IniSectionGetDouble(LPCWSTR lpSectionName, LPCWSTR lpKeyName, double dDefault);
 bool IniSectionGetBool(LPCWSTR lpSectionName, LPCWSTR lpKeyName, bool bDefault);
@@ -101,6 +103,9 @@ bool IniClearAllSections(LPCWSTR lpPrefix, bool bRemoveEmpty);
 
 size_t IniFileGetString(LPCWSTR lpFilePath, LPCWSTR lpSectionName, LPCWSTR lpKeyName, LPCWSTR lpDefault,
                         LPWSTR lpReturnedString, size_t cchReturnedString);
+// Reads up to PATHLONG_MAX_CCH - 1 characters; lpDefault may point into value.
+size_t IniFileGetString(LPCWSTR lpFilePath, LPCWSTR lpSectionName, LPCWSTR lpKeyName, LPCWSTR lpDefault,
+                        std::wstring& value);
 bool  IniFileSetString(LPCWSTR lpFilePath, LPCWSTR lpSectionName, LPCWSTR lpKeyName, LPCWSTR lpString);
 
 int  IniFileGetInt(LPCWSTR lpFilePath, LPCWSTR lpSectionName, LPCWSTR lpKeyName, int iDefault);

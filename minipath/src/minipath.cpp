@@ -38,6 +38,8 @@
 #include "..\..\src\DarkMode\DarkMode.h"
 #include "minipath.h"
 #include "resource.h"
+#include "..\..\src\PathLib.h"
+#include "..\..\src\Win32Buffer.h"
 
 #pragma comment(lib, "shlwapi.lib")
 #pragma comment(lib, "muiload.lib")
@@ -96,9 +98,9 @@ HANDLE    hChangeHandle = INVALID_HANDLE_VALUE;
 
 HISTORY   g_mHistory;
 
-WCHAR     g_wchIniFile[MAX_PATH] = L"";
-WCHAR     g_wchIniFile2[MAX_PATH] = L"";
-WCHAR     g_wchNP3IniFile[MAX_PATH] = L"";
+std::wstring g_wchIniFile;
+std::wstring g_wchIniFile2;
+std::wstring g_wchNP3IniFile;
 
 int       nIdFocus = IDC_DIRLIST;
 int       cyReBar;
@@ -115,9 +117,9 @@ UINT      msgTaskbarCreated = 0;
 UseTargetApp eUseTargetApplication = UseTargetApp::UTA_DEFINE_TARGET;
 TargetAppMode eTargetApplicationMode = TargetAppMode::TAM_ALWAYS_RUN;
 
-WCHAR szTargetApplication[MAX_PATH] = L"";
-WCHAR szTargetApplicationParams[MAX_PATH] = L"";
-WCHAR szTargetApplicationWndClass[MAX_PATH] = L"";
+std::wstring szTargetApplication;
+std::wstring szTargetApplicationParams;
+std::wstring szTargetApplicationWndClass;
 WCHAR szDDEMsg[256] = L"";
 WCHAR szDDEApp[256] = L"";
 WCHAR szDDETopic[256] = L"";
@@ -282,8 +284,8 @@ static HMODULE _LoadLanguageResources(const WCHAR* localeName)
     if (!bLngAvailable) {
         // ===  prevents "Preferred Language not available" next time  ===
         ErrorMessage(2, IDS_WARN_PREF_LNG_NOT_AVAIL, localeName);
-        if (StrIsNotEmpty(g_wchIniFile)) {
-            IniFileSetString(g_wchIniFile, L"Settings2", L"PreferredLanguageLocaleName", MUI_BASE_LNG_ID);
+        if (!g_wchIniFile.empty()) {
+            IniFileSetString(g_wchIniFile.c_str(), L"Settings2", L"PreferredLanguageLocaleName", MUI_BASE_LNG_ID);
         }
         return LangResourceInternalFallback();
     }
@@ -328,16 +330,16 @@ static HMODULE _LoadLanguageResources(const WCHAR* localeName)
     HMODULE hLangResourceContainer = g_hInstance;
     if (!bIsInternalLng) {
         // absolute: the default DLL search path holds System32 only (see wWinMain)
-        WCHAR wchLngDll[MAX_PATH] = L"lng\\mplng.dll";
-        PathAbsoluteFromApp(wchLngDll, nullptr, COUNTOF(wchLngDll), false);
-        hLangResourceContainer = LoadMUILibraryW(wchLngDll, MUI_LANGUAGE_NAME, langID);
+        std::wstring lngDll(L"lng\\mplng.dll");
+        hLangResourceContainer = (Path_AbsoluteFromAppText(lngDll, false) == ERROR_SUCCESS)
+                                 ? LoadMUILibraryW(lngDll.c_str(), MUI_LANGUAGE_NAME, langID) : nullptr;
     }
 
     if (!hLangResourceContainer) {
         // ===  prevents "Preferred Language not available" next time  ===
         ErrorMessage(2, IDS_WARN_PREF_LNG_NOT_AVAIL, localeName);
-        if (StrIsNotEmpty(g_wchIniFile)) {
-            IniFileSetString(g_wchIniFile, L"Settings2", L"PreferredLanguageLocaleName", MUI_BASE_LNG_ID);
+        if (!g_wchIniFile.empty()) {
+            IniFileSetString(g_wchIniFile.c_str(), L"Settings2", L"PreferredLanguageLocaleName", MUI_BASE_LNG_ID);
         }
         return LangResourceInternalFallback();
     }
@@ -612,20 +614,20 @@ HWND InitInstance(HINSTANCE hInstance,LPCWSTR pszCmdLine,int nCmdShow)
     // Use a startup directory
     else if (Settings.iStartupDir) {
         if (Settings.iStartupDir == 1) {
-            WCHAR tch[MAX_PATH];
-            if (IniFileGetString(g_wchIniFile, L"Settings", L"MRUDirectory", L"", tch, COUNTOF(tch))) {
-                DisplayPath(tch,IDS_ERR_STARTUPDIR);
+            std::wstring mruDirectory;
+            if (IniFileGetString(g_wchIniFile.c_str(), L"Settings", L"MRUDirectory", L"", mruDirectory)) {
+                DisplayPath(mruDirectory.c_str(),IDS_ERR_STARTUPDIR);
             } else {
                 ErrorMessage(2,IDS_ERR_STARTUPDIR);
             }
         } else {
-            DisplayPath(Settings.tchFavoritesDir,IDS_ERR_STARTUPDIR);
+            DisplayPath(Settings.tchFavoritesDir.c_str(),IDS_ERR_STARTUPDIR);
         }
     }
 
     // Favorites
     else if (flagGotoFavorites) {
-        DisplayPath(Settings.tchFavoritesDir,IDS_ERR_FAVORITES);
+        DisplayPath(Settings.tchFavoritesDir.c_str(),IDS_ERR_FAVORITES);
     }
 
     // Update Dirlist
@@ -659,7 +661,7 @@ static void __fastcall _SetTargetAppMenuEntry(HMENU hMenu)
         WCHAR wchMenuEntry[MAX_PATH] = { L'\0' };
         WCHAR wchTargetAppName[MAX_PATH] = { L'\0' };
         if (static_cast<int>(eUseTargetApplication) != 0xFB) {
-            StringCchCopy(wchTargetAppName, COUNTOF(wchTargetAppName), szTargetApplication);
+            StringCchCopy(wchTargetAppName, COUNTOF(wchTargetAppName), szTargetApplication.c_str());
             PathStripPath(wchTargetAppName);
             PathCchRemoveExtension(wchTargetAppName, COUNTOF(wchTargetAppName));
         } else if ((eUseTargetApplication != UseTargetApp::UTA_UNDEFINED) && StrIsEmpty(wchTargetAppName)) {
@@ -807,7 +809,7 @@ LRESULT CALLBACK MainWndProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) no
 
         // Init directory watching
         // iAutoRefreshRate is in 1/10 sec
-        int const iAutoRefreshRate = IniFileGetInt(g_wchIniFile, L"Settings2", L"AutoRefreshRate", 30);
+        int const iAutoRefreshRate = IniFileGetInt(g_wchIniFile.c_str(), L"Settings2", L"AutoRefreshRate", 30);
         if (iAutoRefreshRate) {
             SetTimer(hwnd,ID_TIMER,(iAutoRefreshRate * 100),nullptr);
         }
@@ -1429,8 +1431,8 @@ void CreateBars(HWND hwnd,HINSTANCE hInstance)
 
     // Add normal Toolbar Bitmap
     hbmp = nullptr;
-    if (StrIsNotEmpty(Settings.tchToolbarBitmap)) {
-        hbmp = _LoadBitmapFile(Settings.tchToolbarBitmap);
+    if (!Settings.tchToolbarBitmap.empty()) {
+        hbmp = _LoadBitmapFile(Settings.tchToolbarBitmap.c_str());
     }
     if (hbmp) {
         bExternalBitmap = true;
@@ -1446,8 +1448,8 @@ void CreateBars(HWND hwnd,HINSTANCE hInstance)
 
     // Optionally add hot Toolbar Bitmap
     hbmp = nullptr;
-    if (StrIsNotEmpty(Settings.tchToolbarBitmapHot)) {
-        hbmp = _LoadBitmapFile(Settings.tchToolbarBitmapHot);
+    if (!Settings.tchToolbarBitmapHot.empty()) {
+        hbmp = _LoadBitmapFile(Settings.tchToolbarBitmapHot.c_str());
         if (hbmp) {
             GetObject(hbmp,sizeof(BITMAP),&bmp);
             himl = ImageList_Create(bmp.bmWidth/NUMTOOLBITMAPS,bmp.bmHeight,ILC_COLOR32|ILC_MASK,0,0);
@@ -1459,8 +1461,8 @@ void CreateBars(HWND hwnd,HINSTANCE hInstance)
 
     // Optionally add disabled Toolbar Bitmap
     hbmp = nullptr;
-    if (StrIsNotEmpty(Settings.tchToolbarBitmapDisabled)) {
-        hbmp = _LoadBitmapFile(Settings.tchToolbarBitmapDisabled);
+    if (!Settings.tchToolbarBitmapDisabled.empty()) {
+        hbmp = _LoadBitmapFile(Settings.tchToolbarBitmapDisabled.c_str());
         if (hbmp) {
             GetObject(hbmp,sizeof(BITMAP),&bmp);
             himl = ImageList_Create(bmp.bmWidth/NUMTOOLBITMAPS,bmp.bmHeight,ILC_COLOR32|ILC_MASK,0,0);
@@ -1491,7 +1493,7 @@ void CreateBars(HWND hwnd,HINSTANCE hInstance)
     // Load toolbar labels
     {
         IniCacheResetGuard const iniCache;
-        LoadIniFileCache(g_wchIniFile);
+        LoadIniFileCache(g_wchIniFile.c_str());
         const WCHAR* const ToolbarLabels_Section = L"Toolbar Labels";
 
         n = 0;
@@ -1837,7 +1839,7 @@ void MsgInitMenu(HWND hwnd,WPARAM wParam,LPARAM lParam)
 
     CheckCmd(hmenu,SC_ALWAYSONTOP, Settings.bAlwaysOnTop);
 
-    i = (StrIsNotEmpty(g_wchIniFile) || StrIsNotEmpty(g_wchIniFile2));
+    i = (!g_wchIniFile.empty() || !g_wchIniFile2.empty());
     EnableCmd(hmenu,IDM_VIEW_SAVESETTINGS,i);
 
     UNREFERENCED_PARAMETER(hwnd);
@@ -1910,10 +1912,10 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
             WCHAR tch[64];
 
             if (DriveBox_GetSelDrive(hwndDriveBox,tch,COUNTOF(tch),true)
-                    && !PathIsSameRoot(Settings.szCurDir,tch)) {
+                    && !PathIsSameRoot(Settings.szCurDir.c_str(),tch)) {
                 if (!ChangeDirectory(hwnd,tch,true)) {
                     ErrorMessage(2,IDS_ERR_CD);
-                    DriveBox_SelectDrive(hwndDriveBox, Settings.szCurDir);
+                    DriveBox_SelectDrive(hwndDriveBox, Settings.szCurDir.c_str());
                 }
             }
             SetFocus(hwndDirList);
@@ -2037,7 +2039,7 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
         sei.lpVerb = nullptr;
         sei.lpFile = dli.szFileName;
         sei.lpParameters = nullptr;
-        sei.lpDirectory = Settings.szCurDir;
+        sei.lpDirectory = Settings.szCurDir.c_str();
         sei.nShow = SW_SHOWNORMAL;
 
         ShellExecuteEx(&sei);
@@ -2067,8 +2069,8 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
         }
         PathQuoteSpaces(szTmp);
 
-        if (StrIsNotEmpty(Settings.szQuickviewParams)) {
-            StrCatBuff(szParam, Settings.szQuickviewParams,COUNTOF(szParam));
+        if (!Settings.szQuickviewParams.empty()) {
+            StrCatBuff(szParam, Settings.szQuickviewParams.c_str(),COUNTOF(szParam));
             StrCatBuff(szParam,L" ",COUNTOF(szParam));
         }
         StrCatBuff(szParam,szTmp,COUNTOF(szParam));
@@ -2078,9 +2080,9 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
         sei.fMask = 0;
         sei.hwnd = hwnd;
         sei.lpVerb = nullptr;
-        sei.lpFile = Settings.szQuickview;
+        sei.lpFile = Settings.szQuickview.c_str();
         sei.lpParameters = szParam;
-        sei.lpDirectory = Settings.szCurDir;
+        sei.lpDirectory = Settings.szCurDir.c_str();
         sei.nShow = SW_SHOWNORMAL;
 
         ShellExecuteEx(&sei);
@@ -2124,7 +2126,7 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
         GetLngString(IDS_NEWFILE,szTitle,COUNTOF(szTitle));
 
         if (!_MiniPathSaveFileDlg(hwnd, szNewFile, COUNTOF(szNewFile),
-                szFilter, Settings.szCurDir, szTitle)) {
+                szFilter, Settings.szCurDir.c_str(), szTitle)) {
             break;
         }
 
@@ -2352,13 +2354,13 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
 
         GetModuleFileName(nullptr,szModuleName,COUNTOF(szModuleName));
 
-        StringCchCopy(szParameters, COUNTOF(szParameters), Settings.szCurDir);
+        StringCchCopy(szParameters, COUNTOF(szParameters), Settings.szCurDir.c_str());
         PathQuoteSpaces(szParameters);
 
         StringCchCat(szParameters, COUNTOF(szParameters), L" -f");
-        if (StrIsNotEmpty(g_wchIniFile)) {
+        if (!g_wchIniFile.empty()) {
             StringCchCat(szParameters, COUNTOF(szParameters), L" \"");
-            StringCchCat(szParameters, COUNTOF(szParameters), g_wchIniFile);
+            StringCchCat(szParameters, COUNTOF(szParameters), g_wchIniFile.c_str());
             StringCchCat(szParameters, COUNTOF(szParameters), L"\"");
         } else {
             StringCchCat(szParameters, COUNTOF(szParameters), L"0");
@@ -2478,7 +2480,7 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
 
     case IDM_VIEW_FAVORITES:
         // Goto Favorites Directory
-        DisplayPath(Settings.tchFavoritesDir,IDS_ERR_FAVORITES);
+        DisplayPath(Settings.tchFavoritesDir.c_str(),IDS_ERR_FAVORITES);
         break;
 
 
@@ -2488,7 +2490,7 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
         sei.fMask = 0;
         sei.hwnd = hwnd;
         sei.lpVerb = nullptr;
-        sei.lpFile = Settings.tchFavoritesDir;
+        sei.lpFile = Settings.tchFavoritesDir.c_str();
         sei.lpParameters = nullptr;
         sei.lpDirectory = nullptr;
         sei.nShow = SW_SHOWNORMAL;
@@ -2541,13 +2543,13 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
     case IDM_VIEW_SAVESETTINGS: {
         bool bCreateFailure = false;
 
-        if (StrIsEmpty(g_wchIniFile)) {
-            if (StrIsNotEmpty(g_wchIniFile2)) {
-                StringCchCopy(g_wchIniFile, COUNTOF(g_wchIniFile), g_wchIniFile2);
+        if (g_wchIniFile.empty()) {
+            if (!g_wchIniFile2.empty()) {
+                g_wchIniFile = g_wchIniFile2;
                 if (CreateIniFile()) {
-                    StringCchCopy(g_wchIniFile2, COUNTOF(g_wchIniFile2), L"");
+                    g_wchIniFile2.clear();
                 } else {
-                    StringCchCopy(g_wchIniFile, COUNTOF(g_wchIniFile), L""); // reset
+                    g_wchIniFile.clear(); // reset
                     bCreateFailure = true;
                 }
             } else {
@@ -2556,7 +2558,7 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
         }
 
         if (!bCreateFailure) {
-            if (IniFileSetString(g_wchIniFile, L"Settings", L"WriteTest", L"ok")) {
+            if (IniFileSetString(g_wchIniFile.c_str(), L"Settings", L"WriteTest", L"ok")) {
                 // prepare save
                 Toolbar_GetButtons(hwndToolbar, IDT_HISTORY_BACK, Settings.tchToolbarButtons, COUNTOF(Settings.tchToolbarButtons));
 
@@ -2581,7 +2583,7 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
 
     case IDM_VIEW_OPTIONS:
         OptionsPropSheet(hwnd, g_hLngResContainer);
-        bHasQuickview = PathIsExistingFile(Settings.szQuickview);
+        bHasQuickview = PathIsExistingFile(Settings.szQuickview.c_str());
         break;
 
 
@@ -2756,9 +2758,9 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
 
 
     case ACC_SELECTINIFILE:
-        if (StrIsNotEmpty(g_wchIniFile)) {
+        if (!g_wchIniFile.empty()) {
             CreateIniFile();
-            DisplayPath(g_wchIniFile,IDS_ERR_INIOPEN);
+            DisplayPath(g_wchIniFile.c_str(),IDS_ERR_INIOPEN);
         }
         break;
 
@@ -2794,7 +2796,7 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
 
 
     case IDT_UPDIR: {
-        if (!PathIsRoot(Settings.szCurDir)) {
+        if (!PathIsRoot(Settings.szCurDir.c_str())) {
             if (!ChangeDirectory(hwnd,L"..",true)) {
                 ErrorMessage(2,IDS_ERR_CD);
             }
@@ -2806,7 +2808,7 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
 
 
     case IDT_ROOT: {
-        if (!PathIsRoot(Settings.szCurDir)) {
+        if (!PathIsRoot(Settings.szCurDir.c_str())) {
             if (!ChangeDirectory(hwnd,L"\\",true)) {
                 ErrorMessage(2,IDS_ERR_CD);
             }
@@ -3168,7 +3170,7 @@ LRESULT MsgNotify(HWND hwnd,WPARAM wParam,LPARAM lParam)
         case TTN_NEEDTEXT: {
             WCHAR tch[256] = { L'\0' };
             if ((reinterpret_cast<LPTOOLTIPTEXT>(lParam))->uFlags & TTF_IDISHWND) {
-                PathCompactPathEx((reinterpret_cast<LPTOOLTIPTEXT>(lParam))->szText, Settings.szCurDir,
+                PathCompactPathEx((reinterpret_cast<LPTOOLTIPTEXT>(lParam))->szText, Settings.szCurDir.c_str(),
                                   COUNTOF((reinterpret_cast<LPTOOLTIPTEXT>(lParam))->szText),0);
             } else {
                 GetLngString(static_cast<UINT>(pnmh->idFrom),tch,COUNTOF(tch));
@@ -3224,9 +3226,12 @@ bool ChangeDirectory(HWND hwnd,LPCWSTR lpszNewDir,bool bUpdateHistory)
 
         int const iTopItem = ListView_GetTopIndex(hwndDirList);
 
-        GetCurrentDirectory(COUNTOF(Settings.szCurDir), Settings.szCurDir);
+        // on failure the previous directory stays
+        (void)ReadRequiredSizeText(Settings.szCurDir, MAX_PATH, [](LPWSTR buffer, DWORD capacity) {
+            return GetCurrentDirectoryW(capacity, buffer);
+        });
 
-        SetWindowPathTitle(hwnd, Settings.szCurDir);
+        SetWindowPathTitle(hwnd, Settings.szCurDir.c_str());
 
         if (wcscmp(Settings.tchFilter,L"*.*") || Settings.bNegFilter) {
             ListView_SetTextColor(hwndDirList,(Settings.bDefCrFilter) ? GetModeTextColor(UseDarkMode()) : Settings.crFilter);
@@ -3236,13 +3241,16 @@ bool ChangeDirectory(HWND hwnd,LPCWSTR lpszNewDir,bool bUpdateHistory)
             Toolbar_SetButtonImage(hwndToolbar,IDT_VIEW_FILTER,TBFILTERBMP+1);
         }
 
-        cItems = DirList_Fill(hwndDirList, Settings.szCurDir, Settings.dwFillMask,
+        cItems = DirList_Fill(hwndDirList, Settings.szCurDir.c_str(), Settings.dwFillMask,
                               Settings.tchFilter, Settings.bNegFilter,flagNoFadeHidden, Settings.nSortFlags, Settings.fSortRev);
         DirList_StartIconThread(hwndDirList);
 
         // Get long pathname
-        DirList_GetLongPathName(hwndDirList, Settings.szCurDir, COUNTOF(Settings.szCurDir));
-        SetCurrentDirectory(Settings.szCurDir);
+        WCHAR longPath[MAX_PATH];
+        if (DirList_GetLongPathName(hwndDirList, longPath, COUNTOF(longPath))) {
+            Settings.szCurDir = longPath;
+        }
+        SetCurrentDirectory(Settings.szCurDir.c_str());
 
         if (cItems > 0) {
             ListView_SetItemState(hwndDirList,0,LVIS_FOCUSED,LVIS_FOCUSED);
@@ -3261,7 +3269,7 @@ bool ChangeDirectory(HWND hwnd,LPCWSTR lpszNewDir,bool bUpdateHistory)
         if (hChangeHandle != INVALID_HANDLE_VALUE) {
             FindCloseChangeNotification(hChangeHandle);
         }
-        hChangeHandle = FindFirstChangeNotification(Settings.szCurDir,FALSE,
+        hChangeHandle = FindFirstChangeNotification(Settings.szCurDir.c_str(),FALSE,
                         FILE_NOTIFY_CHANGE_FILE_NAME  | \
                         FILE_NOTIFY_CHANGE_DIR_NAME   | \
                         FILE_NOTIFY_CHANGE_ATTRIBUTES | \
@@ -3269,7 +3277,7 @@ bool ChangeDirectory(HWND hwnd,LPCWSTR lpszNewDir,bool bUpdateHistory)
                         FILE_NOTIFY_CHANGE_LAST_WRITE);
 
         DriveBox_Fill(hwndDriveBox);
-        DriveBox_SelectDrive(hwndDriveBox, Settings.szCurDir);
+        DriveBox_SelectDrive(hwndDriveBox, Settings.szCurDir.c_str());
 
         StringCchPrintf(tchnum, COUNTOF(tchnum), L"%u", cItems);
         FormatNumberStr(tchnum);
@@ -3278,7 +3286,7 @@ bool ChangeDirectory(HWND hwnd,LPCWSTR lpszNewDir,bool bUpdateHistory)
 
         // Update History
         if (bUpdateHistory) {
-            History_Add(&g_mHistory, Settings.szCurDir);
+            History_Add(&g_mHistory, Settings.szCurDir.c_str());
             History_UpdateToolbar(&g_mHistory,hwndToolbar,
                                   IDT_HISTORY_BACK,IDT_HISTORY_FORWARD);
         }
@@ -3338,11 +3346,11 @@ void ParseCommandLine()
 
             case L'F':
                 if (*(lp1+1) == L'0' || *CharUpper(lp1+1) == L'O') {
-                    StringCchCopy(g_wchIniFile, COUNTOF(g_wchIniFile), L"*?");
+                    g_wchIniFile = L"*?";
                 } else if (ExtractFirstArgument(lp2,lp1,lp2)) {
-                    StrCpyN(g_wchIniFile,lp1,COUNTOF(g_wchIniFile));
-                    TrimStringW(g_wchIniFile);
-                    PathUnquoteSpaces(g_wchIniFile);
+                    TrimStringW(lp1);
+                    PathUnquoteSpaces(lp1);
+                    g_wchIniFile = lp1;
                 }
                 break;
 
@@ -3765,24 +3773,24 @@ void LoadTargetParamsOnce(void)
 
     {
         IniCacheResetGuard const iniCache;
-        LoadIniFileCache(g_wchIniFile);
+        LoadIniFileCache(g_wchIniFile.c_str());
         const WCHAR* const TargetApp_Section = L"Target Application";
 
         if (IniSectionGetInt(TargetApp_Section, L"UseTargetApplication", 0xFB) != 0xFB) {
             eUseTargetApplication = static_cast<UseTargetApp>(IniSectionGetInt(TargetApp_Section, L"UseTargetApplication", static_cast<int>(eUseTargetApplication)));
             eTargetApplicationMode = static_cast<TargetAppMode>(IniSectionGetInt(TargetApp_Section, L"TargetApplicationMode", static_cast<int>(eTargetApplicationMode)));
-            IniSectionGetString(TargetApp_Section, L"TargetApplicationPath", szTargetApplication, szTargetApplication, COUNTOF(szTargetApplication));
-            IniSectionGetString(TargetApp_Section, L"TargetApplicationParams", szTargetApplicationParams, szTargetApplicationParams, COUNTOF(szTargetApplicationParams));
-            IniSectionGetString(TargetApp_Section, L"TargetApplicationWndClass", szTargetApplicationWndClass, szTargetApplicationWndClass, COUNTOF(szTargetApplicationWndClass));
+            IniSectionGetString(TargetApp_Section, L"TargetApplicationPath", szTargetApplication.c_str(), szTargetApplication);
+            IniSectionGetString(TargetApp_Section, L"TargetApplicationParams", szTargetApplicationParams.c_str(), szTargetApplicationParams);
+            IniSectionGetString(TargetApp_Section, L"TargetApplicationWndClass", szTargetApplicationWndClass.c_str(), szTargetApplicationWndClass);
             IniSectionGetString(TargetApp_Section, L"DDEMessage", szDDEMsg, szDDEMsg, COUNTOF(szDDEMsg));
             IniSectionGetString(TargetApp_Section, L"DDEApplication", szDDEApp, szDDEApp, COUNTOF(szDDEApp));
             IniSectionGetString(TargetApp_Section, L"DDETopic", szDDETopic, szDDETopic, COUNTOF(szDDETopic));
-        } else if ((eUseTargetApplication != UseTargetApp::UTA_UNDEFINED) && StrIsEmpty(szTargetApplication)) {
+        } else if ((eUseTargetApplication != UseTargetApp::UTA_UNDEFINED) && szTargetApplication.empty()) {
             eUseTargetApplication = UseTargetApp::UTA_LAUNCH_TARGET;
             eTargetApplicationMode = TargetAppMode::TAM_SEND_DROP_MSG;
-            StringCchCopy(szTargetApplication, COUNTOF(szTargetApplication), L"Notepad3.exe");
-            StringCchCopy(szTargetApplicationParams, COUNTOF(szTargetApplicationParams), L"");
-            StringCchCopy(szTargetApplicationWndClass, COUNTOF(szTargetApplicationWndClass), L"Notepad3");
+            szTargetApplication = L"Notepad3.exe";
+            szTargetApplicationParams.clear();
+            szTargetApplicationWndClass = L"Notepad3";
             StringCchCopy(szDDEMsg, COUNTOF(szDDEMsg), L"");
             StringCchCopy(szDDEApp, COUNTOF(szDDEApp), L"");
             StringCchCopy(szDDETopic, COUNTOF(szDDETopic), L"");
@@ -3807,13 +3815,13 @@ void LaunchTarget(LPCWSTR lpFileName,bool bOpenNew)
 
     LoadTargetParamsOnce();
 
-    if ((eUseTargetApplication == UseTargetApp::UTA_DEFINE_TARGET) || ((eUseTargetApplication != UseTargetApp::UTA_UNDEFINED) && StrIsEmpty(szTargetApplication))) {
+    if ((eUseTargetApplication == UseTargetApp::UTA_DEFINE_TARGET) || ((eUseTargetApplication != UseTargetApp::UTA_UNDEFINED) && szTargetApplication.empty())) {
         ThemedDialogBoxParam(g_hLngResContainer,MAKEINTRESOURCE(IDD_FINDTARGET),hwndMain,FindTargetDlgProc,0);
         return;
     }
 
     if ((eUseTargetApplication != UseTargetApp::UTA_UNDEFINED) && (eTargetApplicationMode == TargetAppMode::TAM_SEND_DROP_MSG)) {
-        StringCchCopy(szGlobalWndClass, COUNTOF(szGlobalWndClass), szTargetApplicationWndClass);
+        StringCchCopy(szGlobalWndClass, COUNTOF(szGlobalWndClass), szTargetApplicationWndClass.c_str());
 
         if (!bOpenNew) { // hwnd == NULL
             EnumWindows(EnumWndProc2,reinterpret_cast<LPARAM>(&hwnd));
@@ -3834,7 +3842,6 @@ void LaunchTarget(LPCWSTR lpFileName,bool bOpenNew)
                 PostMessage(hwnd,WM_DROPFILES,reinterpret_cast<WPARAM>(hDrop),static_cast<LPARAM>(0));
             }
         } else { // Either no window or disabled - run target.exe
-            WCHAR  szFile[MAX_PATH];
             LPCWSTR lpParam;
             WCHAR  szParam[MAX_PATH] = L"";
             WCHAR  szTmp[MAX_PATH];
@@ -3870,14 +3877,14 @@ void LaunchTarget(LPCWSTR lpFileName,bool bOpenNew)
             StringCchCopy(szQuoted, COUNTOF(szQuoted), lpParam);
             PathQuoteSpaces(szQuoted);
 
-            if (StrIsNotEmpty(szTargetApplicationParams)) {
-                StrCpyN(szParam,szTargetApplicationParams,COUNTOF(szParam));
+            if (!szTargetApplicationParams.empty()) {
+                StrCpyN(szParam,szTargetApplicationParams.c_str(),COUNTOF(szParam));
                 StrCatBuff(szParam,L" ",COUNTOF(szParam));
             }
             StrCatBuff(szParam,szQuoted,COUNTOF(szParam));
 
-            StringCchCopy(szTmp, COUNTOF(szTmp), szTargetApplication);
-            PathAbsoluteFromApp(szTmp,szFile,COUNTOF(szFile),true);
+            std::wstring targetFile(szTargetApplication);
+            (void)Path_AbsoluteFromAppText(targetFile, true); // unchanged on failure: launched as configured
 
             //~if (!PathIsExistingFile(szFile)) {
             //~  if (!SearchPath(NULL,szTmp,NULL,COUNTOF(szFile),szFile,NULL)) {
@@ -3892,9 +3899,9 @@ void LaunchTarget(LPCWSTR lpFileName,bool bOpenNew)
             sei.fMask = 0;
             sei.hwnd = hwndMain;
             sei.lpVerb = nullptr;
-            sei.lpFile = szFile;
+            sei.lpFile = targetFile.c_str();
             sei.lpParameters = szParam;
-            sei.lpDirectory = Settings.szCurDir;
+            sei.lpDirectory = Settings.szCurDir.c_str();
             sei.nShow = SW_SHOWNORMAL;
 
             ShellExecuteEx(&sei);
@@ -3927,16 +3934,13 @@ void LaunchTarget(LPCWSTR lpFileName,bool bOpenNew)
             StringCchCopy(szQuoted, COUNTOF(szQuoted), lpParam);
             PathQuoteSpaces(szQuoted);
 
-            if (StrIsNotEmpty(szTargetApplicationParams)) {
-                StrCpyN(szParam,szTargetApplicationParams,COUNTOF(szParam));
+            if (!szTargetApplicationParams.empty()) {
+                StrCpyN(szParam,szTargetApplicationParams.c_str(),COUNTOF(szParam));
                 StrCatBuff(szParam,L" ",COUNTOF(szParam));
             }
             StrCatBuff(szParam,szQuoted,COUNTOF(szParam));
 
-            StringCchCopy(szTmp, COUNTOF(szTmp), szTargetApplication);
-            ExpandEnvironmentStringsEx(szTmp,COUNTOF(szTmp));
-
-            WCHAR  szFile[MAX_PATH];
+            std::wstring targetFile(szTargetApplication);
 
             //~if (PathIsRelative(szTmp)) {
             //~  PathAbsoluteFromApp(szTmp,szFile,COUNTOF(szFile),TRUE);
@@ -3951,7 +3955,7 @@ void LaunchTarget(LPCWSTR lpFileName,bool bOpenNew)
             //~else {
             //~  lstrcpy(szFile, szTmp);
             //~}
-            PathAbsoluteFromApp(szTmp, szFile, COUNTOF(szFile), true);
+            (void)Path_AbsoluteFromAppText(targetFile, true); // unchanged on failure: launched as configured
 
             SHELLEXECUTEINFO sei = { 0 };
             sei.cbSize = sizeof(SHELLEXECUTEINFO);
@@ -3959,13 +3963,13 @@ void LaunchTarget(LPCWSTR lpFileName,bool bOpenNew)
             sei.hwnd = hwndMain;
             sei.lpVerb = nullptr;
             if (eUseTargetApplication != UseTargetApp::UTA_UNDEFINED) {
-                sei.lpFile = szFile;
+                sei.lpFile = targetFile.c_str();
                 sei.lpParameters = szParam;
             } else {
                 sei.lpFile = lpParam;
                 sei.lpParameters = nullptr;
             }
-            sei.lpDirectory = Settings.szCurDir;
+            sei.lpDirectory = Settings.szCurDir.c_str();
             sei.nShow = SW_SHOWNORMAL;
 
             ShellExecuteEx(&sei);
@@ -3989,17 +3993,17 @@ void SnapToTarget(HWND hwnd)
     int  cxScreen;
     HWND hwnd2;
 
-    if (IniFileGetInt(g_wchIniFile,L"Target Application",L"UseTargetApplication",0xFB) != 0xFB) {
+    if (IniFileGetInt(g_wchIniFile.c_str(),L"Target Application",L"UseTargetApplication",0xFB) != 0xFB) {
 
-        IniFileGetString(g_wchIniFile, L"Target Application",L"TargetApplicationWndClass",
-                         szTargetApplicationWndClass,szTargetApplicationWndClass,COUNTOF(szTargetApplicationWndClass));
+        IniFileGetString(g_wchIniFile.c_str(), L"Target Application",L"TargetApplicationWndClass",
+                         szTargetApplicationWndClass.c_str(),szTargetApplicationWndClass);
 
-        if (StrIsEmpty(szTargetApplicationWndClass)) {
+        if (szTargetApplicationWndClass.empty()) {
             return;
         }
 
         else {
-            StringCchCopy(szGlobalWndClass, COUNTOF(szGlobalWndClass), szTargetApplicationWndClass);
+            StringCchCopy(szGlobalWndClass, COUNTOF(szGlobalWndClass), szTargetApplicationWndClass.c_str());
         }
     } else {
         StringCchCopy(szGlobalWndClass, COUNTOF(szGlobalWndClass), L"Notepad3");

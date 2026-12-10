@@ -6,10 +6,7 @@ MiniPath, Notepad3's companion file browser (`Ctrl+M`), handles paths only up to
 
 ## Current state
 
-- **Storage:** fixed `WCHAR[MAX_PATH]` buffers throughout. `MAX_PATH` appears in `minipath.cpp` (46), `Dialogs.cpp` (57), `Helpers.cpp` (27), `Config.cpp` (23), `Dlapi.cpp` (12), `minipath.h` (8) and `Dlapi.h` (2).
-  - Globals in `minipath.cpp`: `g_wchIniFile`, `g_wchIniFile2`, `g_wchNP3IniFile`, `szTargetApplication`, `szTargetApplicationParams`, `szTargetApplicationWndClass`.
-  - `SETTINGS_T` in `minipath.h` (both the `Settings` and `Defaults` instances): `szCurDir`, `szQuickview`, `szQuickviewParams`, `tchFavoritesDir`, `tchOpenWithDir` and the three toolbar bitmap paths.
-  - `DLITEM` in `Dlapi.h`: `szFileName` and `szDisplayName`.
+- **Storage:** the INI file paths, the target application values and the `SETTINGS_T` paths are `std::wstring`; local buffers and `DLITEM` (`szFileName`, `szDisplayName` in `Dlapi.h`) are fixed `WCHAR[MAX_PATH]` arrays. `MAX_PATH` appears in `Dialogs.cpp` (51), `minipath.cpp` (40), `Helpers.cpp` (14), `Dlapi.cpp` (12), `Config.cpp` (2) and `Dlapi.h` (2).
 - **String handling:** copies into the path buffers are `StringCch*` calls bounded by the fixed buffer sizes, so a longer path is truncated or rejected, not overrun.
 - **Path operations:** MAX_PATH-bound shlwapi helpers (`PathAppend`, `PathRemoveFileSpec`, `PathCanonicalize`, `PathRelativePathTo`, `PathQuoteSpaces`, `PathFindFileName`, `PathIsRelative`, `PathIsDirectory`) and fixed-size Win32 calls (`GetModuleFileName`, `GetCurrentDirectory`, `SetCurrentDirectory`, `ExpandEnvironmentStrings`, `SearchPath`, `GetShortPathName`, `GetLongPathName`, `GetFileAttributes`).
 - **Shell calls with path limits:** `SHFileOperation` (`minipath.cpp`, `Dialogs.cpp`), `SHGetPathFromIDListW` (`Dlapi.cpp`, `Helpers.cpp`), the deprecated `SHGetSpecialFolderLocation` (`Dlapi.cpp`, `Helpers.cpp`), `IShellLinkW::GetPath`/`SetPath` and `IPersistFile::Load` (`Helpers.cpp`), `IShellFolder::ParseDisplayName` (`Dlapi.cpp`), `DragQueryFile` (`minipath.cpp`) and `ShellExecute`.
@@ -30,14 +27,14 @@ MiniPath, Notepad3's companion file browser (`Ctrl+M`), handles paths only up to
    - `SHGetSpecialFolderLocation` becomes `SHGetKnownFolderIDList` or `SHGetKnownFolderPath`.
    - `SHFileOperation` against `IFileOperation`.
    - Unverified: whether `SHFileOperation` and `IShellFolder::ParseDisplayName` accept paths over `MAX_PATH`. Verify with a probe on a long directory before choosing.
-3. **Setting values over `MAX_PATH`.** The INI and the settings dialogs (edit limits, `EM_LIMITTEXT`) cap lengths at `MAX_PATH`; decide the new limit, usually `PATHLONG_MAX_CCH`.
+3. **Setting values over `MAX_PATH`:** decided. INI reads into the `std::wstring` values take up to `PATHLONG_MAX_CCH - 1` characters; the settings dialogs (edit limits, `EM_LIMITTEXT`, `GetDlgItemText` buffers) keep `MAX_PATH` until phase 4 converts them.
 
 ## Phases
 
 Each phase builds both architectures and needs the user's linked build and manual check of the affected MiniPath features.
 
 1. **Infrastructure:** carry out decision 1 and make PathLib (or the local helpers) available to MiniPath.
-2. **Globals and settings:** move the INI paths, the target application values and the `SETTINGS_T` path members to `std::wstring`, with their INI load and save.
+2. **Globals and settings:** done. The INI paths, the target application values and the `SETTINGS_T` path members are `std::wstring`; INI discovery, `LoadSettings`/`SaveSettings` and the launches use PathLib's `Path_AbsoluteFromAppText`/`Path_RelativeToAppText`, which replaced MiniPath's own pair. Calls that still fill a `MAX_PATH` buffer (`GetDirectory`, `GetDefaultFavoritesDir`, `DirList_GetLongPathName`, the settings dialogs) copy through a local buffer until phases 3 to 5.
 3. **Directory list:** move `DLITEM` to caller-owned buffers as in Notepad3, and the `DirList_*` and `DriveBox_*` paths with it.
 4. **Local buffers and copies:** replace the fixed local buffers and the `lstrcpy`/`lstrcat` chains function by function, together with the shlwapi helpers they feed.
 5. **Shell calls:** apply decision 2.
@@ -45,4 +42,4 @@ Each phase builds both architectures and needs the user's linked build and manua
 
 ## Tests
 
-`test\test_harness\TestMiniPath.ps1` characterizes `Helpers.cpp` and `Config.cpp` (path helpers, history, MRU, INI access and discovery, settings round trip); a phase that changes their results updates its checks. Code in `minipath.cpp`, `Dlapi.cpp` and `Dialogs.cpp` has no harness. Shell and GUI behavior need the manual check in phase 6.
+`test\test_harness\TestMiniPath.ps1` characterizes `Helpers.cpp` and `Config.cpp` (string helpers, history, MRU, INI access and discovery, settings round trip) with faked module and known-folder paths, also for PathLib; a phase that changes their results updates its checks. `TestPathLib` covers PathLib's application-relative functions. Code in `minipath.cpp`, `Dlapi.cpp` and `Dialogs.cpp` has no harness. Shell and GUI behavior need the manual check in phase 6.

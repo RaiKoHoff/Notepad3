@@ -116,6 +116,16 @@ Manual checks for C++ migration batches that the test runners do not cover. Tick
 - [ ] History: navigate into a folder, then to the same folder typed in different case: Back does not stop at a duplicate.
 - [ ] Select item: after renaming or creating a file in the current folder (and in a folder with an 8.3 short name), MiniPath selects that file.
 
+## MiniPath long-path phase 2: globals and settings as `std::wstring` (continuation item 15)
+
+- [ ] Linked build of MiniPath, Win32 and x64; start each with an existing `minipath.ini`: favorites, Open With directory, Quick View viewer, toolbar bitmaps, filter and target application load as before.
+- [ ] Quick View: in Options set a viewer with parameters (for example `"C:\Tools\viewer.exe" -x`), save settings, restart: both survive, and the INI holds `Quikview.exe=` and `QuikviewParams=` separately; clearing the parameters keeps the viewer. Quick View (F3 equivalent) opens the selected file in it.
+- [ ] Saved paths: with MiniPath on a drive other than Program Files, saved favorites and Open With directories are application-relative (`fav\`), on the Program Files drive absolute; both load back.
+- [ ] INI discovery: start with `/f` and a relative, an absolute and a directory INI path, and with a redirect (`[minipath] minipath.ini=...`) in the INI: MiniPath uses the expected file (Ctrl+F12 or "Open INI file" opens it); Save Settings works without an INI (creates the second candidate).
+- [ ] Launch target: open a file with the configured target (Notepad3), a file with blanks in its name, and, in "launch" mode without target, a `.lnk` to a file: the link's target opens.
+- [ ] Find target window dialog and the target dialog's Browse: the picked program appears quoted and application-relative where possible.
+- [ ] Open With: "Browse" for the directory updates the list; the language DLL still loads (MiniPath in another language).
+
 ## Manual remainders of the automated GUI tests (`test\test_gui`)
 
 The parts the fixtures report as `MANUAL`; their automated checks pass or are listed under "Known failures" in `test\test_gui\README.md`. Start Notepad3 from a fixture's run folder (`test\test_tmp\gui\<timestamp>\<fixture>\`, it holds the exe and the fixture's files) with `Notepad3.exe /f settings.ini <file>`, or without `/f` where the fixture ships `Notepad3.ini`. Remove an item's line from the fixture's `Manual(...)` call when the check becomes automated.
