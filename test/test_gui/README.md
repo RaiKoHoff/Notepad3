@@ -3,6 +3,9 @@
 AutoHotkey v2 scripts that drive a built Notepad3 through its menu commands,
 dialogs and Scintilla messages. CI runs only `ci-smoke`, through
 [`TestAhkNotepad3.cmd`](../TestAhkNotepad3.cmd); a failure there fails the build.
+The runner and the fixture scripts run on Windows PowerShell 5.1 (`powershell`,
+which CI uses) and on PowerShell 7 (`pwsh`); keep them to constructs and ASCII
+text both accept.
 
 ```powershell
 # The fixtures selected in test-selection.md, against bin\Release_x64_v145\Notepad3.exe.

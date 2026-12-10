@@ -16,7 +16,7 @@ Exit codes: 0 all passed, warned or need a manual look, 1 a fixture failed, 2 no
 [CmdletBinding(PositionalBinding = $false)]
 param(
     [switch]$Tests,
-    [string]$Binary = (Join-Path $PSScriptRoot '..\..\bin\Release_x64_v145\Notepad3.exe'),
+    [string]$Binary,
     [switch]$Baseline,
     [int]$TimeoutSec = 90,
     [string]$Ahk,
@@ -24,6 +24,8 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+# Windows PowerShell 5.1 leaves $PSScriptRoot empty in param() defaults.
+if (!$Binary) { $Binary = Join-Path $PSScriptRoot '..\..\bin\Release_x64_v145\Notepad3.exe' }
 function Stop-Setup([string]$message) {
     Write-Host $message -ForegroundColor Red
     exit 3
@@ -91,7 +93,7 @@ function Write-Selection([string]$file, $sel) {
     ) -join "`r`n"
     $exists = Test-Path -LiteralPath $file
     $old = if ($exists) { (Get-Content -LiteralPath $file -Raw -Encoding utf8) } else { '' }
-    if ("$old".TrimEnd() -cne $text) { Set-Content -LiteralPath $file -Value $text -Encoding utf8NoBOM }
+    if ("$old".TrimEnd() -cne $text) { [IO.File]::WriteAllText($file, $text, [Text.UTF8Encoding]::new($false)) }
     if (!$exists) { Write-Host "Created $file with no fixture ticked." -ForegroundColor Yellow }
 }
 
@@ -185,6 +187,10 @@ Add-Type -Namespace GuiTests -Name Win -MemberDefinition @'
     }
 '@
 
+# Process.Kill($true) needs .NET Core; taskkill also ends the children under Windows PowerShell 5.1.
+# cmd redirects taskkill's stderr: under 5.1 a redirected native stderr line is an error with -ErrorAction Stop.
+function Stop-ProcessTree([int]$id) { & cmd.exe /d /c "taskkill /T /F /PID $id >nul 2>&1" }
+
 # Runs one fixture against one exe in its own run dir; returns the output lines and the runner's problems.
 function Invoke-Fixture($test, [string]$exe, [string]$runDir) {
     [void](New-Item -ItemType Directory -Force -Path $runDir)
@@ -194,7 +200,7 @@ function Invoke-Fixture($test, [string]$exe, [string]$runDir) {
     if (Test-Path -LiteralPath $setup) { & $setup -RunDir $runDir }
 
     $psi = [Diagnostics.ProcessStartInfo]::new($Ahk)
-    foreach ($arg in '/ErrorStdOut', (Join-Path $test.FullName 'test.ahk'), $runDir) { $psi.ArgumentList.Add($arg) }
+    $psi.Arguments = ('/ErrorStdOut', (Join-Path $test.FullName 'test.ahk'), $runDir | ForEach-Object { '"' + $_ + '"' }) -join ' '
     $psi.WorkingDirectory = $runDir
     $psi.UseShellExecute = $false
     $psi.RedirectStandardOutput = $true
@@ -215,12 +221,12 @@ function Invoke-Fixture($test, [string]$exe, [string]$runDir) {
             if ($ahkDialog -or (Get-Date) -gt $deadline) { break }
         }
         $timedOut = !$proc.HasExited -and !$ahkDialog
-        if (!$proc.HasExited) { $proc.Kill($true) }
+        if (!$proc.HasExited) { Stop-ProcessTree $proc.Id }
         $proc.WaitForExit()
         $survivors = Stop-RunProcesses $runDir 3
     } finally {
         # also on Ctrl+C or a runner error
-        if ($proc -and !$proc.HasExited) { $proc.Kill($true) }
+        if ($proc -and !$proc.HasExited) { Stop-ProcessTree $proc.Id }
         [void](Stop-RunProcesses $runDir)
         $teardown = Join-Path $test.FullName 'teardown.ps1'
         if (Test-Path -LiteralPath $teardown) { & $teardown -RunDir $runDir }

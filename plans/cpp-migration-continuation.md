@@ -42,7 +42,7 @@ Following the triage, and placed against the migration plan's post-plan open poi
 3. **After the migration plan's "Review custom StringCch helpers" and "Review wide-string API consistency":** item 6 groups 3 and 4, which rewrite the same parts of `src\Helpers.h`.
 4. **After the migration plan's "Standard text parameters after DynStrg":** item 8 for every header except `PathLib.h`, and item 9. That track changes the signatures these two items annotate or replace; `PathLib.h` is stable and goes first.
 5. **After the migration plan's "Watcher attribute-query failures":** item 2, so the worker code is changed once.
-6. **Item 15**, then the [final step](#final-step-overall-code-review-simplification-and-cross-cutting-audit).
+6. **Item 15**, the [GUI-test failures open point](#open-point-gui-test-failures-against-the-baseline), then the [final step](#final-step-overall-code-review-simplification-and-cross-cutting-audit).
 
 Steps 3 to 5 wait for migration-plan tracks whose scope and order are undecided. If such a track is not scheduled when steps 1 and 2 are done, ask the user whether to run the waiting item first and accept the later rework, or to drop it; do not leave it waiting.
 
@@ -251,6 +251,12 @@ Run once at `0dd8f4c4a` with the flags of `Test-CppIdioms.ps1` and `bugprone-*`,
 | 0 | `bugprone-undefined-memory-manipulation`, `modernize-use-starts-ends-with` | | Item 4 |
 
 Read and found benign: the 10 `bugprone-sizeof-expression` findings (`ZeroMemory` sizes), `bugprone-not-null-terminated-result` in `src\Notepad3.cpp` (the terminator is checked on the next line), the two `string_view::data()` calls (the length is passed), and the four widening casts.
+
+## Open point: GUI-test failures against the baseline
+
+Undecided; collect, do not fix yet. `test\test_gui\RunGuiTests.ps1 -Baseline` compares each fixture with the build in `test\test_gui\_baseline_exe`. The failing checks are listed under "Known failures" in `test\test_gui\README.md`: one regression on this branch (the silent file-watch indicator) and product bugs that the baseline has too (modeline and tab settings lost on load, ARGB color swap, stroke-width clamp, dark-mode print default, Toggle View toolbar state, zoom limits and calltip placement), plus five failures whose cause is not decided (Select Font foreground, save prompt after a declined reload, Find status symbols, Mark Occurrences on a large file, large Windows-1252 detection).
+
+Later migration steps and new fixtures may add baseline problems. Before the final step, decide per failure: fix it in the product, mark it as a test bug and fix the fixture, or accept it; a fix of a bug the baseline has gets a line in `test\test_gui\_baseline_exe\baseline.md` until the baseline exe is replaced.
 
 ## Final step: overall code review, simplification and cross-cutting audit
 
