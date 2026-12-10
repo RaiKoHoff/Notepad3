@@ -41,17 +41,13 @@
 
 //=============================================================================
 
-extern HWND    hwndMain;
-extern HICON   g_hDlgIconSmall;
-extern WCHAR   g_UsedLngLocaleName[LOCALE_NAME_MAX_LENGTH];
-
 //=============================================================================
 //
 // GetDirectory()
 //
-BOOL GetDirectory(HWND hwndParent,int iTitle,LPWSTR pszFolder,LPCWSTR pszBase,BOOL bNewDialogStyle)
+bool GetDirectory(HWND hwndParent,int iTitle,LPWSTR pszFolder,LPCWSTR pszBase,bool bNewDialogStyle)
 {
-    UNUSED(bNewDialogStyle);
+    UNREFERENCED_PARAMETER(bNewDialogStyle);
 
     WCHAR szTitle[256] = { L'\0' };
     WCHAR szBase[MAX_PATH] = { L'\0' };
@@ -69,7 +65,7 @@ BOOL GetDirectory(HWND hwndParent,int iTitle,LPWSTR pszFolder,LPCWSTR pszBase,BO
         CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER,
         IID_IFileOpenDialog, reinterpret_cast<void **>(&pfd));
     if (FAILED(hr)) {
-        return FALSE;
+        return false;
     }
 
     DWORD dwOptions = 0;
@@ -85,7 +81,7 @@ BOOL GetDirectory(HWND hwndParent,int iTitle,LPWSTR pszFolder,LPCWSTR pszBase,BO
         psiDir->Release();
     }
 
-    BOOL fOk = FALSE;
+    bool fOk = false;
     hr = pfd->Show(hwndParent);
     if (SUCCEEDED(hr)) {
         IShellItem *psiResult = nullptr;
@@ -96,7 +92,7 @@ BOOL GetDirectory(HWND hwndParent,int iTitle,LPWSTR pszFolder,LPCWSTR pszBase,BO
             if (SUCCEEDED(hr) && pszPath) {
                 StringCchCopy(pszFolder, MAX_PATH, pszPath);
                 CoTaskMemFree(pszPath);
-                fOk = TRUE;
+                fOk = true;
             }
             psiResult->Release();
         }
@@ -111,7 +107,7 @@ BOOL GetDirectory(HWND hwndParent,int iTitle,LPWSTR pszFolder,LPCWSTR pszBase,BO
 //
 // GetDirectory2()
 //
-BOOL GetDirectory2(HWND hwndParent,int iTitle,LPWSTR pszFolder,const KNOWNFOLDERID *pFolderId)
+bool GetDirectory2(HWND hwndParent,int iTitle,LPWSTR pszFolder,const KNOWNFOLDERID *pFolderId)
 {
     WCHAR szTitle[256] = { L'\0' };
     GetLngString(iTitle,szTitle,COUNTOF(szTitle));
@@ -120,7 +116,7 @@ BOOL GetDirectory2(HWND hwndParent,int iTitle,LPWSTR pszFolder,const KNOWNFOLDER
     WCHAR szBasePath[MAX_PATH] = { L'\0' };
     PWSTR pszKnownPath = nullptr;
     if (FAILED(SHGetKnownFolderPath(*pFolderId, 0, nullptr, &pszKnownPath))) {
-        return FALSE;
+        return false;
     }
     StringCchCopy(szBasePath, COUNTOF(szBasePath), pszKnownPath);
     CoTaskMemFree(pszKnownPath);
@@ -130,7 +126,7 @@ BOOL GetDirectory2(HWND hwndParent,int iTitle,LPWSTR pszFolder,const KNOWNFOLDER
         CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER,
         IID_IFileOpenDialog, reinterpret_cast<void **>(&pfd));
     if (FAILED(hr)) {
-        return FALSE;
+        return false;
     }
 
     DWORD dwOptions = 0;
@@ -146,7 +142,7 @@ BOOL GetDirectory2(HWND hwndParent,int iTitle,LPWSTR pszFolder,const KNOWNFOLDER
         psiDir->Release();
     }
 
-    BOOL fOk = FALSE;
+    bool fOk = false;
     hr = pfd->Show(hwndParent);
     if (SUCCEEDED(hr)) {
         IShellItem *psiResult = nullptr;
@@ -157,7 +153,7 @@ BOOL GetDirectory2(HWND hwndParent,int iTitle,LPWSTR pszFolder,const KNOWNFOLDER
             if (SUCCEEDED(hr) && pszPath) {
                 StringCchCopy(pszFolder, MAX_PATH, pszPath);
                 CoTaskMemFree(pszPath);
-                fOk = TRUE;
+                fOk = true;
             }
             psiResult->Release();
         }
@@ -173,7 +169,6 @@ BOOL GetDirectory2(HWND hwndParent,int iTitle,LPWSTR pszFolder,const KNOWNFOLDER
 //  RunDlgProc()
 //
 //
-extern HWND hwndDirList;
 
 INT_PTR CALLBACK RunDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) noexcept
 {
@@ -291,13 +286,13 @@ INT_PTR CALLBACK RunDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) noe
 
 
         case IDC_COMMANDLINE: {
-            BOOL bEnableOK = FALSE;
+            bool bEnableOK = false;
             WCHAR args[MAX_PATH];
 
             if (GetDlgItemText(hwnd,IDC_COMMANDLINE,args,MAX_PATH))
                 if (ExtractFirstArgument(args,args,nullptr))
                     if (StrIsNotEmpty(args)) {
-                        bEnableOK = TRUE;
+                        bEnableOK = true;
                     }
 
             EnableWindow(GetDlgItem(hwnd,IDOK),bEnableOK);
@@ -356,7 +351,7 @@ INT_PTR CALLBACK RunDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) noe
 
     }
 
-    UNUSED(lParam);
+    UNREFERENCED_PARAMETER(lParam);
 
     return FALSE;
 }
@@ -378,8 +373,6 @@ INT_PTR RunDlg(HWND hwnd)
 //  GotoDlgProc()
 //
 //
-
-extern HISTORY g_mHistory;
 
 INT_PTR CALLBACK GotoDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) noexcept
 {
@@ -666,7 +659,6 @@ INT_PTR CALLBACK AboutDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) n
 //  GeneralPageProc
 //
 //
-extern WCHAR g_wchIniFile[MAX_PATH];
 
 INT_PTR CALLBACK GeneralPageProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) noexcept
 {
@@ -725,46 +717,46 @@ INT_PTR CALLBACK GeneralPageProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam
 
             if (IsWindowEnabled(GetDlgItem(hwnd,IDC_SAVESETTINGS))) {
                 if (IsDlgButtonChecked(hwnd,IDC_SAVESETTINGS)) {
-                    Settings.bSaveSettings = 1;
+                    Settings.bSaveSettings = true;
                 } else {
-                    Settings.bSaveSettings = 0;
+                    Settings.bSaveSettings = false;
                 }
             }
 
             if (IsDlgButtonChecked(hwnd,IDC_SINGLECLICK)) {
-                Settings.bSingleClick = 1;
+                Settings.bSingleClick = true;
             } else {
-                Settings.bSingleClick = 0;
+                Settings.bSingleClick = false;
             }
 
             if (IsDlgButtonChecked(hwnd,IDC_TRACKSELECT)) {
-                Settings.bTrackSelect = 1;
+                Settings.bTrackSelect = true;
             } else {
-                Settings.bTrackSelect = 0;
+                Settings.bTrackSelect = false;
             }
 
             if (IsDlgButtonChecked(hwnd,IDC_FULLROWSELECT)) {
-                Settings.bFullRowSelect = 1;
+                Settings.bFullRowSelect = true;
             } else {
-                Settings.bFullRowSelect  = 0;
+                Settings.bFullRowSelect  = false;
             }
 
             if (IsDlgButtonChecked(hwnd,IDC_FOCUSEDIT)) {
-                Settings.bFocusEdit = 1;
+                Settings.bFocusEdit = true;
             } else {
-                Settings.bFocusEdit = 0;
+                Settings.bFocusEdit = false;
             }
 
             if (IsDlgButtonChecked(hwnd,IDC_ALWAYSONTOP)) {
-                Settings.bAlwaysOnTop = 1;
+                Settings.bAlwaysOnTop = true;
             } else {
-                Settings.bAlwaysOnTop = 0;
+                Settings.bAlwaysOnTop = false;
             }
 
             if (IsDlgButtonChecked(hwnd,IDC_MINIMIZETOTRAY)) {
-                Settings.bMinimizeToTray = 1;
+                Settings.bMinimizeToTray = true;
             } else {
-                Settings.bMinimizeToTray = 0;
+                Settings.bMinimizeToTray = false;
             }
 
             int const rw = IsDlgButtonChecked(hwnd, IDC_REUSEWINDOW) ? 1 : 0;
@@ -778,7 +770,7 @@ INT_PTR CALLBACK GeneralPageProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam
 
     }
 
-    UNUSED(wParam);
+    UNREFERENCED_PARAMETER(wParam);
 
     return FALSE;
 }
@@ -877,27 +869,27 @@ INT_PTR CALLBACK AdvancedPageProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lPara
         case PSN_APPLY:
 
             if (IsDlgButtonChecked(hwnd,IDC_CLEARREADONLY)) {
-                Settings.bClearReadOnly = 1;
+                Settings.bClearReadOnly = true;
             } else {
-                Settings.bClearReadOnly = 0;
+                Settings.bClearReadOnly = false;
             }
 
             if (IsDlgButtonChecked(hwnd,IDC_RENAMEONCOLLISION)) {
-                Settings.bRenameOnCollision = 1;
+                Settings.bRenameOnCollision = true;
             } else {
-                Settings.bRenameOnCollision = 0;
+                Settings.bRenameOnCollision = false;
             }
 
             if (IsDlgButtonChecked(hwnd,IDC_USERECYCLEBIN)) {
-                Settings.fUseRecycleBin = 1;
+                Settings.fUseRecycleBin = true;
             } else {
-                Settings.fUseRecycleBin = 0;
+                Settings.fUseRecycleBin = false;
             }
 
             if (IsDlgButtonChecked(hwnd,IDC_NOCONFIRMDELETE)) {
-                Settings.fNoConfirmDelete = 1;
+                Settings.fNoConfirmDelete = true;
             } else {
-                Settings.fNoConfirmDelete = 0;
+                Settings.fNoConfirmDelete = false;
             }
 
             if (IsDlgButtonChecked(hwnd,IDC_STARTUPDIR)) {
@@ -942,8 +934,8 @@ INT_PTR CALLBACK AdvancedPageProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lPara
 INT_PTR CALLBACK ItemsPageProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) noexcept
 {
 
-    static BOOL m_bDefCrNoFilt;
-    static BOOL m_bDefCrFilter;
+    static bool m_bDefCrNoFilt;
+    static bool m_bDefCrFilter;
 
     static COLORREF m_crNoFilt;
     static COLORREF m_crFilter;
@@ -1001,12 +993,12 @@ INT_PTR CALLBACK ItemsPageProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) 
         case IDC_COLOR_DEF1:
         case IDC_COLOR_CUST1:
             if (IsDlgButtonChecked(hwnd,IDC_COLOR_CUST1)) {
-                m_bDefCrNoFilt = FALSE;
+                m_bDefCrNoFilt = false;
                 EnableWindow(GetDlgItem(hwnd,IDC_COLOR_PICK1),TRUE);
             }
 
             else {
-                m_bDefCrNoFilt = TRUE;
+                m_bDefCrNoFilt = true;
                 EnableWindow(GetDlgItem(hwnd,IDC_COLOR_PICK1),FALSE);
             }
 
@@ -1016,12 +1008,12 @@ INT_PTR CALLBACK ItemsPageProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) 
         case IDC_COLOR_DEF2:
         case IDC_COLOR_CUST2:
             if (IsDlgButtonChecked(hwnd,IDC_COLOR_CUST2)) {
-                m_bDefCrFilter = FALSE;
+                m_bDefCrFilter = false;
                 EnableWindow(GetDlgItem(hwnd,IDC_COLOR_PICK2),TRUE);
             }
 
             else {
-                m_bDefCrFilter = TRUE;
+                m_bDefCrFilter = true;
                 EnableWindow(GetDlgItem(hwnd,IDC_COLOR_PICK2),FALSE);
             }
 
@@ -1236,7 +1228,7 @@ INT_PTR CALLBACK ProgPageProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) n
             GetDlgItemText(hwnd,IDC_FAVORITES,tch,COUNTOF(tch));
             StrTrim(tch,L" \"");
 
-            if (GetDirectory(hwnd, IDS_FAVORITES, tch, tch, FALSE)) {
+            if (GetDirectory(hwnd, IDS_FAVORITES, tch, tch, false)) {
                 SetDlgItemText(hwnd, IDC_FAVORITES, tch);
             }
             PostMessage(hwnd,WM_NEXTDLGCTL,1,0);
@@ -1275,7 +1267,7 @@ INT_PTR CALLBACK ProgPageProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) n
             }
 
             if (lstrcmpi(tch, Settings.tchFavoritesDir) != 0) {
-                Settings.bNP3sFavoritesSettings = FALSE;
+                Settings.bNP3sFavoritesSettings = false;
             }
 
             SetWindowLongPtr(hwnd,DWLP_MSGRESULT,PSNRET_NOERROR);
@@ -1293,7 +1285,6 @@ INT_PTR CALLBACK ProgPageProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) n
 //  OptionsPropSheet
 //
 //
-extern HWND hwndStatus;
 
 INT_PTR OptionsPropSheet(HWND hwnd,HINSTANCE hInstance)
 {
@@ -1506,10 +1497,10 @@ INT_PTR CALLBACK GetFilterDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lPara
 
         case IDOK:
             if (GetDlgItemText(hwnd,IDC_FILTER, Settings.tchFilter,COUNTOF(Settings.tchFilter)-1)) {
-                Settings.bNegFilter = IsDlgButtonChecked(hwnd,IDC_NEGFILTER)?TRUE:FALSE;
+                Settings.bNegFilter = IsDlgButtonChecked(hwnd,IDC_NEGFILTER)?true:false;
             } else {
                 StringCchCopy(Settings.tchFilter, COUNTOF(Settings.tchFilter), L"*.*");
-                Settings.bNegFilter = FALSE;
+                Settings.bNegFilter = false;
             }
             EndDialog(hwnd,IDOK);
             break;
@@ -1525,7 +1516,7 @@ INT_PTR CALLBACK GetFilterDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lPara
 
     }
 
-    UNUSED(lParam);
+    UNREFERENCED_PARAMETER(lParam);
 
     return FALSE;
 }
@@ -1536,24 +1527,24 @@ INT_PTR CALLBACK GetFilterDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lPara
 //  GetFilterDlg()
 //
 //
-BOOL GetFilterDlg(HWND hwnd)
+bool GetFilterDlg(HWND hwnd)
 {
 
     WCHAR tchOldFilter[DL_FILTER_BUFSIZE];
-    BOOL bOldNegFilter;
+    bool bOldNegFilter;
 
     StringCchCopy(tchOldFilter, COUNTOF(tchOldFilter), Settings.tchFilter);
     bOldNegFilter = Settings.bNegFilter;
 
     if (IDOK == ThemedDialogBox(g_hLngResContainer,MAKEINTRESOURCE(IDD_FILTER),hwnd,GetFilterDlgProc)) {
         if (!lstrcmpi(Settings.tchFilter,tchOldFilter) && (bOldNegFilter == Settings.bNegFilter)) {
-            return(FALSE);    // Old and new filters are identical
+            return(false);    // Old and new filters are identical
         } else {
-            return(TRUE);
+            return(true);
         }
     }
 
-    return(FALSE);
+    return(false);
 
 }
 
@@ -1638,7 +1629,7 @@ INT_PTR CALLBACK RenameFileDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lPar
 //  RenameFileDlg()
 //
 //
-BOOL RenameFileDlg(HWND hwnd)
+bool RenameFileDlg(HWND hwnd)
 {
 
     DLITEM dli;
@@ -1654,7 +1645,7 @@ BOOL RenameFileDlg(HWND hwnd)
     }
 
     else {
-        return FALSE;
+        return false;
     }
 
     if (IDOK == ThemedDialogBoxParam(g_hLngResContainer,MAKEINTRESOURCE(IDD_RENAME),hwnd,RenameFileDlgProc,reinterpret_cast<LPARAM>(&fod))) {
@@ -1685,12 +1676,12 @@ BOOL RenameFileDlg(HWND hwnd)
             DirList_SelectItem(hwndDirList,shfi.szDisplayName,tchDestination);
         }
 
-        return TRUE;
+        return true;
 
     }
 
     else {
-        return FALSE;
+        return false;
     }
 
 }
@@ -1863,7 +1854,7 @@ INT_PTR CALLBACK CopyMoveDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam
             WCHAR tch[MAX_PATH];
             GetDlgItemText(hwnd,IDC_DESTINATION,tch,COUNTOF(tch));
             ExpandEnvironmentStringsEx(tch,COUNTOF(tch));
-            if (GetDirectory(hwnd,IDS_COPYMOVE,tch,tch,TRUE)) {
+            if (GetDirectory(hwnd,IDS_COPYMOVE,tch,tch,true)) {
                 SetDlgItemText(hwnd,IDC_DESTINATION,tch);
             }
             PostMessage(hwnd,WM_NEXTDLGCTL,1,0);
@@ -1915,7 +1906,7 @@ INT_PTR CALLBACK CopyMoveDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam
 //  CopyMoveDlg()
 //
 //
-BOOL CopyMoveDlg(HWND hwnd,UINT *wFunc)
+bool CopyMoveDlg(HWND hwnd,UINT *wFunc)
 {
 
     DLITEM dli;
@@ -1931,7 +1922,7 @@ BOOL CopyMoveDlg(HWND hwnd,UINT *wFunc)
     if (DirList_GetItem(hwndDirList, -1, &dli) != -1) {
         StringCchCopy(fod.szSource, COUNTOF(fod.szSource), GetFilenameStr(dli.szFileName));
     } else {
-        return FALSE;
+        return false;
     }
 
     if (IDOK == ThemedDialogBoxParam(g_hLngResContainer,MAKEINTRESOURCE(IDD_COPYMOVE),hwnd,CopyMoveDlgProc,reinterpret_cast<LPARAM>(&fod))) {
@@ -1981,16 +1972,14 @@ BOOL CopyMoveDlg(HWND hwnd,UINT *wFunc)
 
         *wFunc = fod.wFunc; // save state for next call
 
-        return TRUE;
+        return true;
     }
 
     else {
-        return FALSE;
+        return false;
     }
 
 }
-
-extern int flagNoFadeHidden;
 
 INT_PTR CALLBACK OpenWithDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) noexcept
 {
@@ -2050,7 +2039,7 @@ INT_PTR CALLBACK OpenWithDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam
         ListView_SetExtendedListViewStyle(GetDlgItem(hwnd,IDC_OPENWITHDIR),/*LVS_EX_FULLROWSELECT|*/LVS_EX_DOUBLEBUFFER|LVS_EX_LABELTIP);
         ListView_InsertColumn(GetDlgItem(hwnd,IDC_OPENWITHDIR),0,&lvc);
         DirList_Init(GetDlgItem(hwnd,IDC_OPENWITHDIR),nullptr);
-        DirList_Fill(GetDlgItem(hwnd,IDC_OPENWITHDIR), Settings.tchOpenWithDir,DL_ALLOBJECTS,nullptr,FALSE, flagNoFadeHidden,DS_NAME,FALSE);
+        DirList_Fill(GetDlgItem(hwnd,IDC_OPENWITHDIR), Settings.tchOpenWithDir,DL_ALLOBJECTS,nullptr,false, flagNoFadeHidden,DS_NAME,false);
         DirList_StartIconThread(GetDlgItem(hwnd,IDC_OPENWITHDIR));
         ListView_SetItemState(GetDlgItem(hwnd,IDC_OPENWITHDIR),0,LVIS_FOCUSED,LVIS_FOCUSED);
 
@@ -2166,8 +2155,8 @@ INT_PTR CALLBACK OpenWithDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam
         switch(LOWORD(wParam)) {
 
         case IDC_GETOPENWITHDIR: {
-            if (GetDirectory(hwnd,IDS_OPENWITH,Settings.tchOpenWithDir, Settings.tchOpenWithDir,TRUE)) {
-                DirList_Fill(GetDlgItem(hwnd,IDC_OPENWITHDIR), Settings.tchOpenWithDir,DL_ALLOBJECTS,nullptr,FALSE,flagNoFadeHidden,DS_NAME,FALSE);
+            if (GetDirectory(hwnd,IDS_OPENWITH,Settings.tchOpenWithDir, Settings.tchOpenWithDir,true)) {
+                DirList_Fill(GetDlgItem(hwnd,IDC_OPENWITHDIR), Settings.tchOpenWithDir,DL_ALLOBJECTS,nullptr,false,flagNoFadeHidden,DS_NAME,false);
                 DirList_StartIconThread(GetDlgItem(hwnd,IDC_OPENWITHDIR));
                 ListView_EnsureVisible(GetDlgItem(hwnd,IDC_OPENWITHDIR),0,FALSE);
                 ListView_SetItemState(GetDlgItem(hwnd,IDC_OPENWITHDIR),0,LVIS_FOCUSED,LVIS_FOCUSED);
@@ -2212,7 +2201,7 @@ INT_PTR CALLBACK OpenWithDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam
 //  OpenWithDlg()
 //
 //
-BOOL OpenWithDlg(HWND hwnd,LPDLITEM lpdliParam)
+bool OpenWithDlg(HWND hwnd,LPDLITEM lpdliParam)
 {
 
     DLITEM dliOpenWith;
@@ -2251,7 +2240,7 @@ BOOL OpenWithDlg(HWND hwnd,LPDLITEM lpdliParam)
                 }
             }
 
-            return(TRUE);
+            return(true);
         }
 
         else {
@@ -2277,11 +2266,11 @@ BOOL OpenWithDlg(HWND hwnd,LPDLITEM lpdliParam)
 
             ShellExecuteEx(&sei);
 
-            return(TRUE);
+            return(true);
         }
     }
 
-    return(FALSE);
+    return(false);
 
 }
 
@@ -2350,7 +2339,7 @@ INT_PTR CALLBACK NewDirDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) 
 //  NewDirDlg()
 //
 //
-BOOL NewDirDlg(HWND hwnd,LPWSTR pszNewDir)
+bool NewDirDlg(HWND hwnd,LPWSTR pszNewDir)
 {
 
     FILEOPDLGDATA fod;
@@ -2358,11 +2347,11 @@ BOOL NewDirDlg(HWND hwnd,LPWSTR pszNewDir)
     if (IDOK == ThemedDialogBoxParam(g_hLngResContainer,MAKEINTRESOURCE(IDD_NEWDIR),hwnd,NewDirDlgProc,reinterpret_cast<LPARAM>(&fod))) {
         StringCchCopy(pszNewDir, MAX_PATH, fod.szDestination);
 
-        return TRUE;
+        return true;
     }
 
     else {
-        return FALSE;
+        return false;
     }
 
 }
@@ -2374,7 +2363,6 @@ BOOL NewDirDlg(HWND hwnd,LPWSTR pszNewDir)
 //
 //  Find target window helper dialog
 //
-extern int flagPortableMyDocs;
 
 INT_PTR CALLBACK FindWinDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) noexcept
 {
@@ -2382,7 +2370,7 @@ INT_PTR CALLBACK FindWinDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
     static WCHAR *pTargetWndClassBuf;
     static HICON hIconCross1, hIconCross2;
     static HCURSOR hCursorCross;
-    static BOOL bHasCapture;
+    static bool bHasCapture;
 
     switch(umsg) {
 
@@ -2397,12 +2385,12 @@ INT_PTR CALLBACK FindWinDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
         }
 
         CenterDlgInParent(hwnd);
-        bHasCapture = FALSE;
+        bHasCapture = false;
         return TRUE;
 
     case WM_CANCELMODE:
         ReleaseCapture();
-        bHasCapture = FALSE;
+        bHasCapture = false;
         break;
 
     case WM_LBUTTONDOWN: {
@@ -2411,7 +2399,7 @@ INT_PTR CALLBACK FindWinDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
         pt.y = HIWORD(lParam);
         if (GetDlgCtrlID((ChildWindowFromPoint(hwnd,pt))) == IDC_CROSSCURSOR) {
             SetCapture(hwnd);
-            bHasCapture = TRUE;
+            bHasCapture = true;
             SetCursor(hCursorCross);
             SendDlgItemMessage(hwnd,IDC_CROSSCURSOR,STM_SETICON,reinterpret_cast<WPARAM>(hIconCross2),0);
         }
@@ -2424,7 +2412,7 @@ INT_PTR CALLBACK FindWinDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
         SetCursor(LoadCursor(nullptr,IDC_ARROW));
         SendDlgItemMessage(hwnd,IDC_CROSSCURSOR,STM_SETICON,reinterpret_cast<WPARAM>(hIconCross1),0);
         ReleaseCapture();
-        bHasCapture = FALSE;
+        bHasCapture = false;
 
         EnableWindow(GetDlgItem(hwnd,IDOK),GetDlgItemText(hwnd,IDC_WINCLASS,tch,COUNTOF(tch)));
         if (IsWindowEnabled(GetDlgItem(hwnd,IDOK))) {
@@ -2490,7 +2478,7 @@ INT_PTR CALLBACK FindWinDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
                 WCHAR tch[MAX_PATH] = L"";
                 if (LOWORD(wParam) == IDOK) {
                     if (GetDlgItemText(hwnd,IDC_WINMODULE,tch,COUNTOF(tch))) {
-                        PathRelativeToApp(tch,tch,COUNTOF(tch),TRUE,TRUE,flagPortableMyDocs);
+                        PathRelativeToApp(tch,tch,COUNTOF(tch),true,true,flagPortableMyDocs);
                         PathQuoteSpaces(tch);
                         SetDlgItemText(GetParent(hwnd),IDC_TARGETPATH,tch);
                     }
@@ -2519,15 +2507,6 @@ INT_PTR CALLBACK FindWinDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
 //
 //  Select MiniPath target application
 //
-extern UseTargetApp eUseTargetApplication;
-extern TargetAppMode eTargetApplicationMode;
-
-extern WCHAR szTargetApplication[MAX_PATH];
-extern WCHAR szTargetApplicationParams[MAX_PATH];
-extern WCHAR szTargetApplicationWndClass[MAX_PATH];
-extern WCHAR szDDEMsg[256];
-extern WCHAR szDDEApp[256];
-extern WCHAR szDDETopic[256];
 
 
 INT_PTR CALLBACK FindTargetDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) noexcept
@@ -2592,7 +2571,7 @@ INT_PTR CALLBACK FindTargetDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lPar
 
         LoadTargetParamsOnce();
 
-        if (eUseTargetApplication != UTA_UNDEFINED) {
+        if (eUseTargetApplication != UseTargetApp::UTA_UNDEFINED) {
             CheckRadioButton(hwnd,IDC_LAUNCH,IDC_TARGET,IDC_TARGET);
         } else {
             CheckRadioButton(hwnd,IDC_LAUNCH,IDC_TARGET,IDC_LAUNCH);
@@ -2606,8 +2585,8 @@ INT_PTR CALLBACK FindTargetDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lPar
         }
         SetDlgItemText(hwnd,IDC_TARGETPATH,wch);
 
-        if (eUseTargetApplication != UTA_UNDEFINED) {
-            i = clampi(eTargetApplicationMode, TAM_ALWAYS_RUN, TAM_SEND_DDE_MSG);
+        if (eUseTargetApplication != UseTargetApp::UTA_UNDEFINED) {
+            i = clampi(static_cast<int>(eTargetApplicationMode), static_cast<int>(TargetAppMode::TAM_ALWAYS_RUN), static_cast<int>(TargetAppMode::TAM_SEND_DDE_MSG));
             CheckRadioButton(hwnd,IDC_ALWAYSRUN,IDC_USEDDE,IDC_ALWAYSRUN + i);
         }
 
@@ -2642,7 +2621,7 @@ INT_PTR CALLBACK FindTargetDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lPar
 
             GetDlgItemText(hwnd,IDC_TARGETPATH,tchBuf,COUNTOF(tchBuf));
             ExtractFirstArgument(tchBuf,szFile,szParams);
-            PathAbsoluteFromApp(szFile,szFile,COUNTOF(szFile),TRUE);
+            PathAbsoluteFromApp(szFile,szFile,COUNTOF(szFile),true);
 
             GetLngString(IDS_SEARCHEXE,szTitle,COUNTOF(szTitle));
             GetLngString(IDS_FILTER_EXE,szFilter,COUNTOF(szFilter));
@@ -2692,7 +2671,7 @@ INT_PTR CALLBACK FindTargetDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lPar
                         if (SUCCEEDED(hr) && pszPath) {
                             StrCpyN(tchBuf, pszPath, COUNTOF(tchBuf));
                             CoTaskMemFree(pszPath);
-                            PathRelativeToApp(tchBuf,tchBuf,COUNTOF(tchBuf),TRUE,TRUE,flagPortableMyDocs);
+                            PathRelativeToApp(tchBuf,tchBuf,COUNTOF(tchBuf),true,true,flagPortableMyDocs);
                             PathQuoteSpaces(tchBuf);
                             if (StrIsNotEmpty(szParams)) {
                                 StrCatBuff(tchBuf,L" ",COUNTOF(tchBuf));
@@ -2805,10 +2784,10 @@ INT_PTR CALLBACK FindTargetDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lPar
                     const WCHAR* const TargetApp_Section = L"Target Application";
 
                     i = (BST_CHECKED == IsDlgButtonChecked(hwnd, IDC_LAUNCH));
-                    eUseTargetApplication = ((i) ? UTA_UNDEFINED : UTA_LAUNCH_TARGET);
-                    IniSectionSetInt(TargetApp_Section, L"UseTargetApplication", eUseTargetApplication);
+                    eUseTargetApplication = ((i) ? UseTargetApp::UTA_UNDEFINED : UseTargetApp::UTA_LAUNCH_TARGET);
+                    IniSectionSetInt(TargetApp_Section, L"UseTargetApplication", static_cast<int>(eUseTargetApplication));
 
-                    if (eUseTargetApplication != UTA_UNDEFINED) {
+                    if (eUseTargetApplication != UseTargetApp::UTA_UNDEFINED) {
                         GetDlgItemText(hwnd, IDC_TARGETPATH, tch, COUNTOF(tch));
                         ExtractFirstArgument(tch, szTargetApplication, szTargetApplicationParams);
                     } else {
@@ -2818,19 +2797,19 @@ INT_PTR CALLBACK FindTargetDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lPar
                     IniSectionSetString(TargetApp_Section, L"TargetApplicationPath", szTargetApplication);
                     IniSectionSetString(TargetApp_Section, L"TargetApplicationParams", szTargetApplicationParams);
 
-                    if (eUseTargetApplication == UTA_UNDEFINED) {
-                        eTargetApplicationMode = TAM_ALWAYS_RUN;
-                        IniSectionSetInt(TargetApp_Section, L"TargetApplicationMode", eTargetApplicationMode);
+                    if (eUseTargetApplication == UseTargetApp::UTA_UNDEFINED) {
+                        eTargetApplicationMode = TargetAppMode::TAM_ALWAYS_RUN;
+                        IniSectionSetInt(TargetApp_Section, L"TargetApplicationMode", static_cast<int>(eTargetApplicationMode));
                     } else {
                         if (BST_CHECKED == IsDlgButtonChecked(hwnd, IDC_ALWAYSRUN)) {
-                            eTargetApplicationMode = TAM_ALWAYS_RUN;
-                            IniSectionSetInt(TargetApp_Section, L"TargetApplicationMode", eTargetApplicationMode);
+                            eTargetApplicationMode = TargetAppMode::TAM_ALWAYS_RUN;
+                            IniSectionSetInt(TargetApp_Section, L"TargetApplicationMode", static_cast<int>(eTargetApplicationMode));
                         } else if (BST_CHECKED == IsDlgButtonChecked(hwnd, IDC_SENDDROPMSG)) {
-                            eTargetApplicationMode = TAM_SEND_DROP_MSG;
-                            IniSectionSetInt(TargetApp_Section, L"TargetApplicationMode", eTargetApplicationMode);
+                            eTargetApplicationMode = TargetAppMode::TAM_SEND_DROP_MSG;
+                            IniSectionSetInt(TargetApp_Section, L"TargetApplicationMode", static_cast<int>(eTargetApplicationMode));
                         } else {
-                            eTargetApplicationMode = TAM_SEND_DDE_MSG;
-                            IniSectionSetInt(TargetApp_Section, L"TargetApplicationMode", eTargetApplicationMode);
+                            eTargetApplicationMode = TargetAppMode::TAM_SEND_DDE_MSG;
+                            IniSectionSetInt(TargetApp_Section, L"TargetApplicationMode", static_cast<int>(eTargetApplicationMode));
                         }
                     }
 
@@ -2883,7 +2862,7 @@ INT_PTR CALLBACK FindTargetDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lPar
 
     }
 
-    UNUSED(lParam);
+    UNREFERENCED_PARAMETER(lParam);
 
     return FALSE;
 }

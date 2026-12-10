@@ -21,7 +21,6 @@ extern HINSTANCE g_hInstance;
 extern HMODULE   g_hLngResContainer;
 extern UINT16    g_uWinVer;
 
-#define UNUSED(expr) (void)(expr)
 #define COUNTOF(ar) ARRAYSIZE(ar)   //#define COUNTOF(ar) (sizeof(ar)/sizeof(ar[0]))
 #define CSTRLEN(s)  (COUNTOF(s)-1)
 
@@ -31,33 +30,39 @@ inline int clampi(int x, int lower, int upper)
     return (x < lower) ? lower : ((x > upper) ? upper : x);
 }
 
-inline BOOL IsKeyDown(int key)
+inline bool IsKeyDown(int key)
 {
     return (((GetKeyState(key) >> 8) & 0xff) != 0);
 }
 
-#define StrEnd(pStart) (pStart + lstrlen(pStart))
+inline LPWSTR StrEnd(LPWSTR pStart)
+{
+    return pStart + lstrlen(pStart);
+}
 
 void BeginWaitCursor();
 void EndWaitCursor();
 
-BOOL ExeNameFromWnd(HWND,LPWSTR,int);
+bool ExeNameFromWnd(HWND,LPWSTR,int);
 //BOOL Is32bitExe(LPCWSTR);
-BOOL PrivateIsAppThemed();
+bool PrivateIsAppThemed();
 //BOOL SetExplorerTheme(HWND);
-BOOL SetTheme(HWND,LPCWSTR);
-BOOL BitmapMergeAlpha(HBITMAP,COLORREF);
-BOOL BitmapAlphaBlend(HBITMAP,COLORREF,BYTE);
-BOOL BitmapGrayScale(HBITMAP);
+bool SetTheme(HWND,LPCWSTR);
+bool BitmapMergeAlpha(HBITMAP,COLORREF);
+bool BitmapAlphaBlend(HBITMAP,COLORREF,BYTE);
+bool BitmapGrayScale(HBITMAP);
 
-BOOL SetWindowPathTitle(HWND,LPCWSTR);
+bool SetWindowPathTitle(HWND,LPCWSTR);
 void CenterDlgInParent(HWND);
 void MakeBitmapButton(HWND hwnd, int nCtlId, HINSTANCE hInstance, WORD uBmpId);
 void DeleteBitmapButton(HWND,int);
-void SetWindowTransparentMode(HWND hwnd, BOOL bTransparentMode, int iOpacityLevel);
+void SetWindowTransparentMode(HWND hwnd, bool bTransparentMode, int iOpacityLevel);
 
-#define StatusSetSimple(hwnd,b) SendMessage(hwnd,SB_SIMPLE,(WPARAM)b,0)
-BOOL StatusSetText(HWND,UINT,LPCWSTR);
+inline LRESULT StatusSetSimple(HWND hwnd, bool b)
+{
+    return SendMessage(hwnd, SB_SIMPLE, static_cast<WPARAM>(b), 0);
+}
+bool StatusSetText(HWND,UINT,LPCWSTR);
 
 int Toolbar_GetButtons(HWND,int,LPWSTR,int);
 int Toolbar_SetButtons(HWND,int,LPCWSTR,void*,int);
@@ -65,34 +70,44 @@ void Toolbar_SetButtonImage(HWND,int,int);
 
 LRESULT SendWMSize(HWND);
 
-#define DlgBtnChk(b) ((b) ? BST_CHECKED : BST_UNCHECKED)
+inline UINT DlgBtnChk(bool b)
+{
+    return b ? BST_CHECKED : BST_UNCHECKED;
+}
 
-#define EnableCmd(hmenu,id,b) EnableMenuItem(hmenu,id,(b)\
-                               ?MF_BYCOMMAND|MF_ENABLED:MF_BYCOMMAND|MF_GRAYED)
+inline BOOL EnableCmd(HMENU hmenu, UINT id, bool b)
+{
+    return EnableMenuItem(hmenu, id, b ? MF_BYCOMMAND | MF_ENABLED : MF_BYCOMMAND | MF_GRAYED);
+}
 
-#define CheckCmd(hmenu,id,b)  CheckMenuItem(hmenu,id,(b)\
-                               ?MF_BYCOMMAND|MF_CHECKED:MF_BYCOMMAND|MF_UNCHECKED)
+inline DWORD CheckCmd(HMENU hmenu, UINT id, bool b)
+{
+    return CheckMenuItem(hmenu, id, b ? MF_BYCOMMAND | MF_CHECKED : MF_BYCOMMAND | MF_UNCHECKED);
+}
 
 
-#define Has_UTF16_BOM(p) ((*((UNALIGNED wchar_t*)(p)) == 0xFEFF) || (*((UNALIGNED wchar_t*)(p)) == 0xFFFE) /* reverse */)
+inline bool Has_UTF16_BOM(const WCHAR* p)
+{
+    return (*p == 0xFEFF) || (*p == 0xFFFE); // reverse
+}
 
-#define GetLngString(id,pb,cb) LoadLngStringW((id),(pb),(cb))
-#define GetLngStringA(id,pb,cb) LoadLngStringA((id),(pb),(cb))
 int LoadLngStringW(UINT uID, LPWSTR lpBuffer, int nBufferMax);
 int LoadLngStringA(UINT uID, LPSTR lpBuffer, int nBufferMax);
+inline int GetLngString(UINT uID, LPWSTR lpBuffer, int nBufferMax) { return LoadLngStringW(uID, lpBuffer, nBufferMax); }
+inline int GetLngStringA(UINT uID, LPSTR lpBuffer, int nBufferMax) { return LoadLngStringA(uID, lpBuffer, nBufferMax); }
 int FormatLngStringW(LPWSTR, int, UINT, ...);
 int FormatLngStringA(LPSTR, int, UINT, ...);
 
-void PathRelativeToApp(LPWSTR,LPWSTR,int,BOOL,BOOL,BOOL);
-void PathAbsoluteFromApp(LPWSTR,LPWSTR,int,BOOL);
+void PathRelativeToApp(LPWSTR,LPWSTR,int,bool,bool,bool);
+void PathAbsoluteFromApp(LPWSTR,LPWSTR,int,bool);
 
-BOOL PathIsLnkFile(LPCWSTR);
-BOOL PathGetLnkPath(LPCWSTR,LPWSTR,int);
-BOOL PathIsLnkToDirectory(LPCWSTR,LPWSTR,int);
-BOOL PathCreateLnk(LPCWSTR,LPCWSTR);
+bool PathIsLnkFile(LPCWSTR);
+bool PathGetLnkPath(LPCWSTR,LPWSTR,int);
+bool PathIsLnkToDirectory(LPCWSTR,LPWSTR,int);
+bool PathCreateLnk(LPCWSTR,LPCWSTR);
 
-BOOL TrimStringW(LPWSTR);
-BOOL ExtractFirstArgument(LPCWSTR, LPWSTR, LPWSTR);
+bool TrimStringW(LPWSTR);
+bool ExtractFirstArgument(LPCWSTR, LPWSTR, LPWSTR);
 
 LPWSTR QuotateFilenameStr(LPWSTR);
 LPWSTR GetFilenameStr(LPWSTR);
@@ -101,7 +116,7 @@ void PrepareFilterStr(LPWSTR);
 void StrTab2Space(LPWSTR);
 void ExpandEnvironmentStringsEx(LPWSTR,DWORD);
 void PathCanonicalizeEx(LPWSTR);
-BOOL SearchPathEx(LPCWSTR,DWORD,LPWSTR);
+bool SearchPathEx(LPCWSTR,DWORD,LPWSTR);
 int  FormatNumberStr(LPWSTR);
 
 void GetDefaultFavoritesDir(LPWSTR,int);
@@ -109,19 +124,19 @@ void GetDefaultOpenWithDir(LPWSTR,int);
 
 HDROP CreateDropHandle(LPCWSTR);
 
-BOOL DirList_IsFileSelected(HWND);
+bool DirList_IsFileSelected(HWND);
 
-BOOL ExecDDECommand(LPCWSTR,LPCWSTR,LPCWSTR,LPCWSTR);
+bool ExecDDECommand(LPCWSTR,LPCWSTR,LPCWSTR,LPCWSTR);
 
-inline BOOL PathIsExistingFile(LPCWSTR pszPath)
+inline bool PathIsExistingFile(LPCWSTR pszPath)
 {
     return (PathFileExists(pszPath) && !PathIsDirectory(pszPath));
 }
 
-#define SendWMCommandEx(hwnd, id, hi)  SendMessage((hwnd), WM_COMMAND, MAKEWPARAM((id), (hi)), 0)
-#define SendWMCommand(hwnd, id)        SendWMCommandEx((hwnd), (id), 1)
-#define PostWMCommandEx(hwnd, id, hi)  PostMessage((hwnd), WM_COMMAND, MAKEWPARAM((id), (hi)), 0)
-#define PostWMCommand(hwnd, id)        PostWMCommandEx((hwnd), (id), 1)
+inline LRESULT SendWMCommandEx(HWND hwnd, UINT id, UINT hi) { return SendMessage(hwnd, WM_COMMAND, MAKEWPARAM(id, hi), 0); }
+inline LRESULT SendWMCommand(HWND hwnd, UINT id) { return SendWMCommandEx(hwnd, id, 1); }
+inline BOOL PostWMCommandEx(HWND hwnd, UINT id, UINT hi) { return PostMessage(hwnd, WM_COMMAND, MAKEWPARAM(id, hi), 0); }
+inline BOOL PostWMCommand(HWND hwnd, UINT id) { return PostWMCommandEx(hwnd, id, 1); }
 
 //==== StrNextTok methods ===================
 CHAR*  StrNextTokA(CHAR*, const CHAR*);
@@ -134,26 +149,23 @@ WCHAR* StrNextTokW(WCHAR*, const WCHAR*);
 
 //==== StrIs(Not)Empty() =============================================
 
-inline BOOL StrIsEmptyA(LPCSTR s)
+inline bool StrIsEmpty(LPCSTR s)
 {
     return ((s == nullptr) || (*s == '\0'));
 }
-inline BOOL StrIsEmptyW(LPCWSTR s)
+inline bool StrIsEmpty(LPCWSTR s)
 {
     return ((s == nullptr) || (*s == L'\0'));
 }
-
-#if defined(UNICODE) || defined(_UNICODE)
-#define StrIsEmpty(s)     StrIsEmptyW(s)
-#define StrIsNotEmpty(s)  (!StrIsEmptyW(s))
-#else
-#define StrIsEmpty(s)     StrIsEmptyA(s)
-#define StrIsNotEmpty(s)  (!StrIsEmptyA(s))
-#endif
+inline bool StrIsNotEmpty(LPCSTR s) { return !StrIsEmpty(s); }
+inline bool StrIsNotEmpty(LPCWSTR s) { return !StrIsEmpty(s); }
 
 //==== StrEqual() =============================================
 
-#define StrEqual(s1, s2) (lstrcmp((s1),(s2)) == 0)
+inline bool StrEqual(LPCWSTR s1, LPCWSTR s2)
+{
+    return lstrcmp(s1, s2) == 0;
+}
 
 
 //==== History Functions ======================================================
@@ -167,13 +179,15 @@ struct HISTORY {
 };
 using PHISTORY = HISTORY*;
 
-BOOL History_Init(PHISTORY);
-BOOL History_Uninit(PHISTORY);
-BOOL History_Add(PHISTORY,LPCWSTR);
-BOOL History_Forward(PHISTORY,LPWSTR,int);
-BOOL History_Back(PHISTORY,LPWSTR,int);
-BOOL History_CanForward(PHISTORY);
-BOOL History_CanBack(PHISTORY);
+extern HISTORY g_mHistory;
+
+bool History_Init(PHISTORY);
+bool History_Uninit(PHISTORY);
+bool History_Add(PHISTORY,LPCWSTR);
+bool History_Forward(PHISTORY,LPWSTR,int);
+bool History_Back(PHISTORY,LPWSTR,int);
+bool History_CanForward(PHISTORY);
+bool History_CanBack(PHISTORY);
 void History_UpdateToolbar(PHISTORY,HWND,int,int);
 
 //==== MRU Functions ==========================================================
@@ -193,14 +207,14 @@ using PMRULIST = MRULIST*;
 using LPMRULIST = MRULIST*;
 
 LPMRULIST MRU_Create(LPCWSTR,int,int);
-BOOL      MRU_Destroy(LPMRULIST);
-BOOL      MRU_Add(LPMRULIST,LPCWSTR);
-BOOL      MRU_Delete(LPMRULIST,int);
-BOOL      MRU_Empty(LPMRULIST);
+bool      MRU_Destroy(LPMRULIST);
+bool      MRU_Add(LPMRULIST,LPCWSTR);
+bool      MRU_Delete(LPMRULIST,int);
+bool      MRU_Empty(LPMRULIST);
 int       MRU_Count(LPMRULIST);
 std::wstring MRU_Enum(LPMRULIST,int);
-BOOL      MRU_Load(LPMRULIST);
-BOOL      MRU_Save(LPMRULIST);
+bool      MRU_Load(LPMRULIST);
+bool      MRU_Save(LPMRULIST);
 void      MRU_LoadToCombobox(HWND,LPCWSTR);
 void      MRU_AddOneItem(LPCWSTR,LPCWSTR);
 
@@ -222,16 +236,18 @@ struct DLGTEMPLATEEX {
 #pragma pack(pop)
 #endif
 
-BOOL GetThemedDialogFont(LPWSTR,WORD*);
+bool GetThemedDialogFont(LPWSTR,WORD*);
 DLGTEMPLATE* LoadThemedDialogTemplate(LPCTSTR,HINSTANCE);
-#define ThemedDialogBox(hInstance,lpTemplate,hWndParent,lpDialogFunc) \
-  ThemedDialogBoxParam(hInstance,lpTemplate,hWndParent,lpDialogFunc,0)
 // noexcept: an exception must not unwind through the dialog manager's frames.
 using ThemedDlgProc = INT_PTR (CALLBACK*)(HWND, UINT, WPARAM, LPARAM) noexcept;
 INT_PTR ThemedDialogBoxParam(HINSTANCE,LPCTSTR,HWND,ThemedDlgProc,LPARAM);
+inline INT_PTR ThemedDialogBox(HINSTANCE hInstance, LPCTSTR lpTemplate, HWND hWndParent, ThemedDlgProc lpDialogFunc)
+{
+    return ThemedDialogBoxParam(hInstance, lpTemplate, hWndParent, lpDialogFunc, 0);
+}
 
 //==== MinimizeToTray Functions - see comments in Helpers.c ===================
-BOOL GetDoAnimateMinimize(VOID);
+bool GetDoAnimateMinimize(VOID);
 VOID MinimizeWndToTray(HWND hWnd);
 VOID RestoreWndFromTray(HWND hWnd);
 
@@ -240,33 +256,33 @@ VOID RestoreWndFromTray(HWND hWnd);
 #define rgbDarkBtnFcColorRef (RGB(0x33, 0x33, 0x33))
 #define rgbDarkTxtColorRef   (RGB(0xEF, 0xEF, 0xEF))
 
-inline int SetModeBkColor(const HDC hdc, const BOOL bDarkMode)
+inline int SetModeBkColor(const HDC hdc, const bool bDarkMode)
 {
     return SetBkColor(hdc, bDarkMode ? rgbDarkBkgColorRef : GetSysColor(COLOR_WINDOW));
 }
 
-inline int SetModeBtnFaceColor(const HDC hdc, const BOOL bDarkMode)
+inline int SetModeBtnFaceColor(const HDC hdc, const bool bDarkMode)
 {
     return SetBkColor(hdc, bDarkMode ? rgbDarkBtnFcColorRef : GetSysColor(COLOR_BTNFACE));
 }
 
-inline COLORREF GetModeBkColor(const BOOL bDarkMode)
+inline COLORREF GetModeBkColor(const bool bDarkMode)
 {
     return bDarkMode ? rgbDarkBkgColorRef : static_cast<COLORREF>(GetSysColor(COLOR_WINDOW));
 }
 
-inline COLORREF GetModeBtnfaceColor(const BOOL bDarkMode)
+inline COLORREF GetModeBtnfaceColor(const bool bDarkMode)
 {
     return bDarkMode ? rgbDarkBtnFcColorRef : static_cast<COLORREF>(GetSysColor(COLOR_BTNFACE));
 }
 
 
-inline int SetModeTextColor(const HDC hdc, const BOOL bDarkMode)
+inline int SetModeTextColor(const HDC hdc, const bool bDarkMode)
 {
     return SetTextColor(hdc, bDarkMode ? rgbDarkTxtColorRef : GetSysColor(COLOR_BTNTEXT));
 }
 
-inline COLORREF GetModeTextColor(const BOOL bDarkMode)
+inline COLORREF GetModeTextColor(const bool bDarkMode)
 {
     return bDarkMode ? rgbDarkTxtColorRef : static_cast<COLORREF>(GetSysColor(COLOR_BTNTEXT));
 }

@@ -81,3 +81,16 @@ Manual checks for C++ migration batches that the test runners do not cover. Tick
 
 - [ ] Edit the open file in another program with file watching on (both "notify" and "auto-reload" modes): Notepad3 notices the change; closing the file or switching files while a change is pending neither crashes nor reports a stale change.
 - [ ] Open the Recent Files dialog and Favorites with many entries and close them while icons are still loading: the icons fill in, closing early does not crash.
+
+## MiniPath phase M1: idioms, `bool`, `enum class` (continuation item 15)
+
+- [ ] Build MiniPath Win32 and x64 (linked) and start each: the window, toolbar, drive box and status bar appear as before; the language follows the configured one.
+- [ ] Options dialog: toggle several check boxes (single click, track select, full-row select, recycle bin, confirm delete, always on top, transparent mode, minimize to tray), close, restart: the settings persist; the INI holds only values that differ from the defaults.
+- [ ] Target application dialog: switch between "always run", "send drop message" and "DDE", and toggle "launch target"; reopen the dialog and restart: the selection persists; the context menu's "Open with ..." entry shows the target name.
+- [ ] Filter dialog: set a filter, a negative filter and the default/custom colors; the list filters and colors entries; the toolbar filter button and "Show all" menu state follow.
+- [ ] Menus: enabled and checked states of the View and File menus follow the selection (for example Quick View only with a file selected); hovering a menu item shows its help text in the status bar, and the bar returns to normal afterwards.
+- [ ] Directory list: sort by name, size, type and date, reverse order; hidden files fade (unless `NoFadeHidden`); history back and forward; delete the last item in a folder: the focus moves to the new last item; Page Down at the end of a long folder.
+- [ ] Transparent mode with a lower focus-lost opacity: the window uses the lower of the two when it loses focus.
+- [ ] Move the saved window position off-screen in the INI and start: the window snaps into the work area with a width no larger than its height.
+- [ ] `ToolbarLook=5` (and `-1`) in the INI's `[Settings2]`: the toolbar uses look 2 (and 0).
+- [ ] Open With dialog, Copy/Move, rename, new directory, Quick View, drag a file out of the list, minimize to the tray and restore: unchanged.

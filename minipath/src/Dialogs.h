@@ -15,8 +15,8 @@
 *******************************************************************************/
 #include <uxtheme.h>
 
-BOOL GetDirectory(HWND,int,LPWSTR,LPCWSTR,BOOL);
-BOOL GetDirectory2(HWND,int,LPWSTR,const KNOWNFOLDERID*);
+bool GetDirectory(HWND,int,LPWSTR,LPCWSTR,bool);
+bool GetDirectory2(HWND,int,LPWSTR,const KNOWNFOLDERID*);
 
 INT_PTR CALLBACK RunDlgProc(HWND, UINT, WPARAM, LPARAM) noexcept;
 INT_PTR RunDlg(HWND);
@@ -28,19 +28,19 @@ INT_PTR CALLBACK AboutDlgProc(HWND,UINT,WPARAM,LPARAM) noexcept;
 INT_PTR OptionsPropSheet(HWND, HINSTANCE);
 
 INT_PTR CALLBACK GetFilterDlgProc(HWND, UINT, WPARAM, LPARAM) noexcept;
-BOOL GetFilterDlg(HWND);
+bool GetFilterDlg(HWND);
 
 INT_PTR CALLBACK RenameFileDlgProc(HWND, UINT, WPARAM, LPARAM) noexcept;
-BOOL RenameFileDlg(HWND);
+bool RenameFileDlg(HWND);
 
 INT_PTR CALLBACK CopyMoveDlgProc(HWND, UINT, WPARAM, LPARAM) noexcept;
-BOOL CopyMoveDlg(HWND, UINT*);
+bool CopyMoveDlg(HWND, UINT*);
 
 INT_PTR CALLBACK OpenWithDlgProc(HWND, UINT, WPARAM, LPARAM) noexcept;
-BOOL OpenWithDlg(HWND, LPDLITEM);
+bool OpenWithDlg(HWND, LPDLITEM);
 
 INT_PTR CALLBACK NewDirDlgProc(HWND, UINT, WPARAM, LPARAM) noexcept;
-BOOL NewDirDlg(HWND,LPWSTR);
+bool NewDirDlg(HWND,LPWSTR);
 
 INT_PTR CALLBACK FindWinDlgProc(HWND, UINT, WPARAM, LPARAM) noexcept;
 INT_PTR CALLBACK FindTargetDlgProc(HWND, UINT, WPARAM, LPARAM) noexcept;
@@ -48,9 +48,9 @@ INT_PTR CALLBACK FindTargetDlgProc(HWND, UINT, WPARAM, LPARAM) noexcept;
 int  ErrorMessage(int, UINT, ...);
 DWORD MsgBoxLastError(LPCWSTR lpszMessage, DWORD dwErrID);
 
-#define SetExplorerTheme(hwnd) SetWindowTheme((hwnd), L"Explorer", nullptr)
+inline HRESULT SetExplorerTheme(HWND hwnd) { return SetWindowTheme(hwnd, L"Explorer", nullptr); }
 
-inline void InitWindowCommon(HWND hwnd, BOOL bSetExplorerTheme)
+inline void InitWindowCommon(HWND hwnd, bool bSetExplorerTheme)
 {
     if (bSetExplorerTheme) {
         SetExplorerTheme(hwnd);

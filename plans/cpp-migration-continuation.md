@@ -17,13 +17,13 @@ Evidence was collected at `0dd8f4c4a` over the 113 first-party files of Notepad3
 | 3 Enumerations | Accepted: constants and closed sets; flag enumerations stay | Done |
 | 4 Byte-wise operation guard | Accepted | Done |
 | 5 `constinit` | Trial compile only | Dropped: Debug builds reject three of the seven objects |
-| 6 Macros to functions | Accepted in full, four groups | Done; MiniPath's macros wait for item 15 |
+| 6 Macros to functions | Accepted in full, four groups | Done, MiniPath's with item 15's phase M1 |
 | 7 `std::min`/`max`/`clamp` | Accepted in full | Done |
 | 8 `[[nodiscard]]` | Accepted; `UNREFERENCED_PARAMETER` stays | Done |
 | 9 Result structs | Accepted for two functions | Done |
 | 10 Conversion range check | Accepted; `std::span` for new functions only | Open; deferred until the user reviews its [detailed plan](#10-conversion-range-check) |
 | 14 Designated initializers | Convention for new and touched code | Done |
-| 15 MiniPath | Separate plan after a read-only inventory | Inventory and [plan](cpp-migration-minipath.md) written; waits for the user's scope approval |
+| 15 MiniPath | Separate plan after a read-only inventory | [Plan](cpp-migration-minipath.md) approved; phase M1 done, GUI check open; M2 to M6 open |
 | 17 Comparison rule | Added after the triage: finish the ordinal switch, one rule per intent; linguistic order follows the selected Notepad3 language | Done; the autocomplete GUI check is open |
 | 12 Settings drift | Table rejected; drift check instead | Done |
 | 16 clang-tidy report | Run once | Done, with its [follow-ups](#follow-ups-from-the-clang-tidy-report) |

@@ -24,7 +24,7 @@
 
 void InitDefaultSettings();
 void LoadSettings();
-void SaveSettings(BOOL);
+void SaveSettings(bool);
 void LoadFlags();
 int  CheckIniFile(LPWSTR, LPCWSTR);
 int  CheckIniFileRedirect(LPWSTR, LPWSTR, LPWSTR, LPCWSTR);
@@ -34,26 +34,26 @@ int  CreateIniFile();
 
 // ----------------------------------------------------------------------------
 
-BOOL LoadIniFileCache(LPCWSTR lpIniFilePath);
-BOOL IsIniFileCached();
-BOOL SaveIniFileCache(LPCWSTR lpIniFilePath);
-BOOL ResetIniFileCache();
+bool LoadIniFileCache(LPCWSTR lpIniFilePath);
+bool IsIniFileCached();
+bool SaveIniFileCache(LPCWSTR lpIniFilePath);
+bool ResetIniFileCache();
 
 size_t IniSectionGetString(LPCWSTR lpSectionName, LPCWSTR lpKeyName, LPCWSTR lpDefault,
                            LPWSTR lpReturnedString, size_t cchReturnedString);
 int IniSectionGetInt(LPCWSTR lpSectionName, LPCWSTR lpKeyName, int iDefault);
 double IniSectionGetDouble(LPCWSTR lpSectionName, LPCWSTR lpKeyName, double dDefault);
-BOOL IniSectionGetBool(LPCWSTR lpSectionName, LPCWSTR lpKeyName, BOOL bDefault);
+bool IniSectionGetBool(LPCWSTR lpSectionName, LPCWSTR lpKeyName, bool bDefault);
 
 // ----------------------------------------------------------------------------
 
-BOOL IniSectionSetString(LPCWSTR lpSectionName, LPCWSTR lpKeyName, LPCWSTR lpString);
-BOOL IniSectionSetInt(LPCWSTR lpSectionName, LPCWSTR lpKeyName, int iValue);
-BOOL IniSectionSetLong(LPCWSTR lpSectionName, LPCWSTR lpKeyName, long lValue);
-BOOL IniSectionSetLongLong(LPCWSTR lpSectionName, LPCWSTR lpKeyName, long long llValue);
-BOOL IniSectionSetHex(LPCWSTR lpSectionName, LPCWSTR lpKeyName, int iValue);
-BOOL IniSectionSetDouble(LPCWSTR lpSectionName, LPCWSTR lpKeyName, double dValue);
-BOOL IniSectionSetBool(LPCWSTR lpSectionName, LPCWSTR lpName, BOOL bValue);
+bool IniSectionSetString(LPCWSTR lpSectionName, LPCWSTR lpKeyName, LPCWSTR lpString);
+bool IniSectionSetInt(LPCWSTR lpSectionName, LPCWSTR lpKeyName, int iValue);
+bool IniSectionSetLong(LPCWSTR lpSectionName, LPCWSTR lpKeyName, long lValue);
+bool IniSectionSetLongLong(LPCWSTR lpSectionName, LPCWSTR lpKeyName, long long llValue);
+bool IniSectionSetHex(LPCWSTR lpSectionName, LPCWSTR lpKeyName, int iValue);
+bool IniSectionSetDouble(LPCWSTR lpSectionName, LPCWSTR lpKeyName, double dValue);
+bool IniSectionSetBool(LPCWSTR lpSectionName, LPCWSTR lpName, bool bValue);
 
 // ----------------------------------------------------------------------------
 
@@ -66,9 +66,9 @@ BOOL IniSectionSetBool(LPCWSTR lpSectionName, LPCWSTR lpName, BOOL bValue);
 //  bRemoveEmpty    If the section is empty after this key has
 //                  been deleted, should the empty section be removed ?
 //
-BOOL IniSectionDelete(LPCWSTR lpSectionName, LPCWSTR lpKeyName, BOOL bRemoveEmpty);
-BOOL IniSectionClear(LPCWSTR lpSectionName, BOOL bRemoveEmpty);
-BOOL IniClearAllSections(LPCWSTR lpPrefix, BOOL bRemoveEmpty);
+bool IniSectionDelete(LPCWSTR lpSectionName, LPCWSTR lpKeyName, bool bRemoveEmpty);
+bool IniSectionClear(LPCWSTR lpSectionName, bool bRemoveEmpty);
+bool IniClearAllSections(LPCWSTR lpPrefix, bool bRemoveEmpty);
 
 // ----------------------------------------------------------------------------
 
@@ -78,13 +78,13 @@ BOOL IniClearAllSections(LPCWSTR lpPrefix, BOOL bRemoveEmpty);
 
 size_t IniFileGetString(LPCWSTR lpFilePath, LPCWSTR lpSectionName, LPCWSTR lpKeyName, LPCWSTR lpDefault,
                         LPWSTR lpReturnedString, size_t cchReturnedString);
-BOOL  IniFileSetString(LPCWSTR lpFilePath, LPCWSTR lpSectionName, LPCWSTR lpKeyName, LPCWSTR lpString);
+bool  IniFileSetString(LPCWSTR lpFilePath, LPCWSTR lpSectionName, LPCWSTR lpKeyName, LPCWSTR lpString);
 
 int  IniFileGetInt(LPCWSTR lpFilePath, LPCWSTR lpSectionName, LPCWSTR lpKeyName, int iDefault);
-BOOL IniFileSetInt(LPCWSTR lpFilePath, LPCWSTR lpSectionName, LPCWSTR lpKeyName, int iValue);
+bool IniFileSetInt(LPCWSTR lpFilePath, LPCWSTR lpSectionName, LPCWSTR lpKeyName, int iValue);
 
-BOOL IniFileGetBool(LPCWSTR lpFilePath, LPCWSTR lpSectionName, LPCWSTR lpKeyName, BOOL bDefault);
-BOOL IniFileSetBool(LPCWSTR lpFilePath, LPCWSTR lpSectionName, LPCWSTR lpKeyName, BOOL bValue);
+bool IniFileGetBool(LPCWSTR lpFilePath, LPCWSTR lpSectionName, LPCWSTR lpKeyName, bool bDefault);
+bool IniFileSetBool(LPCWSTR lpFilePath, LPCWSTR lpSectionName, LPCWSTR lpKeyName, bool bValue);
 
 //  IniFileDeleteValue():
 //
@@ -95,13 +95,13 @@ BOOL IniFileSetBool(LPCWSTR lpFilePath, LPCWSTR lpSectionName, LPCWSTR lpKeyName
 //  bRemoveEmpty    If the section is empty after this key has
 //                  been deleted, should the empty section be removed ?
 //
-BOOL IniFileDelete(LPCWSTR lpFilePath, LPCWSTR lpSectionName, LPCWSTR lpKeyName, BOOL bRemoveEmpty);
+bool IniFileDelete(LPCWSTR lpFilePath, LPCWSTR lpSectionName, LPCWSTR lpKeyName, bool bRemoveEmpty);
 
 
 //  IniFileIterateSection():
 //
 using IterSectionFunc_t = void (CALLBACK*)(LPCWSTR key, LPCWSTR value);
-BOOL IniFileIterateSection(LPCWSTR lpFilePath, LPCWSTR lpSectionName, IterSectionFunc_t callBack);
+bool IniFileIterateSection(LPCWSTR lpFilePath, LPCWSTR lpSectionName, IterSectionFunc_t callBack);
 
 
 // ----------------------------------------------------------------------------

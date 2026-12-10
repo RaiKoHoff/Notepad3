@@ -15,6 +15,7 @@
 *******************************************************************************/
 
 #include "resource.h"
+#include "Dlapi.h"
 
 //==== Main Window ============================================================
 #define WC_MINIPATH L"MiniPath"
@@ -93,43 +94,41 @@ struct WININFO {
 };
 
 
-enum UseTargetApp { UTA_UNDEFINED = 0,  UTA_LAUNCH_TARGET = 1, UTA_DEFINE_TARGET = 4 };
-enum TargetAppMode { TAM_ALWAYS_RUN = 0, TAM_SEND_DROP_MSG = 1, TAM_SEND_DDE_MSG = 2 };
+enum class UseTargetApp : int { UTA_UNDEFINED = 0,  UTA_LAUNCH_TARGET = 1, UTA_DEFINE_TARGET = 4 };
+enum class TargetAppMode : int { TAM_ALWAYS_RUN = 0, TAM_SEND_DROP_MSG = 1, TAM_SEND_DDE_MSG = 2 };
 
 
 // ----------------------------------------------------------------------------
 
-#define DL_FILTER_BUFSIZE 256  // should correspond to Dlapi.h def
-
 struct SETTINGS_T {
-    BOOL      bSaveSettings;
-    BOOL      bNP3sFavoritesSettings;
-    BOOL      bClearReadOnly;
-    BOOL      bRenameOnCollision;
-    BOOL      bSingleClick;
-    BOOL      bTrackSelect;
-    BOOL      bFullRowSelect;
+    bool      bSaveSettings;
+    bool      bNP3sFavoritesSettings;
+    bool      bClearReadOnly;
+    bool      bRenameOnCollision;
+    bool      bSingleClick;
+    bool      bTrackSelect;
+    bool      bFullRowSelect;
     int       iStartupDir;
     int       iEscFunction;
-    BOOL      bFocusEdit;
-    BOOL      bAlwaysOnTop;
-    BOOL      bTransparentMode;
-    BOOL      bMinimizeToTray;
-    BOOL      fUseRecycleBin;
-    BOOL      fNoConfirmDelete;
-    BOOL      bShowToolbar;
-    BOOL      bShowStatusbar;
-    BOOL      bShowDriveBox;
+    bool      bFocusEdit;
+    bool      bAlwaysOnTop;
+    bool      bTransparentMode;
+    bool      bMinimizeToTray;
+    bool      fUseRecycleBin;
+    bool      fNoConfirmDelete;
+    bool      bShowToolbar;
+    bool      bShowStatusbar;
+    bool      bShowDriveBox;
     int       cxGotoDlg;
     int       cxOpenWithDlg;
     int       cyOpenWithDlg;
     int       cxCopyMoveDlg;
 
-    BOOL      bHasQuickview;
+    bool      bHasQuickview;
 
-    BOOL      bNegFilter;
-    BOOL      bDefCrNoFilt;
-    BOOL      bDefCrFilter;
+    bool      bNegFilter;
+    bool      bDefCrNoFilt;
+    bool      bDefCrFilter;
     COLORREF  crNoFilt;
     COLORREF  crFilter;
     COLORREF  crCustom[16];
@@ -138,7 +137,7 @@ struct SETTINGS_T {
 
     DWORD     dwFillMask;
     int       nSortFlags;
-    BOOL      fSortRev;
+    bool      fSortRev;
 
     WCHAR     szCurDir[MAX_PATH + 40];
     WCHAR     szQuickview[MAX_PATH];
@@ -168,20 +167,48 @@ using PSETTINGS2_T = SETTINGS2_T*;
 extern SETTINGS2_T Settings2;
 
 
-//==== Function Declarations ==================================================
-BOOL InitApplication(HINSTANCE);
-HWND InitInstance(HINSTANCE,LPCWSTR,int);
-BOOL ActivatePrevInst();
-void ShowNotifyIcon(HWND,BOOL);
+//==== Globals of minipath.cpp ================================================
+extern HWND   hwndMain;
+extern HWND   hwndDirList;
+extern HICON  g_hDlgIconSmall;
+extern WCHAR  g_wchIniFile[MAX_PATH];
+extern WCHAR  g_wchIniFile2[MAX_PATH];
+extern WCHAR  g_wchNP3IniFile[MAX_PATH];
+extern WCHAR  g_UsedLngLocaleName[LOCALE_NAME_MAX_LENGTH];
+extern LPWSTR lpFilterArg;
 
-BOOL ChangeDirectory(HWND,LPCWSTR,BOOL);
+extern int flagNoReuseWindow;
+extern int flagStartAsTrayIcon;
+extern int flagPortableMyDocs;
+extern int flagGotoFavorites;
+extern int flagNoFadeHidden;
+extern int flagToolbarLook;
+extern int flagPosParam;
+
+extern UseTargetApp  eUseTargetApplication;
+extern TargetAppMode eTargetApplicationMode;
+extern WCHAR szTargetApplication[MAX_PATH];
+extern WCHAR szTargetApplicationParams[MAX_PATH];
+extern WCHAR szTargetApplicationWndClass[MAX_PATH];
+extern WCHAR szDDEMsg[256];
+extern WCHAR szDDEApp[256];
+extern WCHAR szDDETopic[256];
+
+
+//==== Function Declarations ==================================================
+bool InitApplication(HINSTANCE);
+HWND InitInstance(HINSTANCE,LPCWSTR,int);
+bool ActivatePrevInst();
+void ShowNotifyIcon(HWND,bool);
+
+bool ChangeDirectory(HWND,LPCWSTR,bool);
 void ParseCommandLine();
 
-BOOL DisplayPath(LPCWSTR,UINT);
-BOOL DisplayLnkFile(LPCWSTR);
+bool DisplayPath(LPCWSTR,UINT);
+bool DisplayLnkFile(LPCWSTR);
 
 void LoadTargetParamsOnce(void);
-void LaunchTarget(LPCWSTR,BOOL);
+void LaunchTarget(LPCWSTR,bool);
 void SnapToTarget(HWND);
 void SnapToDefaultPos(HWND);
 
@@ -201,7 +228,7 @@ LRESULT MsgDrawItem(HWND, WPARAM, LPARAM);
 LANGID GetLangIdByLocaleName(LPCWSTR pLocaleName);
 
 #if defined(HAVE_DYN_LOAD_LIBS_MUI_LNGS)
-BOOL GetUserPreferredLanguage(LPWSTR pszPrefLocaleName_out, int cchBuffer);
+bool GetUserPreferredLanguage(LPWSTR pszPrefLocaleName_out, int cchBuffer);
 #endif
 
 ///   End of minipath.h   \\\

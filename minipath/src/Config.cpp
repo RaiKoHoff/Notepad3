@@ -13,10 +13,12 @@
 *                                                                             *
 *******************************************************************************/
 
+#define NOMINMAX 1
 #include <strsafe.h>
 #include <shlobj.h>
 #include <Shlwapi.h>
 #include <pathcch.h>
+#include <algorithm>
 
 // ----------------------------------------------------------------------------
 
@@ -24,24 +26,6 @@
 #include "Dialogs.h"
 #include "minipath.h"
 #include "resource.h"
-
-extern HWND      hwndMain;
-extern WCHAR     g_wchIniFile[MAX_PATH];
-extern WCHAR     g_wchIniFile2[MAX_PATH];
-extern WCHAR     g_wchNP3IniFile[MAX_PATH];
-extern WCHAR     g_UsedLngLocaleName[LOCALE_NAME_MAX_LENGTH];
-
-//=============================================================================
-//
-// Flags
-//
-extern int flagNoReuseWindow;
-extern int flagStartAsTrayIcon;
-extern int flagPortableMyDocs;
-extern int flagGotoFavorites;
-extern int flagNoFadeHidden;
-extern int flagToolbarLook;
-extern int flagPosParam;
 
 
 // ----------------------------------------------------------------------------
@@ -51,11 +35,11 @@ extern int flagPosParam;
 
 // ============================================================================
 
-static BOOL const s_bIsUTF8 = TRUE;
-static BOOL const s_bWriteSIG = TRUE;     // BOM
-static BOOL const s_bUseMultiKey = FALSE;
-static BOOL const s_bUseMultiLine = FALSE;
-static BOOL const s_bSetSpaces = FALSE;
+static bool const s_bIsUTF8 = true;
+static bool const s_bWriteSIG = true;     // BOM
+static bool const s_bUseMultiKey = false;
+static bool const s_bUseMultiLine = false;
+static bool const s_bSetSpaces = false;
 
 // ----------------------------------------------------------------------------
 
@@ -130,7 +114,7 @@ HANDLE AcquireReadFileLock(LPCWSTR lpIniFilePath, OVERLAPPED& rOvrLpd)
 
 // ----------------------------------------------------------------------------
 
-BOOL ReleaseFileLock(HANDLE hFile, OVERLAPPED& rOvrLpd)
+bool ReleaseFileLock(HANDLE hFile, OVERLAPPED& rOvrLpd)
 {
     bool bUnLocked = true;
     if (hFile != INVALID_HANDLE_VALUE) {
@@ -143,10 +127,10 @@ BOOL ReleaseFileLock(HANDLE hFile, OVERLAPPED& rOvrLpd)
 
 // ============================================================================
 
-static BOOL s_bIniFileCacheLoaded = FALSE;
+static bool s_bIniFileCacheLoaded = false;
 static CSimpleIni s_INI(s_bIsUTF8, s_bUseMultiKey, s_bUseMultiLine);
 
-BOOL ResetIniFileCache()
+bool ResetIniFileCache()
 {
     s_INI.Reset();
     s_bIniFileCacheLoaded = false;
@@ -154,10 +138,10 @@ BOOL ResetIniFileCache()
 }
 
 
-BOOL LoadIniFileCache(LPCWSTR lpIniFilePath)
+bool LoadIniFileCache(LPCWSTR lpIniFilePath)
 {
     if (StrIsEmpty(lpIniFilePath) || !PathIsExistingFile(lpIniFilePath)) {
-        return FALSE;
+        return false;
     }
 
     ResetIniFileCache();
@@ -180,13 +164,13 @@ BOOL LoadIniFileCache(LPCWSTR lpIniFilePath)
 }
 
 
-BOOL IsIniFileCached()
+bool IsIniFileCached()
 {
     return s_bIniFileCacheLoaded;
 }
 
 
-BOOL SaveIniFileCache(LPCWSTR lpIniFilePath)
+bool SaveIniFileCache(LPCWSTR lpIniFilePath)
 {
     if (!s_bIniFileCacheLoaded) {
         return false;
@@ -269,17 +253,17 @@ double IniSectionGetDouble(LPCWSTR lpSectionName, LPCWSTR lpKeyName, double dDef
 // ============================================================================
 
 
-BOOL IniSectionGetBool(LPCWSTR lpSectionName, LPCWSTR lpKeyName, BOOL bDefault)
+bool IniSectionGetBool(LPCWSTR lpSectionName, LPCWSTR lpKeyName, bool bDefault)
 {
     bool bHasMultiple = false;
-    BOOL const bValue = static_cast<BOOL>(s_INI.GetBoolValue(lpSectionName, lpKeyName, static_cast<bool>(bDefault), &bHasMultiple));
+    bool const bValue = s_INI.GetBoolValue(lpSectionName, lpKeyName, bDefault, &bHasMultiple);
     //assert(!bHasMultiple);
     return bValue;
 }
 // ============================================================================
 
 
-BOOL IniSectionSetString(LPCWSTR lpSectionName, LPCWSTR lpKeyName, LPCWSTR lpString)
+bool IniSectionSetString(LPCWSTR lpSectionName, LPCWSTR lpKeyName, LPCWSTR lpString)
 {
     SI_Error const rc = s_INI.SetValue(lpSectionName, lpKeyName, lpString, nullptr, !s_bUseMultiKey);
     return SI_Success(rc);
@@ -287,25 +271,25 @@ BOOL IniSectionSetString(LPCWSTR lpSectionName, LPCWSTR lpKeyName, LPCWSTR lpStr
 // ============================================================================
 
 
-BOOL IniSectionSetInt(LPCWSTR lpSectionName, LPCWSTR lpKeyName, int iValue)
+bool IniSectionSetInt(LPCWSTR lpSectionName, LPCWSTR lpKeyName, int iValue)
 {
     SI_Error const rc = s_INI.SetLongValue(lpSectionName, lpKeyName, static_cast<long>(iValue), nullptr, false, !s_bUseMultiKey);
     return SI_Success(rc);
 }
 
-BOOL IniSectionSetLong(LPCWSTR lpSectionName, LPCWSTR lpKeyName, long lValue)
+bool IniSectionSetLong(LPCWSTR lpSectionName, LPCWSTR lpKeyName, long lValue)
 {
     SI_Error const rc = s_INI.SetLongValue(lpSectionName, lpKeyName, lValue, nullptr, false, !s_bUseMultiKey);
     return SI_Success(rc);
 }
 
-BOOL IniSectionSetLongLong(LPCWSTR lpSectionName, LPCWSTR lpKeyName, long long llValue)
+bool IniSectionSetLongLong(LPCWSTR lpSectionName, LPCWSTR lpKeyName, long long llValue)
 {
     SI_Error const rc = s_INI.SetLongLongValue(lpSectionName, lpKeyName, llValue, nullptr, false, !s_bUseMultiKey);
     return SI_Success(rc);
 }
 
-BOOL IniSectionSetHex(LPCWSTR lpSectionName, LPCWSTR lpKeyName, int iValue)
+bool IniSectionSetHex(LPCWSTR lpSectionName, LPCWSTR lpKeyName, int iValue)
 {
     SI_Error const rc = s_INI.SetLongValue(lpSectionName, lpKeyName, static_cast<long>(iValue), nullptr, true, !s_bUseMultiKey);
     return SI_Success(rc);
@@ -313,7 +297,7 @@ BOOL IniSectionSetHex(LPCWSTR lpSectionName, LPCWSTR lpKeyName, int iValue)
 // ============================================================================
 
 
-BOOL IniSectionSetDouble(LPCWSTR lpSectionName, LPCWSTR lpKeyName, double dValue)
+bool IniSectionSetDouble(LPCWSTR lpSectionName, LPCWSTR lpKeyName, double dValue)
 {
     SI_Error const rc = s_INI.SetDoubleValue(lpSectionName, lpKeyName, dValue, nullptr, !s_bUseMultiKey);
     return SI_Success(rc);
@@ -321,7 +305,7 @@ BOOL IniSectionSetDouble(LPCWSTR lpSectionName, LPCWSTR lpKeyName, double dValue
 // ============================================================================
 
 
-BOOL IniSectionSetBool(LPCWSTR lpSectionName, LPCWSTR lpKeyName, BOOL bValue)
+bool IniSectionSetBool(LPCWSTR lpSectionName, LPCWSTR lpKeyName, bool bValue)
 {
     SI_Error const rc = s_INI.SetBoolValue(lpSectionName, lpKeyName, bValue, nullptr, !s_bUseMultiKey);
     return SI_Success(rc);
@@ -329,16 +313,16 @@ BOOL IniSectionSetBool(LPCWSTR lpSectionName, LPCWSTR lpKeyName, BOOL bValue)
 // ============================================================================
 
 
-BOOL IniSectionDelete(LPCWSTR lpSectionName, LPCWSTR lpKeyName, BOOL bRemoveEmpty)
+bool IniSectionDelete(LPCWSTR lpSectionName, LPCWSTR lpKeyName, bool bRemoveEmpty)
 {
     return s_INI.Delete(lpSectionName, lpKeyName, bRemoveEmpty);
 }
 // ============================================================================
 
 
-BOOL IniSectionClear(LPCWSTR lpSectionName, BOOL bRemoveEmpty)
+bool IniSectionClear(LPCWSTR lpSectionName, bool bRemoveEmpty)
 {
-    BOOL const ok = s_INI.Delete(lpSectionName, nullptr, bRemoveEmpty);
+    bool const ok = s_INI.Delete(lpSectionName, nullptr, bRemoveEmpty);
     if (!bRemoveEmpty) {
         SI_Error const rc = s_INI.SetValue(lpSectionName, nullptr, nullptr);
         return SI_Success(rc);
@@ -348,7 +332,7 @@ BOOL IniSectionClear(LPCWSTR lpSectionName, BOOL bRemoveEmpty)
 // ============================================================================
 
 
-BOOL IniClearAllSections(LPCWSTR lpPrefix, BOOL bRemoveEmpty)
+bool IniClearAllSections(LPCWSTR lpPrefix, bool bRemoveEmpty)
 {
     //auto const len = (size_t)lstrlen(lpPrefix);
     CSimpleIni::TNamesDepend Sections;
@@ -358,7 +342,7 @@ BOOL IniClearAllSections(LPCWSTR lpPrefix, BOOL bRemoveEmpty)
             IniSectionClear(section.pItem, bRemoveEmpty);
         }
     }
-    return TRUE;
+    return true;
 }
 // ============================================================================
 
@@ -399,7 +383,7 @@ size_t IniFileGetString(LPCWSTR lpFilePath, LPCWSTR lpSectionName, LPCWSTR lpKey
 // ============================================================================
 
 
-BOOL IniFileSetString(LPCWSTR lpFilePath, LPCWSTR lpSectionName, LPCWSTR lpKeyName, LPCWSTR lpString)
+bool IniFileSetString(LPCWSTR lpFilePath, LPCWSTR lpSectionName, LPCWSTR lpKeyName, LPCWSTR lpString)
 {
     if (StrIsEmpty(lpFilePath)) {
         return false;
@@ -457,7 +441,7 @@ int IniFileGetInt(LPCWSTR lpFilePath, LPCWSTR lpSectionName, LPCWSTR lpKeyName, 
 // ============================================================================
 
 
-BOOL IniFileSetInt(LPCWSTR lpFilePath, LPCWSTR lpSectionName, LPCWSTR lpKeyName, int iValue)
+bool IniFileSetInt(LPCWSTR lpFilePath, LPCWSTR lpSectionName, LPCWSTR lpKeyName, int iValue)
 {
     if (StrIsEmpty(lpFilePath)) {
         return false;
@@ -484,7 +468,7 @@ BOOL IniFileSetInt(LPCWSTR lpFilePath, LPCWSTR lpSectionName, LPCWSTR lpKeyName,
 // ============================================================================
 
 
-BOOL IniFileGetBool(LPCWSTR lpFilePath, LPCWSTR lpSectionName, LPCWSTR lpKeyName, BOOL bDefault)
+bool IniFileGetBool(LPCWSTR lpFilePath, LPCWSTR lpSectionName, LPCWSTR lpKeyName, bool bDefault)
 {
     if (StrIsEmpty(lpFilePath)) {
         return bDefault;
@@ -512,7 +496,7 @@ BOOL IniFileGetBool(LPCWSTR lpFilePath, LPCWSTR lpSectionName, LPCWSTR lpKeyName
 // ============================================================================
 
 
-BOOL IniFileSetBool(LPCWSTR lpFilePath, LPCWSTR lpSectionName, LPCWSTR lpKeyName, BOOL bValue)
+bool IniFileSetBool(LPCWSTR lpFilePath, LPCWSTR lpSectionName, LPCWSTR lpKeyName, bool bValue)
 {
     if (StrIsEmpty(lpFilePath)) {
         return false;
@@ -539,7 +523,7 @@ BOOL IniFileSetBool(LPCWSTR lpFilePath, LPCWSTR lpSectionName, LPCWSTR lpKeyName
 // ============================================================================
 
 
-BOOL IniFileDelete(LPCWSTR lpFilePath, LPCWSTR lpSectionName, LPCWSTR lpKeyName, BOOL bRemoveEmpty)
+bool IniFileDelete(LPCWSTR lpFilePath, LPCWSTR lpSectionName, LPCWSTR lpKeyName, bool bRemoveEmpty)
 {
     if (StrIsEmpty(lpFilePath)) {
         return false;
@@ -566,7 +550,7 @@ BOOL IniFileDelete(LPCWSTR lpFilePath, LPCWSTR lpSectionName, LPCWSTR lpKeyName,
 // ============================================================================
 
 
-BOOL IniFileIterateSection(LPCWSTR lpFilePath, LPCWSTR lpSectionName, IterSectionFunc_t callBack)
+bool IniFileIterateSection(LPCWSTR lpFilePath, LPCWSTR lpSectionName, IterSectionFunc_t callBack)
 {
     if (StrIsEmpty(lpFilePath)) {
         return false;
@@ -967,7 +951,7 @@ void LoadFlags()
         }
 
         flagToolbarLook = IniSectionGetInt(Settings_Section2, L"ToolbarLook", 0);
-        flagToolbarLook = max(min(flagToolbarLook, 2), 0);
+        flagToolbarLook = std::clamp(flagToolbarLook, 0, 2);
 
     } __finally {
         ResetIniFileCache();
@@ -981,7 +965,6 @@ void LoadFlags()
 //  LoadSettings()
 //
 //
-extern LPWSTR lpFilterArg;
 
 #define GET_BOOL_VALUE_FROM_INISECTION(VARNAME,KEYNAME,DEFAULT) \
   Defaults.VARNAME = DEFAULT;                           \
@@ -1001,18 +984,18 @@ void LoadSettings()
 
         const WCHAR* const Settings_Section = L"Settings";
 
-        GET_BOOL_VALUE_FROM_INISECTION(bSaveSettings, L"SaveSettings", TRUE);
-        GET_BOOL_VALUE_FROM_INISECTION(bSingleClick, L"SingleClick", TRUE);
-        GET_BOOL_VALUE_FROM_INISECTION(bTrackSelect, L"TrackSelect", TRUE);
-        GET_BOOL_VALUE_FROM_INISECTION(bFullRowSelect, L"FullRowSelect", FALSE);
-        GET_BOOL_VALUE_FROM_INISECTION(fUseRecycleBin, L"UseRecycleBin", FALSE);
-        GET_BOOL_VALUE_FROM_INISECTION(fNoConfirmDelete, L"NoConfirmDelete", FALSE);
-        GET_BOOL_VALUE_FROM_INISECTION(bClearReadOnly, L"ClearReadOnly", TRUE);
-        GET_BOOL_VALUE_FROM_INISECTION(bRenameOnCollision, L"RenameOnCollision", FALSE);
-        GET_BOOL_VALUE_FROM_INISECTION(bFocusEdit, L"FocusEdit", TRUE);
-        GET_BOOL_VALUE_FROM_INISECTION(bAlwaysOnTop, L"AlwaysOnTop", FALSE);
-        GET_BOOL_VALUE_FROM_INISECTION(bMinimizeToTray, L"MinimizeToTray", FALSE);
-        GET_BOOL_VALUE_FROM_INISECTION(bTransparentMode, L"TransparentMode", FALSE);
+        GET_BOOL_VALUE_FROM_INISECTION(bSaveSettings, L"SaveSettings", true);
+        GET_BOOL_VALUE_FROM_INISECTION(bSingleClick, L"SingleClick", true);
+        GET_BOOL_VALUE_FROM_INISECTION(bTrackSelect, L"TrackSelect", true);
+        GET_BOOL_VALUE_FROM_INISECTION(bFullRowSelect, L"FullRowSelect", false);
+        GET_BOOL_VALUE_FROM_INISECTION(fUseRecycleBin, L"UseRecycleBin", false);
+        GET_BOOL_VALUE_FROM_INISECTION(fNoConfirmDelete, L"NoConfirmDelete", false);
+        GET_BOOL_VALUE_FROM_INISECTION(bClearReadOnly, L"ClearReadOnly", true);
+        GET_BOOL_VALUE_FROM_INISECTION(bRenameOnCollision, L"RenameOnCollision", false);
+        GET_BOOL_VALUE_FROM_INISECTION(bFocusEdit, L"FocusEdit", true);
+        GET_BOOL_VALUE_FROM_INISECTION(bAlwaysOnTop, L"AlwaysOnTop", false);
+        GET_BOOL_VALUE_FROM_INISECTION(bMinimizeToTray, L"MinimizeToTray", false);
+        GET_BOOL_VALUE_FROM_INISECTION(bTransparentMode, L"TransparentMode", false);
         GET_INT_VALUE_FROM_INISECTION(iEscFunction, L"EscFunction", 2, 0, 2);
         GET_INT_VALUE_FROM_INISECTION(iStartupDir, L"StartupDirectory", 2, 0, 2);
 
@@ -1021,7 +1004,7 @@ void LoadSettings()
                                  Settings.tchFavoritesDir, COUNTOF(Settings.tchFavoritesDir))) {
             // try to fetch Favorites dir from Notepad3.ini
             if (StrIsNotEmpty(g_wchNP3IniFile)) {
-                Settings.bNP3sFavoritesSettings = TRUE;
+                Settings.bNP3sFavoritesSettings = true;
                 IniFileGetString(g_wchNP3IniFile, L"Settings", L"Favorites", L"", Settings.tchFavoritesDir, COUNTOF(Settings.tchFavoritesDir));
             }
         }
@@ -1032,7 +1015,7 @@ void LoadSettings()
                 CoTaskMemFree(pszPath);
             }
         } else {
-            PathAbsoluteFromApp(Settings.tchFavoritesDir, nullptr, COUNTOF(Settings.tchFavoritesDir), TRUE);
+            PathAbsoluteFromApp(Settings.tchFavoritesDir, nullptr, COUNTOF(Settings.tchFavoritesDir), true);
         }
 
 
@@ -1043,7 +1026,7 @@ void LoadSettings()
             PathCchAddBackslash(Settings.szQuickview, COUNTOF(Settings.szQuickview));
             StringCchCat(Settings.szQuickview, COUNTOF(Settings.szQuickview), L"Viewers\\Quikview.exe");
         } else {
-            PathAbsoluteFromApp(Settings.szQuickview, nullptr, COUNTOF(Settings.szQuickview), TRUE);
+            PathAbsoluteFromApp(Settings.szQuickview, nullptr, COUNTOF(Settings.szQuickview), true);
         }
 
         Settings.bHasQuickview = PathIsExistingFile(Settings.szQuickview);
@@ -1066,28 +1049,28 @@ void LoadSettings()
                 CoTaskMemFree(pszPath);
             }
         } else {
-            PathAbsoluteFromApp(Settings.tchOpenWithDir, nullptr, COUNTOF(Settings.tchOpenWithDir), TRUE);
+            PathAbsoluteFromApp(Settings.tchOpenWithDir, nullptr, COUNTOF(Settings.tchOpenWithDir), true);
         }
 
         GET_INT_VALUE_FROM_INISECTION(dwFillMask, L"FillMask", DL_ALLOBJECTS, DL_FOLDERS, DL_ALLOBJECTS);
         GET_INT_VALUE_FROM_INISECTION(nSortFlags, L"SortOptions", DS_TYPE, 0, 3);
-        GET_BOOL_VALUE_FROM_INISECTION(fSortRev, L"SortReverse", FALSE);
+        GET_BOOL_VALUE_FROM_INISECTION(fSortRev, L"SortReverse", false);
 
         StringCchCopy(Defaults.tchFilter, COUNTOF(Defaults.tchFilter), L"*.*");
         if (!lpFilterArg) {
             IniSectionGetString(Settings_Section, L"FileFilter", Defaults.tchFilter, Settings.tchFilter, COUNTOF(Settings.tchFilter));
         } else { // ignore filter if /m was specified
             if (*(lpFilterArg) == L'-') {
-                Settings.bNegFilter = TRUE;
+                Settings.bNegFilter = true;
                 (void)StringCchCopy(Settings.tchFilter, COUNTOF(Settings.tchFilter), lpFilterArg + 1);
             } else {
-                Settings.bNegFilter = FALSE;
+                Settings.bNegFilter = false;
                 (void)StringCchCopy(Settings.tchFilter, COUNTOF(Settings.tchFilter), lpFilterArg);
             }
         }
-        GET_BOOL_VALUE_FROM_INISECTION(bNegFilter, L"NegativeFilter", FALSE);
-        GET_BOOL_VALUE_FROM_INISECTION(bDefCrNoFilt, L"DefColorNoFilter", TRUE);
-        GET_BOOL_VALUE_FROM_INISECTION(bDefCrFilter, L"DefColorFilter", TRUE);
+        GET_BOOL_VALUE_FROM_INISECTION(bNegFilter, L"NegativeFilter", false);
+        GET_BOOL_VALUE_FROM_INISECTION(bDefCrNoFilt, L"DefColorNoFilter", true);
+        GET_BOOL_VALUE_FROM_INISECTION(bDefCrFilter, L"DefColorFilter", true);
         GET_INT_VALUE_FROM_INISECTION(crNoFilt, L"ColorNoFilter", GetSysColor(COLOR_WINDOWTEXT), 0, INT_MAX);
         GET_INT_VALUE_FROM_INISECTION(crFilter, L"ColorFilter", GetSysColor(COLOR_HIGHLIGHT), 0, INT_MAX);
 
@@ -1096,9 +1079,9 @@ void LoadSettings()
             StringCchCopy(Settings.tchToolbarButtons, COUNTOF(Settings.tchToolbarButtons), Defaults.tchToolbarButtons);
         }
 
-        GET_BOOL_VALUE_FROM_INISECTION(bShowToolbar, L"ShowToolbar", TRUE);
-        GET_BOOL_VALUE_FROM_INISECTION(bShowStatusbar, L"ShowStatusbar", TRUE);
-        GET_BOOL_VALUE_FROM_INISECTION(bShowDriveBox, L"ShowDriveBox", TRUE);
+        GET_BOOL_VALUE_FROM_INISECTION(bShowToolbar, L"ShowToolbar", true);
+        GET_BOOL_VALUE_FROM_INISECTION(bShowStatusbar, L"ShowStatusbar", true);
+        GET_BOOL_VALUE_FROM_INISECTION(bShowDriveBox, L"ShowDriveBox", true);
         GET_INT_VALUE_FROM_INISECTION(cxGotoDlg, L"GotoDlgSizeX", 0, 0, INT_MAX);
         GET_INT_VALUE_FROM_INISECTION(cxOpenWithDlg, L"OpenWithDlgSizeX", 0, 0, INT_MAX);
         GET_INT_VALUE_FROM_INISECTION(cyOpenWithDlg, L"OpenWithDlgSizeY", 0, 0, INT_MAX);
@@ -1172,7 +1155,7 @@ void LoadSettings()
 
 // ----------------------------------------------------------------------------
 
-void SaveSettings(BOOL bSaveSettingsNow)
+void SaveSettings(bool bSaveSettingsNow)
 {
     WCHAR wchTmp[MAX_PATH] = { L'\0' };
 
@@ -1216,15 +1199,15 @@ void SaveSettings(BOOL bSaveSettingsNow)
             IniSectionSetString(Settings_Section, L"MRUDirectory", Settings.szCurDir);
         }
         if (!Settings.bNP3sFavoritesSettings) {
-            PathRelativeToApp(Settings.tchFavoritesDir, wchTmp, COUNTOF(wchTmp), FALSE, TRUE, flagPortableMyDocs);
+            PathRelativeToApp(Settings.tchFavoritesDir, wchTmp, COUNTOF(wchTmp), false, true, flagPortableMyDocs);
             IniSectionSetString(Settings_Section, L"Favorites", wchTmp);
         }
 
-        PathRelativeToApp(Settings.szQuickview, wchTmp, COUNTOF(wchTmp), FALSE, TRUE, flagPortableMyDocs);
+        PathRelativeToApp(Settings.szQuickview, wchTmp, COUNTOF(wchTmp), false, true, flagPortableMyDocs);
         IniSectionSetString(Settings_Section, L"Quikview.exe", wchTmp);
         SAVE_STRING_IF_NOT_EQ_DEFAULT(L"Quikview.exe", szQuickviewParams);
 
-        PathRelativeToApp(Settings.tchOpenWithDir, wchTmp, COUNTOF(wchTmp), FALSE, TRUE, flagPortableMyDocs);
+        PathRelativeToApp(Settings.tchOpenWithDir, wchTmp, COUNTOF(wchTmp), false, true, flagPortableMyDocs);
         if (lstrcmp(wchTmp, Defaults.tchOpenWithDir) != 0) {
             IniSectionSetString(Settings_Section, L"OpenWithDir", wchTmp);
         }
@@ -1248,7 +1231,7 @@ void SaveSettings(BOOL bSaveSettingsNow)
         SAVE_VALUE_IF_NOT_EQ_DEFAULT(Int, L"CopyMoveDlgSizeX", cxCopyMoveDlg);
 
         // cleanup
-        IniSectionDelete(Settings_Section, L"WriteTest", FALSE);
+        IniSectionDelete(Settings_Section, L"WriteTest", false);
 
         // ===  SaveSettingsNow(): query current Window Dimensions  ===
         if (bSaveSettingsNow) {

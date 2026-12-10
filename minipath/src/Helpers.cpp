@@ -49,9 +49,6 @@
 #pragma warning( disable : 26451 )
 // -----------------------------------------------------------------------------
 
-extern WCHAR     g_wchIniFile[MAX_PATH];
-extern WCHAR     g_UsedLngLocaleName[LOCALE_NAME_MAX_LENGTH];
-
 //=============================================================================
 //
 //  BeginWaitCursor()
@@ -145,7 +142,7 @@ int FormatLngStringA(LPSTR lpOutput, int nOutput, UINT uIdFormat, ...)
 extern "C" DWORD WINAPI GetModuleFileNameExW(HANDLE,HMODULE,LPTSTR,DWORD);
 extern "C" BOOL WINAPI EnumProcessModules(HANDLE,HMODULE*,DWORD,LPDWORD);
 
-BOOL ExeNameFromWnd(HWND hwnd,LPWSTR szExeName,int cchExeName)
+bool ExeNameFromWnd(HWND hwnd,LPWSTR szExeName,int cchExeName)
 {
     //HMODULE hPSAPI;
     DWORD dwProcessId;
@@ -167,13 +164,13 @@ BOOL ExeNameFromWnd(HWND hwnd,LPWSTR szExeName,int cchExeName)
     GetWindowThreadProcessId(hwnd,&dwProcessId);
     hProcess = OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ,FALSE,dwProcessId);
     if (!hProcess) {
-        return FALSE;
+        return false;
     }
     /*GetProcAddress(hPSAPI,"EnumProcessModules")*/ EnumProcessModules(hProcess,&hModule,sizeof(HMODULE),&cbNeeded);
     /*GetProcAddress(hPSAPI,"GetModuleFileNameExW")*/ GetModuleFileNameExW(hProcess,hModule,szExeName,cchExeName);
     CloseHandle(hProcess);
     //FreeLibrary(hPSAPI);
-    return TRUE;
+    return true;
     /*}
     else
       return FALSE;
@@ -236,7 +233,7 @@ BOOL ExeNameFromWnd(HWND hwnd,LPWSTR szExeName,int cchExeName)
 //
 //  PrivateIsAppThemed()
 //
-BOOL PrivateIsAppThemed()
+bool PrivateIsAppThemed()
 {
     return IsAppThemed();
 }
@@ -246,7 +243,7 @@ BOOL PrivateIsAppThemed()
 //
 //  SetTheme()
 //
-BOOL SetTheme(HWND hwnd, LPCWSTR lpszTheme)
+bool SetTheme(HWND hwnd, LPCWSTR lpszTheme)
 {
     return (S_OK == SetWindowTheme(hwnd, lpszTheme, nullptr));
 }
@@ -257,7 +254,7 @@ BOOL SetTheme(HWND hwnd, LPCWSTR lpszTheme)
 //  BitmapMergeAlpha()
 //  Merge alpha channel into color channel
 //
-BOOL BitmapMergeAlpha(HBITMAP hbmp,COLORREF crDest)
+bool BitmapMergeAlpha(HBITMAP hbmp,COLORREF crDest)
 {
     BITMAP bmp;
     if (GetObject(hbmp,sizeof(BITMAP),&bmp)) {
@@ -277,10 +274,10 @@ BOOL BitmapMergeAlpha(HBITMAP hbmp,COLORREF crDest)
                 }
                 prgba = reinterpret_cast<RGBQUAD*>(reinterpret_cast<LPBYTE>(prgba) + bmp.bmWidthBytes);
             }
-            return TRUE;
+            return true;
         }
     }
-    return FALSE;
+    return false;
 }
 
 
@@ -289,7 +286,7 @@ BOOL BitmapMergeAlpha(HBITMAP hbmp,COLORREF crDest)
 //  BitmapAlphaBlend()
 //  Perform alpha blending to color channel only
 //
-BOOL BitmapAlphaBlend(HBITMAP hbmp,COLORREF crDest,BYTE alpha)
+bool BitmapAlphaBlend(HBITMAP hbmp,COLORREF crDest,BYTE alpha)
 {
     BITMAP bmp;
     if (GetObject(hbmp,sizeof(BITMAP),&bmp)) {
@@ -307,10 +304,10 @@ BOOL BitmapAlphaBlend(HBITMAP hbmp,COLORREF crDest,BYTE alpha)
                 }
                 prgba = reinterpret_cast<RGBQUAD*>(reinterpret_cast<LPBYTE>(prgba) + bmp.bmWidthBytes);
             }
-            return TRUE;
+            return true;
         }
     }
-    return FALSE;
+    return false;
 }
 
 
@@ -319,7 +316,7 @@ BOOL BitmapAlphaBlend(HBITMAP hbmp,COLORREF crDest,BYTE alpha)
 //  BitmapGrayScale()
 //  Gray scale color channel only
 //
-BOOL BitmapGrayScale(HBITMAP hbmp)
+bool BitmapGrayScale(HBITMAP hbmp)
 {
     BITMAP bmp;
     if (GetObject(hbmp,sizeof(BITMAP),&bmp)) {
@@ -336,10 +333,10 @@ BOOL BitmapGrayScale(HBITMAP hbmp)
                 }
                 prgba = reinterpret_cast<RGBQUAD*>(reinterpret_cast<LPBYTE>(prgba) + bmp.bmWidthBytes);
             }
-            return TRUE;
+            return true;
         }
     }
-    return FALSE;
+    return false;
 }
 
 
@@ -347,7 +344,7 @@ BOOL BitmapGrayScale(HBITMAP hbmp)
 //
 //  SetWindowPathTitle()
 //
-BOOL SetWindowPathTitle(HWND hwnd,LPCWSTR lpszFile)
+bool SetWindowPathTitle(HWND hwnd,LPCWSTR lpszFile)
 {
     WCHAR szTitle[MAX_PATH + 120] = { L'\0' };
 
@@ -465,7 +462,7 @@ void DeleteBitmapButton(HWND hwnd,int nCtlId)
 //
 //  SetWindowTransparentMode()
 //
-void SetWindowTransparentMode(HWND hwnd, BOOL bTransparentMode, int iOpacityLevel)
+void SetWindowTransparentMode(HWND hwnd, bool bTransparentMode, int iOpacityLevel)
 {
     if (bTransparentMode) {
         SetWindowLongPtr(hwnd, GWL_EXSTYLE, GetWindowLongPtr(hwnd, GWL_EXSTYLE) | WS_EX_LAYERED);
@@ -481,10 +478,10 @@ void SetWindowTransparentMode(HWND hwnd, BOOL bTransparentMode, int iOpacityLeve
 //
 //  StatusSetText()
 //
-BOOL StatusSetText(HWND hwnd,UINT nPart,LPCWSTR lpszText)
+bool StatusSetText(HWND hwnd,UINT nPart,LPCWSTR lpszText)
 {
     UINT const uFlags = SBT_OWNERDRAW | nPart;
-    return static_cast<BOOL>(SendMessage(hwnd,SB_SETTEXT,uFlags,reinterpret_cast<LPARAM>(lpszText)));
+    return SendMessage(hwnd,SB_SETTEXT,uFlags,reinterpret_cast<LPARAM>(lpszText)) != 0;
 }
 
 
@@ -587,8 +584,8 @@ LRESULT SendWMSize(HWND hwnd)
 //  PathRelativeToApp()
 //
 void PathRelativeToApp(
-    LPWSTR lpszSrc,LPWSTR lpszDest,int cchDest,BOOL bSrcIsFile,
-    BOOL bUnexpandEnv,BOOL bUnexpandMyDocs)
+    LPWSTR lpszSrc,LPWSTR lpszDest,int cchDest,bool bSrcIsFile,
+    bool bUnexpandEnv,bool bUnexpandMyDocs)
 {
 
     WCHAR wchAppPath[MAX_PATH];
@@ -645,7 +642,7 @@ void PathRelativeToApp(
 //
 //  PathAbsoluteFromApp()
 //
-void PathAbsoluteFromApp(LPWSTR lpszSrc,LPWSTR lpszDest,int cchDest,BOOL bExpandEnv)
+void PathAbsoluteFromApp(LPWSTR lpszSrc,LPWSTR lpszDest,int cchDest,bool bExpandEnv)
 {
 
     WCHAR wchPath[MAX_PATH];
@@ -699,7 +696,7 @@ void PathAbsoluteFromApp(LPWSTR lpszSrc,LPWSTR lpszDest,int cchDest,BOOL bExpand
 //
 //  Manipulates:
 //
-BOOL PathIsLnkFile(LPCWSTR pszPath)
+bool PathIsLnkFile(LPCWSTR pszPath)
 {
 
     //WCHAR *pszExt;
@@ -707,7 +704,7 @@ BOOL PathIsLnkFile(LPCWSTR pszPath)
     WCHAR tchResPath[256];
 
     if (!pszPath || !*pszPath) {
-        return FALSE;
+        return false;
     }
 
     /*pszExt = strrchr(pszPath,L'.');
@@ -728,7 +725,7 @@ BOOL PathIsLnkFile(LPCWSTR pszPath)
     //  return FALSE;
 
     if (lstrcmpi(PathFindExtension(pszPath),L".lnk")) {
-        return FALSE;
+        return false;
     }
 
     else {
@@ -748,12 +745,12 @@ BOOL PathIsLnkFile(LPCWSTR pszPath)
 //
 //  Manipulates: pszResPath
 //
-BOOL PathGetLnkPath(LPCWSTR pszLnkFile,LPWSTR pszResPath,int cchResPath)
+bool PathGetLnkPath(LPCWSTR pszLnkFile,LPWSTR pszResPath,int cchResPath)
 {
 
     IShellLink       *psl;
     WIN32_FIND_DATA  fd;
-    BOOL             bSucceeded = FALSE;
+    bool             bSucceeded = false;
 
     if (SUCCEEDED(CoCreateInstance(CLSID_ShellLink,nullptr,
                                    CLSCTX_INPROC_SERVER,
@@ -768,7 +765,7 @@ BOOL PathGetLnkPath(LPCWSTR pszLnkFile,LPWSTR pszResPath,int cchResPath)
 
             if (SUCCEEDED(ppf->Load(wsz,STGM_READ))) {
                 if (NOERROR == psl->GetPath(pszResPath,cchResPath,&fd,0)) {
-                    bSucceeded = TRUE;
+                    bSucceeded = true;
                 }
             }
             ppf->Release();
@@ -778,7 +775,7 @@ BOOL PathGetLnkPath(LPCWSTR pszLnkFile,LPWSTR pszResPath,int cchResPath)
 
     // This additional check seems reasonable
     if (StrIsEmpty(pszResPath)) {
-        bSucceeded = FALSE;
+        bSucceeded = false;
     }
 
     if (bSucceeded) {
@@ -800,7 +797,7 @@ BOOL PathGetLnkPath(LPCWSTR pszLnkFile,LPWSTR pszResPath,int cchResPath)
 //
 //  Manipulates: pszResPath
 //
-BOOL PathIsLnkToDirectory(LPCWSTR pszPath,LPWSTR pszResPath,int cchResPath)
+bool PathIsLnkToDirectory(LPCWSTR pszPath,LPWSTR pszResPath,int cchResPath)
 {
 
     WCHAR tchResPath[MAX_PATH];
@@ -812,21 +809,21 @@ BOOL PathIsLnkToDirectory(LPCWSTR pszPath,LPWSTR pszResPath,int cchResPath)
             if (PathIsDirectory(tchResPath)) {
 
                 (void)StringCchCopy(pszResPath, cchResPath, tchResPath);
-                return (TRUE);
+                return (true);
             }
 
             else {
-                return FALSE;
+                return false;
             }
         }
 
         else {
-            return FALSE;
+            return false;
         }
     }
 
     else {
-        return FALSE;
+        return false;
     }
 
 }
@@ -842,18 +839,18 @@ BOOL PathIsLnkToDirectory(LPCWSTR pszPath,LPWSTR pszResPath,int cchResPath)
 //
 //  Manipulates:
 //
-BOOL PathCreateLnk(LPCWSTR pszLnkDir,LPCWSTR pszPath)
+bool PathCreateLnk(LPCWSTR pszLnkDir,LPCWSTR pszPath)
 {
 
     WCHAR tchLnkFileName[MAX_PATH];
 
     IShellLink *psl;
-    BOOL bSucceeded = FALSE;
+    bool bSucceeded = false;
     BOOL fMustCopy;
 
     // Try to construct a valid filename...
     if (!SHGetNewLinkInfo(pszPath,pszLnkDir,tchLnkFileName,&fMustCopy,SHGNLI_PREFIXNAME)) {
-        return(FALSE);
+        return(false);
     }
 
     if (SUCCEEDED(CoCreateInstance(CLSID_ShellLink,nullptr,
@@ -869,7 +866,7 @@ BOOL PathCreateLnk(LPCWSTR pszLnkDir,LPCWSTR pszPath)
 
             if (NOERROR == psl->SetPath(pszPath) &&
                     SUCCEEDED(ppf->Save(wsz,TRUE))) {
-                bSucceeded = TRUE;
+                bSucceeded = true;
             }
 
             ppf->Release();
@@ -886,13 +883,13 @@ BOOL PathCreateLnk(LPCWSTR pszLnkDir,LPCWSTR pszPath)
 //
 //  TrimStringW()
 //
-BOOL TrimStringW(LPWSTR lpString)
+bool TrimStringW(LPWSTR lpString)
 {
 
     LPWSTR psz;
 
     if (!lpString || !*lpString) {
-        return FALSE;
+        return false;
     }
 
     // Trim left
@@ -911,7 +908,7 @@ BOOL TrimStringW(LPWSTR lpString)
         *psz = L'\0';
     }
 
-    return TRUE;
+    return true;
 
 }
 
@@ -920,11 +917,11 @@ BOOL TrimStringW(LPWSTR lpString)
 //
 //  ExtractFirstArgument()
 //
-BOOL ExtractFirstArgument(LPCWSTR lpArgs,LPWSTR lpArg1,LPWSTR lpArg2)
+bool ExtractFirstArgument(LPCWSTR lpArgs,LPWSTR lpArg1,LPWSTR lpArg2)
 {
 
     LPWSTR psz;
-    BOOL bQuoted = FALSE;
+    bool bQuoted = false;
 
     StringCchCopy(lpArg1, MAX_PATH, lpArgs);
     if (lpArg2) {
@@ -932,13 +929,13 @@ BOOL ExtractFirstArgument(LPCWSTR lpArgs,LPWSTR lpArg1,LPWSTR lpArg2)
     }
 
     if (!TrimStringW(lpArg1)) {
-        return FALSE;
+        return false;
     }
 
     if (*lpArg1 == L'\"') {
         *lpArg1 = L' ';
         TrimStringW(lpArg1);
-        bQuoted = TRUE;
+        bQuoted = true;
     }
 
     if (bQuoted) {
@@ -960,7 +957,7 @@ BOOL ExtractFirstArgument(LPCWSTR lpArgs,LPWSTR lpArg1,LPWSTR lpArg2)
         TrimStringW(lpArg2);
     }
 
-    return TRUE;
+    return true;
 
 }
 
@@ -1063,7 +1060,7 @@ void PathCanonicalizeEx(LPWSTR lpSrc)
 //  This Expansion also searches the L"Favorites" folder
 //
 
-BOOL SearchPathEx(LPCWSTR lpFileName, DWORD nBufferLength, LPWSTR lpBuffer)
+bool SearchPathEx(LPCWSTR lpFileName, DWORD nBufferLength, LPWSTR lpBuffer)
 {
     DWORD dwRetVal = 0;
 
@@ -1192,7 +1189,7 @@ HDROP CreateDropHandle(LPCWSTR lpFileName)
 //  Check if a file is selected in the DirList
 //
 //
-BOOL DirList_IsFileSelected(HWND hwnd)
+bool DirList_IsFileSelected(HWND hwnd)
 {
     int i;
     DLITEM dli;
@@ -1224,16 +1221,16 @@ HDDEDATA CALLBACK DdeCallback(UINT uType, UINT uFmt, HCONV hconv, HSZ hsz1, HSZ 
     default:
         return nullptr;
     }
-    UNUSED(uFmt);
-    UNUSED(hconv);
-    UNUSED(hsz1);
-    UNUSED(hsz2);
-    UNUSED(hdata);
-    UNUSED(dwData1);
-    UNUSED(dwData2);
+    UNREFERENCED_PARAMETER(uFmt);
+    UNREFERENCED_PARAMETER(hconv);
+    UNREFERENCED_PARAMETER(hsz1);
+    UNREFERENCED_PARAMETER(hsz2);
+    UNREFERENCED_PARAMETER(hdata);
+    UNREFERENCED_PARAMETER(dwData1);
+    UNREFERENCED_PARAMETER(dwData2);
 }
 
-BOOL ExecDDECommand(LPCWSTR lpszCmdLine,
+bool ExecDDECommand(LPCWSTR lpszCmdLine,
                     LPCWSTR lpszDDEMsg,LPCWSTR lpszDDEApp,LPCWSTR lpszDDETopic)
 {
 
@@ -1243,11 +1240,11 @@ BOOL ExecDDECommand(LPCWSTR lpszCmdLine,
     DWORD idInst=0;
     HSZ hszService, hszTopic;
     HCONV hConv;
-    BOOL bSuccess = TRUE;
+    bool bSuccess = true;
 
     if (StrIsEmpty(lpszCmdLine) || StrIsEmpty(lpszDDEMsg) ||
             StrIsEmpty(lpszDDEApp) || StrIsEmpty(lpszDDETopic)) {
-        return FALSE;
+        return false;
     }
 
     (void)StringCchCopy(lpszDDEMsgBuf, COUNTOF(lpszDDEMsgBuf), lpszDDEMsg);
@@ -1269,7 +1266,7 @@ BOOL ExecDDECommand(LPCWSTR lpszCmdLine,
                                      hConv, nullptr, 0, XTYP_EXECUTE, TIMEOUT_ASYNC, nullptr);
                 DdeDisconnect(hConv);
             } else {
-                bSuccess = FALSE;
+                bSuccess = false;
             }
         }
 
@@ -1291,10 +1288,10 @@ BOOL ExecDDECommand(LPCWSTR lpszCmdLine,
 //  History Functions
 //
 //
-BOOL History_Init(PHISTORY ph)
+bool History_Init(PHISTORY ph)
 {
     if (!ph) {
-        return FALSE;
+        return false;
     }
 
     for (auto& item : ph->psz) {
@@ -1302,36 +1299,36 @@ BOOL History_Init(PHISTORY ph)
     }
     ph->iCurItem = (-1);
 
-    return TRUE;
+    return true;
 }
 
-BOOL History_Uninit(PHISTORY ph)
+bool History_Uninit(PHISTORY ph)
 {
     int i;
 
     if (!ph) {
-        return FALSE;
+        return false;
     }
 
     for (i = 0; i < HISTORY_ITEMS; i++) {
         ph->psz[i].clear();
     }
 
-    return TRUE;
+    return true;
 }
 
-BOOL History_Add(PHISTORY ph,LPCWSTR pszNew)
+bool History_Add(PHISTORY ph,LPCWSTR pszNew)
 {
     int i;
 
     if (!ph) {
-        return FALSE;
+        return false;
     }
 
     // Item to be added is equal to current item
     if ((ph->iCurItem >= 0) && (ph->iCurItem < HISTORY_ITEMS))
         if (!lstrcmpi(pszNew,ph->psz[ph->iCurItem].c_str())) {
-            return FALSE;
+            return false;
         }
 
     if (ph->iCurItem == (HISTORY_ITEMS-1)) {
@@ -1352,67 +1349,67 @@ BOOL History_Add(PHISTORY ph,LPCWSTR pszNew)
         ph->psz[ph->iCurItem] = pszNew;
     }
 
-    return TRUE;
+    return true;
 }
 
-BOOL History_Forward(PHISTORY ph,LPWSTR pszItem,int cItem)
+bool History_Forward(PHISTORY ph,LPWSTR pszItem,int cItem)
 {
     if (!ph) {
-        return FALSE;
+        return false;
     }
 
     if (ph->iCurItem < (HISTORY_ITEMS-1))
         if (!ph->psz[ph->iCurItem+1].empty()) {
             ph->iCurItem++;
             (void)StringCchCopy(pszItem, cItem, ph->psz[ph->iCurItem].c_str());
-            return TRUE;
+            return true;
         }
 
-    return FALSE;
+    return false;
 }
 
-BOOL History_Back(PHISTORY ph,LPWSTR pszItem,int cItem)
+bool History_Back(PHISTORY ph,LPWSTR pszItem,int cItem)
 {
     if (!ph) {
-        return FALSE;
+        return false;
     }
 
     if (ph->iCurItem > 0)
         if (!ph->psz[ph->iCurItem-1].empty()) {
             ph->iCurItem--;
             (void)StringCchCopy(pszItem, cItem, ph->psz[ph->iCurItem].c_str());
-            return TRUE;
+            return true;
         }
 
-    return FALSE;
+    return false;
 }
 
-BOOL History_CanForward(PHISTORY ph)
+bool History_CanForward(PHISTORY ph)
 {
     if (!ph) {
-        return FALSE;
+        return false;
     }
 
     if (ph->iCurItem < (HISTORY_ITEMS-1))
         if (!ph->psz[ph->iCurItem+1].empty()) {
-            return TRUE;
+            return true;
         }
 
-    return FALSE;
+    return false;
 }
 
-BOOL History_CanBack(PHISTORY ph)
+bool History_CanBack(PHISTORY ph)
 {
     if (!ph) {
-        return FALSE;
+        return false;
     }
 
     if (ph->iCurItem > 0)
         if (!ph->psz[ph->iCurItem-1].empty()) {
-            return TRUE;
+            return true;
         }
 
-    return FALSE;
+    return false;
 }
 
 void History_UpdateToolbar(PHISTORY ph,HWND hwnd,int cmdBack,int cmdForward)
@@ -1447,11 +1444,11 @@ LPMRULIST MRU_Create(LPCWSTR pszRegKey,int iFlags,int iSize)
     return(pmru);
 }
 
-BOOL MRU_Destroy(LPMRULIST pmru)
+bool MRU_Destroy(LPMRULIST pmru)
 {
 
     delete pmru;
-    return(1);
+    return(true);
 }
 
 int MRU_Compare(LPMRULIST pmru,LPCWSTR psz1,LPCWSTR psz2)
@@ -1464,7 +1461,7 @@ int MRU_Compare(LPMRULIST pmru,LPCWSTR psz1,LPCWSTR psz2)
     }
 }
 
-BOOL MRU_Add(LPMRULIST pmru,LPCWSTR pszNew)
+bool MRU_Add(LPMRULIST pmru,LPCWSTR pszNew)
 {
 
     int i;
@@ -1479,32 +1476,32 @@ BOOL MRU_Add(LPMRULIST pmru,LPCWSTR pszNew)
         pmru->pszItems[i] = std::move(pmru->pszItems[i-1]);
     }
     pmru->pszItems[0] = std::move(item);
-    return(1);
+    return(true);
 }
 
-BOOL MRU_Delete(LPMRULIST pmru,int iIndex)
+bool MRU_Delete(LPMRULIST pmru,int iIndex)
 {
 
     int i;
     if (iIndex < 0 || iIndex > pmru->iSize-1) {
-        return(0);
+        return(false);
     }
     pmru->pszItems[iIndex].clear();
     for (i = iIndex; i < pmru->iSize-1; i++) {
         pmru->pszItems[i] = std::move(pmru->pszItems[i+1]);
         pmru->pszItems[i+1].clear();
     }
-    return(1);
+    return(true);
 }
 
-BOOL MRU_Empty(LPMRULIST pmru)
+bool MRU_Empty(LPMRULIST pmru)
 {
 
     int i;
     for (i = 0; i < pmru->iSize; i++) {
         pmru->pszItems[i].clear();
     }
-    return(1);
+    return(true);
 }
 
 int MRU_Count(LPMRULIST pmru)
@@ -1524,7 +1521,7 @@ std::wstring MRU_Enum(LPMRULIST pmru,int iIndex)
     return pmru->pszItems[iIndex];
 }
 
-BOOL MRU_Load(LPMRULIST pmru)
+bool MRU_Load(LPMRULIST pmru)
 {
 
     int i, n = 0;
@@ -1553,10 +1550,10 @@ BOOL MRU_Load(LPMRULIST pmru)
     } __finally {
         ResetIniFileCache();
     }
-    return(1);
+    return(true);
 }
 
-BOOL MRU_Save(LPMRULIST pmru)
+bool MRU_Save(LPMRULIST pmru)
 {
 
     __try {
@@ -1566,7 +1563,7 @@ BOOL MRU_Save(LPMRULIST pmru)
         WCHAR tchItem[1024] = { L'\0' };
 
         const WCHAR* const RegKey_Section = pmru->szRegKey;
-        IniSectionClear(pmru->szRegKey, FALSE);
+        IniSectionClear(pmru->szRegKey, false);
 
         for (int i = 0; i < pmru->iSize; i++) {
             if (!pmru->pszItems[i].empty()) {
@@ -1578,7 +1575,7 @@ BOOL MRU_Save(LPMRULIST pmru)
     } __finally {
         SaveIniFileCache(g_wchIniFile);
     }
-    return TRUE;
+    return true;
 }
 
 void MRU_LoadToCombobox(HWND hwnd,LPCWSTR pszKey)
@@ -1613,14 +1610,14 @@ void MRU_AddOneItem(LPCWSTR pszKey,LPCWSTR pszNewItem)
 //
 static int CALLBACK EnumFontsProc(CONST LOGFONT* plf, CONST TEXTMETRIC* ptm, DWORD FontType, LPARAM lParam) noexcept
 {
-    UNUSED(plf);
-    UNUSED(ptm);
-    UNUSED(FontType);
+    UNREFERENCED_PARAMETER(plf);
+    UNREFERENCED_PARAMETER(ptm);
+    UNREFERENCED_PARAMETER(FontType);
     *(reinterpret_cast<PBOOL>(lParam)) = TRUE;
     return 0;
 }
 
-BOOL IsFontAvailable(LPCWSTR lpszFontName)
+bool IsFontAvailable(LPCWSTR lpszFontName)
 {
     BOOL fFound = FALSE;
     HDC const hDC = GetDC(nullptr);
@@ -1638,12 +1635,12 @@ BOOL IsFontAvailable(LPCWSTR lpszFontName)
 
 */
 
-static inline BOOL IsChineseTraditionalSubLang(LANGID subLang)
+static inline bool IsChineseTraditionalSubLang(LANGID subLang)
 {
     return subLang == SUBLANG_CHINESE_TRADITIONAL || subLang == SUBLANG_CHINESE_HONGKONG || subLang == SUBLANG_CHINESE_MACAU;
 }
 
-BOOL GetLocaleDefaultUIFont(LANGID lang, LPWSTR lpFaceName, WORD* wSize)
+bool GetLocaleDefaultUIFont(LANGID lang, LPWSTR lpFaceName, WORD* wSize)
 {
     LPCWSTR font;
     LANGID const subLang = SUBLANGID(lang);
@@ -1666,7 +1663,7 @@ BOOL GetLocaleDefaultUIFont(LANGID lang, LPWSTR lpFaceName, WORD* wSize)
         *wSize = 9;
         break;
     }
-    BOOL const isAvail = IsFontAvailable(font);
+    bool const isAvail = IsFontAvailable(font);
     if (isAvail) {
         StringCchCopy(lpFaceName, LF_FACESIZE, font);
     }
@@ -1674,12 +1671,12 @@ BOOL GetLocaleDefaultUIFont(LANGID lang, LPWSTR lpFaceName, WORD* wSize)
 }
 
 
-BOOL GetThemedDialogFont(LPWSTR lpFaceName, WORD* wSize)
+bool GetThemedDialogFont(LPWSTR lpFaceName, WORD* wSize)
 {
     // deprecated:
     LANGID const langID = GetLangIdByLocaleName(g_UsedLngLocaleName);
 
-    BOOL bSucceed = GetLocaleDefaultUIFont(langID, lpFaceName, wSize);
+    bool bSucceed = GetLocaleDefaultUIFont(langID, lpFaceName, wSize);
 
     HDC hDC = GetDC(nullptr);
     int const iLogPixelsY = GetDeviceCaps(hDC, LOGPIXELSY);
@@ -1698,7 +1695,7 @@ BOOL GetThemedDialogFont(LPWSTR lpFaceName, WORD* wSize)
                     *wSize = 9;
                 }
                 StringCchCopy(lpFaceName, LF_FACESIZE, lf.lfFaceName);
-                bSucceed = TRUE;
+                bSucceed = true;
             }
             CloseThemeData(hTheme);
         }
@@ -1716,27 +1713,27 @@ BOOL GetThemedDialogFont(LPWSTR lpFaceName, WORD* wSize)
             *wSize = 9;
         }
         StringCchCopy(lpFaceName, LF_FACESIZE, ncm.lfMessageFont.lfFaceName);
-        bSucceed = TRUE;
+        bSucceed = true;
     }
 
     return bSucceed;
 }
 
 
-static inline BOOL DialogTemplate_IsDialogEx(const DLGTEMPLATE* pTemplate)
+static inline bool DialogTemplate_IsDialogEx(const DLGTEMPLATE* pTemplate)
 {
 
     return (reinterpret_cast<const DLGTEMPLATEEX*>(pTemplate))->signature == 0xFFFF;
 }
 
-static inline BOOL DialogTemplate_HasFont(const DLGTEMPLATE* pTemplate)
+static inline bool DialogTemplate_HasFont(const DLGTEMPLATE* pTemplate)
 {
 
     return (DS_SETFONT &
-            (DialogTemplate_IsDialogEx(pTemplate) ? (reinterpret_cast<const DLGTEMPLATEEX*>(pTemplate))->style : pTemplate->style));
+            (DialogTemplate_IsDialogEx(pTemplate) ? (reinterpret_cast<const DLGTEMPLATEEX*>(pTemplate))->style : pTemplate->style)) != 0;
 }
 
-static inline int DialogTemplate_FontAttrSize(BOOL bDialogEx)
+static inline int DialogTemplate_FontAttrSize(bool bDialogEx)
 {
 
     return static_cast<int>(sizeof(WORD)) * (bDialogEx ? 3 : 1);
@@ -1745,7 +1742,7 @@ static inline int DialogTemplate_FontAttrSize(BOOL bDialogEx)
 static inline BYTE* DialogTemplate_GetFontSizeField(DLGTEMPLATE* pTemplate)
 {
 
-    BOOL const bDialogEx = DialogTemplate_IsDialogEx(pTemplate);
+    bool const bDialogEx = DialogTemplate_IsDialogEx(pTemplate);
     WORD* pw;
 
     if (bDialogEx) {
@@ -1802,8 +1799,8 @@ DLGTEMPLATE* LoadThemedDialogTemplate(LPCTSTR lpDialogTemplateID, HINSTANCE hIns
         return (pTemplate);
     }
 
-    BOOL const bDialogEx = DialogTemplate_IsDialogEx(pTemplate);
-    BOOL const bHasFont = DialogTemplate_HasFont(pTemplate);
+    bool const bDialogEx = DialogTemplate_IsDialogEx(pTemplate);
+    bool const bHasFont = DialogTemplate_HasFont(pTemplate);
     size_t const cbFontAttr = DialogTemplate_FontAttrSize(bDialogEx);
 
     if (bDialogEx) {
@@ -1981,14 +1978,14 @@ static VOID GetTrayWndRect(LPRECT lpTrayRect)
 }
 
 // Check to see if the animation has been disabled
-/*static */BOOL GetDoAnimateMinimize(VOID)
+/*static */bool GetDoAnimateMinimize(VOID)
 {
     ANIMATIONINFO ai;
 
     ai.cbSize=sizeof(ai);
     SystemParametersInfo(SPI_GETANIMATION,sizeof(ai),&ai,0);
 
-    return ai.iMinAnimate?TRUE:FALSE;
+    return ai.iMinAnimate?true:false;
 }
 
 VOID MinimizeWndToTray(HWND hWnd)
