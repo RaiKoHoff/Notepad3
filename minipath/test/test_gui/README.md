@@ -36,6 +36,9 @@ pwsh -NoProfile -File minipath\test\test_gui\RunGuiTests.ps1 -Tests 'ini-*',laun
 
 ## Index
 
+The manual remainders, and checks no fixture can make, are steps in
+[`manual-checklist.md`](manual-checklist.md).
+
 | Fixture | Automated | Manual remainder |
 |---|---|---|
 | `ini-discovery` | `/f` relative to the executable, absolute and a directory; `minipath.ini` next to the executable and its redirect, a missing redirect target is created; without any INI, Save Settings creates `minipath.ini` next to the executable. | – |

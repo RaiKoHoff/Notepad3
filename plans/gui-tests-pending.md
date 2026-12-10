@@ -170,4 +170,4 @@ Automated on x64 by `minipath\test\test_gui` after the linked build; by hand:
 
 ## Manual remainders of the automated GUI tests (`test\test_gui`)
 
-The parts the fixtures report as `MANUAL` are steps in [`test\test_gui\manual-checklist.md`](../test/test_gui/manual-checklist.md).
+The parts the fixtures report as `MANUAL` are steps in [`test\test_gui\manual-checklist.md`](../test/test_gui/manual-checklist.md), MiniPath's in [`minipath\test\test_gui\manual-checklist.md`](../minipath/test/test_gui/manual-checklist.md).
