@@ -59,10 +59,8 @@ Unverified: how far each pair has diverged. A shared implementation would need a
 
 ### Known defects and open points
 
-- `PathIsLnkToDirectory` passes `sizeof(WCHAR)*COUNTOF(tchResPath)`, a byte count, as the character count of its `MAX_PATH` buffer to `PathGetLnkPath`.
 - `SaveSettings` stores the favorites, Open With and Quick View paths application-relative only when MiniPath lies on another drive than Program Files: `Path_RelativeToAppText` (PathLib, shared with Notepad3) keeps every path absolute when the application directory and Program Files share a prefix, the usual installation on `C:`. Whether that is intended is open.
 - `Helpers.h` has no include guard; `Config.h` includes it, so a unit that includes `Config.h` must not include `Helpers.h` again.
-- `DirList_SelectItem` ignores both `GetShortPathName` results (the migration plan's open point "MiniPath directory-list short-name conversion").
 - `_SetTargetAppMenuEntry` (`minipath.cpp`) tests `eUseTargetApplication != 0xFB`, which always holds: `LoadTargetParamsOnce` reads the INI value only when it is not 0xFB. Its `else` branch, which falls back to "Notepad3", is dead code.
 
 ## Plan
