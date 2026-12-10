@@ -148,33 +148,26 @@ Manual checks for C++ migration batches that the test runners do not cover. Tick
 - [ ] Unverified how to reach: a document holding invalid UTF-8 bytes (the UTF-8 load falls back to ANSI for invalid input, even when forced; a candidate is a file loaded without conversion under the system "UTF-8 for worldwide language support" code page). If one is found: after sorting, the bytes stay (Save, compare in a hex view).
 - [ ] Sort Lines with "remove duplicates", "unique only" and "merge duplicates", with blank-line removal, and on a rectangular selection: results as before.
 
+## MiniPath long-path phase 3: directory list (continuation item 15)
+
+Automated on x64 by `minipath\test\test_gui` (navigation, rename, copy, launches); by hand:
+
+- [ ] Win32 build: `RunGuiTests.ps1 -Binary bin\Release_x86_v145\minipath.exe -Tests '*'` passes.
+- [ ] Drive box: pick another drive and back; the list and title follow.
+- [ ] "Run w/ Arguments..." with a selected file whose name holds a blank: the command line shows the name quoted.
+- [ ] Drag a file from the list to Explorer and to Notepad3; Copy Name (context menu) copies the full path.
+- [ ] Next/previous file toolbar buttons over a folder with links to folders.
+
+## MiniPath long-path phase 4: `Helpers.cpp` (continuation item 15)
+
+Automated on x64 by `minipath\test\test_gui` after the linked build; by hand:
+
+- [ ] Command line: `minipath.exe /f <ini> /m *.txt <folder>` and `/p 10,10,600,400`: INI, filter, position and folder apply.
+- [ ] "Run w/ Arguments...": Browse keeps the arguments after the picked program; `/<folder>` opens the folder; a program with arguments starts.
+- [ ] Options > Programs: Quick View browse keeps its parameters; Find Window shows the module path of the picked window.
+- [ ] Links: open a link to a file (launches the target), a link to a folder (navigates), Go to Target (Alt+G) and Open With onto a link to a folder (copies there).
+- [ ] Window title over a folder and a drive root.
+
 ## Manual remainders of the automated GUI tests (`test\test_gui`)
 
-The parts the fixtures report as `MANUAL`; their automated checks pass or are listed under "Known failures" in `test\test_gui\README.md`. Start Notepad3 from a fixture's run folder (`test\test_tmp\gui\<timestamp>\<fixture>\`, it holds the exe and the fixture's files) with `Notepad3.exe /f settings.ini <file>`, or without `/f` where the fixture ships `Notepad3.ini`. Remove an item's line from the fixture's `Manual(...)` call when the check becomes automated.
-
-- [ ] `autocomplete-order`: move the list selection to `alphabet` and type `h`: the selection stays and does not jump.
-- [ ] `colordef-hotspot`: hover over `#112233` and `#80112233` in each `ColorDefHotspot` mode: the tip shows the color (with alpha) and readable text.
-- [ ] `context-menus`: real right-click on text, margin, menu bar and status bar, and Shift+F10: each menu opens at the right place; the tray icon menu (Minimize to Tray) opens at the cursor; repeat a right-click on a second monitor with another scaling.
-- [ ] `csidl-relative-paths`: a theme or toolbar bitmap path under Documents is saved starting with `%CSIDL:MYDOCUMENTS%`.
-- [ ] `customize-schemes-clamp`: Mark Occurrences with `alpha:300` renders opaque; a caret with `alpha:5` stays faintly visible.
-- [ ] `customize-schemes-font`: the preview and the editor show the chosen font and colors, also in dark mode.
-- [ ] `dark-mode-setting`, `dark-mode-print-default`: title bar, menus, toolbar, status bar, editor and dialogs follow dark and light mode.
-- [ ] `dialog-placement`: on a second monitor (other DPI, negative coordinates), Encoding, Find/Replace and Customize Schemes open on that monitor, inside its work area.
-- [ ] `edit-commands`: with the caret next to `( ) [ ] { }` in a C++ file the matching brace highlights; an unmatched one shows the bad-brace style.
-- [ ] `favorites-names`: File > Favorites lists the three links, and they open the file.
-- [ ] `find-next-prev-close`: F3 through matches far apart scrolls each into view; closing the dialog does not jump back.
-- [ ] `find-statusbar`: a text without match, then an invalid regex (regex on): the find box shows the no-match and error coloring.
-- [ ] `folding-commands`: clicking the fold margin markers works; the +/- symbols and folded lines render correctly.
-- [ ] `fullscreen-restore`: F11 by hand shows no flicker or leftover frame, also on a second monitor.
-- [ ] `ini-webtemplate-filters`: with real `BitmapDefault`/`BitmapHot`/`BitmapDisabled` bitmaps, the toolbar shows those images in normal, hot and disabled state.
-- [ ] `lexer-encoding-list-language`: in a non-Latin language (ja-JP, ru-RU) both lists look ordered to a native reader.
-- [ ] `menu-toolbar-states`: check marks and greyed items in View and on the toolbar render as their states.
-- [ ] `msgbox-system-error`: move the locked-file box to a monitor with another DPI: its layout holds; saving into a read-only folder shows the elevation question (or, elevated, the "Access is denied." error) as before.
-- [ ] `new-window-folder-line`: the new window's Open dialog starts in the selected folder.
-- [ ] `open-at-caret-kinds`: a missing name beeps; Ctrl+click on a `file:///` link opens a file with its program and a folder in Explorer.
-- [ ] `open-at-caret-nonascii`: hovering a non-ASCII link underlines the whole path including the `:line` suffix.
-- [ ] `recent-favorites-icons`: the Recent Files and Favorites dialogs show each entry with its file-type icon.
-- [ ] `resizable-dialogs`: resizing each dialog by hand, no control overlaps or is clipped; in dialogs with two lists both share the extra height.
-- [ ] `run-dialog`: Browse with a command in another folder: the file dialog opens in that folder, and a picked file replaces the command, keeping its arguments.
-- [ ] `theme-menu`: Settings > Themes shows the theme names with the radio mark on the selected one; the editor colors match the theme.
-- [ ] `zoom-tooltip-limits`: at both limits the tip reads "Zoom: 1000%" / "Zoom: 10%" and is readable; repeat on a second monitor.
+The parts the fixtures report as `MANUAL` are steps in [`test\test_gui\manual-checklist.md`](../test/test_gui/manual-checklist.md).
