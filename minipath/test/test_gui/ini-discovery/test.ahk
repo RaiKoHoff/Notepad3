@@ -13,7 +13,7 @@ StartTolerant(args, ini) {
     MpStart(args, ini, false)
     if (box := WaitDlg("not available", 2)) {
         Info("language", WinGetTitle("ahk_id " . box))
-        DlgEnd(box, IDOK)
+        BoxEnd(box)
     }
     MpAttach()
 }

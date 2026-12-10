@@ -40,7 +40,7 @@ if !FileExist(RunDir . "\lng\de-DE\mplng.dll.mui") {
 MpStart('"' . docs . '"', "settings_unknown.ini", false)
 box := WaitDlg("not available", 5)
 if ExpectTrue("unknown locale - warning shown", box, "no message box") {
-    DlgEnd(box, IDOK)
+    BoxEnd(box)
     MpAttach()
     author := AboutTranslator()
     ExpectTrue("unknown locale - falls back to en-US", InStr(author, "(en-US)") = 1, author)

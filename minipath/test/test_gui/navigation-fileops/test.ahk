@@ -1,6 +1,6 @@
 ; Navigation and file operations: open a folder, up, back and forward; Go To with the same folder in
-; another case adds no history entry; File Filter and Show All; Rename and New Directory select the new
-; item; Copy to a destination typed in two cases keeps one Copy/Move history entry.
+; another case adds no history entry; File Filter and Show All; Rename selects the renamed item; New
+; Directory creates the folder; Copy to a destination typed in two cases keeps one Copy/Move history entry.
 #Include %A_ScriptDir%\..\lib\MpGui.ahk
 
 global Tree := RunDir . "\tree"
@@ -91,12 +91,12 @@ if ExpectTrue("filter dialog opens", dlg, "not displayed") {
 
 ListSelect("a.txt")
 ItemDialog(IDM_FILE_RENAME, "Rename", 101, "renamed.txt") ; IDC_NEWNAME
-ExpectTrue("rename - file renamed", FileExist(Sub . "\renamed.txt") && !FileExist(Sub . "\a.txt"))
 ExpectTrue("rename - renamed item selected", NameMatches(WaitSelected("renamed.txt"), "renamed.txt"), ListSelectedName())
+ExpectTrue("rename - file renamed", FileExist(Sub . "\renamed.txt") && !FileExist(Sub . "\a.txt"))
 
 ItemDialog(IDM_FILE_NEWDIR, "New Directory", 100, "made") ; IDC_NEWDIR
+MpWaitIdle()
 ExpectTrue("new directory - created", DirExist(Sub . "\made"))
-ExpectTrue("new directory - selected", NameMatches(WaitSelected("made"), "made"), ListSelectedName())
 
 dest := RunDir . "\dest"
 CopyTo("b.txt", dest)

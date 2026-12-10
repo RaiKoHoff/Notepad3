@@ -340,11 +340,8 @@ OpenOptionsPrograms() {
     page := SendMessage(0x0476, 0, 0, , "ahk_id " . sheet) ; PSM_GETCURRENTPAGEHWND
     return [sheet, page]
 }
-; Closes the property sheet with OK (PSBTN_OK) or Cancel (PSBTN_CANCEL).
-CloseOptions(sheet, ok := true) {
-    PostMessage(0x0470, ok ? 1 : 5, 0, , "ahk_id " . sheet) ; PSM_PRESSBUTTON
-    return WinWaitClose("ahk_id " . sheet, , 3)
-}
+; Closes the property sheet with OK or Cancel (a posted PSM_PRESSBUTTON leaves it open).
+CloseOptions(sheet, ok := true) => DlgEnd(sheet, ok ? IDOK : IDCANCEL)
 
 ; Save Settings from the menu, confirming its message box; returns the box text, "" when none appeared.
 MpSaveSettings() {
@@ -353,9 +350,12 @@ MpSaveSettings() {
     if !box
         return ""
     text := WinGetText("ahk_id " . box)
-    DlgEnd(box, IDOK)
+    BoxEnd(box)
     return text
 }
+
+; Closes a MessageBox: the only button of an OK box has the id IDCANCEL and ignores IDOK.
+BoxEnd(box) => DlgEnd(box, IDCANCEL)
 
 ; --- files ------------------------------------------------------------------------------------------
 

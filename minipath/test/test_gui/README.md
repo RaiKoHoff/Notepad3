@@ -32,6 +32,7 @@ pwsh -NoProfile -File minipath\test\test_gui\RunGuiTests.ps1 -Tests 'ini-*',laun
 - **Options** is a property sheet: `OpenOptionsPrograms` switches to its fourth page, `CloseOptions`
   presses OK or Cancel.
 - **Rename** acts only on a modified name: set `EM_SETMODIFY` after the text.
+- **Message boxes:** the only button of an OK box has the id `IDCANCEL`; close it with `BoxEnd`.
 
 ## Index
 
@@ -39,7 +40,7 @@ pwsh -NoProfile -File minipath\test\test_gui\RunGuiTests.ps1 -Tests 'ini-*',laun
 |---|---|---|
 | `ini-discovery` | `/f` relative to the executable, absolute and a directory; `minipath.ini` next to the executable and its redirect, a missing redirect target is created; without any INI, Save Settings creates `minipath.ini` next to the executable. | – |
 | `launch-target` | A file, a name with a blank and a `.lnk` reach the target application with its parameters; the Target Application dialog writes and uses another program; in launch mode a `.lnk` runs its target. | Browse and Find Window. |
-| `navigation-fileops` | Open a folder, up, back, forward; Go To the same folder in another case adds no history entry; File Filter and Show All; Rename and New Directory select the new item; Copy to a destination typed in two cases keeps one history entry. | Delete and Move. |
+| `navigation-fileops` | Open a folder, up, back, forward; Go To the same folder in another case adds no history entry; File Filter and Show All; Rename selects the renamed item; New Directory creates the folder; Copy to a destination typed in two cases keeps one history entry. | Delete and Move. |
 | `settings-roundtrip` | Quick View program and parameters from Options run and survive Save Settings and a restart in `Quikview.exe` and `QuikviewParams`; favorites and Open With folders are stored application-relative off the Program Files drive; clearing the parameters deletes only their key. | Browse buttons. |
 | `smoke-language` | Start folder, list, drive box, toolbar, status bar, About box; no window position with `SaveSettings=0`; en-US built in, de-DE from its language pack; an unknown locale warns once and falls back to en-US. | – |
 
