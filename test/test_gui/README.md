@@ -1,8 +1,8 @@
 # GUI tests
 
 AutoHotkey v2 scripts that drive a built Notepad3 through its menu commands,
-dialogs and Scintilla messages. CI runs none of them; the CI smoke test is
-[`TestAhkNotepad3.ahk`](../TestAhkNotepad3.ahk).
+dialogs and Scintilla messages. CI runs only `ci-smoke`, through
+[`TestAhkNotepad3.cmd`](../TestAhkNotepad3.cmd); a failure there fails the build.
 
 ```powershell
 # The fixtures selected in test-selection.md, against bin\Release_x64_v145\Notepad3.exe.
@@ -82,6 +82,7 @@ hand. Known product failures are in [Known failures](#known-failures).
 | `admin-tool` | `AdministrationTool.exe` in `[Settings2]`: a name on `PATH` and one in the program directory start. | A name that exists nowhere. |
 | `autocomplete-order` | Complete Word lists case variants and non-letter words in upper-case byte order, no duplicates; typing keeps the list. | The selection while typing. |
 | `bookmarks-changehistory` | Bookmark toggle, next, previous, clear; change-history next and previous. | – |
+| `ci-smoke` | CI smoke test: start with `settings.ini` shown in the title, About box, language menu filled once. | – |
 | `colordef-hotspot` | Ctrl+click on `#RRGGBB`/`#AARRGGBB` per `ColorDefHotspot` mode opens the color dialog with the color; OK keeps the text. | The hover tip. |
 | `column-wrap` | Column Wrap at 20 on the document and a selection. | – |
 | `comments-per-language` | Line and stream comments in C++, VB, Python, Batch, XML and HTML with PHP and JavaScript. | – |
