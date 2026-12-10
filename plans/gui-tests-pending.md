@@ -141,6 +141,13 @@ Manual checks for C++ migration batches that the test runners do not cover. Tick
 - [ ] Edit > Swap (Ctrl+K) with a selection and with an empty selection: text and clipboard swap as before; Undo restores the text.
 - [ ] With auto-close quotes and brackets on, select a word (and a selection longer than 200 characters) and type `"`, `(`, `[`, `{`: the selection is enclosed as before.
 
+## Sort Lines keeps invalid UTF-8 (migration-plan open point)
+
+- [ ] Linked build of Notepad3, Win32 and x64.
+- [ ] Sort lines ascending, descending, with column sort and logical order, on non-ASCII text: results as before; Undo restores the original order.
+- [ ] Unverified how to reach: a document holding invalid UTF-8 bytes (the UTF-8 load falls back to ANSI for invalid input, even when forced; a candidate is a file loaded without conversion under the system "UTF-8 for worldwide language support" code page). If one is found: after sorting, the bytes stay (Save, compare in a hex view).
+- [ ] Sort Lines with "remove duplicates", "unique only" and "merge duplicates", with blank-line removal, and on a rectangular selection: results as before.
+
 ## Manual remainders of the automated GUI tests (`test\test_gui`)
 
 The parts the fixtures report as `MANUAL`; their automated checks pass or are listed under "Known failures" in `test\test_gui\README.md`. Start Notepad3 from a fixture's run folder (`test\test_tmp\gui\<timestamp>\<fixture>\`, it holds the exe and the fixture's files) with `Notepad3.exe /f settings.ini <file>`, or without `/f` where the fixture ships `Notepad3.ini`. Remove an item's line from the fixture's `Manual(...)` call when the check becomes automated.

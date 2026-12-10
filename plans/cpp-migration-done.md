@@ -665,6 +665,10 @@ Stage 6 batches in recorded order. Limitations still open are tracked in the [pl
   - `EditSwapClipboard` allocates the selection copy before it starts the undo transaction and returns `false` on failure, with document and clipboard unchanged.
   - `TestNotepad3` extracts `_SaveSelectionToBuffer` and `_EncloseSelectionBuffer` into `TestSelectionBuffer.cpp`: enclosing, an empty selection, a multi-selection and a failed and a successful reallocation. `EditSwapClipboard` has no harness.
   - `TestNotepad3`, `TestEdit` and `TestHelpers` x86/x64, Release Win32/x64 `ClCompile`, the Debug symbol check and `Test-CppIdioms.ps1` (166 runs) passed; `test\RunTests.ps1 -Suite all -Architecture x86,x64` passed all 46 runs plain and with `-Sanitize`.
+- **Sort Lines keeps invalid UTF-8 (migration-plan open point, user-approved).**
+  - `SORTLINE` (`src\Edit.cpp`) holds each line's document bytes (`pszLine`) beside its UTF-16 form. `EditSortLines` copies both and skips the sort when either allocation fails; `_JoinSortedLines` writes the bytes, so invalid UTF-8 is no longer replaced by U+FFFD, also where the order does not change. Sorting and duplicate detection still use the UTF-16 lines: lines that differ only in invalid bytes count as duplicates.
+  - `TestEdit`'s join helper takes UTF-8 lines; the replacement-character case expects the original bytes.
+  - `TestEdit` x86/x64, Release Win32/x64 `ClCompile`, the Debug symbol check and `Test-CppIdioms.ps1` (166 runs) passed; `test\RunTests.ps1 -Suite all -Architecture x86,x64` passed all 46 runs plain and with `-Sanitize` (with another session's uncommitted MiniPath edits in the worktree).
 ## Completed conversion and integration stages
 
 These are the original stage instructions retained for context; inventory, characterization, and final validation still continue for remaining work in the active plan.

@@ -5544,6 +5544,7 @@ void EditJoinLinesEx(bool bPreserveParagraphs, bool bCRLF2Space)
 struct SORTLINE {
     wchar_t* pwszLine;
     wchar_t* pwszSortEntry;
+    char*    pszLine; // the line's document bytes: invalid UTF-8 survives, which pwszLine holds as U+FFFD
 };
 
 using FNSTRCMP = int (*)(const wchar_t*, const wchar_t*);
@@ -5632,16 +5633,15 @@ static void _SortLines(SORTLINE* const pLines, DocLn const iLineCount, int const
     }
 }
 
-// Returns the sorted lines, without dropped duplicates, and then the zero-length lines, in an AllocMem
-// block, or NULL. The size comes from converting the lines back, not from the document's bytes: an
-// invalid UTF-8 byte comes back as U+FFFD, which takes three.
+// Returns the sorted lines' document bytes, without dropped duplicates, and then the zero-length lines,
+// in an AllocMem block, or NULL. Duplicates are found on the converted lines.
 static char* _JoinSortedLines(const SORTLINE* const pLines, DocLn const iLineCount, int const iSortFlags, DocLn iZeroLenLineCount,
                               const char* const mszEOL)
 {
     size_t lenRes = 1 + (2 * static_cast<size_t>(iLineCount)); // the terminator and an EOL per line
     for (DocLn i = 0; i < iLineCount; ++i) {
-        if (pLines[i].pwszLine) {
-            lenRes += static_cast<size_t>(WideCharToMultiByte(Encoding_SciCP, 0, pLines[i].pwszLine, -1, nullptr, 0, nullptr, nullptr));
+        if (pLines[i].pszLine) {
+            lenRes += strlen(pLines[i].pszLine);
         }
     }
     auto* const pmszResult = static_cast<char*>(AllocMem(lenRes, HEAP_ZERO_MEMORY));
@@ -5677,12 +5677,7 @@ static char* _JoinSortedLines(const SORTLINE* const pLines, DocLn const iLineCou
                 }
             }
             if (!bDropLine) {
-                int const cchLine = WideCharToMultiByte(Encoding_SciCP, 0, pLines[i].pwszLine, -1, pResEnd,
-                                                        static_cast<int>(std::min<size_t>(cchResLeft, INT_MAX)), nullptr, nullptr);
-                if (cchLine > 0) { // counts the terminator, which the EOL overwrites
-                    pResEnd += cchLine - 1;
-                    cchResLeft -= static_cast<size_t>(cchLine) - 1;
-                }
+                StringCchCopyExA(pResEnd, cchResLeft, pLines[i].pszLine, &pResEnd, &cchResLeft, 0);
                 StringCchCopyExA(pResEnd, cchResLeft, mszEOL, &pResEnd, &cchResLeft, 0);
             }
         }
@@ -5795,10 +5790,13 @@ void EditSortLines(HWND hwnd, int iSortFlags)
             DocLn tabs = iTabWidth;
             ptrdiff_t const lnLen = (sizeof(WCHAR) * cchw);
             pLines[i].pwszLine = static_cast<wchar_t*>(AllocMem(lnLen, HEAP_ZERO_MEMORY));
-            if (!pLines[i].pwszLine) {
+            size_t const cbLine = strlen(pmsz) + 1;
+            pLines[i].pszLine = static_cast<char*>(AllocMem(cbLine, HEAP_ZERO_MEMORY));
+            if (!pLines[i].pwszLine || !pLines[i].pszLine) {
                 bLinesCopied = false;
                 break;
             }
+            memcpy(pLines[i].pszLine, pmsz, cbLine);
             MultiByteToWideChar(Encoding_SciCP, 0, pmsz, -1, pLines[i].pwszLine, cchw);
             pLines[i].pwszSortEntry = pLines[i].pwszLine;
             if (iSortFlags & SORT_COLUMN) {
@@ -5839,6 +5837,8 @@ void EditSortLines(HWND hwnd, int iSortFlags)
     for (DocLn i = 0; i < iLineCount; ++i) {
         FreeMem(pLines[i].pwszLine);
         pLines[i].pwszLine = nullptr;
+        FreeMem(pLines[i].pszLine);
+        pLines[i].pszLine = nullptr;
     }
     FreeMem(pLines);
 

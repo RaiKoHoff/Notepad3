@@ -252,13 +252,12 @@ static int TestAutoCompleteWords(void)
     return 0;
 }
 
-// An invalid UTF-8 byte reads as U+FFFD, which takes three bytes when written back.
+// An invalid UTF-8 byte reads as U+FFFD for sorting and is written back unchanged.
 static int TestJoinReplacementChars(void)
 {
-    const wchar_t* const lines[] = { L"����", nullptr, L"a�", nullptr };
-    CHECK(TestJoinSortedLines(lines, 4, TEST_JOIN_KEEP) ==
-          "\xef\xbf\xbd\xef\xbf\xbd\xef\xbf\xbd\xef\xbf\xbd\r\na\xef\xbf\xbd\r\n\r\n");
-    CHECK(TestJoinSortedLines(lines, 4, TEST_JOIN_REMZEROLEN) == "\xef\xbf\xbd\xef\xbf\xbd\xef\xbf\xbd\xef\xbf\xbd\r\na\xef\xbf\xbd");
+    const char* const lines[] = { "\xff\xfe\x80\xc3", nullptr, "a\xff", nullptr };
+    CHECK(TestJoinSortedLines(lines, 4, TEST_JOIN_KEEP) == "\xff\xfe\x80\xc3\r\na\xff\r\n\r\n");
+    CHECK(TestJoinSortedLines(lines, 4, TEST_JOIN_REMZEROLEN) == "\xff\xfe\x80\xc3\r\na\xff");
     return 0;
 }
 
@@ -266,7 +265,7 @@ static int TestJoinReplacementChars(void)
 // zero-length lines follow at the end, merged to one by remove duplicates and merge.
 static int TestJoinDuplicates(void)
 {
-    const wchar_t* const lines[] = { L"a", L"a", L"b", nullptr, nullptr };
+    const char* const lines[] = { "a", "a", "b", nullptr, nullptr };
     CHECK(TestJoinSortedLines(lines, 5, TEST_JOIN_KEEP) == "a\r\na\r\nb\r\n\r\n");
     CHECK(TestJoinSortedLines(lines, 5, TEST_JOIN_REMZEROLEN) == "a\r\na\r\nb");
     CHECK(TestJoinSortedLines(lines, 5, TEST_JOIN_REMDUP) == "b\r\n\r\n");
