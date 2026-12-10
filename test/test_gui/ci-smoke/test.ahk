@@ -1,16 +1,24 @@
-; CI smoke test (test\TestAhkNotepad3.cmd runs it in the Win32 and x64 jobs): Notepad3 starts with
-; settings.ini, shows it in the title, opens and closes the About box, and fills the language menu
-; once on its first open.
+; CI smoke test (test\TestAhkNotepad3.cmd runs it in the Win32 and x64 jobs): Notepad3 starts without
+; /f, follows the Notepad3.ini next to it to a copy of test\config\Notepad3_distrib.ini (setup.ps1),
+; shows Notepad3.ini in the title, opens and closes the About box, and fills the language menu once on
+; its first open.
 #Include %A_ScriptDir%\..\lib\Np3Gui.ahk
 
-Np3Start('"settings.ini"')
+distrib := RunDir . "\config\Notepad3_distrib.ini"
+
+Np3Start('"Notepad3.ini"', "")
 Pass("main window")
 
 title := WinGetTitle("ahk_id " . Np3Hwnd)
 Info("title", title)
 ExpectTrue("title names Notepad3", InStr(title, "Notepad3"), title)
-ExpectTrue("title names settings.ini", InStr(title, "settings.ini"), title)
+ExpectTrue("title names Notepad3.ini", InStr(title, "Notepad3.ini"), title)
 ExpectTrue("title names the run folder", InStr(title, RunDir), title)
+
+; The distrib INI's toolbar layout differs from the built-in one: its button count proves the redirect.
+toolbarIds := IniRead(distrib, "Settings", "ToolbarButtons")
+toolbar := ControlGetHwnd("ToolbarWindow321", "ahk_id " . Np3Hwnd)
+Expect("redirect - toolbar buttons from Notepad3_distrib.ini", SendMessage(0x0418, 0, 0, toolbar), StrSplit(toolbarIds, " ").Length) ; TB_BUTTONCOUNT
 
 Np3Cmd(43000) ; IDM_HELP_ABOUT
 about := WaitDlg("About Notepad3", 3)
