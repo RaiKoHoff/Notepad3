@@ -218,6 +218,15 @@ static void TestLinks()
         FindClose(find);
     }
     CHECK(links == 2);
+
+    // a second link to the same target gets a free name in the folder
+    std::wstring const next = NewLinkFileName(dir.c_str(), (dir + L"\\target.txt").c_str());
+    CHECK(next.starts_with(dir + L"\\"));
+    CHECK(next.ends_with(L".lnk"));
+    CHECK(GetFileAttributesW(next.c_str()) == INVALID_FILE_ATTRIBUTES);
+
+    std::wstring const list = FileOpList(L"C:\\a");
+    CHECK(list.size() == 5 && list[4] == L'\0' && wcslen(list.c_str()) == 4);
 }
 
 static void TestSearchPathEx()

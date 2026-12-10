@@ -1001,7 +1001,6 @@ CASE_WM_CTLCOLOR_SET:
     return FALSE;
 
     case WM_DROPFILES: {
-        WCHAR szBuf[MAX_PATH+40];
         auto hDrop = reinterpret_cast<HDROP>(wParam);
 
         if (IsIconic(hwnd)) {
@@ -1010,8 +1009,10 @@ CASE_WM_CTLCOLOR_SET:
 
         //SetForegroundWindow(hwnd);
 
-        DragQueryFile(hDrop,0,szBuf,COUNTOF(szBuf));
-        DisplayPath(szBuf,IDS_ERR_DROP1);
+        UINT const length = DragQueryFile(hDrop,0,nullptr,0);
+        std::wstring dropped(length + 1, L'\0');
+        dropped.resize(DragQueryFile(hDrop,0,dropped.data(),length + 1));
+        DisplayPath(dropped.c_str(),IDS_ERR_DROP1);
 
         if (DragQueryFile(hDrop,static_cast<UINT>(-1),nullptr,0) > 1) {
             ErrorMessage(1,IDS_ERR_DROP2);
@@ -2262,7 +2263,6 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
     case IDM_FILE_DELETE3: {
         DLITEM dli;
         int    iItem;
-        WCHAR   tch[512];
         SHFILEOPSTRUCT shfos;
 
         dli.mask = DLI_ALL;
@@ -2270,13 +2270,12 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
             break;
         }
 
+        std::wstring const sourceList = FileOpList(dli.szFileName);
         ZeroMemory(&shfos,sizeof(SHFILEOPSTRUCT));
-        ZeroMemory(tch,sizeof(WCHAR)*512);
-        StringCchCopy(tch, COUNTOF(tch), dli.szFileName.c_str());
 
         shfos.hwnd = hwnd;
         shfos.wFunc = FO_DELETE;
-        shfos.pFrom = tch;
+        shfos.pFrom = sourceList.c_str();
         shfos.pTo = nullptr;
         if (Settings.fUseRecycleBin && (LOWORD(wParam) != IDM_FILE_DELETE2)) {
             shfos.fFlags = FOF_ALLOWUNDO;

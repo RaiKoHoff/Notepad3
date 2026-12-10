@@ -692,6 +692,12 @@ Stage 6 batches in recorded order. Limitations still open are tracked in the [op
   - The `SHFileOperation` lists of Rename, Copy/Move and Open With are `std::wstring` with the second NUL, so a long destination reaches the Shell whole instead of being cut at `MAX_PATH` into a different name; whether `SHFileOperation` accepts it stays phase 5's question.
   - Go To trims surrounding spaces as well as quotes (`Path_UnQuoteSpacesView`).
   - `TestMiniPath` checks `GetDefaultFavoritesDir` for the Documents folder and the fallback. Release Win32/x64 `ClCompile` of MiniPath, the MiniPath Debug symbol check, `Test-CppIdioms.ps1` (166 runs) and `TestMiniPath` x86/x64, plain and with `-Sanitize`, passed.
+- **MiniPath long-path phase 5, Shell calls (continuation item 15, phase M5; user-approved: probe first, then fix what the probe found, keep `SHFileOperation`).**
+  - A throwaway probe in `test\test_tmp`, built with and without the `longPathAware` manifest, resolved decision 2 (results in the long-path plan): everything MiniPath calls works on a 370-character directory except `SHGetPathFromIDListW` and `SHGetNewLinkInfo` with a long directory, which returns a bare name with an empty counter.
+  - `DirList_GetLongPathName` uses `SHGetPathFromIDListEx`; the drive box takes the Computer folder from `SHGetKnownFolderIDList`; `GetShortPathName` reads through `ReadRequiredSizeText`; the drop handler sizes `DragQueryFile`'s buffer; the delete builds its list with the shared `FileOpList` (moved from `Dialogs.cpp` to `Helpers.cpp`).
+  - `NewLinkFileName` gives `PathCreateLnk` a full link name; for a long directory it numbers the name made for the Windows directory against the target directory. Only a long-path-aware process reaches that branch, so phase 6 checks it by hand.
+  - `DirList_Fill` parsed the directory from a `MAX_PATH` copy, so a long directory would have been opened truncated; it parses the whole string. Removed the unused `GetDefaultOpenWithDir` and the never-read `DLDATA::szPath`.
+  - `TestMiniPath` checks `NewLinkFileName` and `FileOpList`. Release Win32/x64 `ClCompile` of MiniPath, the MiniPath Debug symbol check, `Test-CppIdioms.ps1` (166 runs) and `TestMiniPath` x86/x64, plain and with `-Sanitize`, passed.
 ## Completed conversion and integration stages
 
 These are the original stage instructions retained for context; inventory, characterization, and final validation still continue for remaining work in the active plan.

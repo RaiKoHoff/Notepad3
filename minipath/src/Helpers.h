@@ -101,6 +101,7 @@ int FormatLngStringA(LPSTR, int, UINT, ...);
 bool PathIsLnkFile(LPCWSTR);
 bool PathGetLnkPath(LPCWSTR,std::wstring&);
 bool PathIsLnkToDirectory(LPCWSTR,std::wstring&);
+std::wstring NewLinkFileName(LPCWSTR,LPCWSTR);
 bool PathCreateLnk(LPCWSTR,LPCWSTR);
 
 bool TrimStringW(LPWSTR);
@@ -114,8 +115,8 @@ bool SearchPathEx(LPCWSTR,std::wstring&);
 int  FormatNumberStr(LPWSTR);
 
 std::wstring GetDefaultFavoritesDir();
+std::wstring FileOpList(std::wstring_view);
 std::wstring SystemQuickviewPath();
-void GetDefaultOpenWithDir(LPWSTR,int);
 
 HDROP CreateDropHandle(LPCWSTR);
 

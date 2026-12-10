@@ -26,6 +26,7 @@
 #include <pathcch.h>
 #include "..\..\src\DarkMode\DarkMode.h"
 #include "..\..\src\PathLib.h"
+#include "..\..\src\Win32Buffer.h"
 #include "helpers.h"
 #include "dlapi.h"
 
@@ -40,7 +41,6 @@ struct DLDATA { // dl
     UINT cbidl;                // Size of pidl
     PIDLIST_ABSOLUTE pidl;     // Directory Id
     LPSHELLFOLDER lpsf;        // IShellFolder Interface to pidl
-    WCHAR szPath[MAX_PATH];     // Pathname to Directory Id
     int iDefIconFolder;        // Default Folder Icon
     int iDefIconFile;          // Default File Icon
     bool bNoFadeHidden;        // Flag passed from GetDispInfo()
@@ -78,7 +78,6 @@ bool DirList_Init(HWND hwnd,LPCWSTR pszHeader)
     lpdl->cbidl = 0;
     lpdl->pidl = nullptr;
     lpdl->lpsf = nullptr;
-    StringCchCopy(lpdl->szPath, COUNTOF(lpdl->szPath), L"");
 
     // Add Imagelists
     hil = reinterpret_cast<HIMAGELIST>(SHGetFileInfo(L"C:\\",0,&shfi,sizeof(SHFILEINFO),
@@ -221,8 +220,6 @@ int DirList_Fill(HWND hwnd,LPCWSTR lpszDir,DWORD grfFlags,LPCWSTR lpszFileSpec,
                  int iSortFlags,bool fSortRev)
 {
 
-    WCHAR wszDir[MAX_PATH];
-
     LPSHELLFOLDER lpsfDesktop = nullptr;
     LPSHELLFOLDER lpsf = nullptr;
 
@@ -259,8 +256,6 @@ int DirList_Fill(HWND hwnd,LPCWSTR lpszDir,DWORD grfFlags,LPCWSTR lpszFileSpec,
         return(-1);
     }
 
-    StringCchCopy(lpdl->szPath, COUNTOF(lpdl->szPath), lpszDir);
-
     // Init ListView
     SendMessage(hwnd,WM_SETREDRAW,0,0);
     ListView_DeleteAllItems(hwnd);
@@ -276,24 +271,17 @@ int DirList_Fill(HWND hwnd,LPCWSTR lpszDir,DWORD grfFlags,LPCWSTR lpszFileSpec,
     lvi.cchTextMax = MAX_PATH;
     lvi.iImage = I_IMAGECALLBACK;
 
-    // Convert Directory to a UNICODE string
-    /*MultiByteToWideChar(CP_ACP,
-                        MB_PRECOMPOSED,
-                        lpszDir,
-                        -1,
-                        wszDir,
-                        MAX_PATH);*/
-    StringCchCopy(wszDir, COUNTOF(wszDir), lpszDir);
+    std::wstring directory(lpszDir); // ParseDisplayName takes a writable string
 
 
     // Get Desktop Folder
     if (NOERROR == SHGetDesktopFolder(&lpsfDesktop)) {
 
-        // Convert wszDir into a pidl
+        // Convert the directory into a pidl
         if (NOERROR == lpsfDesktop->ParseDisplayName(
                     hwnd,
                     nullptr,
-                    wszDir,
+                    directory.data(),
                     &chParsed,
                     &pidl,
                     &dwAttributes))
@@ -954,14 +942,14 @@ void DirList_DoDragDrop(HWND hwnd,LPARAM lParam)
 //
 bool DirList_GetLongPathName(HWND hwnd,std::wstring& longPath)
 {
-    WCHAR tch[MAX_PATH];
     auto lpdl = static_cast<LPDLDATA>(GetProp(hwnd,pDirListProp));
-    if (SHGetPathFromIDList(lpdl->pidl,tch)) {
-        longPath = tch;
-        return(true);
-    } else {
+    std::wstring path(PATHLONG_MAX_CCH, L'\0');
+    if (!SHGetPathFromIDListEx(lpdl->pidl, path.data(), static_cast<DWORD>(path.size()), GPFIDL_DEFAULT)) {
         return(false);
     }
+    path.resize(wcslen(path.c_str()));
+    longPath.swap(path);
+    return(true);
 }
 
 
@@ -975,9 +963,13 @@ bool DirList_GetLongPathName(HWND hwnd,std::wstring& longPath)
 // The 8.3 form of path, or path itself when it has none.
 static std::wstring _ShortPathOrSelf(LPCWSTR path)
 {
-    WCHAR shortPath[MAX_PATH];
-    DWORD const cch = GetShortPathName(path, shortPath, MAX_PATH);
-    return (cch == 0 || cch >= MAX_PATH) ? std::wstring(path) : std::wstring(shortPath, cch);
+    std::wstring shortPath;
+    if (ReadRequiredSizeText(shortPath, MAX_PATH, [path](LPWSTR buffer, DWORD capacity) {
+            return GetShortPathNameW(path, buffer, capacity);
+        }) != ERROR_SUCCESS) {
+        return path;
+    }
+    return shortPath;
 }
 
 bool DirList_SelectItem(HWND hwnd,LPCWSTR lpszDisplayName,LPCWSTR lpszFullPath)
@@ -1186,9 +1178,7 @@ int DriveBox_Fill(HWND hwnd)
 
 
     // Get pidl to [My Computer]
-    if (NOERROR == SHGetSpecialFolderLocation(hwnd,
-            CSIDL_DRIVES,
-            &pidl)) {
+    if (SUCCEEDED(SHGetKnownFolderIDList(FOLDERID_ComputerFolder, 0, nullptr, &pidl))) {
 
         // Get Desktop Folder
         if (NOERROR == SHGetDesktopFolder(&lpsfDesktop)) {
@@ -1299,7 +1289,7 @@ int DriveBox_Fill(HWND hwnd)
 
             CoTaskMemFree(pidl);
 
-        } // SHGetSpecialFolderLocation()
+        } // SHGetKnownFolderIDList()
 
         lpsfDesktop->Release();
 

@@ -1508,13 +1508,6 @@ struct FILEOPDLGDATA {
     UINT wFunc = 0;
 };
 
-// SHFileOperation's pFrom/pTo: a list that ends in a second NUL.
-static std::wstring _FileOpList(std::wstring_view path)
-{
-    std::wstring list(path);
-    list += L'\0';
-    return list;
-}
 using LPFILEOPDLGDATA = FILEOPDLGDATA*;
 
 
@@ -1607,8 +1600,8 @@ bool RenameFileDlg(HWND hwnd)
     if (IDOK == ThemedDialogBoxParam(g_hLngResContainer,MAKEINTRESOURCE(IDD_RENAME),hwnd,RenameFileDlgProc,reinterpret_cast<LPARAM>(&fod))) {
         // fully qualified destination: the source's folder plus the new name
         std::wstring const destination = dli.szFileName.substr(0, static_cast<size_t>(GetFilenameStr(dli.szFileName.data()) - dli.szFileName.data())) + fod.destination;
-        std::wstring const sourceList = _FileOpList(dli.szFileName);
-        std::wstring const destinationList = _FileOpList(destination);
+        std::wstring const sourceList = FileOpList(dli.szFileName);
+        std::wstring const destinationList = FileOpList(destination);
 
         ZeroMemory(&shfos,sizeof(SHFILEOPSTRUCT));
         shfos.hwnd = hwnd;
@@ -1892,8 +1885,8 @@ bool CopyMoveDlg(HWND hwnd,UINT *wFunc)
             Path_AppendText(destination, PathFindFileName(dli.szFileName.c_str()));
         }
 
-        std::wstring const sourceList = _FileOpList(dli.szFileName);
-        std::wstring const destinationList = _FileOpList(destination);
+        std::wstring const sourceList = FileOpList(dli.szFileName);
+        std::wstring const destinationList = FileOpList(destination);
         ZeroMemory(&shfos,sizeof(SHFILEOPSTRUCT));
         shfos.hwnd = hwnd;
         shfos.wFunc = fod.wFunc;
@@ -2162,8 +2155,8 @@ bool OpenWithDlg(HWND hwnd,LPDLITEM lpdliParam)
             SHFILEOPSTRUCT shfos;
 
             Path_AppendText(destination, PathFindFileName(lpdliParam->szFileName.c_str()));
-            std::wstring const sourceList = _FileOpList(lpdliParam->szFileName);
-            std::wstring const destinationList = _FileOpList(destination);
+            std::wstring const sourceList = FileOpList(lpdliParam->szFileName);
+            std::wstring const destinationList = FileOpList(destination);
 
             ZeroMemory(&shfos,sizeof(SHFILEOPSTRUCT));
             shfos.hwnd = hwnd;

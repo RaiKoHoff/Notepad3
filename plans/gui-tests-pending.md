@@ -190,6 +190,15 @@ Automated on x64 by `minipath\test\test_gui` after the linked build; by hand:
 - [ ] Target application: browse, and Find Window on a running program: the path field shows the quoted module path; DDE fields left empty with DDE selected give the "invalid target" message.
 - [ ] Paste a path of more than 260 characters into Go To and Copy/Move: the field takes it whole.
 
+## MiniPath long-path phase 5: Shell calls (continuation item 15)
+
+Automated on x64 by `minipath\test\test_gui` after the linked build; by hand:
+
+- [ ] Drive box: lists the drives; selecting one opens it.
+- [ ] Drag a file and then a folder from Explorer onto MiniPath: it shows the folder and selects the file; dropping two files gives the "one file only" message.
+- [ ] Create Link (`Ctrl+K`) twice for the same file into one folder: the second link gets a ` (2)` name; both open the target.
+- [ ] Delete (`Del`, `Shift+Del`): the file goes to the recycle bin or is deleted; the focus moves to a neighbor.
+
 ## Manual remainders of the automated GUI tests (`test\test_gui`)
 
 The parts the fixtures report as `MANUAL` are steps in [`test\test_gui\manual-checklist.md`](../test/test_gui/manual-checklist.md), MiniPath's in [`minipath\test\test_gui\manual-checklist.md`](../minipath/test/test_gui/manual-checklist.md).

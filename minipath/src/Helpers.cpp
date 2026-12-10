@@ -653,17 +653,60 @@ bool PathIsLnkToDirectory(LPCWSTR pszPath, std::wstring& resPath)
 //
 //  Manipulates:
 //
+static std::wstring _NewLinkInfoName(LPCWSTR target, LPCWSTR directory, UINT flags)
+{
+    std::wstring name(PATHLONG_MAX_CCH, L'\0');
+    BOOL mustCopy = FALSE;
+    if (!SHGetNewLinkInfo(target, directory, name.data(), &mustCopy, flags)) {
+        return {};
+    }
+    name.resize(wcslen(name.c_str()));
+    return name;
+}
+
+// The full name of a new link to target in directory; empty on failure.
+std::wstring NewLinkFileName(LPCWSTR directory, LPCWSTR target)
+{
+    std::wstring link = _NewLinkInfoName(target, directory, SHGNLI_PREFIXNAME);
+    if (link.empty() || !PathIsRelative(link.c_str())) {
+        return link;
+    }
+    // A directory over MAX_PATH gets a bare name with an empty counter; take the name for the
+    // Windows directory instead and number it against directory.
+    WCHAR windows[MAX_PATH] = L"";
+    if (!GetWindowsDirectory(windows, COUNTOF(windows))) {
+        return {};
+    }
+    std::wstring const name = _NewLinkInfoName(target, windows, SHGNLI_PREFIXNAME | SHGNLI_NOUNIQUE);
+    if (name.empty()) {
+        return {};
+    }
+    std::wstring_view const fileName(PathFindFileName(name.c_str()));
+    std::wstring_view const extension(PathFindExtension(name.c_str()));
+    std::wstring_view const stem = fileName.substr(0, fileName.size() - extension.size());
+    for (int number = 1; number < 1000; ++number) {
+        link = directory;
+        Path_AppendText(link, stem);
+        if (number > 1) {
+            link += L" (" + std::to_wstring(number) + L')';
+        }
+        link += extension;
+        if (GetFileAttributes(link.c_str()) == INVALID_FILE_ATTRIBUTES) {
+            return link;
+        }
+    }
+    return {};
+}
+
 bool PathCreateLnk(LPCWSTR pszLnkDir,LPCWSTR pszPath)
 {
 
-    WCHAR tchLnkFileName[MAX_PATH];
-
     IShellLink *psl;
     bool bSucceeded = false;
-    BOOL fMustCopy;
 
     // Try to construct a valid filename...
-    if (!SHGetNewLinkInfo(pszPath,pszLnkDir,tchLnkFileName,&fMustCopy,SHGNLI_PREFIXNAME)) {
+    std::wstring const link = NewLinkFileName(pszLnkDir, pszPath);
+    if (link.empty()) {
         return(false);
     }
 
@@ -673,13 +716,8 @@ bool PathCreateLnk(LPCWSTR pszLnkDir,LPCWSTR pszPath)
         IPersistFile *ppf;
 
         if (SUCCEEDED(psl->QueryInterface(IID_IPersistFile,reinterpret_cast<void**>(&ppf)))) {
-            WCHAR wsz[MAX_PATH];
-
-            /*MultiByteToWideChar(CP_ACP,MB_PRECOMPOSED,tchLnkFileName,-1,wsz,MAX_PATH);*/
-            StringCchCopy(reinterpret_cast<WCHAR*>(wsz), COUNTOF(wsz), tchLnkFileName);
-
             if (NOERROR == psl->SetPath(pszPath) &&
-                    SUCCEEDED(ppf->Save(wsz,TRUE))) {
+                    SUCCEEDED(ppf->Save(link.c_str(),TRUE))) {
                 bSucceeded = true;
             }
 
@@ -865,6 +903,15 @@ int FormatNumberStr(LPWSTR lpNumberStr)
 }
 
 
+// SHFileOperation's pFrom/pTo: a list that ends in a second NUL.
+std::wstring FileOpList(std::wstring_view path)
+{
+    std::wstring list(path);
+    list += L'\0';
+    return list;
+}
+
+
 //=============================================================================
 //
 //  GetDefaultFavoritesDir()
@@ -897,28 +944,6 @@ std::wstring SystemQuickviewPath()
     std::wstring path(wchSystem);
     Path_AppendText(path, L"Viewers\\Quikview.exe");
     return path;
-}
-
-
-//=============================================================================
-//
-//  GetDefaultOpenWithDir()
-//
-void GetDefaultOpenWithDir(LPWSTR lpOpenWithDir,int cchOpenWithDir)
-{
-
-    PIDLIST_ABSOLUTE pidl;
-
-    if (NOERROR == SHGetSpecialFolderLocation(
-                nullptr,CSIDL_DESKTOPDIRECTORY,&pidl)) {
-        SHGetPathFromIDList(pidl,lpOpenWithDir);
-        CoTaskMemFree(pidl);
-    }
-
-    else {
-        (void)GetWindowsDirectory(lpOpenWithDir,cchOpenWithDir);
-    }
-
 }
 
 
