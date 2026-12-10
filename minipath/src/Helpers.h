@@ -113,7 +113,7 @@ void StrTab2Space(LPWSTR);
 bool SearchPathEx(LPCWSTR,std::wstring&);
 int  FormatNumberStr(LPWSTR);
 
-void GetDefaultFavoritesDir(LPWSTR,int);
+std::wstring GetDefaultFavoritesDir();
 std::wstring SystemQuickviewPath();
 void GetDefaultOpenWithDir(LPWSTR,int);
 

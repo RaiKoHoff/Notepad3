@@ -15,8 +15,7 @@
 *******************************************************************************/
 #include <uxtheme.h>
 
-bool GetDirectory(HWND,int,LPWSTR,LPCWSTR,bool);
-bool GetDirectory2(HWND,int,LPWSTR,const KNOWNFOLDERID*);
+bool GetDirectory(HWND,int,std::wstring&,LPCWSTR,bool);
 
 INT_PTR CALLBACK RunDlgProc(HWND, UINT, WPARAM, LPARAM) noexcept;
 INT_PTR RunDlg(HWND);
@@ -40,7 +39,7 @@ INT_PTR CALLBACK OpenWithDlgProc(HWND, UINT, WPARAM, LPARAM) noexcept;
 bool OpenWithDlg(HWND, LPDLITEM);
 
 INT_PTR CALLBACK NewDirDlgProc(HWND, UINT, WPARAM, LPARAM) noexcept;
-bool NewDirDlg(HWND,LPWSTR);
+bool NewDirDlg(HWND,std::wstring&);
 
 INT_PTR CALLBACK FindWinDlgProc(HWND, UINT, WPARAM, LPARAM) noexcept;
 INT_PTR CALLBACK FindTargetDlgProc(HWND, UINT, WPARAM, LPARAM) noexcept;

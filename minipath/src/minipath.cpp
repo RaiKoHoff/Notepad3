@@ -2162,10 +2162,10 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
 
     case IDM_FILE_NEWDIR: {
 
-        WCHAR tchNewDir[MAX_PATH];
+        std::wstring newDir;
 
-        if (NewDirDlg(hwnd,tchNewDir)) {
-            if (!CreateDirectory(tchNewDir,nullptr)) {
+        if (NewDirDlg(hwnd,newDir)) {
+            if (!CreateDirectory(newDir.c_str(),nullptr)) {
                 ErrorMessage(2,IDS_ERR_NEWDIR);
             }
         }
@@ -2176,15 +2176,15 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
 
     case IDM_FILE_CREATELINK: {
         DLITEM dli;
-        WCHAR tchLinkDestination[MAX_PATH];
+        std::wstring linkDestination;
 
         dli.mask = DLI_FILENAME;
         if (DirList_GetItem(hwndDirList,-1,&dli) == -1) {
             break;
         }
 
-        if (GetDirectory(hwnd,IDS_CREATELINK,tchLinkDestination,nullptr,false)) {
-            if (!PathCreateLnk(tchLinkDestination,dli.szFileName.c_str())) {
+        if (GetDirectory(hwnd,IDS_CREATELINK,linkDestination,nullptr,false)) {
+            if (!PathCreateLnk(linkDestination.c_str(),dli.szFileName.c_str())) {
                 ErrorMessage(2,IDS_ERR_CREATELINK);
             }
         }
@@ -2322,10 +2322,10 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
 
 
     case IDM_FILE_CHANGEDIR: {
-        WCHAR tch[MAX_PATH];
-        if (GetDirectory(hwnd,IDS_GETDIRECTORY,tch,nullptr,false)) {
+        std::wstring folder;
+        if (GetDirectory(hwnd,IDS_GETDIRECTORY,folder,nullptr,false)) {
 
-            if (!ChangeDirectory(hwnd,tch,true)) {
+            if (!ChangeDirectory(hwnd,folder.c_str(),true)) {
                 ErrorMessage(2,IDS_ERR_CD);
             }
 

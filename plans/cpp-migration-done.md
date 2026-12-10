@@ -686,6 +686,12 @@ Stage 6 batches in recorded order. Limitations still open are tracked in the [op
   - `SearchPathEx` returns `std::wstring` through `ReadRequiredSizeText`, so a result longer than the buffer is no longer reported as found with a truncated or empty path; PathLib's `Path_ExpandEnvironment` replaced `ExpandEnvironmentStringsEx` (which cut at 311 characters), also at its `Dialogs.cpp` callers. `History_Back`/`History_Forward` return `std::wstring`.
   - Kept: buffers with a bounded value (the target application's file name for the menu label, status text, the Windows directory), those that feed `Dialogs.cpp`'s `GetDirectory`/`NewDirDlg` (its batch) and `DragQueryFile` (phase 5).
   - Release Win32/x64 `ClCompile` of MiniPath, the MiniPath Debug symbol check, `Test-CppIdioms.ps1` (166 runs) and `TestMiniPath` x86/x64, plain and with `-Sanitize`, passed.
+- **MiniPath long-path phase 4, `Dialogs.cpp` (continuation item 15, phase M5; user-approved: the whole file, path and command fields limited to `PATHLONG_MAX_CCH - 1`).**
+  - Run, Go To, the Programs page, Rename, Copy/Move, Open With, New Folder, Find Window and Find Target read their fields whole (`_GetDlgItemString` over `ReadTruncatingText`); their path and command fields take `PATHLONG_MAX_CCH - 1` characters (`_LimitPathField`), the filter, window-class and DDE fields keep their limits.
+  - `GetDirectory` and `NewDirDlg` return `std::wstring`, which removes `minipath.cpp`'s last three bridge buffers; the unused `GetDirectory2` is removed. `GetDefaultFavoritesDir` returns `std::wstring` through `SHGetKnownFolderPath(FOLDERID_Documents)` (the folder `CSIDL_PERSONAL` named), falling back to the Windows directory.
+  - The `SHFileOperation` lists of Rename, Copy/Move and Open With are `std::wstring` with the second NUL, so a long destination reaches the Shell whole instead of being cut at `MAX_PATH` into a different name; whether `SHFileOperation` accepts it stays phase 5's question.
+  - Go To trims surrounding spaces as well as quotes (`Path_UnQuoteSpacesView`).
+  - `TestMiniPath` checks `GetDefaultFavoritesDir` for the Documents folder and the fallback. Release Win32/x64 `ClCompile` of MiniPath, the MiniPath Debug symbol check, `Test-CppIdioms.ps1` (166 runs) and `TestMiniPath` x86/x64, plain and with `-Sanitize`, passed.
 ## Completed conversion and integration stages
 
 These are the original stage instructions retained for context; inventory, characterization, and final validation still continue for remaining work in the active plan.

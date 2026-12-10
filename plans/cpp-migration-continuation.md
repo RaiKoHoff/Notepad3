@@ -23,7 +23,7 @@ Evidence was collected at `0dd8f4c4a` over the 113 first-party files of Notepad3
 | 9 Result structs | Accepted for two functions | Done |
 | 10 Conversion range check | Accepted; `std::span` for new functions only | Done, all five decisions as recommended; GUI checks open |
 | 14 Designated initializers | Convention for new and touched code | Done |
-| 15 MiniPath | Separate plan after a read-only inventory | [Plan](cpp-migration-minipath.md) approved; phases M1 to M4 and M6 done, GUI checks open; M5 characterized (`TestMiniPath`), long-path phases 2 and 3 done, phase 4 done for `Helpers.cpp` and `minipath.cpp`, phases 4 to 6 open |
+| 15 MiniPath | Separate plan after a read-only inventory | [Plan](cpp-migration-minipath.md) approved; phases M1 to M4 and M6 done, GUI checks open; M5 characterized (`TestMiniPath`), long-path phases 2 and 3 done, phase 4 done, phases 5 and 6 open |
 | 17 Comparison rule | Added after the triage: finish the ordinal switch, one rule per intent; linguistic order follows the selected Notepad3 language | Done; the autocomplete GUI check is open |
 | 12 Settings drift | Table rejected; drift check instead | Done |
 | 16 clang-tidy report | Run once | Done, with its [follow-ups](#follow-ups-from-the-clang-tidy-report) |

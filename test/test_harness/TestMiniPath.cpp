@@ -244,6 +244,14 @@ static void TestSearchPathEx()
     Settings.szCurDir = s_base.substr(0, 3);
     CHECK(SearchPathEx(L"..", found));
     CHECK_STR(found, L"*.*");
+
+    CHECK_STR(GetDefaultFavoritesDir(), s_documents);
+    std::wstring const documents = s_documents;
+    s_documents.clear();
+    WCHAR windows[MAX_PATH];
+    CHECK(GetWindowsDirectoryW(windows, COUNTOF(windows)) > 0);
+    CHECK_STR(GetDefaultFavoritesDir(), windows);
+    s_documents = documents;
 }
 
 // ---- History and MRU ----

@@ -869,16 +869,20 @@ int FormatNumberStr(LPWSTR lpNumberStr)
 //
 //  GetDefaultFavoritesDir()
 //
-void GetDefaultFavoritesDir(LPWSTR lpFavDir,int cchFavDir)
+std::wstring GetDefaultFavoritesDir()
 {
-    PIDLIST_ABSOLUTE pidl;
-    if (NOERROR == SHGetSpecialFolderLocation(
-                nullptr,CSIDL_PERSONAL,&pidl)) {
-        SHGetPathFromIDList(pidl,lpFavDir);
-        CoTaskMemFree(pidl);
+    std::wstring folder;
+    PWSTR documents = nullptr;
+    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Documents, 0, nullptr, &documents))) {
+        folder = documents;
     } else {
-        (void)GetWindowsDirectory(lpFavDir,cchFavDir);
+        // empty on failure
+        (void)ReadRequiredSizeText(folder, MAX_PATH, [](LPWSTR buffer, DWORD capacity) {
+            return GetWindowsDirectoryW(buffer, capacity);
+        });
     }
+    CoTaskMemFree(documents);
+    return folder;
 }
 
 

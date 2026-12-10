@@ -178,6 +178,18 @@ Automated on x64 by `minipath\test\test_gui` after the linked build; by hand:
 - [ ] "Run w/ Arguments..." with `/<name>` of a file that only the Favorites folder holds: MiniPath shows and selects it.
 - [ ] Custom toolbar bitmap given relative to `minipath.exe` (`[Toolbar Images] BitmapDefault=`): it loads.
 
+## MiniPath long-path phase 4: `Dialogs.cpp` (continuation item 15)
+
+Automated on x64 by `minipath\test\test_gui` after the linked build; by hand:
+
+- [ ] Rename a file (`F2`): the renamed file is selected; Undo in Explorer reverts it.
+- [ ] Copy/Move (`F6`) to a relative folder, to `%TEMP%`, to a folder picked with the browse button and to a new file name: the file lands there; the destination appears in the drop-down next time.
+- [ ] New Folder (`Alt+D`), Change Directory (`Ctrl+D`) and Create Link (`Ctrl+K`) (pick the destination folder): each acts on the chosen folder.
+- [ ] Open With (`Alt+L`): pick a program, and pick a link to a folder (copies there); the folder button changes the Open With folder.
+- [ ] Options > Programs: clear the Favorites field and apply: it becomes the Documents folder; a quoted folder with spaces is stored without quotes.
+- [ ] Target application: browse, and Find Window on a running program: the path field shows the quoted module path; DDE fields left empty with DDE selected give the "invalid target" message.
+- [ ] Paste a path of more than 260 characters into Go To and Copy/Move: the field takes it whole.
+
 ## Manual remainders of the automated GUI tests (`test\test_gui`)
 
 The parts the fixtures report as `MANUAL` are steps in [`test\test_gui\manual-checklist.md`](../test/test_gui/manual-checklist.md), MiniPath's in [`minipath\test\test_gui\manual-checklist.md`](../minipath/test/test_gui/manual-checklist.md).
