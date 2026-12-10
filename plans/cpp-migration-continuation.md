@@ -260,7 +260,7 @@ Later migration steps and new fixtures may add baseline problems. Before the fin
 
 Manual to-dos: the parts the fixtures cannot automate are listed in [Manual remainders of the automated GUI tests](gui-tests-pending.md#manual-remainders-of-the-automated-gui-tests-testtest_gui); they belong to the same decision and are done before the final step.
 
-Unverified test infrastructure: a full fixture run under Windows PowerShell 5.1 (only `ci-smoke` and the first ten fixtures ran), the runner's timeout and AutoHotkey-dialog kill path through `taskkill`, and the first GitHub Actions run of `ci-smoke` (desktop guards on the hosted runner, `de-DE` language pack in the CI build).
+Unverified test infrastructure: the runner's timeout and AutoHotkey-dialog kill path through `taskkill`, and the first GitHub Actions run of `ci-smoke` (desktop guards on the hosted runner, `de-DE` language pack in the CI build).
 
 ### Proposed bug fixes
 
