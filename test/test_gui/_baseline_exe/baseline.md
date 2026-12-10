@@ -1,0 +1,33 @@
+# Baseline exceptions
+
+`RunGuiTests.ps1 -Baseline` runs each fixture on the current build and on the
+`Notepad3.exe` in this folder and compares the checks by name: a check that
+fails only in the current build is a regression, one that fails in both is
+pre-existing.
+
+List a check here when the baseline build has a bug that the current build
+fixes. The baseline result of a listed check is ignored and the current build
+must pass it. Replace the exe here when the baseline itself gets the fix, and
+remove its lines.
+
+One line per check: `- <fixture> | <check name> | <reason or fixing commit>`.
+The check name is the text after `PASS`/`FAIL` up to the first `": "` of the
+output line; a trailing `*` matches every check name with that prefix. Lines in
+every section below count alike.
+
+## Fixed in the current build
+
+- autocomplete-order | order by upper-case bytes | the baseline lists AL_X first; one comparison rule per intent
+- autocomplete-order | no word twice | the baseline lists "alpha" twice; one comparison rule per intent
+
+## Behaviour differences, to be checked
+
+- run-dialog | env - dialog closes after the launch | the baseline's Run dialog stays open and runs nothing
+- run-dialog | command with %ENVVAR% runs | the baseline runs nothing
+- run-dialog | long - dialog closes after the launch | the baseline's Run dialog stays open and runs nothing
+- run-dialog | command of 440 characters is read whole | the baseline runs nothing
+
+## Features the baseline lacks
+
+- web-actions-envvar | web action 1 runs the expanded template | ${SEL} templates
+- web-actions-envvar | web action 2 runs the expanded template | ${SEL} templates

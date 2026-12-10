@@ -1,0 +1,189 @@
+# GUI tests
+
+AutoHotkey v2 scripts that drive a built Notepad3 through its menu commands,
+dialogs and Scintilla messages. CI runs none of them; the CI smoke test is
+[`TestAhkNotepad3.ahk`](../TestAhkNotepad3.ahk).
+
+```powershell
+# All fixtures against bin\Release_x64_v145\Notepad3.exe.
+pwsh -NoProfile -File test\test_gui\RunGuiTests.ps1
+
+# Selected fixtures, compared with the baseline build in _baseline_exe.
+pwsh -NoProfile -File test\test_gui\RunGuiTests.ps1 -Tests sort-lines-options,find-statusbar -Baseline
+```
+
+| Option | Meaning |
+|---|---|
+| `-Tests a,b,...` | Fixture folders to run; default all. |
+| `-Binary path` | Notepad3.exe to test; its `lng\` and `Themes\` are copied along. |
+| `-Baseline` | Also run each fixture on [`_baseline_exe\Notepad3.exe`](_baseline_exe/baseline.md) and classify failures (see [Results](#results)). |
+| `-TimeoutSec n` | Per test and build; default 90. |
+| `-Ahk path` | AutoHotkey v2 executable; default from `%ProgramFiles%\AutoHotkey`. |
+
+The tests take the focus. While a test runs, its script swallows physical key
+presses (Pause aborts the test) and some fixtures move the mouse; leave the
+desktop alone until the run ends. The runner stops when the desktop is locked,
+and a test aborts when Notepad3 loses the foreground before it sends keys or
+clicks. A test that changes the clipboard does not restore it.
+
+## Results
+
+Each test prints one line per check: `PASS`, `FAIL`, `WARN` (an environment
+limit, the check was skipped), `MANUAL` (a part that needs a human look) or
+`INFO` (values for diagnosis). The check name runs up to the first `": "`.
+
+A test is FAIL when a check failed, the script exited non-zero, timed out,
+printed no PASS, or showed an AutoHotkey dialog (detected and killed at once);
+WARN when it printed WARN or MANUAL lines. A Notepad3 still running from the
+run folder after its test is killed and fails the test.
+
+With `-Baseline` a failing check is a `REGRESSION` when the baseline passes it
+and `PRE-EXISTING` (yellow, the test rates WARN) when the baseline fails it too.
+A check only the baseline fails is `IMPROVED` until it is listed in
+[`_baseline_exe\baseline.md`](_baseline_exe/baseline.md); listed checks must
+pass in the current build.
+
+Logs stay in `test\test_tmp\gui\<timestamp>\<fixture>[.baseline]\output.log`
+next to the files the test produced; the script exits with 1 if any test failed.
+
+## Fixtures
+
+One folder per check. The runner copies the binary and the folder's files
+(except `test.ahk`, `setup.ps1`, `teardown.ps1`) into a fresh run folder and starts
+`test.ahk` with that folder as argument; Notepad3 never writes into `test_gui`.
+
+| File | Role |
+|---|---|
+| `test.ahk` | The test; includes [`lib\Np3Gui.ahk`](lib/Np3Gui.ahk) and ends with `Np3Finish()`. |
+| `settings.ini` | Passed with `/f`; English UI unless the test is about languages. Fixtures whose child instances start without `/f` ship `Notepad3.ini` instead. |
+| other files | Documents to load and `expected.*` results, compared byte for byte (see [`.gitattributes`](.gitattributes)). |
+| `setup.ps1` | Optional, `-RunDir`: generates data before the test (large files, long paths, links). |
+| `teardown.ps1` | Optional, `-RunDir`: runs after the test even when it timed out. |
+
+`ini-discovery` renames an existing `%APPDATA%\Rizonesoft\Notepad3\Notepad3.ini`
+to `Notepad3.ini.np3guitest-backup` during the test and restores it on exit or in
+its teardown. Every other fixture changes nothing outside its run folder.
+
+### Index
+
+Automated checks in short; the `MANUAL` lines of a run list what to look at by
+hand. Known product failures are in [Known failures](#known-failures).
+
+| Fixture | Automated | Manual remainder |
+|---|---|---|
+| `admin-tool` | `AdministrationTool.exe` in `[Settings2]`: a name on `PATH` and one in the program directory start. | A name that exists nowhere. |
+| `autocomplete-order` | Complete Word lists case variants and non-letter words in upper-case byte order, no duplicates; typing keeps the list. | The selection while typing. |
+| `bookmarks-changehistory` | Bookmark toggle, next, previous, clear; change-history next and previous. | – |
+| `colordef-hotspot` | Ctrl+click on `#RRGGBB`/`#AARRGGBB` per `ColorDefHotspot` mode opens the color dialog with the color; OK keeps the text. | The hover tip. |
+| `column-wrap` | Column Wrap at 20 on the document and a selection. | – |
+| `comments-per-language` | Line and stream comments in C++, VB, Python, Batch, XML and HTML with PHP and JavaScript. | – |
+| `context-menus` | Text, margin, menu bar, status bar and keyboard context menus open at the click point or caret. | The real right-click route; tray icon. |
+| `csidl-relative-paths` | `%CSIDL:MYDOCUMENTS%` paths stay relative after a save. | Themes (no path key). |
+| `customize-schemes-clamp` | Alpha and stroke width beyond range are clamped; margin style edits apply. | How clamped values look. |
+| `customize-schemes-font` | Select Font for the global default, the lexer default and a style; foreground and background apply. | Rendering. |
+| `dark-mode-print-default` | Dark Mode toggles and survives a restart; Page Setup's color default follows it. | Look. |
+| `dark-mode-setting` | Auto, dark and light save to `WinThemeDarkMode` and survive a restart. | Look. |
+| `dialog-placement` | Encoding, Find/Replace and Customize Schemes stay in the work area from off-screen positions. | Second monitor. |
+| `edit-commands` | Go To beyond the end, Align, Pad with Spaces, Split Lines, line comments. | Brace highlighting. |
+| `error-msgbox-no-checkbox` | A save error box has no "don't show again" check box. | Layout gap. |
+| `favorites-names` | Add to Favorites with the prefilled, an edited and a non-ASCII name creates the `.lnk`. | Listing in the Favorites dialog. |
+| `file-change-dialog-modes` | Each of the five file-watching modes is preselected, saves its `FileWatchingMode` number and survives a restart. | – |
+| `file-watch-modes` | Message box, auto-reload and silent modes on quick external changes; no stale state after File > New. | – |
+| `file-watch-recreate` | Delete and re-create (atomic save) reloads. | – |
+| `find-next-prev-close` | F3, Shift+F3, Ctrl+F3 in the dialog and editor; closing keeps selection and scroll; Replace wraps with one prompt. | Scrolling. |
+| `find-nonascii-selection` | A non-ASCII selection fills the find box in UTF-8 and ANSI documents; Replace All uses the typed text. | – |
+| `find-statusbar` | Status bar found, wrapped and not-found symbols in both directions; invalid regex box. | Find box coloring. |
+| `folding-commands` | Toggle All Folds, expand and fold at the caret, fold navigation keys. | Fold margin clicks. |
+| `forced-encoding-open` | `/e cp1251`, UTF-8 with signature and `.nfo` as OEM load in the expected encoding. | – |
+| `fullscreen-restore` | F11 on and off restores position, size, caption and menu; maximized stays maximized. | Second monitor. |
+| `ini-discovery` | INI next to the exe beats `%APPDATA%`; without any, Save Settings creates one next to the exe. | – |
+| `ini-old-version` | `SettingsVersion` below 5 loads zoom, long-line marker and file watching. | – |
+| `ini-readonly-save` | Save Settings on a read-only INI asks, saves and restores read-only. | – |
+| `ini-values-clamped` | Zoom, long-line limit, opacity, `FileCheckInterval`, `IMEInteraction` in and out of range. | – |
+| `ini-webtemplate-filters` | `WebTemplate1`, `FileDlgFilters` and `BitmapDefault` load. | Toolbar bitmap look. |
+| `lexer-encoding-list-language` | Select Scheme and encoding lists order linguistically in en-US and de-DE. | Non-Latin languages. |
+| `line-comments` | Add, remove, toggle on a selection; Ctrl+Q. | – |
+| `long-and-short-path` | A path over 260 characters and an 8.3 name open with the long name in the title. | – |
+| `mark-occurrences-large` | Mark Occurrences and Find Next on a 120 000-line file. | – |
+| `menu-toolbar-states` | Checked and enabled states of Word Wrap, Pin on Top, zoom, Toggle View and the View submenus in menu and toolbar. | Look. |
+| `modelines-encoding` | Vim and Emacs modelines set tabs and wrap; large UTF-8 and ANSI files detect their encoding. | – |
+| `msgbox-system-error` | Locked and read-only save errors show the system text and the layout. | DPI change across monitors. |
+| `new-window-folder-line` | New Window with `file.txt:12` opens at line 12; with a folder, the Open dialog without a jump. | The dialog's start folder. |
+| `open-at-caret-kinds` | Open at caret on a file, a folder and a missing name, with and without Reuse Window. | The beep; `file:///` Ctrl+click. |
+| `open-at-caret-nonascii` | Open at caret, Alt+click and Ctrl+click on non-ASCII paths. | Link underline. |
+| `open-lnk` | A `.lnk` opens its target, from the command line and the Open dialog. | – |
+| `recent-favorites-icons` | Recent Files and Favorites with many entries close early without a crash; icons load. | Icon look. |
+| `resizable-dialogs` | Encoding, Recent Files, Favorites, Add to Favorites and Open With grow and shrink. | Two-pane dialogs. |
+| `run-dialog` | `%ENVVAR%` command runs; Browse starts at the expanded path; a long command arrives whole. | Browse elsewhere. |
+| `sort-lines-collation` | Umlauts, `ß`, case and numbers in standard, case-insensitive and logical sort per language. | – |
+| `sort-lines-invalid-utf8` | Invalid UTF-8 bytes become U+FFFD; no line lost. | – |
+| `sort-lines-options` | Selection, whole document, rectangular column sort with duplicate, unique and blank-line options. | – |
+| `theme-menu` | Each theme is selectable and the only checked one. | Menu look. |
+| `web-actions-envvar` | Web actions with `%ENVVAR%` and `${SEL}` start the expanded target. | – |
+| `zoom-tooltip-limits` | The zoom calltip at both limits for each `ZoomTooltipPosition`; the zoom stays at the limit. | Readability; second monitor. |
+
+### Not automated
+
+- Customize Schemes: how colours with alpha render in dark and light mode.
+- The hover tip of a `file:///` URL.
+- MiniPath.
+
+### Known failures
+
+Product bugs a fixture reports on purpose; the check stays failing until the
+product is fixed.
+
+| Fixture | Check | Cause |
+|---|---|---|
+| `file-watch-modes` | `silent indicator - title shows the changed indicator` | Regression: `PostFileWatchChange` clears the changed flag when it posts the notification; the silent mode's title, the toolbar Save button and the save-needed check read it afterwards. |
+| `modelines-encoding` | `vim modeline - …`, `emacs file variables - …` | Loading a file replaces the Scintilla document after `FileVars_Apply`, so tab width, indent and use-tabs fall back to 8, 0, tabs; INI tab settings are lost the same way. |
+| `colordef-hotspot` | `mode 1 - …` | ARGB mode: `ARGB_TO_COLREF` keeps the bytes as `0x00RRGGBB`, a COLORREF reads them as BGR, so red and blue swap. |
+| `customize-schemes-clamp` | `mark occurrences - size 999 -> stroke 1000` | Notepad3 clamps the stroke width to 64000; Scintilla rejects widths above 1000 and keeps the old one. |
+| `dark-mode-print-default` | `restart dark - print color mode default` | Settings load before dark mode is probed, so the print colour default never sees dark mode. |
+| `menu-toolbar-states` | `toggle view …` | Toggle View and Mark Occurrences on/off do not refresh the toolbar. |
+| `zoom-tooltip-limits` | `mode N - zoom level stays at the … limit` | Zoom in and out step the Scintilla zoom past the 10 % and 1000 % limits. |
+| `zoom-tooltip-limits` | `mode N at 1000 % - calltip …` | At 1000 % the calltip is wider than the editor and is placed beyond it. |
+
+Failing on the baseline build too, cause not yet decided (product or test): `customize-schemes-font`
+(foreground colour), `file-watch-modes` (`message box - switched to a new document`: a save
+prompt after a declined reload), `find-statusbar` (search-state symbols), `mark-occurrences-large`
+(no marks on the large file), `modelines-encoding` (`large Windows-1252 file - detected encoding`).
+
+`context-menus` opens the margin menu at the real mouse cursor: moving the mouse during the
+test fails that check.
+
+## Writing and fixing fixtures
+
+Start from the closest fixture. The library's functions are documented in
+[`lib\Np3Gui.ahk`](lib/Np3Gui.ahk).
+
+- **Ids, not text:** commands from `language\common_res.h` (`IDM_*`, `CMD_*`),
+  dialog controls from `language\np3_en_us\*.rc`; en-US strings only for checks
+  of message text.
+- **Messages over input:** prefer `Np3Cmd` (posted, for commands that open a
+  modal dialog), `Np3CmdSync` (returns after the command ran), dialog helpers
+  and posted window messages. Real input only through `SafeSend`, `SafeClick`
+  and `SafeMouseMove`.
+- **Pointers across processes:** Scintilla messages with a buffer go through
+  `SciRemote`; `GetDocText`/`SetDocText` use it, not the clipboard.
+- **Menu states** are set on `WM_INITMENU`; call `RefreshMenus` before
+  `MenuState`/`MenuChecked`.
+- **The status bar is owner-drawn:** read it with `StatusText`, not
+  `StatusBarGetText`.
+- **Coordinates:** test scripts run per-monitor-v2 aware like Notepad3;
+  `[Window]` INI keys carry the virtual-screen size in physical pixels.
+- **Child instances** (New Window, open at caret) start without `/f` and read
+  `Notepad3.ini` next to the exe: ship that name, and close them yourself.
+- **Syntax check without running:** `AutoHotkey64.exe /ErrorStdOut /Validate test.ahk`.
+- Mark what cannot be automated with `Manual`, environment limits with `Warn`,
+  and print the values that decide an unclear failure with `Info`.
+
+## Triage
+
+1. Rerun the fixture alone and read its `output.log` and run folder.
+2. Run it with `-Baseline`: `REGRESSION` points at the current build,
+   `PRE-EXISTING` at an older bug, a failure in both runs of the same way often at
+   the test.
+3. Decide from the source which side is wrong. Fix a test only with evidence
+   from the code; leave a product bug failing and list it under
+   [Known failures](#known-failures).
