@@ -55,6 +55,7 @@ Thumbs.db
 
 /test/test_tmp/
 /test/test_gui/test-selection.md
+/minipath/test/test_gui/test-selection.md
 /Notepad3.VC.VC.opendb
 
 /grepWin/portables/*.zip
