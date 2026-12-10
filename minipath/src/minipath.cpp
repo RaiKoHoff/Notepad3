@@ -323,9 +323,15 @@ static HMODULE _LoadLanguageResources(const WCHAR* localeName)
     // obtains access to the proper resource container
     // for standard Win32 resource loading this is normally a PE module - use LoadLibraryEx
 
-    bool const bIsInternalLng = (lstrcmp(localeName, MUI_BASE_LNG_ID)  == 0);
+    bool const bIsInternalLng = (wcscmp(localeName, MUI_BASE_LNG_ID) == 0);
 
-    HMODULE const hLangResourceContainer = bIsInternalLng ? g_hInstance : LoadMUILibraryW(L"lng/mplng.dll", MUI_LANGUAGE_NAME, langID);
+    HMODULE hLangResourceContainer = g_hInstance;
+    if (!bIsInternalLng) {
+        // absolute: the default DLL search path holds System32 only (see wWinMain)
+        WCHAR wchLngDll[MAX_PATH] = L"lng\\mplng.dll";
+        PathAbsoluteFromApp(wchLngDll, nullptr, COUNTOF(wchLngDll), false);
+        hLangResourceContainer = LoadMUILibraryW(wchLngDll, MUI_LANGUAGE_NAME, langID);
+    }
 
     if (!hLangResourceContainer) {
         // ===  prevents "Preferred Language not available" next time  ===
@@ -352,6 +358,9 @@ static HMODULE _LoadLanguageResources(const WCHAR* localeName)
 int WINAPI wWinMain(HINSTANCE hInstance,HINSTANCE hPrevInst,LPWSTR lpCmdLine,int nCmdShow)
 {
     UNREFERENCED_PARAMETER(hPrevInst);
+
+    // load DLLs only from System32 or by full path (DLL planting)
+    SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32);
 
     MSG    msg;
     HWND   hwnd;
@@ -870,7 +879,7 @@ CASE_WM_CTLCOLOR_SET:
     case WM_SYSCOLORCHANGE: {
         LRESULT const lret = DefWindowProc(hwnd,umsg,wParam,lParam);
 
-        if (lstrcmp(Settings.tchFilter,L"*.*") || Settings.bNegFilter) {
+        if (wcscmp(Settings.tchFilter,L"*.*") || Settings.bNegFilter) {
             ListView_SetTextColor(hwndDirList,(Settings.bDefCrFilter) ? GetModeTextColor(UseDarkMode()) : Settings.crFilter);
             ListView_RedrawItems(hwndDirList,0,ListView_GetItemCount(hwndDirList)-1);
         } else {
@@ -1480,7 +1489,8 @@ void CreateBars(HWND hwnd,HINSTANCE hInstance)
     }
 
     // Load toolbar labels
-    __try {
+    {
+        IniCacheResetGuard const iniCache;
         LoadIniFileCache(g_wchIniFile);
         const WCHAR* const ToolbarLabels_Section = L"Toolbar Labels";
 
@@ -1496,13 +1506,13 @@ void CreateBars(HWND hwnd,HINSTANCE hInstance)
             StringCchPrintf(tchIndex, COUNTOF(tchIndex), L"%02i", n);
 
             if (IniSectionGetString(ToolbarLabels_Section, tchIndex, L"", tchDesc, COUNTOF(tchDesc)) &&
-                    lstrcmpi(tchDesc, L"(none)") != 0) {
+                    !StrEqualsOrdinalI(tchDesc, L"(none)")) {
 
                 tbbMainWnd[i].iString = SendMessage(hwndToolbar, TB_ADDSTRING, 0, reinterpret_cast<LPARAM>(tchDesc));
                 tbbMainWnd[i].fsStyle |= BTNS_AUTOSIZE | BTNS_SHOWTEXT;
             }
 
-            else if ((n == 5 || n == 8) && lstrcmpi(tchDesc, L"(none)") != 0) {
+            else if ((n == 5 || n == 8) && !StrEqualsOrdinalI(tchDesc, L"(none)")) {
 
                 GetLngString(42000 + n, tchDesc, COUNTOF(tchDesc));
                 tbbMainWnd[i].iString = SendMessage(hwndToolbar, TB_ADDSTRING, 0, reinterpret_cast<LPARAM>(tchDesc));
@@ -1513,8 +1523,6 @@ void CreateBars(HWND hwnd,HINSTANCE hInstance)
                 tbbMainWnd[i].fsStyle &= ~(BTNS_AUTOSIZE | BTNS_SHOWTEXT);
             }
         }
-    } __finally {
-        ResetIniFileCache();
     }
 
     SendMessage(hwndToolbar,TB_SETEXTENDEDSTYLE,0,
@@ -1815,7 +1823,7 @@ void MsgInitMenu(HWND hwnd,WPARAM wParam,LPARAM lParam)
     CheckCmd(hmenu,IDM_VIEW_FILES,(Settings.dwFillMask & DL_NONFOLDERS));
     CheckCmd(hmenu,IDM_VIEW_HIDDEN,(Settings.dwFillMask & DL_INCLHIDDEN));
 
-    EnableCmd(hmenu,IDM_VIEW_FILTERALL,(lstrcmp(Settings.tchFilter,L"*.*") || Settings.bNegFilter));
+    EnableCmd(hmenu,IDM_VIEW_FILTERALL,(wcscmp(Settings.tchFilter,L"*.*") || Settings.bNegFilter));
 
     CheckCmd(hmenu,IDM_VIEW_TOOLBAR, Settings.bShowToolbar);
     EnableCmd(hmenu,IDM_VIEW_CUSTOMIZETB, Settings.bShowToolbar);
@@ -2052,14 +2060,12 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
             break;
         }
 
-        if (PathIsLnkFile(dli.szFileName) &&
-                PathGetLnkPath(dli.szFileName,szTmp,COUNTOF(szTmp))) {
-            GetShortPathName(szTmp,szTmp,COUNTOF(szTmp));
+        // a volume without 8.3 names keeps the blanks, so quote instead of shortening
+        if (!(PathIsLnkFile(dli.szFileName) &&
+                PathGetLnkPath(dli.szFileName,szTmp,COUNTOF(szTmp)))) {
+            StringCchCopy(szTmp, COUNTOF(szTmp), dli.szFileName);
         }
-
-        else {
-            GetShortPathName(dli.szFileName,szTmp,COUNTOF(szTmp));
-        }
+        PathQuoteSpaces(szTmp);
 
         if (StrIsNotEmpty(Settings.szQuickviewParams)) {
             StrCatBuff(szParam, Settings.szQuickviewParams,COUNTOF(szParam));
@@ -2437,12 +2443,12 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
             }
         }
         Toolbar_SetButtonImage(hwndToolbar,IDT_VIEW_FILTER,
-                               (lstrcmp(Settings.tchFilter,L"*.*") || Settings.bNegFilter) ? TBFILTERBMP : TBFILTERBMP+1);
+                               (wcscmp(Settings.tchFilter,L"*.*") || Settings.bNegFilter) ? TBFILTERBMP : TBFILTERBMP+1);
         break;
 
 
     case IDM_VIEW_FILTERALL:
-        if (lstrcmp(Settings.tchFilter,L"*.*") || Settings.bNegFilter) {
+        if (wcscmp(Settings.tchFilter,L"*.*") || Settings.bNegFilter) {
             DLITEM dli;
 
             StringCchCopy(Settings.tchFilter, COUNTOF(Settings.tchFilter), L"*.*");
@@ -3042,7 +3048,7 @@ LRESULT MsgNotify(HWND hwnd,WPARAM wParam,LPARAM lParam)
                 else {
                     StringCchPrintf(tchnum, COUNTOF(tchnum), L"%u", ListView_GetItemCount(hwndDirList));
                     FormatNumberStr(tchnum);
-                    FormatLngStringW(tch,COUNTOF(tch),(lstrcmp(Settings.tchFilter,L"*.*") || Settings.bNegFilter)?IDS_NUMFILES2:IDS_NUMFILES,tchnum);
+                    FormatLngStringW(tch,COUNTOF(tch),(wcscmp(Settings.tchFilter,L"*.*") || Settings.bNegFilter)?IDS_NUMFILES2:IDS_NUMFILES,tchnum);
                 }
 
                 StatusSetText(hwndStatus,ID_FILEINFO,tch);
@@ -3100,7 +3106,7 @@ LRESULT MsgNotify(HWND hwnd,WPARAM wParam,LPARAM lParam)
             History_UpdateToolbar(&g_mHistory,hwndToolbar,
                                   IDT_HISTORY_BACK,IDT_HISTORY_FORWARD);
             Toolbar_SetButtonImage(hwndToolbar,IDT_VIEW_FILTER,
-                                   (lstrcmp(Settings.tchFilter,L"*.*") || Settings.bNegFilter) ? TBFILTERBMP : TBFILTERBMP+1);
+                                   (wcscmp(Settings.tchFilter,L"*.*") || Settings.bNegFilter) ? TBFILTERBMP : TBFILTERBMP+1);
             break;
 
         case TBN_QUERYDELETE:
@@ -3222,7 +3228,7 @@ bool ChangeDirectory(HWND hwnd,LPCWSTR lpszNewDir,bool bUpdateHistory)
 
         SetWindowPathTitle(hwnd, Settings.szCurDir);
 
-        if (lstrcmp(Settings.tchFilter,L"*.*") || Settings.bNegFilter) {
+        if (wcscmp(Settings.tchFilter,L"*.*") || Settings.bNegFilter) {
             ListView_SetTextColor(hwndDirList,(Settings.bDefCrFilter) ? GetModeTextColor(UseDarkMode()) : Settings.crFilter);
             Toolbar_SetButtonImage(hwndToolbar,IDT_VIEW_FILTER,TBFILTERBMP);
         } else {
@@ -3267,7 +3273,7 @@ bool ChangeDirectory(HWND hwnd,LPCWSTR lpszNewDir,bool bUpdateHistory)
 
         StringCchPrintf(tchnum, COUNTOF(tchnum), L"%u", cItems);
         FormatNumberStr(tchnum);
-        FormatLngStringW(tch,COUNTOF(tch),(lstrcmp(Settings.tchFilter,L"*.*") || Settings.bNegFilter)?IDS_NUMFILES2:IDS_NUMFILES,tchnum);
+        FormatLngStringW(tch,COUNTOF(tch),(wcscmp(Settings.tchFilter,L"*.*") || Settings.bNegFilter)?IDS_NUMFILES2:IDS_NUMFILES,tchnum);
         StatusSetText(hwndStatus,ID_FILEINFO,tch);
 
         // Update History
@@ -3605,7 +3611,7 @@ BOOL CALLBACK EnumWndProc(HWND hwnd,LPARAM lParam) noexcept
 
     if (GetClassName(hwnd,szClassName,COUNTOF(szClassName)))
 
-        if (lstrcmpi(szClassName,WC_MINIPATH) == 0) {
+        if (StrEqualsOrdinalI(szClassName,WC_MINIPATH)) {
 
             *reinterpret_cast<HWND*>(lParam) = hwnd;
 
@@ -3735,7 +3741,7 @@ BOOL CALLBACK EnumWndProc2(HWND hwnd,LPARAM lParam) noexcept
 
     if (GetClassName(hwnd,szClassName,COUNTOF(szClassName)))
 
-        if (lstrcmpi(szClassName,szGlobalWndClass) == 0) {
+        if (StrEqualsOrdinalI(szClassName,szGlobalWndClass)) {
 
             *reinterpret_cast<HWND*>(lParam) = hwnd;
 
@@ -3757,7 +3763,8 @@ void LoadTargetParamsOnce(void)
         return;
     }
 
-    __try {
+    {
+        IniCacheResetGuard const iniCache;
         LoadIniFileCache(g_wchIniFile);
         const WCHAR* const TargetApp_Section = L"Target Application";
 
@@ -3780,8 +3787,6 @@ void LoadTargetParamsOnce(void)
             StringCchCopy(szDDEApp, COUNTOF(szDDEApp), L"");
             StringCchCopy(szDDETopic, COUNTOF(szDDETopic), L"");
         }
-    } __finally {
-        ResetIniFileCache();
     }
     fLoaded = true;
 }

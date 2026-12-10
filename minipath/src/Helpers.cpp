@@ -648,7 +648,7 @@ void PathAbsoluteFromApp(LPWSTR lpszSrc,LPWSTR lpszDest,int cchDest,bool bExpand
     WCHAR wchPath[MAX_PATH];
     WCHAR wchResult[MAX_PATH];
 
-    if (StrCmpNI(lpszSrc,L"%CSIDL:MYDOCUMENTS%",CSTRLEN("%CSIDL:MYDOCUMENTS%")) == 0) {
+    if (StrStartsWithOrdinalI(lpszSrc,L"%CSIDL:MYDOCUMENTS%")) {
         {
             PWSTR pszPath = nullptr;
             if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Documents, 0, nullptr, &pszPath))) {
@@ -724,7 +724,7 @@ bool PathIsLnkFile(LPCWSTR pszPath)
     //else
     //  return FALSE;
 
-    if (lstrcmpi(PathFindExtension(pszPath),L".lnk")) {
+    if (!StrEqualsOrdinalI(PathFindExtension(pszPath),L".lnk")) {
         return false;
     }
 
@@ -1064,8 +1064,8 @@ bool SearchPathEx(LPCWSTR lpFileName, DWORD nBufferLength, LPWSTR lpBuffer)
 {
     DWORD dwRetVal = 0;
 
-    if (StrEqual(lpFileName, L"..") || StrEqual(lpFileName, L".")) {
-        if (StrEqual(lpFileName, L"..") && PathIsRoot(Settings.szCurDir)) {
+    if ((wcscmp(lpFileName, L"..") == 0) || (wcscmp(lpFileName, L".") == 0)) {
+        if ((wcscmp(lpFileName, L"..") == 0) && PathIsRoot(Settings.szCurDir)) {
             (void)StringCchCopy(lpBuffer, nBufferLength, L"*.*");
             dwRetVal = 1;
         }
@@ -1529,7 +1529,8 @@ bool MRU_Load(LPMRULIST pmru)
     WCHAR tchItem[1024];
 
     MRU_Empty(pmru);
-    __try {
+    {
+        IniCacheResetGuard const iniCache;
         LoadIniFileCache(g_wchIniFile);
 
         const WCHAR* const RegKey_Section = pmru->szRegKey;
@@ -1547,8 +1548,6 @@ bool MRU_Load(LPMRULIST pmru)
                 }
             }
         }
-    } __finally {
-        ResetIniFileCache();
     }
     return(true);
 }
@@ -1556,7 +1555,8 @@ bool MRU_Load(LPMRULIST pmru)
 bool MRU_Save(LPMRULIST pmru)
 {
 
-    __try {
+    {
+        IniCacheSaveGuard const iniCache(g_wchIniFile);
         LoadIniFileCache(g_wchIniFile);
 
         WCHAR tchName[32];
@@ -1572,8 +1572,6 @@ bool MRU_Save(LPMRULIST pmru)
                 IniSectionSetString(RegKey_Section, tchName, tchItem);
             }
         }
-    } __finally {
-        SaveIniFileCache(g_wchIniFile);
     }
     return true;
 }

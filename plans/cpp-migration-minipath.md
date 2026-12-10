@@ -60,8 +60,7 @@ Unverified: how far each pair has diverged. A shared implementation would need a
 ### Known defects and open points
 
 - `DirList_SelectItem` ignores both `GetShortPathName` results (the migration plan's open point "MiniPath directory-list short-name conversion").
-- The quick-view launch (`minipath.cpp`, `GetShortPathName` before `szQuickviewParams`) and `Dialogs.cpp`'s `GetShortPathNameW(szParam, ...)` launch pass unquoted short names. On a volume without 8.3 names `GetShortPathName` returns the long name, so a name with blanks splits. `LaunchTarget` quotes the name instead (`75bf3aeb9`).
-- Linguistic comparison of identifiers (above).
+- Linguistic path comparisons: the favorites directory (`Dialogs.cpp`), the short-path match in `DirList_SelectItem`, and history and MRU de-duplication (`History_Add`, `MRU_Compare` in `Helpers.cpp`). They wait for M4.
 - `_SetTargetAppMenuEntry` (`minipath.cpp`) tests `eUseTargetApplication != 0xFB`, which always holds: `LoadTargetParamsOnce` reads the INI value only when it is not 0xFB. Its `else` branch, which falls back to "Notepad3", is dead code.
 
 ## Plan
@@ -80,10 +79,10 @@ The user approved all six decisions with their recommendations and the phases be
 ### Phases
 
 - **M1, idioms without behavior change:** done. The function-like macros are `inline` functions except `COUNTOF` and `CSTRLEN` (Notepad3 keeps `COUNTOF` and `CONSTSTRGLEN` as macros), the INI load and save macros and `version.h`'s; `UNUSED` gave way to `UNREFERENCED_PARAMETER`. `UseTargetApp` and `TargetAppMode` are `enum class : int`, cast at the INI and radio-button boundaries; `Dlapi.h`'s constants are `inline constexpr`, and `minipath.h` includes `Dlapi.h` instead of repeating `DL_FILTER_BUFSIZE`. The SDK `min`/`max` calls use `std::min`/`std::max`/`std::clamp` (`NOMINMAX` in `Config.cpp` and `minipath.cpp`); Open: item 7's rule for MiniPath's six `clampi` calls (constant bounds to `std::clamp`, computed bounds to one template). The globals of `minipath.cpp` are declared once, in `minipath.h` (`g_mHistory` in `Helpers.h`, beside its type). `BOOL` became `bool` per decision 2.
-- **M2, comparisons and the launch defects:** decisions 3 and 4, and `DirList_SelectItem`'s short-name handling once its open point is characterized.
-- **M3, SEH to scope guards:** replace the eight `__try`/`__finally` blocks with a small RAII guard that resets or saves the INI cache. This is a prerequisite for `std::wstring` in those functions.
-- **M4, PathLib for MiniPath:** decision 1's two Notepad3 edits, the project entry, and `[[nodiscard]]` handling where MiniPath ignores a result (item 8's rule).
+- **M2, comparisons and the launch defects:** done for identifiers and the launches. Identifier comparisons keep their case sensitivity: `lstrcmp` became `wcscmp`, `lstrcmpi`/`StrCmpNI` became `StrEqualsOrdinalI`/`StrStartsWithOrdinalI` (copied from Notepad3's `Helpers.h`), and `StrEqual` is gone. The quick-view and Open With launches quote the resolved name instead of shortening it. Open: the path comparisons (with M4) and `DirList_SelectItem`'s short-name handling, once its open point is characterized.
+- **M3, SEH to scope guards:** done. `IniCacheResetGuard` and `IniCacheSaveGuard` (`Config.h`) replace the eight `__try`/`__finally` blocks, each in a block that ends where the `__finally` ran. They run on return and C++ unwinding, not during an SEH exception (user-approved).
+- **M4, PathLib for MiniPath:** decision 1's two Notepad3 edits, the project entry, the path comparisons left by M2, and `[[nodiscard]]` handling where MiniPath ignores a result (item 8's rule).
 - **M5, strings and long paths:** the long-path plan's phases 2 to 6 (globals and settings, `DLITEM`, local buffers and shlwapi calls, Shell calls, manifest), with `LocalAlloc`/`GlobalAlloc` heap uses moving under the size-source rule as their functions are converted. Re-enabling `longPathAware` is the behavior change that plan names.
-- **M6, hardening:** decision 5, independent of the others; it can run at any point.
+- **M6, hardening:** done in code: `wWinMain` calls `SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32)` first, every link configuration of `minipath\minipath.vcxproj` passes `/DEPENDENTLOADFLAG:0x800`, and `_LoadLanguageResources` passes `mplng.dll` as an absolute path from the application directory. Unverified until the linked build and the language GUI check.
 
-M1 and M3 do not depend on each other; M4 comes before M5. Characterization harnesses for MiniPath's pure path and INI functions follow the long-path plan's "Tests" section and go in before M5 changes them.
+M4 comes before M5. Characterization harnesses for MiniPath's pure path and INI functions follow the long-path plan's "Tests" section and go in before M5 changes them.

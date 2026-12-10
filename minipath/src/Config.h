@@ -39,6 +39,29 @@ bool IsIniFileCached();
 bool SaveIniFileCache(LPCWSTR lpIniFilePath);
 bool ResetIniFileCache();
 
+// Resets the INI file cache when the scope ends.
+class IniCacheResetGuard
+{
+public:
+    IniCacheResetGuard() = default;
+    ~IniCacheResetGuard() { ResetIniFileCache(); }
+    IniCacheResetGuard(const IniCacheResetGuard&) = delete;
+    IniCacheResetGuard& operator=(const IniCacheResetGuard&) = delete;
+};
+
+// Saves the INI file cache to lpIniFilePath when the scope ends.
+class IniCacheSaveGuard
+{
+public:
+    explicit IniCacheSaveGuard(LPCWSTR lpIniFilePath) : _path(lpIniFilePath) {}
+    ~IniCacheSaveGuard() { SaveIniFileCache(_path); }
+    IniCacheSaveGuard(const IniCacheSaveGuard&) = delete;
+    IniCacheSaveGuard& operator=(const IniCacheSaveGuard&) = delete;
+
+private:
+    LPCWSTR const _path;
+};
+
 size_t IniSectionGetString(LPCWSTR lpSectionName, LPCWSTR lpKeyName, LPCWSTR lpDefault,
                            LPWSTR lpReturnedString, size_t cchReturnedString);
 int IniSectionGetInt(LPCWSTR lpSectionName, LPCWSTR lpKeyName, int iDefault);

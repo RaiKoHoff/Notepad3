@@ -1370,7 +1370,7 @@ INT_PTR OptionsPropSheet(HWND hwnd,HINSTANCE hInstance)
             SetTheme(hwndDirList,L"Listview");
         }
 
-        if (lstrcmp(Settings.tchFilter,L"*.*") || Settings.bNegFilter) {
+        if (wcscmp(Settings.tchFilter,L"*.*") || Settings.bNegFilter) {
             ListView_SetTextColor(hwndDirList,(Settings.bDefCrFilter) ? GetModeTextColor(UseDarkMode()) : Settings.crFilter);
             ListView_RedrawItems(hwndDirList,0,ListView_GetItemCount(hwndDirList)-1);
         } else {
@@ -1402,8 +1402,8 @@ static void CALLBACK _AppendFilterMenu(LPCWSTR pszFilterName, LPCWSTR pszFilterV
 
     // Find description for current filter
 
-    if ((!lstrcmpi(pszFilterValue,           s_szTypedFilter) && IsDlgButtonChecked(s_hWnd, IDC_NEGFILTER) != BST_CHECKED) ||
-            (!lstrcmpi(CharNext(pszFilterValue), s_szTypedFilter) && IsDlgButtonChecked(s_hWnd, IDC_NEGFILTER) == BST_CHECKED && *pszFilterValue == L'-')) {
+    if ((StrEqualsOrdinalI(pszFilterValue,           s_szTypedFilter) && IsDlgButtonChecked(s_hWnd, IDC_NEGFILTER) != BST_CHECKED) ||
+            (StrEqualsOrdinalI(CharNext(pszFilterValue), s_szTypedFilter) && IsDlgButtonChecked(s_hWnd, IDC_NEGFILTER) == BST_CHECKED && *pszFilterValue == L'-')) {
         s_dwCheck = s_dwIndex;
     }
     s_dwIndex++;
@@ -1537,7 +1537,7 @@ bool GetFilterDlg(HWND hwnd)
     bOldNegFilter = Settings.bNegFilter;
 
     if (IDOK == ThemedDialogBox(g_hLngResContainer,MAKEINTRESOURCE(IDD_FILTER),hwnd,GetFilterDlgProc)) {
-        if (!lstrcmpi(Settings.tchFilter,tchOldFilter) && (bOldNegFilter == Settings.bNegFilter)) {
+        if (StrEqualsOrdinalI(Settings.tchFilter,tchOldFilter) && (bOldNegFilter == Settings.bNegFilter)) {
             return(false);    // Old and new filters are identical
         } else {
             return(true);
@@ -2256,13 +2256,12 @@ bool OpenWithDlg(HWND hwnd,LPDLITEM lpdliParam)
             sei.lpDirectory = Settings.szCurDir;
             sei.nShow = SW_SHOWNORMAL;
 
-            // resolve links and get short path name
+            // resolve links; a volume without 8.3 names keeps the blanks, so quote instead of shortening
             if (!(PathIsLnkFile(lpdliParam->szFileName) &&
                     PathGetLnkPath(lpdliParam->szFileName, szParam, COUNTOF(szParam)))) {
                 StringCchCopy(szParam, COUNTOF(szParam), lpdliParam->szFileName);
             }
-
-            GetShortPathNameW(szParam , szParam, COUNTOF(szParam));
+            PathQuoteSpaces(szParam);
 
             ShellExecuteEx(&sei);
 
@@ -2777,7 +2776,8 @@ INT_PTR CALLBACK FindTargetDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lPar
 
             else {
 
-                __try {
+                {
+                    IniCacheSaveGuard const iniCache(g_wchIniFile);
 
                     LoadIniFileCache(g_wchIniFile);
 
@@ -2843,8 +2843,6 @@ INT_PTR CALLBACK FindTargetDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lPar
                     }
                     IniSectionSetString(TargetApp_Section, L"DDETopic", szDDETopic);
 
-                } __finally {
-                    SaveIniFileCache(g_wchIniFile);
                 }
                 EndDialog(hwnd, IDOK);
             }

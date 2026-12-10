@@ -1033,7 +1033,7 @@ void DirList_CreateFilter(PDL_FILTER pdlf,LPCWSTR lpszFileSpec,bool bExcludeFilt
 
     pdlf->bExcludeFilter = bExcludeFilter;
 
-    if (StrIsEmpty(lpszFileSpec) || !lstrcmp(lpszFileSpec, L"*.*")) {
+    if (StrIsEmpty(lpszFileSpec) || (wcscmp(lpszFileSpec, L"*.*") == 0)) {
         return;
     }
 

@@ -338,7 +338,7 @@ bool IniClearAllSections(LPCWSTR lpPrefix, bool bRemoveEmpty)
     CSimpleIni::TNamesDepend Sections;
     s_INI.GetAllSections(Sections);
     for (const auto& section : Sections) {
-        if (lstrcmpi(section.pItem, lpPrefix) == 0) {
+        if (StrEqualsOrdinalI(section.pItem, lpPrefix)) {
             IniSectionClear(section.pItem, bRemoveEmpty);
         }
     }
@@ -785,7 +785,7 @@ int FindIniFile()
     GetModuleFileName(nullptr, tchModule, COUNTOF(tchModule));
 
     if (StrIsNotEmpty(g_wchIniFile)) {
-        if (lstrcmpi(g_wchIniFile, L"*?") == 0) {
+        if (StrEqualsOrdinalI(g_wchIniFile, L"*?")) {
             return(0);
         } else {
             if (!CheckIniFile(g_wchIniFile, tchModule)) {
@@ -858,7 +858,7 @@ int FindIniFile()
 int TestIniFile()
 {
 
-    if (lstrcmpi(g_wchIniFile, L"*?") == 0) {
+    if (StrEqualsOrdinalI(g_wchIniFile, L"*?")) {
         StringCchCopy(g_wchIniFile2, COUNTOF(g_wchIniFile2), L"");
         StringCchCopy(g_wchIniFile, COUNTOF(g_wchIniFile), L"");
         return(0);
@@ -917,7 +917,8 @@ int TestIniFile()
 //
 void LoadFlags()
 {
-    __try {
+    {
+        IniCacheResetGuard const iniCache;
 
         LoadIniFileCache(g_wchIniFile);
 
@@ -953,8 +954,6 @@ void LoadFlags()
         flagToolbarLook = IniSectionGetInt(Settings_Section2, L"ToolbarLook", 0);
         flagToolbarLook = std::clamp(flagToolbarLook, 0, 2);
 
-    } __finally {
-        ResetIniFileCache();
     }
 }
 
@@ -978,7 +977,8 @@ void LoadFlags()
 
 void LoadSettings()
 {
-    __try {
+    {
+        IniCacheResetGuard const iniCache;
 
         LoadIniFileCache(g_wchIniFile);
 
@@ -1125,8 +1125,6 @@ void LoadSettings()
         Settings2.OpacityLevel = clampi(IniSectionGetInt(Settings_Section2, L"OpacityLevel", 75), 0, 100);
         Settings2.FocusLostOpacity = clampi(IniSectionGetInt(Settings_Section2, L"FocusLostOpacity", 100), 0, 100);
 
-    } __finally {
-        ResetIniFileCache();
     }
 }
 
@@ -1146,7 +1144,7 @@ void LoadSettings()
   }
 
 #define SAVE_STRING_IF_NOT_EQ_DEFAULT(KEYNAME,VARNAME)                 \
-  if (lstrcmp(Settings.VARNAME, Defaults.VARNAME) != 0) {              \
+  if (wcscmp(Settings.VARNAME, Defaults.VARNAME) != 0) {              \
     IniSectionSetString(Settings_Section, KEYNAME, Settings.VARNAME);  \
   }                                                                    \
   else {                                                               \
@@ -1173,7 +1171,8 @@ void SaveSettings(bool bSaveSettingsNow)
         return;
     }
 
-    __try {
+    {
+        IniCacheSaveGuard const iniCache(g_wchIniFile);
 
         LoadIniFileCache(g_wchIniFile);
 
@@ -1208,7 +1207,7 @@ void SaveSettings(bool bSaveSettingsNow)
         SAVE_STRING_IF_NOT_EQ_DEFAULT(L"Quikview.exe", szQuickviewParams);
 
         PathRelativeToApp(Settings.tchOpenWithDir, wchTmp, COUNTOF(wchTmp), false, true, flagPortableMyDocs);
-        if (lstrcmp(wchTmp, Defaults.tchOpenWithDir) != 0) {
+        if (wcscmp(wchTmp, Defaults.tchOpenWithDir) != 0) {
             IniSectionSetString(Settings_Section, L"OpenWithDir", wchTmp);
         }
 
@@ -1263,8 +1262,6 @@ void SaveSettings(bool bSaveSettingsNow)
         IniSectionSetInt(Windows_Section, tchSizeX, Settings.wi.cx);
         IniSectionSetInt(Windows_Section, tchSizeY, Settings.wi.cy);
 
-    } __finally {
-        SaveIniFileCache(g_wchIniFile);
     }
 }
 

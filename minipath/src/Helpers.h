@@ -160,11 +160,17 @@ inline bool StrIsEmpty(LPCWSTR s)
 inline bool StrIsNotEmpty(LPCSTR s) { return !StrIsEmpty(s); }
 inline bool StrIsNotEmpty(LPCWSTR s) { return !StrIsEmpty(s); }
 
-//==== StrEqual() =============================================
+//==== Ordinal comparisons of identifiers =====================
 
-inline bool StrEqual(LPCWSTR s1, LPCWSTR s2)
+inline bool StrEqualsOrdinalI(LPCWSTR s1, LPCWSTR s2)
 {
-    return lstrcmp(s1, s2) == 0;
+    return CompareStringOrdinal(s1, -1, s2, -1, TRUE) == CSTR_EQUAL;
+}
+
+inline bool StrStartsWithOrdinalI(LPCWSTR s, LPCWSTR prefix)
+{
+    auto const n = static_cast<int>(wcslen(prefix));
+    return (static_cast<int>(wcsnlen(s, n)) == n) && (CompareStringOrdinal(s, n, prefix, n, TRUE) == CSTR_EQUAL);
 }
 
 

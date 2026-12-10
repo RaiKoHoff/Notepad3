@@ -94,3 +94,16 @@ Manual checks for C++ migration batches that the test runners do not cover. Tick
 - [ ] Move the saved window position off-screen in the INI and start: the window snaps into the work area with a width no larger than its height.
 - [ ] `ToolbarLook=5` (and `-1`) in the INI's `[Settings2]`: the toolbar uses look 2 (and 0).
 - [ ] Open With dialog, Copy/Move, rename, new directory, Quick View, drag a file out of the list, minimize to the tray and restore: unchanged.
+
+## MiniPath phases M2, M3 and M6: ordinal comparisons, launches, INI guards, DLL hardening (continuation item 15)
+
+- [ ] Linked build Win32 and x64: `dumpbin /loadconfig minipath.exe` shows the dependent load flag 0x800, as for `Notepad3.exe`.
+- [ ] Language: with `PreferredLanguageLocaleName` set to an installed language DLL (for example `de-DE`), MiniPath starts in that language; with an unknown locale it shows the "not available" warning once and falls back to English.
+- [ ] Quick View with a file whose name has blanks, on a volume without 8.3 names (or with 8.3 creation disabled), and through a `.lnk` to such a file: the viewer receives the whole quoted name.
+- [ ] Open With: open a file with blanks in its name (and a `.lnk` to it) with a program from the Open With list: the program receives the whole quoted name.
+- [ ] Filter: "*.*" and an empty filter show all files; a typed filter that matches a stored filter (any case) checks that menu entry, also for the negative form ("-" prefix); the toolbar filter button and file count text follow.
+- [ ] Settings: change and restore Quick View path/parameters, toolbar buttons and the Open With directory: the INI holds only values that differ from the defaults; an INI path of `*?` still asks for the INI location.
+- [ ] Toolbar labels: `[Toolbar Labels]` entries with text and with `(none)` (any case) show or hide the labels as before.
+- [ ] Parent directory: `..` at a drive root and in a subfolder, `.` in the address/run field: behave as before.
+- [ ] Second instance and target application: starting MiniPath again activates the running window; with a target application window class set, MiniPath snaps to and sends files to it.
+- [ ] INI cache: change options, filters, history and MRU (Copy/Move list), target application settings, close and restart: everything persists; read-only INI: MiniPath does not crash.
