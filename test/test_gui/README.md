@@ -14,8 +14,9 @@ pwsh -NoProfile -File test\test_gui\RunGuiTests.ps1 -Tests 'sort-*',find-statusb
 
 Without fixture names (no `-Tests`, or a bare `-Tests`) the runner reads
 `test-selection.md` next to it, a gitignored checklist it creates with nothing
-ticked and rewrites to list every fixture folder; a ticked entry without a
-folder stays ticked and is skipped. A ticked `all fixtures` runs every fixture;
+ticked. Every run (also with fixture names) rewrites an existing list to hold
+exactly the fixture folders and keeps the ticks, `all fixtures` and the
+pattern; a removed or renamed fixture loses its tick, which the runner reports. A ticked `all fixtures` runs every fixture;
 otherwise a non-empty `pattern:` line (wildcards, comma-separated) selects;
 otherwise the ticked fixtures run.
 

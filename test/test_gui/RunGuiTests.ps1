@@ -70,11 +70,11 @@ function Read-Selection([string]$file) {
     }
     $sel
 }
-# Rewrites the list from the fixture folders; a ticked entry without a folder stays ticked (a fixture
-# being written, or one on another branch).
+# Rewrites the list to hold exactly the fixture folders, keeping ticks, "all fixtures" and the pattern;
+# a removed or renamed fixture loses its tick (a rename cannot be told from removal plus addition).
 function Write-Selection([string]$file, $sel) {
-    $missing = @($sel.Ticked.Keys | Where-Object { $sel.Ticked[$_] -and $_ -notin $all.Name } | Sort-Object)
-    foreach ($name in $missing) { Write-Host "test-selection.md: '$name' is ticked but has no fixture folder; skipped" -ForegroundColor Yellow }
+    $gone = @($sel.Ticked.Keys | Where-Object { $sel.Ticked[$_] -and $_ -notin $all.Name } | Sort-Object)
+    foreach ($name in $gone) { Write-Host "test-selection.md: removed ticked '$name' (no fixture folder)" -ForegroundColor Yellow }
     $text = @(
         '# GUI test selection'
         ''
@@ -87,7 +87,7 @@ function Write-Selection([string]$file, $sel) {
         ''
         '## Fixtures'
         ''
-        foreach ($name in @($all.Name) + $missing | Sort-Object) { "- [$(if ($sel.Ticked[$name]) { 'x' } else { ' ' })] $name" }
+        foreach ($name in $all.Name) { "- [$(if ($sel.Ticked[$name]) { 'x' } else { ' ' })] $name" }
     ) -join "`r`n"
     $exists = Test-Path -LiteralPath $file
     $old = if ($exists) { (Get-Content -LiteralPath $file -Raw -Encoding utf8) } else { '' }
@@ -96,10 +96,11 @@ function Write-Selection([string]$file, $sel) {
 }
 
 $selectionFile = Join-Path $PSScriptRoot 'test-selection.md'
+# An existing list is synced on every run; it is created only when it selects.
+$selection = Read-Selection $selectionFile
+if (!$names -or (Test-Path -LiteralPath $selectionFile)) { Write-Selection $selectionFile $selection }
 $selected = if ($names) { Select-Fixtures $names '-Tests' }
             else {
-                $selection = Read-Selection $selectionFile
-                Write-Selection $selectionFile $selection
                 if ($selection.All) { $all }
                 elseif ($selection.Pattern) { Select-Fixtures ($selection.Pattern -split ',' | ForEach-Object Trim | Where-Object { $_ }) 'pattern in test-selection.md' }
                 else { @($all | Where-Object { $selection.Ticked[$_.Name] }) }
