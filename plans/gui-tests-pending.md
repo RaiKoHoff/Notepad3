@@ -199,6 +199,16 @@ Automated on x64 by `minipath\test\test_gui` after the linked build; by hand:
 - [ ] Create Link (`Ctrl+K`) twice for the same file into one folder: the second link gets a ` (2)` name; both open the target.
 - [ ] Delete (`Del`, `Shift+Del`): the file goes to the recycle bin or is deleted; the focus moves to a neighbor.
 
+## MiniPath long-path phase 6: `longPathAware` (continuation item 15)
+
+Needs `LongPathsEnabled=1` and a linked build. Create a folder over 260 characters with a file in it, for example in PowerShell: `$d = "\\?\$env:TEMP\lp\" + (('a'*60),('b'*60),('c'*60),('d'*60),('e'*60) -join '\'); New-Item -ItemType Directory -Force $d; Set-Content "$d\x.txt" x`. Automated on x64 by `minipath\test\test_gui` after the linked build; by hand, in that folder:
+
+- [ ] Navigate there (Go To, double clicks, the window title, history back and forward); the list shows the file; a restart reopens the folder.
+- [ ] Copy/Move (`F6`) the file out and back, Rename (`F2`), New Folder (`Alt+D`), Delete (`Del`); Copy/Move remembers the long destination in its drop-down after a restart.
+- [ ] Create Link (`Ctrl+K`) to the file inside the long folder, twice: the links land there (` (2)` for the second) and open the file.
+- [ ] Open the file with the target application, Quick View and Open With (`Alt+L`); drag the file from Explorer onto MiniPath.
+- [ ] An INI file below the long folder (`minipath.exe /f <ini>`) loads and saves; an existing INI from before the change keeps its settings.
+
 ## Manual remainders of the automated GUI tests (`test\test_gui`)
 
 The parts the fixtures report as `MANUAL` are steps in [`test\test_gui\manual-checklist.md`](../test/test_gui/manual-checklist.md), MiniPath's in [`minipath\test\test_gui\manual-checklist.md`](../minipath/test/test_gui/manual-checklist.md).

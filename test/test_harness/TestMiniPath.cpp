@@ -346,6 +346,19 @@ static void TestMru()
     MRU_Destroy(loaded);
     MRU_AddOneItem(L"Copy/Move MRU", L"");
     CHECK_STR(IniGet(ini, L"Copy/Move MRU", L"01"), L"\"C:\\new dir\"");
+
+    // a long path round-trips whole; a lone quote is kept as it is
+    std::wstring const longItem = L"C:\\" + std::wstring(2000, L'x');
+    MRU_AddOneItem(L"Copy/Move MRU", longItem.c_str());
+    LPMRULIST const reloaded = MRU_Create(L"Copy/Move MRU", MRU_NOCASE, 8);
+    CHECK(MRU_Load(reloaded));
+    CHECK_STR(MRU_Enum(reloaded, 0), longItem);
+    MRU_Destroy(reloaded);
+    WriteText(ini, "[Copy/Move MRU]\r\n01=\"\r\n");
+    LPMRULIST const quote = MRU_Create(L"Copy/Move MRU", MRU_NOCASE, 8);
+    CHECK(MRU_Load(quote));
+    CHECK_STR(MRU_Enum(quote, 0), L"\"");
+    MRU_Destroy(quote);
     g_wchIniFile.clear();
     CHECK(!IsIniFileCached());
 }

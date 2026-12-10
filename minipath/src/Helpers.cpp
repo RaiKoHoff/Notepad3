@@ -1027,9 +1027,6 @@ bool ExecDDECommand(LPCWSTR lpszCmdLine,
                     LPCWSTR lpszDDEMsg,LPCWSTR lpszDDEApp,LPCWSTR lpszDDETopic)
 {
 
-    WCHAR  lpszURLExec[512];
-    WCHAR  lpszDDEMsgBuf[256];
-    WCHAR  *pSubst;
     DWORD idInst=0;
     HSZ hszService, hszTopic;
     HCONV hConv;
@@ -1040,13 +1037,12 @@ bool ExecDDECommand(LPCWSTR lpszCmdLine,
         return false;
     }
 
-    (void)StringCchCopy(lpszDDEMsgBuf, COUNTOF(lpszDDEMsgBuf), lpszDDEMsg);
-    pSubst = wcsstr(lpszDDEMsgBuf, L"%1");
-    if (pSubst) {
-        *(pSubst+1) = L's';
+    // the first %1 in the message stands for the command line
+    std::wstring command(lpszDDEMsg);
+    size_t const placeholder = command.find(L"%1");
+    if (placeholder != std::wstring::npos) {
+        command.replace(placeholder, 2, lpszCmdLine);
     }
-
-    StringCchPrintf(lpszURLExec, COUNTOF(lpszURLExec), lpszDDEMsgBuf, lpszCmdLine);
 
     if (DdeInitialize(&idInst, DdeCallback,
                       APPCLASS_STANDARD | APPCMD_CLIENTONLY, 0L) == DMLERR_NO_ERROR) {
@@ -1055,7 +1051,7 @@ bool ExecDDECommand(LPCWSTR lpszCmdLine,
         if (hszService && hszTopic) {
             hConv = DdeConnect(idInst, hszService, hszTopic, nullptr);
             if (hConv) {
-                DdeClientTransaction(reinterpret_cast<LPBYTE>(lpszURLExec),static_cast<DWORD>(sizeof(WCHAR)*(wcslen(lpszURLExec) + 1)),
+                DdeClientTransaction(reinterpret_cast<LPBYTE>(command.data()),static_cast<DWORD>(sizeof(WCHAR)*(command.size() + 1)),
                                      hConv, nullptr, 0, XTYP_EXECUTE, TIMEOUT_ASYNC, nullptr);
                 DdeDisconnect(hConv);
             } else {
@@ -1319,7 +1315,7 @@ bool MRU_Load(LPMRULIST pmru)
 
     int i, n = 0;
     WCHAR tchName[32];
-    WCHAR tchItem[1024];
+    std::wstring item;
 
     MRU_Empty(pmru);
     {
@@ -1330,14 +1326,12 @@ bool MRU_Load(LPMRULIST pmru)
 
         for (i = 0; i < pmru->iSize; i++) {
             StringCchPrintf(tchName, COUNTOF(tchName), L"%.2i", i + 1);
-            if (IniSectionGetString(RegKey_Section, tchName, L"", tchItem, COUNTOF(tchItem))) {
-                size_t const len = wcslen(tchItem);
-                if ((len > 0) && (tchItem[0] == L'"') && (tchItem[len - 1] == L'"')) {
-                    MoveMemory(tchItem, (tchItem + 1), len * sizeof(WCHAR));
-                    tchItem[len - 2] = L'\0'; // clear dangling '"'
+            if (IniSectionGetString(RegKey_Section, tchName, L"", item)) {
+                if ((item.size() >= 2) && item.starts_with(L'"') && item.ends_with(L'"')) {
+                    item = item.substr(1, item.size() - 2);
                 }
-                if (tchItem[0]) {
-                    pmru->pszItems[n++].assign(tchItem);
+                if (!item.empty()) {
+                    pmru->pszItems[n++] = item;
                 }
             }
         }
@@ -1353,7 +1347,6 @@ bool MRU_Save(LPMRULIST pmru)
         LoadIniFileCache(g_wchIniFile.c_str());
 
         WCHAR tchName[32];
-        WCHAR tchItem[1024] = { L'\0' };
 
         const WCHAR* const RegKey_Section = pmru->szRegKey;
         IniSectionClear(pmru->szRegKey, false);
@@ -1361,8 +1354,8 @@ bool MRU_Save(LPMRULIST pmru)
         for (int i = 0; i < pmru->iSize; i++) {
             if (!pmru->pszItems[i].empty()) {
                 StringCchPrintf(tchName, COUNTOF(tchName), L"%.2i", i + 1);
-                StringCchPrintf(tchItem, COUNTOF(tchItem), L"\"%s\"", pmru->pszItems[i].c_str());
-                IniSectionSetString(RegKey_Section, tchName, tchItem);
+                std::wstring const item = L'"' + pmru->pszItems[i] + L'"';
+                IniSectionSetString(RegKey_Section, tchName, item.c_str());
             }
         }
     }

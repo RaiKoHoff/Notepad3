@@ -660,9 +660,9 @@ static void __fastcall _SetTargetAppMenuEntry(HMENU hMenu)
         WCHAR wchMenuEntry[MAX_PATH] = { L'\0' };
         WCHAR wchTargetAppName[MAX_PATH] = { L'\0' };
         if (static_cast<int>(eUseTargetApplication) != 0xFB) {
-            StringCchCopy(wchTargetAppName, COUNTOF(wchTargetAppName), szTargetApplication.c_str());
-            PathStripPath(wchTargetAppName);
-            PathCchRemoveExtension(wchTargetAppName, COUNTOF(wchTargetAppName));
+            std::wstring_view name(PathFindFileName(szTargetApplication.c_str()));
+            name.remove_suffix(wcslen(PathFindExtension(name.data())));
+            StringCchCopyN(wchTargetAppName, COUNTOF(wchTargetAppName), name.data(), name.size());
         } else if ((eUseTargetApplication != UseTargetApp::UTA_UNDEFINED) && StrIsEmpty(wchTargetAppName)) {
             eUseTargetApplication = UseTargetApp::UTA_LAUNCH_TARGET;
             StringCchCopy(wchTargetAppName, COUNTOF(wchTargetAppName), L"Notepad3");

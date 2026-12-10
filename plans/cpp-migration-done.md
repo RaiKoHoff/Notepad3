@@ -698,6 +698,11 @@ Stage 6 batches in recorded order. Limitations still open are tracked in the [op
   - `NewLinkFileName` gives `PathCreateLnk` a full link name; for a long directory it numbers the name made for the Windows directory against the target directory. Only a long-path-aware process reaches that branch, so phase 6 checks it by hand.
   - `DirList_Fill` parsed the directory from a `MAX_PATH` copy, so a long directory would have been opened truncated; it parses the whole string. Removed the unused `GetDefaultOpenWithDir` and the never-read `DLDATA::szPath`.
   - `TestMiniPath` checks `NewLinkFileName` and `FileOpList`. Release Win32/x64 `ClCompile` of MiniPath, the MiniPath Debug symbol check, `Test-CppIdioms.ps1` (166 runs) and `TestMiniPath` x86/x64, plain and with `-Sanitize`, passed.
+  - On the user's linked x64 build of the three phase-4/5 batches, `minipath\test\test_gui\RunGuiTests.ps1 -Tests '*' -Baseline` passed 65 checks with no regression (three manual remainders).
+- **MiniPath long-path phase 6, `longPathAware` (continuation item 15, phase M5; user-approved: fix the remaining truncations, then enable).**
+  - The MRU loads and saves whole strings (it cut at 1024 characters, and `MRU_Load` wrote before its buffer for an entry that was a lone `"`); `ExecDDECommand` substitutes the first `%1` into a `std::wstring` (it cut at 512 characters and passed the message to `printf` as a format); the open-with menu label takes the target's file name from the whole path.
+  - `minipath\res\MiniPath.exe.manifest` declares `longPathAware`, as Notepad3's does. The probe confirmed the remaining shlwapi queries (`PathFileExists`, `PathIsDirectory`, `PathIsSameRoot`, `PathMatchSpec`) on a 370-character path.
+  - `TestMiniPath` checks a 2002-character MRU entry and the lone quote. Release Win32/x64 `ClCompile` of MiniPath, the MiniPath Debug symbol check, `Test-CppIdioms.ps1` (166 runs) and `TestMiniPath` x86/x64, plain and with `-Sanitize`, passed; the manifest takes effect only in a linked build.
 ## Completed conversion and integration stages
 
 These are the original stage instructions retained for context; inventory, characterization, and final validation still continue for remaining work in the active plan.
