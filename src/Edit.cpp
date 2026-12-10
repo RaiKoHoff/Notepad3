@@ -374,6 +374,14 @@ bool EditConvertText(HWND hwnd, cpi_enc_t encSource, cpi_enc_t encDest)
         return true;
     }
     bool ok = false;
+    // a failed size query (0) stops the conversion before its buffer is allocated
+    DWORD dwConvError = ERROR_SUCCESS;
+    auto const sizeQuery = [&dwConvError](ptrdiff_t size) {
+        if (size == 0) {
+            dwConvError = GetLastError();
+        }
+        return size;
+    };
     LimitNotifyEvents();
 
     // moves the gap within Scintilla so that the text of the document is stored consecutively and
@@ -381,27 +389,27 @@ bool EditConvertText(HWND hwnd, cpi_enc_t encSource, cpi_enc_t encDest)
     const char* const pDoc = SciCall_GetCharacterPointer();
 
     // get text as wide char
-    ptrdiff_t cbwText = MultiByteToWideCharEx(Encoding_SciCP, 0, pDoc, -1, nullptr, 0);
-    HeapMemPtr<WCHAR[]> pwchText(static_cast<WCHAR*>(AllocMem(cbwText * sizeof(WCHAR), HEAP_ZERO_MEMORY)));
+    ptrdiff_t cbwText = sizeQuery(MultiByteToWideCharEx(Encoding_SciCP, 0, pDoc, -1, nullptr, 0));
+    HeapMemPtr<WCHAR[]> pwchText(cbwText ? static_cast<WCHAR*>(AllocMem(cbwText * sizeof(WCHAR), HEAP_ZERO_MEMORY)) : nullptr);
     if (pwchText) {
         MultiByteToWideCharEx(Encoding_SciCP, 0, pDoc, -1, pwchText.get(), cbwText);
         // convert wide char to destination multibyte
         UINT const cpDst = Encoding_GetCodePage(encDest);
-        ptrdiff_t cbText = WideCharToMultiByteEx(cpDst, 0, pwchText.get(), -1, nullptr, 0, nullptr, nullptr);
-        HeapMemPtr<char[]> pchText(static_cast<char*>(AllocMem(cbText * sizeof(char), HEAP_ZERO_MEMORY)));
+        ptrdiff_t cbText = sizeQuery(WideCharToMultiByteEx(cpDst, 0, pwchText.get(), -1, nullptr, 0, nullptr, nullptr));
+        HeapMemPtr<char[]> pchText(cbText ? static_cast<char*>(AllocMem(cbText * sizeof(char), HEAP_ZERO_MEMORY)) : nullptr);
         if (pchText) {
             WideCharToMultiByteEx(cpDst, 0, pwchText.get(), -1, pchText.get(), cbText, nullptr, nullptr);
             // re-code to wide char
-            cbwText = MultiByteToWideCharEx(cpDst, 0, pchText.get(), -1, nullptr, 0);
+            cbwText = sizeQuery(MultiByteToWideCharEx(cpDst, 0, pchText.get(), -1, nullptr, 0));
             // a failed reallocation leaves the block with its owner
-            auto* const pwchGrown = static_cast<WCHAR*>(ReAllocGrowMem(pwchText.get(), cbwText * sizeof(WCHAR), HEAP_ZERO_MEMORY));
+            auto* const pwchGrown = cbwText ? static_cast<WCHAR*>(ReAllocGrowMem(pwchText.get(), cbwText * sizeof(WCHAR), HEAP_ZERO_MEMORY)) : nullptr;
             if (pwchGrown) {
                 (void)pwchText.release();
                 pwchText.reset(pwchGrown);
                 MultiByteToWideCharEx(cpDst, 0, pchText.get(), -1, pwchText.get(), cbwText);
                 // convert to Scintilla format
-                cbText = WideCharToMultiByteEx(Encoding_SciCP, 0, pwchText.get(), -1, nullptr, 0, nullptr, nullptr);
-                auto* const pchGrown = static_cast<char*>(ReAllocGrowMem(pchText.get(), cbText * sizeof(char), HEAP_ZERO_MEMORY));
+                cbText = sizeQuery(WideCharToMultiByteEx(Encoding_SciCP, 0, pwchText.get(), -1, nullptr, 0, nullptr, nullptr));
+                auto* const pchGrown = cbText ? static_cast<char*>(ReAllocGrowMem(pchText.get(), cbText * sizeof(char), HEAP_ZERO_MEMORY)) : nullptr;
                 if (pchGrown) {
                     (void)pchText.release();
                     pchText.reset(pchGrown);
@@ -420,6 +428,9 @@ bool EditConvertText(HWND hwnd, cpi_enc_t encSource, cpi_enc_t encDest)
         }
     }
     RestoreNotifyEvents();
+    if (dwConvError != ERROR_SUCCESS) {
+        InfoBoxLastError(L"EditConvertText", dwConvError);
+    }
     return ok;
 }
 
@@ -1031,7 +1042,8 @@ static inline WCHAR* StatDisplLoadFile(LPCWSTR path)
 //  ConvertToSciCPAndSetText() - Convert from source codepage to Scintilla's
 //  UTF-8 via intermediate UTF-16, then set as editor text.
 //  On success: updates *ppData/*pcbData with new buffer, returns true.
-//  On failure: frees allocated buffers, sets *ppData = NULL, returns false.
+//  On failure: frees its own buffers, leaves *ppData/*pcbData untouched, returns false
+//  with the error in GetLastError().
 //
 static bool ConvertToSciCPAndSetText(
     HWND hwnd,
@@ -1048,6 +1060,10 @@ static bool ConvertToSciCPAndSetText(
     // fail MultiByteToWideChar at runtime when the NLS file isn't installed).
     size_t const cbData = *pcbData;
     HeapMemPtr<WCHAR[]> lpDataWide(static_cast<LPWSTR>(AllocMem(cbData * 2 + 16, HEAP_ZERO_MEMORY)));
+    if (!lpDataWide) {
+        SetLastError(ERROR_NOT_ENOUGH_MEMORY);
+        return false;
+    }
 
     ptrdiff_t const cbDataWide = MultiByteToWideCharEx(uCodePage, 0, *ppData, cbData,
                                      lpDataWide.get(), (SizeOfMem(lpDataWide.get()) / sizeof(WCHAR)));
@@ -1056,13 +1072,16 @@ static bool ConvertToSciCPAndSetText(
     }
 
     HeapMemPtr<char[]> newData(static_cast<char*>(AllocMem(cbDataWide * 3 + 16, HEAP_ZERO_MEMORY)));
+    if (!newData) {
+        SetLastError(ERROR_NOT_ENOUGH_MEMORY);
+        return false;
+    }
     ptrdiff_t const newCb = WideCharToMultiByteEx(Encoding_SciCP, 0, lpDataWide.get(), cbDataWide,
                                                   newData.get(), SizeOfMem(newData.get()), nullptr, nullptr);
-    lpDataWide.reset();
-
     if (newCb == 0) {
         return false;
     }
+    lpDataWide.reset();
 
     FreeMem(*ppData);
     *ppData = newData.release();
@@ -1415,7 +1434,10 @@ bool EditLoadFile(
                 UINT const uCodePage = Encoding_GetCodePage(CPI_ANSI_DEFAULT);
                 if (!ConvertToSciCPAndSetText(hwnd, uCodePage, &lpData, &cbData,
                                               bClearUndoHistory, bReloadFile, status)) {
-                    EditSetNewText(hwnd, "", 0, bClearUndoHistory, bReloadFile);
+                    Globals.dwLastError = GetLastError();
+                    FreeMem(lpData);
+                    bReadSuccess = false;
+                    goto observe;
                 }
             }
             // stray NUL bytes in text: no reliable inconsistent EOL / indentation checks
@@ -1430,6 +1452,12 @@ bool EditLoadFile(
             }
 
             char* const lpDataUTF8 = static_cast<char*>(AllocMem((cbData * 3) + 2, HEAP_ZERO_MEMORY));
+            if (!lpDataUTF8) {
+                Globals.dwLastError = ERROR_NOT_ENOUGH_MEMORY;
+                FreeMem(lpData);
+                bReadSuccess = false;
+                goto observe;
+            }
 
             ptrdiff_t const wcharCount = cbData / sizeof(WCHAR);
             ptrdiff_t const cchWideChar = encDetection.bHasBOM ? (wcharCount - 1) : wcharCount;
@@ -1440,6 +1468,13 @@ bool EditLoadFile(
             if (convCnt == 0) {
                 convCnt = WideCharToMultiByteEx(CP_ACP, 0, lpwStr, cchWideChar, lpDataUTF8, SizeOfMem(lpDataUTF8), nullptr, nullptr);
                 status->bUnicodeErr = true;
+            }
+            if ((cchWideChar > 0) && (convCnt == 0)) {
+                Globals.dwLastError = GetLastError();
+                FreeMem(lpDataUTF8);
+                FreeMem(lpData);
+                bReadSuccess = false;
+                goto observe;
             }
 
             FileVars_GetFromData(lpDataUTF8, convCnt, &Globals.fvCurFile);
@@ -1457,7 +1492,8 @@ bool EditLoadFile(
             UINT const uCodePage = Encoding_GetCodePage(CPI_ANSI_DEFAULT);
             if (!ConvertToSciCPAndSetText(hwnd, uCodePage, &lpData, &cbData,
                                            bClearUndoHistory, bReloadFile, status)) {
-                EditSetNewText(hwnd, "", 0, bClearUndoHistory, bReloadFile);
+                Globals.dwLastError = GetLastError();
+                bReadSuccess = false;
             }
             status->iEOLMode = Settings.DefaultEOLMode;
             FreeMem(lpData);
@@ -3024,18 +3060,23 @@ void EditTabsToSpaces(int nTabWidth,bool bOnlyIndentingWS)
     LPWSTR const pszTextW = textW.data();
 
     ptrdiff_t const cchTextW = MultiByteToWideCharEx(Encoding_SciCP,0,pszText,iSelCount,pszTextW,iSelCount+1);
+    if (cchTextW == 0) {
+        InfoBoxLastError(L"EditTabsToSpaces", GetLastError());
+        return;
+    }
 
     std::wstring convW(static_cast<size_t>(cchTextW) * nTabWidth + 1, L'\0');
     LPWSTR const pszConvW = convW.data();
 
-    int cchConvW = 0;
+    // the expanded text can exceed INT_MAX characters
+    ptrdiff_t cchConvW = 0;
 
     // Contributed by Homam
     // Thank you very much!
-    int i = 0;
+    ptrdiff_t i = 0;
     bool bIsLineStart = true;
     bool bModified = false;
-    for (int iTextW = 0; iTextW < cchTextW; iTextW++) {
+    for (ptrdiff_t iTextW = 0; iTextW < cchTextW; iTextW++) {
         WCHAR const w = pszTextW[iTextW];
         if (w == L'\t' && (!bOnlyIndentingWS || bIsLineStart)) {
             for (int j = 0; j < nTabWidth - i % nTabWidth; j++) {
@@ -3059,6 +3100,10 @@ void EditTabsToSpaces(int nTabWidth,bool bOnlyIndentingWS)
         std::string text2(static_cast<size_t>(cchConvW) * 3, '\0');
         ptrdiff_t const cchConvM = WideCharToMultiByteEx(Encoding_SciCP,0,pszConvW,cchConvW,
                              text2.data(),text2.size(),nullptr,nullptr);
+        if (cchConvM == 0) {
+            InfoBoxLastError(L"EditTabsToSpaces", GetLastError());
+            return;
+        }
 
         if (iCurPos < iAnchorPos) {
             iCurPos = iSelStart;
@@ -3107,6 +3152,10 @@ void EditSpacesToTabs(int nTabWidth,bool bOnlyIndentingWS)
     LPWSTR const pszTextW = textW.data();
 
     ptrdiff_t const cchTextW = MultiByteToWideCharEx(Encoding_SciCP,0,pszText,iSelCount,pszTextW,iSelCount+1);
+    if (cchTextW == 0) {
+        InfoBoxLastError(L"EditSpacesToTabs", GetLastError());
+        return;
+    }
 
     std::wstring convW(static_cast<size_t>(cchTextW) + 1, L'\0');
     LPWSTR const pszConvW = convW.data();
@@ -3161,6 +3210,10 @@ void EditSpacesToTabs(int nTabWidth,bool bOnlyIndentingWS)
         std::string text2(static_cast<size_t>(cchConvW) * 3, '\0');
         ptrdiff_t const cchConvM = WideCharToMultiByteEx(Encoding_SciCP,0,pszConvW,cchConvW,
                              text2.data(),text2.size(),nullptr,nullptr);
+        if (cchConvM == 0) {
+            InfoBoxLastError(L"EditSpacesToTabs", GetLastError());
+            return;
+        }
 
         if (iAnchorPos > iCurPos) {
             iCurPos = iSelStart;
@@ -3995,9 +4048,11 @@ void EditAlignText(int nMode)
 
                     ptrdiff_t const cch = WideCharToMultiByteEx(Encoding_SciCP, 0, wchNewLineBuf, -1, chNewLineBuf, static_cast<int>(iBufCount), nullptr, nullptr) - 1;
 
-                    SciCall_SetTargetRange(SciCall_PositionFromLine(iLine), SciCall_GetLineEndPosition(iLine));
-                    Sci_ReplaceTargetTestChgHist(cch, chNewLineBuf);
-                    SciCall_SetLineIndentation(iLine, iMinIndent);
+                    if (cch >= 0) {
+                        SciCall_SetTargetRange(SciCall_PositionFromLine(iLine), SciCall_GetLineEndPosition(iLine));
+                        Sci_ReplaceTargetTestChgHist(cch, chNewLineBuf);
+                        SciCall_SetLineIndentation(iLine, iMinIndent);
+                    }
                 } else {
                     chNewLineBuf[0] = '\0';
                     wchNewLineBuf[0] = L'\0';
@@ -5234,6 +5289,10 @@ void EditWrapToColumnEx(HWND hwnd, DocPosU nColumn)
 
     auto const cchTextW = static_cast<DocPosU>(MultiByteToWideCharEx(Encoding_SciCP,0,pszText,iSelCount,
                              pszTextW.get(),(SizeOfMem(pszTextW.get())/sizeof(WCHAR))));
+    if ((cchTextW == 0) && (iSelCount > 0)) {
+        InfoBoxLastError(L"EditWrapToColumnEx", GetLastError());
+        return;
+    }
 
     WCHAR wszEOL[3] = { L'\0' };
     int const cchEOL = Sci_GetCurrentEOL_W(wszEOL);
@@ -5329,6 +5388,12 @@ void EditWrapToColumnEx(HWND hwnd, DocPosU nColumn)
         if (pszText) {
             DocPosU const cchConvM = WideCharToMultiByteEx(Encoding_SciCP, 0, pszConvW.get(), cchConvW,
                                      pszText, SizeOfMem(pszText), nullptr, nullptr);
+            if (cchConvM == 0) {
+                DWORD const dwError = GetLastError();
+                FreeMem(pszText);
+                InfoBoxLastError(L"EditWrapToColumnEx", dwError);
+                return;
+            }
 
             if (iCurPos < iAnchorPos) {
                 iAnchorPos = iSelStart + cchConvM;

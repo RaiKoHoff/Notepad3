@@ -18,6 +18,7 @@
 #define _NP3_HELPERS_H_
 
 #include <algorithm>
+#include <cassert>
 #include <exception>
 #include <memory>
 #include <string>
@@ -551,41 +552,34 @@ size_t UnSlashCtrlW(LPWSTR pchInOut);
 
 //==== Large Text Conversion ==================================================
 
-#undef WC2MB_EX
-#undef MB2WC_EX
-
-#ifdef WC2MB_EX
-ptrdiff_t WideCharToMultiByteEx(
-    UINT CodePage, DWORD dwFlags, LPCWCH lpWideCharStr, ptrdiff_t cchWideChar,
-    LPSTR lpMultiByteStr, ptrdiff_t cbMultiByte, LPCCH lpDefaultChar, LPBOOL lpUsedDefaultChar);
-#else
-
+// An input longer than INT_MAX fails with ERROR_INVALID_PARAMETER instead of wrapping.
+// An output capacity above INT_MAX is clamped: a too-small buffer fails the whole call,
+// so the clamp cannot end a result inside a split code point.
 inline ptrdiff_t WideCharToMultiByteEx(
     UINT CodePage, DWORD dwFlags, LPCWCH lpWideCharStr, ptrdiff_t cchWideChar,
     LPSTR lpMultiByteStr, ptrdiff_t cbMultiByte, LPCCH lpDefaultChar, LPBOOL lpUsedDefaultChar)
 {
+    if (cchWideChar > INT_MAX) {
+        assert("WideCharToMultiByteEx: input longer than INT_MAX" && false);
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return 0;
+    }
     return static_cast<ptrdiff_t>(WideCharToMultiByte(CodePage, dwFlags, lpWideCharStr, static_cast<int>(cchWideChar),
-                                          lpMultiByteStr, static_cast<int>(cbMultiByte), lpDefaultChar, lpUsedDefaultChar));
+                                          lpMultiByteStr, static_cast<int>(std::min<ptrdiff_t>(cbMultiByte, INT_MAX)), lpDefaultChar, lpUsedDefaultChar));
 }
-
-#endif
-
-
-#ifdef MB2WC_EX
-ptrdiff_t MultiByteToWideCharEx(
-    UINT CodePage, DWORD dwFlags, LPCCH lpMultiByteStr, ptrdiff_t cbMultiByte,
-    LPWSTR lpWideCharStr, ptrdiff_t cchWideChar);
-#else
 
 inline ptrdiff_t MultiByteToWideCharEx(
     UINT CodePage, DWORD dwFlags, LPCCH lpMultiByteStr, ptrdiff_t cbMultiByte,
     LPWSTR lpWideCharStr, ptrdiff_t cchWideChar)
 {
+    if (cbMultiByte > INT_MAX) {
+        assert("MultiByteToWideCharEx: input longer than INT_MAX" && false);
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return 0;
+    }
     return static_cast<ptrdiff_t>(MultiByteToWideChar(CodePage, dwFlags, lpMultiByteStr, static_cast<int>(cbMultiByte),
-                                          lpWideCharStr, static_cast<int>(cchWideChar)));
+                                          lpWideCharStr, static_cast<int>(std::min<ptrdiff_t>(cchWideChar, INT_MAX))));
 }
-
-#endif
 
 // ============================================================================
 

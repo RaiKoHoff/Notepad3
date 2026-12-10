@@ -31,13 +31,11 @@ Top rule: vendored third-party code is outside the migration; the [plan's scope]
 
 The continuation plan's [Order](cpp-migration-continuation.md#order) decides; its status table is current. Item 4 (byte-wise guard), item 12, item 16 (report) and item 18 (heap buffer ownership, `HeapMemPtr`, `ListIconTask::entries`) are done.
 
-1. **Step 1, safety nets (left):**
-   - **Item 10, conversion range check:** deferred by the user until they review its detailed plan in the continuation plan (five open decisions: oversized input, output clamp, callers on 0, the disabled chunking code, the `EditTabsToSpaces` counters). Do not implement before the user has answered them.
-   - The rest of step 1 is done: the clang-tidy follow-ups, and item 5, which was dropped.
-2. **Step 2, independent foundations:** done (items 17, 7, 3, 6 groups 1 and 2, and 1; `src\Win32Buffer.h`).
+1. **Step 1, safety nets:**
+   - Done: item 10 (conversion range check, its GUI checks open), the clang-tidy follow-ups, and item 5, which was dropped.2. **Step 2, independent foundations:** done (items 17, 7, 3, 6 groups 1 and 2, and 1; `src\Win32Buffer.h`).
 3. **Steps 3 to 5:** done (item 6 groups 3 and 4, items 9, 8 and 2).
 4. **Step 6:** item 15 (MiniPath). Its plan, [cpp-migration-minipath.md](cpp-migration-minipath.md), is approved with all six decisions; phases M1 to M4 and M6 are done and wait for the user's GUI checks. M5's characterization harness (`TestMiniPath`) and the long-path plan's phase 2 (globals and settings as `std::wstring`) are done; next is its phase 3 (`DLITEM` with caller-owned buffers, the `DirList_*` and `DriveBox_*` paths). Then the continuation plan's final review.
-5. **Migration-plan open points** worth offering beside the items (each a behavior change that needs approval): unchecked `AllocMem` results in the UTF-16 branch of `EditLoadFile`, `EditSwapClipboard` and `_SaveSelectionToBuffer` (`src\Notepad3.cpp`); the INI and MRU serialization points; find/replace reentry; multi-file relaunch failures.
+5. **Migration-plan open points** worth offering beside the items (each a behavior change that needs approval): unchecked `AllocMem` results in `EditSwapClipboard` and `_SaveSelectionToBuffer` (`src\Notepad3.cpp`); the INI and MRU serialization points; find/replace reentry; multi-file relaunch failures.
 
 The remaining Visual Assist findings in `workspace\_inbox` are accepted nits: `modernize-use-auto` on short type names and `ListView_*` macros below clang-tidy's `MinTypeNameLength`, `readability-redundant-string-cstr` where `.c_str()` cuts at the first NUL on purpose, and `misc-include-cleaner` on headers that later headers or SDK umbrella headers need.
 

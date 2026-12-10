@@ -126,6 +126,15 @@ Manual checks for C++ migration batches that the test runners do not cover. Tick
 - [ ] Find target window dialog and the target dialog's Browse: the picked program appears quoted and application-relative where possible.
 - [ ] Open With: "Browse" for the directory updates the list; the language DLL still loads (MiniPath in another language).
 
+## Conversion range check and UTF-16 load buffer (continuation item 10)
+
+- [ ] Linked build of Notepad3, Win32 and x64.
+- [ ] Tabs to Spaces, Spaces to Tabs (with and without "indenting whitespace only") and Wrap to Column on a selection and, for Wrap, without one: results and selection as before; Undo restores the text.
+- [ ] Align (left, right, center, justify) on a few lines: results as before.
+- [ ] Change Encoding (for example UTF-8 to ANSI and to a code page such as 1251) with non-ASCII text: converts as before.
+- [ ] Load a UTF-16 LE and BE file (with and without BOM, and a BOM-only file), an invalid-UTF-8 file (ANSI fallback), a binary file and a file in an 8-bit code page: each loads as before.
+- [ ] Optional, needs about 1 GB of free memory: an ANSI (code page, not UTF-8) or UTF-16 file of about 750 MB loads instead of failing with an error.
+
 ## Manual remainders of the automated GUI tests (`test\test_gui`)
 
 The parts the fixtures report as `MANUAL`; their automated checks pass or are listed under "Known failures" in `test\test_gui\README.md`. Start Notepad3 from a fixture's run folder (`test\test_tmp\gui\<timestamp>\<fixture>\`, it holds the exe and the fixture's files) with `Notepad3.exe /f settings.ini <file>`, or without `/f` where the fixture ships `Notepad3.ini`. Remove an item's line from the fixture's `Manual(...)` call when the check becomes automated.

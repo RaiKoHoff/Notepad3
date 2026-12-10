@@ -364,6 +364,32 @@ static void TestWin32Buffer(void)
     CHECK(ReadConvertedText(text, 0, convert(0, "")) == ERROR_SUCCESS && text.empty() && calls == 0);
 }
 
+static void TestConversionRange(void)
+{
+    char narrow[8] = "unused";
+    WCHAR wide[8] = L"unused";
+    CHECK(WideCharToMultiByteEx(CP_UTF8, 0, L"aä", -1, narrow, ARRAYSIZE(narrow), NULL, NULL) == 4 && strcmp(narrow, "a\xc3\xa4") == 0);
+    CHECK(MultiByteToWideCharEx(CP_UTF8, 0, "a\xc3\xa4", -1, wide, ARRAYSIZE(wide)) == 3 && wcscmp(wide, L"aä") == 0);
+#if defined(_WIN64)
+    ptrdiff_t const aboveInt = static_cast<ptrdiff_t>(INT_MAX) + 1;
+    // 2^32 + 1 would truncate to a 1-unit prefix that converts successfully
+    ptrdiff_t const wrapsToOne = (static_cast<ptrdiff_t>(1) << 32) + 1;
+    strcpy_s(narrow, "unused");
+    wcscpy_s(wide, L"unused");
+    for (ptrdiff_t const length : { aboveInt, wrapsToOne }) {
+        SetLastError(ERROR_SUCCESS);
+        CHECK(WideCharToMultiByteEx(CP_UTF8, 0, L"a", length, narrow, ARRAYSIZE(narrow), NULL, NULL) == 0
+            && GetLastError() == ERROR_INVALID_PARAMETER && strcmp(narrow, "unused") == 0);
+        SetLastError(ERROR_SUCCESS);
+        CHECK(MultiByteToWideCharEx(CP_UTF8, 0, "a", length, wide, ARRAYSIZE(wide)) == 0
+            && GetLastError() == ERROR_INVALID_PARAMETER && wcscmp(wide, L"unused") == 0);
+    }
+    // a capacity above INT_MAX is clamped; the call writes only its result
+    CHECK(WideCharToMultiByteEx(CP_UTF8, 0, L"aä", -1, narrow, aboveInt, NULL, NULL) == 4 && strcmp(narrow, "a\xc3\xa4") == 0);
+    CHECK(MultiByteToWideCharEx(CP_UTF8, 0, "a\xc3\xa4", -1, wide, aboveInt) == 3 && wcscmp(wide, L"aä") == 0);
+#endif
+}
+
 int main(void)
 {
     int argc = 0;
@@ -375,6 +401,7 @@ int main(void)
     Globals.hndlProcessHeap = GetProcessHeap();
     TestHeapMemPtr();
     TestWin32Buffer();
+    TestConversionRange();
     CheckExtraction("  '<some path.txt>'  \nignored", 29, 0, 29, 0, L"some path.txt");
     CheckExtraction("abc\tdef", 7, 0, 7, 0, L"abc");
     CheckExtraction("a\0b", 3, 0, 3, 0, L"a");
