@@ -808,13 +808,17 @@ bool EditSwapClipboard(HWND hwnd, bool bSkipUnicodeCheck)
     DocPos const iCurPos = SciCall_GetCurrentPos();
     DocPos const iAnchorPos = SciCall_GetAnchor();
 
+    size_t const len = SciCall_GetSelText(nullptr);
+    char* const pszText = (len > 0) ? static_cast<char*>(AllocMem((len + 1), HEAP_ZERO_MEMORY)) : nullptr;
+    if ((len > 0) && !pszText) {
+        FreeMem(pClip);
+        return false;
+    }
+
     LimitNotifyEvents();
     UndoTransActionBegin();
 
-    char* pszText = nullptr;
-    size_t const len = SciCall_GetSelText(nullptr);
     if (len > 0) {
-        pszText = static_cast<char*>(AllocMem((len + 1), HEAP_ZERO_MEMORY));
         SciCall_GetSelText(pszText);
         SciCall_Paste();  //~SciCall_ReplaceSel(pClip);
         EditSetClipboardText(hwnd, pszText, len);
@@ -823,7 +827,6 @@ bool EditSwapClipboard(HWND hwnd, bool bSkipUnicodeCheck)
         SciCall_Clear();
     }
     FreeMem(pszText);
-    pszText = nullptr;
 
     EndUndoTransAction();
     RestoreNotifyEvents();

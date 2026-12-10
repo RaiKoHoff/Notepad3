@@ -424,6 +424,20 @@ try {
     & (Join-Path $temp 'TestDeleteCheck.exe')
     if ($LASTEXITCODE -ne 0) { throw "Delete-pair tests failed: $LASTEXITCODE" }
 
+    $selectionFunctions = foreach ($signature in @('static inline void _SaveSelectionToBuffer(', 'static inline DocPos _EncloseSelectionBuffer(')) {
+        $start = $source.IndexOf($signature, [StringComparison]::Ordinal)
+        if ($start -lt 0) { throw "Missing $signature" }
+        $body = $source.IndexOf('{', $start)
+        $end = [regex]::Match($source.Substring($body), '(?m)^}')
+        if (!$end.Success) { throw "Missing end of $signature" }
+        $source.Substring($start, $body + $end.Index + 1 - $start)
+    }
+    Set-Content -LiteralPath (Join-Path $temp 'SelectionBuffer.inc') -Encoding utf8 -Value ($selectionFunctions -join "`n")
+    & $env:ComSpec /d /c "call `"$vcvars`" >nul && cd /d `"$temp`" && cl /nologo /utf-8 /O2 /MT /W4 /WX /std:c++20 /EHsc /DUNICODE /D_UNICODE /I`"$temp`" `"$PSScriptRoot\TestSelectionBuffer.cpp`" /Fe:TestSelectionBuffer.exe"
+    if ($LASTEXITCODE -ne 0) { throw 'Selection buffer test build failed' }
+    & (Join-Path $temp 'TestSelectionBuffer.exe')
+    if ($LASTEXITCODE -ne 0) { throw "Selection buffer tests failed: $LASTEXITCODE" }
+
     $start = $source.IndexOf('static DWORD _WriteRecoveryCopy(', [StringComparison]::Ordinal)
     if ($start -lt 0) { throw 'Missing _WriteRecoveryCopy' }
     $body = $source.IndexOf('{', $start)

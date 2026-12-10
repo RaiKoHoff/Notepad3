@@ -660,6 +660,11 @@ Stage 6 batches in recorded order. Limitations still open are tracked in the [pl
   - `EditLoadFile`: a failed ANSI-fallback conversion (invalid UTF-8, undetected encoding) and a failed UTF-16 conversion fail the load with the conversion error instead of loading an empty document; the UTF-16 output buffer and both buffers of `ConvertToSciCPAndSetText` are checked (a NULL buffer had turned the conversion into a size query and passed NULL to `EditSetNewText`).
   - `TestHelpers` checks the wrappers: oversized inputs (`INT_MAX + 1` and `2^32 + 1`, which truncated to a converted 1-unit prefix) and an oversized capacity, x64 only. The callers have no harness; their checks are GUI tests.
   - `TestHelpers`, `TestEdit`, `TestNotepad3`, `TestDialogs`, `TestFindReplace` and `TestTinyExpr` x86/x64, Release Win32/x64 `ClCompile`, the Debug symbol check and `Test-CppIdioms.ps1` (166 runs) passed; `test\RunTests.ps1 -Suite all -Architecture x86,x64` passed all 46 runs plain and with `-Sanitize`.
+- **The last unchecked `AllocMem` results (migration-plan open point, user-approved).**
+  - `_SaveSelectionToBuffer` (`src\Notepad3.cpp`) keeps its buffer when `ReAllocMem` fails and sets the multi-selection marker, so a typed quote or bracket replaces the selection without enclosing it (the failed reallocation had leaked the block and written through NULL).
+  - `EditSwapClipboard` allocates the selection copy before it starts the undo transaction and returns `false` on failure, with document and clipboard unchanged.
+  - `TestNotepad3` extracts `_SaveSelectionToBuffer` and `_EncloseSelectionBuffer` into `TestSelectionBuffer.cpp`: enclosing, an empty selection, a multi-selection and a failed and a successful reallocation. `EditSwapClipboard` has no harness.
+  - `TestNotepad3`, `TestEdit` and `TestHelpers` x86/x64, Release Win32/x64 `ClCompile`, the Debug symbol check and `Test-CppIdioms.ps1` (166 runs) passed; `test\RunTests.ps1 -Suite all -Architecture x86,x64` passed all 46 runs plain and with `-Sanitize`.
 ## Completed conversion and integration stages
 
 These are the original stage instructions retained for context; inventory, characterization, and final validation still continue for remaining work in the active plan.

@@ -135,6 +135,12 @@ Manual checks for C++ migration batches that the test runners do not cover. Tick
 - [ ] Load a UTF-16 LE and BE file (with and without BOM, and a BOM-only file), an invalid-UTF-8 file (ANSI fallback), a binary file and a file in an 8-bit code page: each loads as before.
 - [ ] Optional, needs about 1 GB of free memory: an ANSI (code page, not UTF-8) or UTF-16 file of about 750 MB loads instead of failing with an error.
 
+## Last unchecked `AllocMem` results (migration-plan open point)
+
+- [ ] Linked build of Notepad3, Win32 and x64.
+- [ ] Edit > Swap (Ctrl+K) with a selection and with an empty selection: text and clipboard swap as before; Undo restores the text.
+- [ ] With auto-close quotes and brackets on, select a word (and a selection longer than 200 characters) and type `"`, `(`, `[`, `{`: the selection is enclosed as before.
+
 ## Manual remainders of the automated GUI tests (`test\test_gui`)
 
 The parts the fixtures report as `MANUAL`; their automated checks pass or are listed under "Known failures" in `test\test_gui\README.md`. Start Notepad3 from a fixture's run folder (`test\test_tmp\gui\<timestamp>\<fixture>\`, it holds the exe and the fixture's files) with `Notepad3.exe /f settings.ini <file>`, or without `/f` where the fixture ships `Notepad3.ini`. Remove an item's line from the fixture's `Manual(...)` call when the check becomes automated.

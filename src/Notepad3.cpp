@@ -10202,7 +10202,14 @@ static inline void _SaveSelectionToBuffer()
     }
     size_t const len = SciCall_GetSelText(nullptr);
     if ((len + 3) > SizeOfMem(s_SelectionBuffer)) {
-        s_SelectionBuffer = static_cast<char*>(ReAllocMem(s_SelectionBuffer, len + 3, HEAP_ZERO_MEMORY));
+        auto* const grown = static_cast<char*>(ReAllocMem(s_SelectionBuffer, len + 3, HEAP_ZERO_MEMORY));
+        if (!grown) {
+            // keeps the old block; as for a multi-selection, a typed quote or bracket replaces the selection without enclosing it
+            s_SelectionBuffer[0] = '\0';
+            s_SelectionBuffer[1] = 'X';
+            return;
+        }
+        s_SelectionBuffer = grown;
     }
     Sci_GetSelectionTextN(&s_SelectionBuffer[1], SizeOfMem(s_SelectionBuffer) - 2);
     s_SelectionBuffer[0] = s_SelectionBuffer[1];
