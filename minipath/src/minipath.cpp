@@ -944,7 +944,7 @@ CASE_WM_CTLCOLOR_SET:
 
             // must use SendMessage() !!
             if (dli.ntype != DLE_NONE) {
-                DirList_SelectItem(hwndDirList,dli.szDisplayName,dli.szFileName);
+                DirList_SelectItem(hwndDirList,dli.szDisplayName.c_str(),dli.szFileName.c_str());
             }
         }
         break;
@@ -1909,11 +1909,11 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
             break;
 
         case CBN_CLOSEUP: {
-            WCHAR tch[64];
+            std::wstring drive;
 
-            if (DriveBox_GetSelDrive(hwndDriveBox,tch,COUNTOF(tch),true)
-                    && !PathIsSameRoot(Settings.szCurDir.c_str(),tch)) {
-                if (!ChangeDirectory(hwnd,tch,true)) {
+            if (DriveBox_GetSelDrive(hwndDriveBox,drive,true)
+                    && !PathIsSameRoot(Settings.szCurDir.c_str(),drive.c_str())) {
+                if (!ChangeDirectory(hwnd,drive.c_str(),true)) {
                     ErrorMessage(2,IDS_ERR_CD);
                     DriveBox_SelectDrive(hwndDriveBox, Settings.szCurDir.c_str());
                 }
@@ -1933,7 +1933,7 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
         switch(dli.ntype) {
 
         case DLE_DIR:
-            if (!ChangeDirectory(hwnd,dli.szFileName,true)) {
+            if (!ChangeDirectory(hwnd,dli.szFileName.c_str(),true)) {
                 ErrorMessage(2,IDS_ERR_CD);
             }
             break;
@@ -1941,26 +1941,26 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
         case DLE_FILE:
             BeginWaitCursor();
 
-            if (!PathIsLnkFile(dli.szFileName)) {
-                LaunchTarget(dli.szFileName,false);
+            if (!PathIsLnkFile(dli.szFileName.c_str())) {
+                LaunchTarget(dli.szFileName.c_str(),false);
             }
 
             else { // PathIsLinkFile()
                 DWORD dwAttr;
                 WCHAR  tch[MAX_PATH];
 
-                if (PathGetLnkPath(dli.szFileName,tch,COUNTOF(tch))) {
+                if (PathGetLnkPath(dli.szFileName.c_str(),tch,COUNTOF(tch))) {
                     ExpandEnvironmentStringsEx(tch,COUNTOF(tch));
                     dwAttr = GetFileAttributes(tch);
                     if ((dwAttr == static_cast<DWORD>(-1)) || (dwAttr & FILE_ATTRIBUTE_DIRECTORY)) {
-                        DisplayLnkFile(dli.szFileName);
+                        DisplayLnkFile(dli.szFileName.c_str());
                     } else
                         // Made sure link points to a file
                     {
                         LaunchTarget(tch,false);
                     }
                 } else {
-                    DisplayLnkFile(dli.szFileName);
+                    DisplayLnkFile(dli.szFileName.c_str());
                 }
             }
 
@@ -1981,26 +1981,26 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
         if (dli.ntype == DLE_FILE) {
             BeginWaitCursor();
 
-            if (!PathIsLnkFile(dli.szFileName)) {
-                LaunchTarget(dli.szFileName,true);
+            if (!PathIsLnkFile(dli.szFileName.c_str())) {
+                LaunchTarget(dli.szFileName.c_str(),true);
             }
 
             else { // PathIsLinkFile()
                 DWORD dwAttr;
                 WCHAR  tch[MAX_PATH];
 
-                if (PathGetLnkPath(dli.szFileName,tch,COUNTOF(tch))) {
+                if (PathGetLnkPath(dli.szFileName.c_str(),tch,COUNTOF(tch))) {
                     ExpandEnvironmentStringsEx(tch,COUNTOF(tch));
                     dwAttr = GetFileAttributes(tch);
                     if ((dwAttr == static_cast<DWORD>(-1)) || (dwAttr & FILE_ATTRIBUTE_DIRECTORY)) {
-                        DisplayLnkFile(dli.szFileName);
+                        DisplayLnkFile(dli.szFileName.c_str());
                     } else
                         // Made sure link points to a file
                     {
                         LaunchTarget(tch,true);
                     }
                 } else {
-                    DisplayLnkFile(dli.szFileName);
+                    DisplayLnkFile(dli.szFileName.c_str());
                 }
             }
 
@@ -2037,7 +2037,7 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
         sei.fMask = 0;
         sei.hwnd = hwnd;
         sei.lpVerb = nullptr;
-        sei.lpFile = dli.szFileName;
+        sei.lpFile = dli.szFileName.c_str();
         sei.lpParameters = nullptr;
         sei.lpDirectory = Settings.szCurDir.c_str();
         sei.nShow = SW_SHOWNORMAL;
@@ -2063,9 +2063,9 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
         }
 
         // a volume without 8.3 names keeps the blanks, so quote instead of shortening
-        if (!(PathIsLnkFile(dli.szFileName) &&
-                PathGetLnkPath(dli.szFileName,szTmp,COUNTOF(szTmp)))) {
-            StringCchCopy(szTmp, COUNTOF(szTmp), dli.szFileName);
+        if (!(PathIsLnkFile(dli.szFileName.c_str()) &&
+                PathGetLnkPath(dli.szFileName.c_str(),szTmp,COUNTOF(szTmp)))) {
+            StringCchCopy(szTmp, COUNTOF(szTmp), dli.szFileName.c_str());
         }
         PathQuoteSpaces(szTmp);
 
@@ -2187,7 +2187,7 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
         }
 
         if (GetDirectory(hwnd,IDS_CREATELINK,tchLinkDestination,nullptr,false)) {
-            if (!PathCreateLnk(tchLinkDestination,dli.szFileName)) {
+            if (!PathCreateLnk(tchLinkDestination,dli.szFileName.c_str())) {
                 ErrorMessage(2,IDS_ERR_CREATELINK);
             }
         }
@@ -2212,7 +2212,7 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
             break;
         }
 
-        StringCchCopy(szNewFile, COUNTOF(szNewFile), dli.szFileName);
+        StringCchCopy(szNewFile, COUNTOF(szNewFile), dli.szFileName.c_str());
         GetLngString(IDS_FILTER_ALL,szFilter,COUNTOF(szFilter));
         PrepareFilterStr(szFilter);
 
@@ -2223,16 +2223,16 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
 
         BeginWaitCursor();
 
-        FormatLngStringW(tch,COUNTOF(tch),IDS_SAVEFILE,dli.szDisplayName);
+        FormatLngStringW(tch,COUNTOF(tch),IDS_SAVEFILE,dli.szDisplayName.c_str());
         StatusSetText(hwndStatus,ID_MENUHELP,tch);
         StatusSetSimple(hwndStatus,true);
         InvalidateRect(hwndStatus,nullptr,TRUE);
         UpdateWindow(hwndStatus);
 
-        bSuccess = CopyFile(dli.szFileName,szNewFile,FALSE);
+        bSuccess = CopyFile(dli.szFileName.c_str(),szNewFile,FALSE);
 
         if (!bSuccess) {
-            ErrorMessage(2,IDS_ERR_SAVEAS1,dli.szDisplayName);
+            ErrorMessage(2,IDS_ERR_SAVEAS1,dli.szDisplayName.c_str());
         }
 
         if (bSuccess && Settings.bClearReadOnly) {
@@ -2275,7 +2275,7 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
 
         ZeroMemory(&shfos,sizeof(SHFILEOPSTRUCT));
         ZeroMemory(tch,sizeof(WCHAR)*512);
-        StringCchCopy(tch, COUNTOF(tch), dli.szFileName);
+        StringCchCopy(tch, COUNTOF(tch), dli.szFileName.c_str());
 
         shfos.hwnd = hwnd;
         shfos.wFunc = FO_DELETE;
@@ -2439,7 +2439,7 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
             SendWMCommand(hwnd, IDM_VIEW_UPDATE);
 
             if (dli.ntype != DLE_NONE) {
-                if (!DirList_SelectItem(hwndDirList,dli.szDisplayName,dli.szFileName)) {
+                if (!DirList_SelectItem(hwndDirList,dli.szDisplayName.c_str(),dli.szFileName.c_str())) {
                     ListView_EnsureVisible(hwndDirList,0,FALSE);
                 }
             }
@@ -2464,7 +2464,7 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
             SendWMCommand(hwnd, IDM_VIEW_UPDATE);
 
             if (dli.ntype != DLE_NONE) {
-                if (!DirList_SelectItem(hwndDirList,dli.szDisplayName,dli.szFileName)) {
+                if (!DirList_SelectItem(hwndDirList,dli.szDisplayName.c_str(),dli.szFileName.c_str())) {
                     ListView_EnsureVisible(hwndDirList,0,FALSE);
                 }
             }
@@ -2625,7 +2625,7 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
         dli.mask = DLI_FILENAME;
         DirList_GetItem(hwndDirList,-1,&dli);
 
-        size_t const cchData = lstrlen(dli.szFileName) + 1;
+        size_t const cchData = lstrlen(dli.szFileName.c_str()) + 1;
         hData = GlobalAlloc(GMEM_MOVEABLE|GMEM_DDESHARE, sizeof(WCHAR) * cchData);
         if (!hData) {
             break;
@@ -2635,7 +2635,7 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
             GlobalFree(hData);
             break;
         }
-        StringCchCopy(pData, cchData, dli.szFileName);
+        StringCchCopy(pData, cchData, dli.szFileName.c_str());
         GlobalUnlock(hData);
 
         // The clipboard owns the data only after SetClipboardData succeeds.
@@ -2707,14 +2707,14 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
 
         if (dli.ntype == DLE_FILE) {
 
-            if (PathIsLnkFile(dli.szFileName)) {
+            if (PathIsLnkFile(dli.szFileName.c_str())) {
 
                 WCHAR szFullPath[MAX_PATH];
                 WCHAR szDir[MAX_PATH];
                 WCHAR *p;
 
                 //SetFocus(hwndDirList);
-                if (PathGetLnkPath(dli.szFileName,szFullPath,COUNTOF(szFullPath))) {
+                if (PathGetLnkPath(dli.szFileName.c_str(),szFullPath,COUNTOF(szFullPath))) {
                     if (PathFileExists(szFullPath)) {
                         StringCchCopy(szDir, COUNTOF(szDir), szFullPath);
                         p = StrRChr(szDir, nullptr, L'\\');
@@ -2837,7 +2837,7 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
         d = (ListView_GetSelectedCount(hwndDirList)) ? 1 : 0;
 
         for (i = iItem + d; DirList_GetItem(hwndDirList,i,&dli) != (-1); i++) {
-            if (dli.ntype == DLE_FILE && !PathIsLnkToDirectory(dli.szFileName,tch,COUNTOF(tch))) {
+            if (dli.ntype == DLE_FILE && !PathIsLnkToDirectory(dli.szFileName.c_str(),tch,COUNTOF(tch))) {
                 break;
             }
         }
@@ -2845,7 +2845,7 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
         if (dli.ntype != DLE_FILE) {
             for (i = 0; i <= iItem; i++) {
                 DirList_GetItem(hwndDirList,i,&dli);
-                if (dli.ntype == DLE_FILE && !PathIsLnkToDirectory(dli.szFileName,tch,COUNTOF(tch))) {
+                if (dli.ntype == DLE_FILE && !PathIsLnkToDirectory(dli.szFileName.c_str(),tch,COUNTOF(tch))) {
                     break;
                 }
             }
@@ -2879,7 +2879,7 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
 
         for (i = iItem - d; i > (-1); i--) {
             DirList_GetItem(hwndDirList,i,&dli);
-            if (dli.ntype == DLE_FILE && !PathIsLnkToDirectory(dli.szFileName,tch,COUNTOF(tch))) {
+            if (dli.ntype == DLE_FILE && !PathIsLnkToDirectory(dli.szFileName.c_str(),tch,COUNTOF(tch))) {
                 break;
             }
         }
@@ -2887,7 +2887,7 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
         if (dli.ntype != DLE_FILE) {
             for (i = ListView_GetItemCount(hwndDirList) - 1; i >= iItem; i--) {
                 DirList_GetItem(hwndDirList,i,&dli);
-                if (dli.ntype == DLE_FILE && !PathIsLnkToDirectory(dli.szFileName,tch,COUNTOF(tch))) {
+                if (dli.ntype == DLE_FILE && !PathIsLnkToDirectory(dli.szFileName.c_str(),tch,COUNTOF(tch))) {
                     break;
                 }
             }
@@ -3026,7 +3026,7 @@ LRESULT MsgNotify(HWND hwnd,WPARAM wParam,LPARAM lParam)
                     DirList_GetItemEx(hwndDirList,-1,&fd);
 
                     if (fd.nFileSizeLow >= MAXDWORD) {
-                        if ((hFile = FindFirstFile(dli.szFileName,&fd)) != INVALID_HANDLE_VALUE) {
+                        if ((hFile = FindFirstFile(dli.szFileName.c_str(),&fd)) != INVALID_HANDLE_VALUE) {
                             FindClose(hFile);
                         }
                     }
@@ -3246,10 +3246,7 @@ bool ChangeDirectory(HWND hwnd,LPCWSTR lpszNewDir,bool bUpdateHistory)
         DirList_StartIconThread(hwndDirList);
 
         // Get long pathname
-        WCHAR longPath[MAX_PATH];
-        if (DirList_GetLongPathName(hwndDirList, longPath, COUNTOF(longPath))) {
-            Settings.szCurDir = longPath;
-        }
+        DirList_GetLongPathName(hwndDirList, Settings.szCurDir); // unchanged on failure
         SetCurrentDirectory(Settings.szCurDir.c_str());
 
         if (cItems > 0) {

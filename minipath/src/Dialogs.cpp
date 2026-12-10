@@ -183,11 +183,12 @@ INT_PTR CALLBACK RunDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) noe
 
         MakeBitmapButton(hwnd,IDC_SEARCHEXE,g_hInstance,IDB_OPEN);
 
-        DLITEM dli;
-        ZeroMemory(&dli, sizeof(DLITEM));
+        DLITEM dli = {};
         dli.mask = DLI_FILENAME;
         if (DirList_GetItem(hwndDirList,-1,&dli) != -1) {
-            LPWSTR psz = GetFilenameStr(dli.szFileName);
+            WCHAR tchFile[MAX_PATH];
+            StringCchCopy(tchFile, COUNTOF(tchFile), dli.szFileName.c_str());
+            LPWSTR psz = GetFilenameStr(tchFile);
             QuotateFilenameStr(psz);
             SetDlgItemText(hwnd,IDC_COMMANDLINE,psz);
         }
@@ -1642,7 +1643,7 @@ bool RenameFileDlg(HWND hwnd)
 
     dli.mask = DLI_FILENAME;
     if (DirList_GetItem(hwndDirList,-1,&dli) != -1) {
-        StringCchCopy(fod.szSource, COUNTOF(fod.szSource), GetFilenameStr(dli.szFileName));
+        StringCchCopy(fod.szSource, COUNTOF(fod.szSource), GetFilenameStr(dli.szFileName.data()));
     }
 
     else {
@@ -1658,14 +1659,14 @@ bool RenameFileDlg(HWND hwnd)
         shfos.fFlags = FOF_ALLOWUNDO;
 
         // Generate fully qualified destination
-        StringCchCopy(szFullDestination, COUNTOF(szFullDestination), dli.szFileName);
+        StringCchCopy(szFullDestination, COUNTOF(szFullDestination), dli.szFileName.c_str());
         *GetFilenameStr(szFullDestination) = 0;
         StringCchCat(szFullDestination, COUNTOF(szFullDestination), fod.szDestination);
 
         // Double null terminated strings are essential!!!
         ZeroMemory(tchSource,sizeof(WCHAR)*COUNTOF(tchSource));
         ZeroMemory(tchDestination,sizeof(WCHAR)*COUNTOF(tchDestination));
-        StringCchCopy(tchSource, COUNTOF(tchSource), dli.szFileName);
+        StringCchCopy(tchSource, COUNTOF(tchSource), dli.szFileName.c_str());
         StringCchCopy(tchDestination, COUNTOF(tchDestination), szFullDestination);
 
         if (SHFileOperation(&shfos) == 0) { // success, select renamed item
@@ -1921,7 +1922,7 @@ bool CopyMoveDlg(HWND hwnd,UINT *wFunc)
 
     dli.mask = DLI_FILENAME;
     if (DirList_GetItem(hwndDirList, -1, &dli) != -1) {
-        StringCchCopy(fod.szSource, COUNTOF(fod.szSource), GetFilenameStr(dli.szFileName));
+        StringCchCopy(fod.szSource, COUNTOF(fod.szSource), GetFilenameStr(dli.szFileName.data()));
     } else {
         return false;
     }
@@ -1944,7 +1945,7 @@ bool CopyMoveDlg(HWND hwnd,UINT *wFunc)
         // Double null terminated strings are essential!!!
         ZeroMemory(tchSource,sizeof(WCHAR)*COUNTOF(tchSource));
         ZeroMemory(tchDestination,sizeof(WCHAR)*COUNTOF(tchDestination));
-        StringCchCopy(tchSource, COUNTOF(tchSource), dli.szFileName);
+        StringCchCopy(tchSource, COUNTOF(tchSource), dli.szFileName.c_str());
         StringCchCopy(tchDestination, COUNTOF(tchDestination), fod.szDestination);
 
         // tchDestination is always assumed to be a directory
@@ -1957,7 +1958,7 @@ bool CopyMoveDlg(HWND hwnd,UINT *wFunc)
         }
 
         if (!PathIsDirectory(tchDestination)) {
-            PathCchAppend(tchDestination,COUNTOF(tchDestination),PathFindFileName(dli.szFileName));
+            PathCchAppend(tchDestination,COUNTOF(tchDestination),PathFindFileName(dli.szFileName.c_str()));
         }
 
         if (SHFileOperation(&shfos) == 0) { // success
@@ -2215,13 +2216,13 @@ bool OpenWithDlg(HWND hwnd,LPDLITEM lpdliParam)
         WCHAR szDestination[MAX_PATH+4];
         ZeroMemory(szDestination,sizeof(WCHAR)*COUNTOF(szDestination));
 
-        if (PathIsLnkToDirectory(dliOpenWith.szFileName,szDestination,
+        if (PathIsLnkToDirectory(dliOpenWith.szFileName.c_str(),szDestination,
                                  sizeof(WCHAR)*COUNTOF(szDestination))) {
             SHFILEOPSTRUCT shfos;
 
             WCHAR szSource[MAX_PATH+4];
             ZeroMemory(szSource,sizeof(WCHAR)*COUNTOF(szSource));
-            StringCchCopy(szSource, COUNTOF(szSource), lpdliParam->szFileName);
+            StringCchCopy(szSource, COUNTOF(szSource), lpdliParam->szFileName.c_str());
 
             PathCchAppend(szDestination,COUNTOF(szDestination),PathFindFileName(szSource));
 
@@ -2254,15 +2255,15 @@ bool OpenWithDlg(HWND hwnd,LPDLITEM lpdliParam)
             sei.fMask = 0;
             sei.hwnd = hwnd;
             sei.lpVerb = nullptr;
-            sei.lpFile = dliOpenWith.szFileName;
+            sei.lpFile = dliOpenWith.szFileName.c_str();
             sei.lpParameters = szParam;
             sei.lpDirectory = Settings.szCurDir.c_str();
             sei.nShow = SW_SHOWNORMAL;
 
             // resolve links; a volume without 8.3 names keeps the blanks, so quote instead of shortening
-            if (!(PathIsLnkFile(lpdliParam->szFileName) &&
-                    PathGetLnkPath(lpdliParam->szFileName, szParam, COUNTOF(szParam)))) {
-                StringCchCopy(szParam, COUNTOF(szParam), lpdliParam->szFileName);
+            if (!(PathIsLnkFile(lpdliParam->szFileName.c_str()) &&
+                    PathGetLnkPath(lpdliParam->szFileName.c_str(), szParam, COUNTOF(szParam)))) {
+                StringCchCopy(szParam, COUNTOF(szParam), lpdliParam->szFileName.c_str());
             }
             PathQuoteSpaces(szParam);
 

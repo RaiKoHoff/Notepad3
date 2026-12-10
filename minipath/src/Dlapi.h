@@ -17,6 +17,8 @@
 #ifndef _DLAPI_H_
 #define _DLAPI_H_
 
+#include <string>
+
 
 
 
@@ -100,8 +102,8 @@ inline constexpr UINT DLI_ALL      = DLI_FILENAME | DLI_DISPNAME | DLI_TYPE;
 struct DLITEM { // dli
 
     UINT mask;
-    WCHAR szFileName[MAX_PATH];
-    WCHAR szDisplayName[MAX_PATH];
+    std::wstring szFileName;
+    std::wstring szDisplayName;
     int  ntype;
 
 };
@@ -126,7 +128,7 @@ void DirList_DoDragDrop(HWND,LPARAM);
 
 //==== DlGetLongPathName() ====================================================
 
-bool DirList_GetLongPathName(HWND,LPWSTR,size_t);
+bool DirList_GetLongPathName(HWND,std::wstring&);
 
 //==== DlSelectItem() =========================================================
 
@@ -155,7 +157,7 @@ bool DirList_MatchFilter(LPSHELLFOLDER,PCUITEMID_CHILD,PDL_FILTER);
 
 bool DriveBox_Init(HWND);
 int  DriveBox_Fill(HWND);
-bool DriveBox_GetSelDrive(HWND,LPWSTR,int,bool);
+bool DriveBox_GetSelDrive(HWND,std::wstring&,bool);
 bool DriveBox_SelectDrive(HWND,LPCWSTR);
 bool DriveBox_PropertyDlg(HWND);
 
@@ -180,6 +182,7 @@ UINT IL_GetSize(LPCITEMIDLIST);
 bool IL_GetDisplayName(LPSHELLFOLDER,
                        PCUITEMID_CHILD,
                        DWORD,LPWSTR,int);
+bool IL_GetDisplayName(LPSHELLFOLDER,PCUITEMID_CHILD,DWORD,std::wstring&);
 
 
 

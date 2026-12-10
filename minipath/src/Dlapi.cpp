@@ -694,6 +694,9 @@ int DirList_GetItem(HWND hwnd,int iItem,LPDLITEM lpdli)
     LV_ITEM lvi;
     LPLV_ITEMDATA lplvid;
 
+    if (lpdli->mask & DLI_TYPE) {
+        lpdli->ntype = DLE_NONE;
+    }
     if (iItem == -1) {
 
         if (ListView_GetSelectedCount(hwnd))
@@ -729,16 +732,16 @@ int DirList_GetItem(HWND hwnd,int iItem,LPDLITEM lpdli)
     lplvid = reinterpret_cast<LPLV_ITEMDATA>(lvi.lParam);
 
     // Filename
-    if (lpdli->mask & DLI_FILENAME)
-
-        IL_GetDisplayName(lplvid->lpsf,lplvid->pidl,SHGDN_FORPARSING,
-                          lpdli->szFileName,MAX_PATH);
+    if ((lpdli->mask & DLI_FILENAME) &&
+        !IL_GetDisplayName(lplvid->lpsf,lplvid->pidl,SHGDN_FORPARSING,lpdli->szFileName)) {
+        return(-1);
+    }
 
     // Displayname
-    if (lpdli->mask & DLI_DISPNAME)
-
-        IL_GetDisplayName(lplvid->lpsf,lplvid->pidl,SHGDN_INFOLDER,
-                          lpdli->szDisplayName,MAX_PATH);
+    if ((lpdli->mask & DLI_DISPNAME) &&
+        !IL_GetDisplayName(lplvid->lpsf,lplvid->pidl,SHGDN_INFOLDER,lpdli->szDisplayName)) {
+        lpdli->szDisplayName.clear();
+    }
 
     // Type (File / Directory)
     if (lpdli->mask & DLI_TYPE) {
@@ -949,12 +952,12 @@ void DirList_DoDragDrop(HWND hwnd,LPARAM lParam)
 //
 //  Get long pathname for currently displayed directory
 //
-bool DirList_GetLongPathName(HWND hwnd,LPWSTR lpszLongPath,size_t cchLongPath)
+bool DirList_GetLongPathName(HWND hwnd,std::wstring& longPath)
 {
     WCHAR tch[MAX_PATH];
     auto lpdl = static_cast<LPDLDATA>(GetProp(hwnd,pDirListProp));
     if (SHGetPathFromIDList(lpdl->pidl,tch)) {
-        StringCchCopy(lpszLongPath, cchLongPath, tch);
+        longPath = tch;
         return(true);
     } else {
         return(false);
@@ -969,12 +972,19 @@ bool DirList_GetLongPathName(HWND hwnd,LPWSTR lpszLongPath,size_t cchLongPath)
 //
 //  Select specified item in the list
 //
+// The 8.3 form of path, or path itself when it has none.
+static std::wstring _ShortPathOrSelf(LPCWSTR path)
+{
+    WCHAR shortPath[MAX_PATH];
+    DWORD const cch = GetShortPathName(path, shortPath, MAX_PATH);
+    return (cch == 0 || cch >= MAX_PATH) ? std::wstring(path) : std::wstring(shortPath, cch);
+}
+
 bool DirList_SelectItem(HWND hwnd,LPCWSTR lpszDisplayName,LPCWSTR lpszFullPath)
 {
 
 #define LVIS_FLAGS LVIS_SELECTED|LVIS_FOCUSED
 
-    WCHAR szShortPath[MAX_PATH];
     SHFILEINFO  shfi = {};
 
     LV_FINDINFO lvfi;
@@ -984,9 +994,8 @@ bool DirList_SelectItem(HWND hwnd,LPCWSTR lpszDisplayName,LPCWSTR lpszFullPath)
 
     if (StrIsEmpty(lpszFullPath)) {
         return(false);
-    } else {
-        GetShortPathName(lpszFullPath,szShortPath,MAX_PATH);
     }
+    std::wstring const shortPath = _ShortPathOrSelf(lpszFullPath);
 
     if (StrIsEmpty(lpszDisplayName)) {
         SHGetFileInfo(lpszFullPath,0,&shfi,sizeof(SHFILEINFO),SHGFI_DISPLAYNAME);
@@ -1001,10 +1010,11 @@ bool DirList_SelectItem(HWND hwnd,LPCWSTR lpszDisplayName,LPCWSTR lpszFullPath)
 
     while ((i = ListView_FindItem(hwnd,i,&lvfi)) != -1) {
 
-        DirList_GetItem(hwnd,i,&dli);
-        GetShortPathName(dli.szFileName,dli.szFileName,MAX_PATH);
+        if (DirList_GetItem(hwnd,i,&dli) == -1) {
+            continue;
+        }
 
-        if (Path_StrgComparePathText(dli.szFileName,szShortPath) == 0) {
+        if (Path_StrgComparePathText(_ShortPathOrSelf(dli.szFileName.c_str()).c_str(),shortPath.c_str()) == 0) {
             ListView_SetItemState(hwnd,i,LVIS_FLAGS,LVIS_FLAGS);
             ListView_EnsureVisible(hwnd,i,FALSE);
 
@@ -1307,7 +1317,7 @@ int DriveBox_Fill(HWND hwnd)
 //
 //  DriveBox_GetSelDrive
 //
-bool DriveBox_GetSelDrive(HWND hwnd,LPWSTR lpszDrive,int nDrive,bool fNoSlash)
+bool DriveBox_GetSelDrive(HWND hwnd,std::wstring& drive,bool fNoSlash)
 {
 
     COMBOBOXEXITEM cbei;
@@ -1326,11 +1336,13 @@ bool DriveBox_GetSelDrive(HWND hwnd,LPWSTR lpszDrive,int nDrive,bool fNoSlash)
     lpdcid = reinterpret_cast<LPDC_ITEMDATA>(cbei.lParam);
 
     // Get File System Path for Drive
-    IL_GetDisplayName(lpdcid->lpsf,lpdcid->pidl,SHGDN_FORPARSING,lpszDrive,nDrive);
+    if (!IL_GetDisplayName(lpdcid->lpsf,lpdcid->pidl,SHGDN_FORPARSING,drive)) {
+        return false;
+    }
 
     // Remove Backslash if required (makes Drive relative!!!)
-    if (fNoSlash) {
-        PathCchRemoveBackslash(lpszDrive, nDrive);
+    if (fNoSlash && drive.ends_with(L'\\')) {
+        drive.pop_back();
     }
 
     return true;
@@ -1612,7 +1624,7 @@ bool IL_GetDisplayName(LPSHELLFOLDER lpsf,
     STRRET str;
     if (NOERROR == lpsf->GetDisplayNameOf(pidl,dwFlags,&str)) {
         // Shlwapi.dll provides new function:
-        return StrRetToBuf(&str,pidl,lpszDisplayName,nDisplayName);
+        return SUCCEEDED(StrRetToBuf(&str,pidl,lpszDisplayName,nDisplayName));
 
         // ...but I suppose my version is faster ;-)
         /*switch (str.uType)
@@ -1644,6 +1656,19 @@ bool IL_GetDisplayName(LPSHELLFOLDER lpsf,
     }
 
     return false;
+}
+
+// The whole name, without the length limit of a caller buffer.
+bool IL_GetDisplayName(LPSHELLFOLDER lpsf, PCUITEMID_CHILD pidl, DWORD dwFlags, std::wstring& displayName)
+{
+    STRRET str;
+    LPWSTR name = nullptr;
+    if (FAILED(lpsf->GetDisplayNameOf(pidl, dwFlags, &str)) || FAILED(StrRetToStrW(&str, pidl, &name))) {
+        return false;
+    }
+    displayName.assign(name);
+    CoTaskMemFree(name);
+    return true;
 }
 
 
