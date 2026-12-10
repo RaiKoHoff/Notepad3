@@ -186,11 +186,9 @@ INT_PTR CALLBACK RunDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) noe
         DLITEM dli = {};
         dli.mask = DLI_FILENAME;
         if (DirList_GetItem(hwndDirList,-1,&dli) != -1) {
-            WCHAR tchFile[MAX_PATH];
-            StringCchCopy(tchFile, COUNTOF(tchFile), dli.szFileName.c_str());
-            LPWSTR psz = GetFilenameStr(tchFile);
-            QuotateFilenameStr(psz);
-            SetDlgItemText(hwnd,IDC_COMMANDLINE,psz);
+            std::wstring command;
+            Path_AppendQuotedSpaces(command, GetFilenameStr(dli.szFileName.data()), false);
+            SetDlgItemText(hwnd,IDC_COMMANDLINE,command.c_str());
         }
         SendDlgItemMessage(hwnd,IDC_COMMANDLINE,EM_LIMITTEXT,MAX_PATH - 1,0);
 
@@ -212,14 +210,14 @@ INT_PTR CALLBACK RunDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) noe
 
         case IDC_SEARCHEXE: {
             WCHAR szArgs[MAX_PATH];
-            WCHAR szArg2[MAX_PATH];
-            WCHAR szFile[MAX_PATH * 2];
+            std::wstring file;
+            std::wstring arg2;
             WCHAR szTitle[32];
             WCHAR szFilter[256];
 
             GetDlgItemText(hwnd,IDC_COMMANDLINE,szArgs,COUNTOF(szArgs));
             ExpandEnvironmentStringsEx(szArgs,COUNTOF(szArgs));
-            ExtractFirstArgument(szArgs,szFile,szArg2);
+            ExtractFirstArgument(szArgs,file,arg2);
 
             GetLngString(IDS_SEARCHEXE,szTitle,COUNTOF(szTitle));
             GetLngString(IDS_FILTER_EXE,szFilter,COUNTOF(szFilter));
@@ -255,8 +253,8 @@ INT_PTR CALLBACK RunDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) noe
                     pfd->SetFileTypes(static_cast<UINT>(filterCount), filterSpec);
                 }
 
-                if (szFile[0]) {
-                    pfd->SetFileName(szFile);
+                if (!file.empty()) {
+                    pfd->SetFileName(file.c_str());
                 }
 
                 hr = pfd->Show(hwnd);
@@ -267,14 +265,14 @@ INT_PTR CALLBACK RunDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) noe
                         LPWSTR pszPath = nullptr;
                         hr = psiResult->GetDisplayName(SIGDN_FILESYSPATH, &pszPath);
                         if (SUCCEEDED(hr) && pszPath) {
-                            StringCchCopy(szFile, COUNTOF(szFile), pszPath);
+                            std::wstring command;
+                            Path_AppendQuotedSpaces(command, pszPath, false);
                             CoTaskMemFree(pszPath);
-                            QuotateFilenameStr(szFile);
-                            if (StrIsNotEmpty(szArg2)) {
-                                StringCchCat(szFile, COUNTOF(szFile), L" ");
-                                StringCchCat(szFile, COUNTOF(szFile), szArg2);
+                            if (!arg2.empty()) {
+                                command += L' ';
+                                command += arg2;
                             }
-                            SetDlgItemText(hwnd,IDC_COMMANDLINE,szFile);
+                            SetDlgItemText(hwnd,IDC_COMMANDLINE,command.c_str());
                         }
                         psiResult->Release();
                     }
@@ -290,10 +288,12 @@ INT_PTR CALLBACK RunDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) noe
         case IDC_COMMANDLINE: {
             bool bEnableOK = false;
             WCHAR args[MAX_PATH];
+            std::wstring arg1;
+            std::wstring arg2;
 
             if (GetDlgItemText(hwnd,IDC_COMMANDLINE,args,MAX_PATH))
-                if (ExtractFirstArgument(args,args,nullptr))
-                    if (StrIsNotEmpty(args)) {
+                if (ExtractFirstArgument(args,arg1,arg2))
+                    if (!arg1.empty()) {
                         bEnableOK = true;
                     }
 
@@ -303,30 +303,31 @@ INT_PTR CALLBACK RunDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) noe
 
 
         case IDOK: {
-            WCHAR arg1[MAX_PATH];
-            WCHAR arg2[MAX_PATH];
+            WCHAR command[MAX_PATH];
+            std::wstring arg1;
+            std::wstring arg2;
 
-            if (GetDlgItemText(hwnd,IDC_COMMANDLINE,arg1,MAX_PATH)) {
+            if (GetDlgItemText(hwnd,IDC_COMMANDLINE,command,MAX_PATH)) {
 
-                if (*arg1 == L'/') {
+                if (*command == L'/') {
                     EndDialog(hwnd,IDOK);
 
                     // Call DisplayPath() when dialog ended
-                    ExtractFirstArgument(&arg1[1],arg1,arg2);
-                    DisplayPath(arg1,IDS_ERR_CMDLINE);
+                    ExtractFirstArgument(&command[1],arg1,arg2);
+                    DisplayPath(arg1.c_str(),IDS_ERR_CMDLINE);
                 }
 
                 else {
-                    ExpandEnvironmentStringsEx(arg1,COUNTOF(arg1));
-                    ExtractFirstArgument(arg1,arg1,arg2);
+                    ExpandEnvironmentStringsEx(command,COUNTOF(command));
+                    ExtractFirstArgument(command,arg1,arg2);
 
                     SHELLEXECUTEINFO sei = { 0 };
                     sei.cbSize = sizeof(SHELLEXECUTEINFO);
                     sei.fMask = 0;
                     sei.hwnd = hwnd;
                     sei.lpVerb = nullptr;
-                    sei.lpFile = arg1;
-                    sei.lpParameters = arg2;
+                    sei.lpFile = arg1.c_str();
+                    sei.lpParameters = arg2.c_str();
                     sei.lpDirectory = Settings.szCurDir.c_str();
                     sei.nShow = SW_SHOWNORMAL;
 
@@ -1151,13 +1152,13 @@ INT_PTR CALLBACK ProgPageProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) n
 
         case IDC_BROWSE_Q: {
             WCHAR tchBuf[MAX_PATH];
-            WCHAR szFile[MAX_PATH];
-            WCHAR szParams[MAX_PATH];
+            std::wstring file;
+            std::wstring params;
             WCHAR szTitle[32];
             WCHAR szFilter[256];
 
             GetDlgItemText(hwnd,IDC_QUICKVIEW,tchBuf,COUNTOF(tchBuf));
-            ExtractFirstArgument(tchBuf,szFile,szParams);
+            ExtractFirstArgument(tchBuf,file,params);
 
             GetLngString(IDS_GETQUICKVIEWER,szTitle,COUNTOF(szTitle));
             GetLngString(IDS_FILTER_EXE,szFilter,COUNTOF(szFilter));
@@ -1193,8 +1194,8 @@ INT_PTR CALLBACK ProgPageProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) n
                     pfd->SetFileTypes(static_cast<UINT>(filterCount), filterSpec);
                 }
 
-                if (szFile[0]) {
-                    pfd->SetFileName(szFile);
+                if (!file.empty()) {
+                    pfd->SetFileName(file.c_str());
                 }
 
                 hr = pfd->Show(hwnd);
@@ -1205,14 +1206,14 @@ INT_PTR CALLBACK ProgPageProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam) n
                         LPWSTR pszPath = nullptr;
                         hr = psiResult->GetDisplayName(SIGDN_FILESYSPATH, &pszPath);
                         if (SUCCEEDED(hr) && pszPath) {
-                            StrCpyN(tchBuf, pszPath, COUNTOF(tchBuf));
+                            std::wstring command;
+                            Path_AppendQuotedSpaces(command, pszPath, false);
                             CoTaskMemFree(pszPath);
-                            PathQuoteSpaces(tchBuf);
-                            if (StrIsNotEmpty(szParams)) {
-                                StrCatBuff(tchBuf,L" ",COUNTOF(tchBuf));
-                                StrCatBuff(tchBuf,szParams,COUNTOF(tchBuf));
+                            if (!params.empty()) {
+                                command += L' ';
+                                command += params;
                             }
-                            SetDlgItemText(hwnd,IDC_QUICKVIEW,tchBuf);
+                            SetDlgItemText(hwnd,IDC_QUICKVIEW,command.c_str());
                         }
                         psiResult->Release();
                     }
@@ -2215,9 +2216,10 @@ bool OpenWithDlg(HWND hwnd,LPDLITEM lpdliParam)
 
         WCHAR szDestination[MAX_PATH+4];
         ZeroMemory(szDestination,sizeof(WCHAR)*COUNTOF(szDestination));
+        std::wstring linkDirectory;
 
-        if (PathIsLnkToDirectory(dliOpenWith.szFileName.c_str(),szDestination,
-                                 sizeof(WCHAR)*COUNTOF(szDestination))) {
+        if (PathIsLnkToDirectory(dliOpenWith.szFileName.c_str(),linkDirectory)) {
+            StringCchCopy(szDestination, COUNTOF(szDestination), linkDirectory.c_str());
             SHFILEOPSTRUCT shfos;
 
             WCHAR szSource[MAX_PATH+4];
@@ -2261,10 +2263,11 @@ bool OpenWithDlg(HWND hwnd,LPDLITEM lpdliParam)
             sei.nShow = SW_SHOWNORMAL;
 
             // resolve links; a volume without 8.3 names keeps the blanks, so quote instead of shortening
-            if (!(PathIsLnkFile(lpdliParam->szFileName.c_str()) &&
-                    PathGetLnkPath(lpdliParam->szFileName.c_str(), szParam, COUNTOF(szParam)))) {
-                StringCchCopy(szParam, COUNTOF(szParam), lpdliParam->szFileName.c_str());
+            std::wstring target;
+            if (!(PathIsLnkFile(lpdliParam->szFileName.c_str()) && PathGetLnkPath(lpdliParam->szFileName.c_str(), target))) {
+                target = lpdliParam->szFileName;
             }
+            StringCchCopy(szParam, COUNTOF(szParam), target.c_str());
             PathQuoteSpaces(szParam);
 
             ShellExecuteEx(&sei);
@@ -2454,8 +2457,9 @@ INT_PTR CALLBACK FindWinDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
                 GetClassName(hwndFind,tch,COUNTOF(tch));
                 SetDlgItemText(hwnd,IDC_WINCLASS,tch);
 
-                if (ExeNameFromWnd(hwndFind,tch,COUNTOF(tch))) {
-                    SetDlgItemText(hwnd,IDC_WINMODULE,tch);
+                std::wstring exeName;
+                if (ExeNameFromWnd(hwndFind,exeName)) {
+                    SetDlgItemText(hwnd,IDC_WINMODULE,exeName.c_str());
                 } else {
                     SetDlgItemText(hwnd,IDC_WINMODULE,L"");
                 }

@@ -142,8 +142,8 @@ static void TestStringHelpers()
     ExpandEnvironmentStringsEx(expand, COUNTOF(expand));
     CHECK_STR(expand, s_base + L"\\env\\x");
 
-    WCHAR arg1[MAX_PATH];
-    WCHAR arg2[MAX_PATH];
+    std::wstring arg1;
+    std::wstring arg2;
     CHECK(ExtractFirstArgument(L"  \"C:\\a b\\x.exe\"  -p 1 ", arg1, arg2));
     CHECK_STR(arg1, L"C:\\a b\\x.exe");
     CHECK_STR(arg2, L"-p 1");
@@ -152,32 +152,18 @@ static void TestStringHelpers()
     CHECK_STR(arg2, L"arg");
     CHECK(ExtractFirstArgument(L"x.exe", arg1, arg2));
     CHECK_STR(arg2, L"");
-    CHECK(ExtractFirstArgument(L"x.exe y", arg1, nullptr));
-    CHECK_STR(arg1, L"x.exe");
     CHECK(!ExtractFirstArgument(L"", arg1, arg2));
     CHECK(ExtractFirstArgument(L"   ", arg1, arg2));
     CHECK_STR(arg1, L"");
-    WCHAR inPlace[MAX_PATH] = L"a b c";
-    CHECK(ExtractFirstArgument(inPlace, arg1, inPlace));
+    std::wstring inPlace = L"a b c";
+    CHECK(ExtractFirstArgument(inPlace.c_str(), arg1, inPlace));
     CHECK_STR(arg1, L"a");
     CHECK_STR(inPlace, L"b c");
 
-    // The buffer form copies at most MAX_PATH - 1 characters into each argument; the string form keeps them whole.
     std::wstring const longArg(300, L'x');
-    std::wstring const longArgs = L"\"" + longArg + L"\"  -p ";
-    CHECK(ExtractFirstArgument(longArgs.c_str(), arg1, arg2));
-    CHECK_STR(arg1, longArg.substr(0, MAX_PATH - 1));
+    CHECK(ExtractFirstArgument((L"\"" + longArg + L"\"  -p ").c_str(), arg1, arg2));
+    CHECK_STR(arg1, longArg);
     CHECK_STR(arg2, L"-p");
-    std::wstring first;
-    std::wstring rest;
-    CHECK(ExtractFirstArgument(longArgs.c_str(), first, rest));
-    CHECK_STR(first, longArg);
-    CHECK_STR(rest, L"-p");
-
-    WCHAR quoted[MAX_PATH] = L"C:\\a b\\c.txt";
-    CHECK_STR(QuotateFilenameStr(quoted), L"\"C:\\a b\\c.txt\"");
-    WCHAR plain[MAX_PATH] = L"C:\\ab\\c.txt";
-    CHECK_STR(QuotateFilenameStr(plain), L"C:\\ab\\c.txt");
 
     WCHAR file[MAX_PATH] = L"C:\\a\\b.txt";
     CHECK(GetFilenameStr(file) == file + 5);
@@ -219,17 +205,18 @@ static void TestLinks()
             std::wstring const link = dir + L"\\" + data.cFileName;
             ++links;
             CHECK(PathIsLnkFile(link.c_str()));
-            WCHAR target[MAX_PATH] = L"";
-            CHECK(PathGetLnkPath(link.c_str(), target, COUNTOF(target)));
-            WCHAR directory[MAX_PATH] = L"";
-            bool const toDirectory = PathIsLnkToDirectory(link.c_str(), directory, COUNTOF(directory));
-            if (std::wstring_view(target).ends_with(L"target dir")) {
+            std::wstring target;
+            CHECK(PathGetLnkPath(link.c_str(), target));
+            std::wstring directory = L"unchanged";
+            bool const toDirectory = PathIsLnkToDirectory(link.c_str(), directory);
+            if (target.ends_with(L"target dir")) {
                 CHECK_STR(target, dir + L"\\target dir");
                 CHECK(toDirectory);
                 CHECK_STR(directory, dir + L"\\target dir");
             } else {
                 CHECK_STR(target, dir + L"\\target.txt");
                 CHECK(!toDirectory);
+                CHECK_STR(directory, L"unchanged");
             }
         } while (FindNextFileW(find, &data));
         FindClose(find);

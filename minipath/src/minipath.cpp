@@ -1947,17 +1947,16 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
 
             else { // PathIsLinkFile()
                 DWORD dwAttr;
-                WCHAR  tch[MAX_PATH];
+                std::wstring target;
 
-                if (PathGetLnkPath(dli.szFileName.c_str(),tch,COUNTOF(tch))) {
-                    ExpandEnvironmentStringsEx(tch,COUNTOF(tch));
-                    dwAttr = GetFileAttributes(tch);
+                if (PathGetLnkPath(dli.szFileName.c_str(),target)) {
+                    dwAttr = GetFileAttributes(target.c_str());
                     if ((dwAttr == static_cast<DWORD>(-1)) || (dwAttr & FILE_ATTRIBUTE_DIRECTORY)) {
                         DisplayLnkFile(dli.szFileName.c_str());
                     } else
                         // Made sure link points to a file
                     {
-                        LaunchTarget(tch,false);
+                        LaunchTarget(target.c_str(),false);
                     }
                 } else {
                     DisplayLnkFile(dli.szFileName.c_str());
@@ -1987,17 +1986,16 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
 
             else { // PathIsLinkFile()
                 DWORD dwAttr;
-                WCHAR  tch[MAX_PATH];
+                std::wstring target;
 
-                if (PathGetLnkPath(dli.szFileName.c_str(),tch,COUNTOF(tch))) {
-                    ExpandEnvironmentStringsEx(tch,COUNTOF(tch));
-                    dwAttr = GetFileAttributes(tch);
+                if (PathGetLnkPath(dli.szFileName.c_str(),target)) {
+                    dwAttr = GetFileAttributes(target.c_str());
                     if ((dwAttr == static_cast<DWORD>(-1)) || (dwAttr & FILE_ATTRIBUTE_DIRECTORY)) {
                         DisplayLnkFile(dli.szFileName.c_str());
                     } else
                         // Made sure link points to a file
                     {
-                        LaunchTarget(tch,true);
+                        LaunchTarget(target.c_str(),true);
                     }
                 } else {
                     DisplayLnkFile(dli.szFileName.c_str());
@@ -2063,10 +2061,11 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
         }
 
         // a volume without 8.3 names keeps the blanks, so quote instead of shortening
-        if (!(PathIsLnkFile(dli.szFileName.c_str()) &&
-                PathGetLnkPath(dli.szFileName.c_str(),szTmp,COUNTOF(szTmp)))) {
-            StringCchCopy(szTmp, COUNTOF(szTmp), dli.szFileName.c_str());
+        std::wstring target;
+        if (!(PathIsLnkFile(dli.szFileName.c_str()) && PathGetLnkPath(dli.szFileName.c_str(),target))) {
+            target = dli.szFileName;
         }
+        StringCchCopy(szTmp, COUNTOF(szTmp), target.c_str());
         PathQuoteSpaces(szTmp);
 
         if (!Settings.szQuickviewParams.empty()) {
@@ -2712,9 +2711,11 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
                 WCHAR szFullPath[MAX_PATH];
                 WCHAR szDir[MAX_PATH];
                 WCHAR *p;
+                std::wstring target;
 
                 //SetFocus(hwndDirList);
-                if (PathGetLnkPath(dli.szFileName.c_str(),szFullPath,COUNTOF(szFullPath))) {
+                if (PathGetLnkPath(dli.szFileName.c_str(),target)) {
+                    StringCchCopy(szFullPath, COUNTOF(szFullPath), target.c_str());
                     if (PathFileExists(szFullPath)) {
                         StringCchCopy(szDir, COUNTOF(szDir), szFullPath);
                         p = StrRChr(szDir, nullptr, L'\\');
@@ -2826,7 +2827,7 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
 
     case IDT_FILE_NEXT: {
         DLITEM dli;
-        WCHAR   tch[MAX_PATH];
+        std::wstring linkDirectory;
 
         int i,d;
         int const iItem = ListView_GetNextItem(hwndDirList,-1,LVNI_ALL | LVNI_FOCUSED);
@@ -2837,7 +2838,7 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
         d = (ListView_GetSelectedCount(hwndDirList)) ? 1 : 0;
 
         for (i = iItem + d; DirList_GetItem(hwndDirList,i,&dli) != (-1); i++) {
-            if (dli.ntype == DLE_FILE && !PathIsLnkToDirectory(dli.szFileName.c_str(),tch,COUNTOF(tch))) {
+            if (dli.ntype == DLE_FILE && !PathIsLnkToDirectory(dli.szFileName.c_str(),linkDirectory)) {
                 break;
             }
         }
@@ -2845,7 +2846,7 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
         if (dli.ntype != DLE_FILE) {
             for (i = 0; i <= iItem; i++) {
                 DirList_GetItem(hwndDirList,i,&dli);
-                if (dli.ntype == DLE_FILE && !PathIsLnkToDirectory(dli.szFileName.c_str(),tch,COUNTOF(tch))) {
+                if (dli.ntype == DLE_FILE && !PathIsLnkToDirectory(dli.szFileName.c_str(),linkDirectory)) {
                     break;
                 }
             }
@@ -2867,7 +2868,7 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
 
     case IDT_FILE_PREV: {
         DLITEM dli;
-        WCHAR   tch[MAX_PATH];
+        std::wstring linkDirectory;
 
         int i,d;
         int const iItem = ListView_GetNextItem(hwndDirList,-1,LVNI_ALL | LVNI_FOCUSED);
@@ -2879,7 +2880,7 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
 
         for (i = iItem - d; i > (-1); i--) {
             DirList_GetItem(hwndDirList,i,&dli);
-            if (dli.ntype == DLE_FILE && !PathIsLnkToDirectory(dli.szFileName.c_str(),tch,COUNTOF(tch))) {
+            if (dli.ntype == DLE_FILE && !PathIsLnkToDirectory(dli.szFileName.c_str(),linkDirectory)) {
                 break;
             }
         }
@@ -2887,7 +2888,7 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam)
         if (dli.ntype != DLE_FILE) {
             for (i = ListView_GetItemCount(hwndDirList) - 1; i >= iItem; i--) {
                 DirList_GetItem(hwndDirList,i,&dli);
-                if (dli.ntype == DLE_FILE && !PathIsLnkToDirectory(dli.szFileName.c_str(),tch,COUNTOF(tch))) {
+                if (dli.ntype == DLE_FILE && !PathIsLnkToDirectory(dli.szFileName.c_str(),linkDirectory)) {
                     break;
                 }
             }
@@ -3305,7 +3306,8 @@ void ParseCommandLine()
 {
 
     LPWSTR lpCmdLine = GetCommandLine();
-    LPWSTR lp1,lp2;
+    std::wstring arg;
+    std::wstring rest;
 
     if (StrIsEmpty(lpCmdLine)) {
         return;
@@ -3314,20 +3316,20 @@ void ParseCommandLine()
     // Good old console can also send args separated by Tabs
     StrTab2Space(lpCmdLine);
 
-    lp1 = static_cast<LPWSTR>(LocalAlloc(LPTR,sizeof(WCHAR)*(lstrlen(lpCmdLine) + 1)));
-    lp2 = static_cast<LPWSTR>(LocalAlloc(LPTR,sizeof(WCHAR)*(lstrlen(lpCmdLine) + 1)));
-
     // Start with 2nd argument
-    ExtractFirstArgument(lpCmdLine, lp1, lp2);
+    ExtractFirstArgument(lpCmdLine, arg, rest);
 
-    while (ExtractFirstArgument(lp2,lp1,lp2)) {
+    while (ExtractFirstArgument(rest.c_str(), arg, rest)) {
 
         // options
-        if ((*lp1 == L'/') || (*lp1 == L'-')) {
+        if (arg.starts_with(L'/') || arg.starts_with(L'-')) {
 
-            StrTrim(lp1,L"-/");
+            arg.erase(0, arg.find_first_not_of(L"-/"));
+            arg.erase(arg.find_last_not_of(L"-/") + 1);
+            CharUpper(arg.data());
+            LPCWSTR const lp1 = arg.c_str();
 
-            switch (*CharUpper((lp1))) {
+            switch (*lp1) {
 
             case L'N':
                 flagNoReuseWindow = 1;
@@ -3342,22 +3344,20 @@ void ParseCommandLine()
                 break;
 
             case L'F':
-                if (*(lp1+1) == L'0' || *CharUpper(lp1+1) == L'O') {
+                if (lp1[1] == L'0' || lp1[1] == L'O') {
                     g_wchIniFile = L"*?";
-                } else if (ExtractFirstArgument(lp2,lp1,lp2)) {
-                    TrimStringW(lp1);
-                    PathUnquoteSpaces(lp1);
-                    g_wchIniFile = lp1;
+                } else if (ExtractFirstArgument(rest.c_str(), arg, rest)) {
+                    g_wchIniFile = Path_UnQuoteSpacesView(arg);
                 }
                 break;
 
             case L'P':
-                if (*CharUpper(lp1+1) == L'D' || *CharUpper(lp1+1) == L'S') {
+                if (lp1[1] == L'D' || lp1[1] == L'S') {
                     flagPosParam = 1;
                     Settings.wi.x = Settings.wi.y = Settings.wi.cx = Settings.wi.cy = CW_USEDEFAULT;
-                } else if (ExtractFirstArgument(lp2,lp1,lp2)) {
+                } else if (ExtractFirstArgument(rest.c_str(), arg, rest)) {
                     int const itok =
-                        swscanf_s(lp1,L"%i,%i,%i,%i",&Settings.wi.x,&Settings.wi.y,&Settings.wi.cx,&Settings.wi.cy);
+                        swscanf_s(arg.c_str(),L"%i,%i,%i,%i",&Settings.wi.x,&Settings.wi.y,&Settings.wi.cx,&Settings.wi.cy);
                     if (itok == 4) { // scan successful
                         flagPosParam = 1;
                         if (Settings.wi.cx < 1) {
@@ -3371,15 +3371,15 @@ void ParseCommandLine()
                 break;
 
             case L'M':
-                if (ExtractFirstArgument(lp2,lp1,lp2)) {
+                if (ExtractFirstArgument(rest.c_str(), arg, rest)) {
                     if (lpFilterArg) {
                         GlobalFree(lpFilterArg);
                     }
 
-                    size_t const cchFilter = lstrlen(lp1) + 1;
+                    size_t const cchFilter = arg.size() + 1;
                     lpFilterArg = static_cast<LPWSTR>(GlobalAlloc(GPTR, sizeof(WCHAR) * cchFilter));
                     if (lpFilterArg) {
-                        StringCchCopy(lpFilterArg, cchFilter, lp1);
+                        StringCchCopy(lpFilterArg, cchFilter, arg.c_str());
                     }
                 }
                 break;
@@ -3399,14 +3399,11 @@ void ParseCommandLine()
 
             lpPathArg = static_cast<LPWSTR>(GlobalAlloc(GPTR,sizeof(WCHAR)*(MAX_PATH+2)));
             if (lpPathArg) {
-                StringCchCopy(lpPathArg, MAX_PATH + 2, lp1);
+                StringCchCopy(lpPathArg, MAX_PATH + 2, arg.c_str());
             }
         }
 
     }
-
-    LocalFree(lp1);
-    LocalFree(lp2);
 
 }
 
@@ -3496,8 +3493,9 @@ bool DisplayLnkFile(LPCWSTR pszLnkFile)
     DWORD dwAttr;
     WCHAR  szPath[MAX_PATH];
     WCHAR  szTmp[MAX_PATH];
+    std::wstring target;
 
-    if (!PathGetLnkPath(pszLnkFile,szTmp,COUNTOF(szTmp))) {
+    if (!PathGetLnkPath(pszLnkFile,target)) {
         // Select lnk-file if target is not available
         if (PathIsExistingFile(pszLnkFile)) {
             SHFILEINFO shfi = {};
@@ -3518,7 +3516,7 @@ bool DisplayLnkFile(LPCWSTR pszLnkFile)
         return false;
     }
 
-    ExpandEnvironmentStringsEx(szTmp,COUNTOF(szTmp));
+    StringCchCopy(szTmp, COUNTOF(szTmp), target.c_str());
 
     if (!SearchPathEx(szTmp, COUNTOF(szPath), szPath)) {
         StringCchCopy(szPath, COUNTOF(szPath), szTmp);
@@ -3841,7 +3839,7 @@ void LaunchTarget(LPCWSTR lpFileName,bool bOpenNew)
         } else { // Either no window or disabled - run target.exe
             LPCWSTR lpParam;
             WCHAR  szParam[MAX_PATH] = L"";
-            WCHAR  szTmp[MAX_PATH];
+            std::wstring target;
 
             if (hwnd) { // disabled window
                 WCHAR szBuf[256];
@@ -3863,8 +3861,8 @@ void LaunchTarget(LPCWSTR lpFileName,bool bOpenNew)
             }
 
             if (PathIsLnkFile(lpFileName) &&
-                    PathGetLnkPath(lpFileName,szTmp,COUNTOF(szTmp))) {
-                lpParam = szTmp;
+                    PathGetLnkPath(lpFileName,target)) {
+                lpParam = target.c_str();
             } else {
                 lpParam = lpFileName;
             }
@@ -3906,7 +3904,7 @@ void LaunchTarget(LPCWSTR lpFileName,bool bOpenNew)
     } else {
         LPCWSTR lpParam;
         WCHAR  szParam[MAX_PATH] = { L'\0' };
-        WCHAR  szTmp[MAX_PATH] = { L'\0' };
+        std::wstring target;
 
         if ((eUseTargetApplication != UseTargetApp::UTA_UNDEFINED) &&
                 (eTargetApplicationMode == TargetAppMode::TAM_SEND_DDE_MSG) &&
@@ -3921,8 +3919,8 @@ void LaunchTarget(LPCWSTR lpFileName,bool bOpenNew)
         else {
 
             if (PathIsLnkFile(lpFileName) &&
-                    PathGetLnkPath(lpFileName,szTmp,COUNTOF(szTmp))) {
-                lpParam = szTmp;
+                    PathGetLnkPath(lpFileName,target)) {
+                lpParam = target.c_str();
             } else {
                 lpParam = lpFileName;
             }

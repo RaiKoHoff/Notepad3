@@ -674,6 +674,12 @@ Stage 6 batches in recorded order. Limitations still open are tracked in the [pl
   - Fixed on the way: the buffer form of `IL_GetDisplayName` returned `StrRetToBuf`'s `HRESULT` as `bool`, reporting success as false (no caller checked it); `RunDlgProc` cleared its `DLITEM` with `ZeroMemory` and quoted the name in place; `DirList_SelectItem` compared against an uninitialized short path when `GetShortPathName` failed and skips items whose name fails.
   - Callers pass `.c_str()`; those that copy a name into a `MAX_PATH` buffer keep the copy until phase 4.
   - Release Win32/x64 `ClCompile` of MiniPath, the MiniPath Debug symbol check, `Test-CppIdioms.ps1` (166 runs) and `TestMiniPath` x86/x64 passed; on the user's linked x64 build, `minipath\test\test_gui\RunGuiTests.ps1 -Tests '*' -Baseline` passed 65 checks with no regression (three manual remainders).
+- **MiniPath long-path phase 4, `Helpers.cpp` (continuation item 15, phase M5; user-approved: helpers first, callers adapt at their call).**
+  - `PathGetLnkPath` resolves through PathLib's `Path_GetLnkPathText` and expands variables; it, `PathIsLnkToDirectory` and `ExeNameFromWnd` return `std::wstring`, unchanged on failure. `SetWindowPathTitle` builds the title as `std::wstring` with `Path_DirectoryViewText`.
+  - Removed the `MAX_PATH` buffer form of `ExtractFirstArgument` (the Run dialog, Quick View browse and `ParseCommandLine` use the string form; command-line arguments are no longer cut at 259 characters) and `QuotateFilenameStr` (replaced by `Path_AppendQuotedSpaces`). The link callers dropped their second variable expansion.
+  - Fixed on the way: `PathIsLnkToDirectory` and `OpenWithDlg` passed byte counts as character counts, letting a link target overrun the caller's buffer; `PathIsLnkFile` rejected links whose target exceeded 255 characters.
+  - `PathCreateLnk` keeps `SHGetNewLinkInfo`'s `MAX_PATH` buffer until phase 5.
+  - Release Win32/x64 `ClCompile` of MiniPath, the MiniPath Debug symbol check, `Test-CppIdioms.ps1` (166 runs) and `TestMiniPath` x86/x64, plain and with `-Sanitize`, passed.
 ## Completed conversion and integration stages
 
 These are the original stage instructions retained for context; inventory, characterization, and final validation still continue for remaining work in the active plan.

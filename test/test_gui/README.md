@@ -79,7 +79,8 @@ its teardown. Every other fixture changes nothing outside its run folder.
 ### Index
 
 Automated checks in short; the `MANUAL` lines of a run list what to look at by
-hand. Known product failures are in [Known failures](#known-failures).
+hand, and [`manual-checklist.md`](manual-checklist.md) holds them as steps.
+Known product failures are in [Known failures](#known-failures).
 
 | Fixture | Automated | Manual remainder |
 |---|---|---|
@@ -191,7 +192,8 @@ Start from the closest fixture. The library's functions are documented in
   check box between text and buttons; the other templates keep it in the
   button row.
 - **Syntax check without running:** `AutoHotkey64.exe /ErrorStdOut /Validate test.ahk`.
-- Mark what cannot be automated with `Manual`, environment limits with `Warn`,
+- Mark what cannot be automated with `Manual` and give it an item in
+  [`manual-checklist.md`](manual-checklist.md), environment limits with `Warn`,
   and print the values that decide an unclear failure with `Info`.
 
 ## Triage

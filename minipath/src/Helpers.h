@@ -43,7 +43,7 @@ inline LPWSTR StrEnd(LPWSTR pStart)
 void BeginWaitCursor();
 void EndWaitCursor();
 
-bool ExeNameFromWnd(HWND,LPWSTR,int);
+bool ExeNameFromWnd(HWND,std::wstring&);
 //BOOL Is32bitExe(LPCWSTR);
 bool PrivateIsAppThemed();
 //BOOL SetExplorerTheme(HWND);
@@ -99,15 +99,13 @@ int FormatLngStringW(LPWSTR, int, UINT, ...);
 int FormatLngStringA(LPSTR, int, UINT, ...);
 
 bool PathIsLnkFile(LPCWSTR);
-bool PathGetLnkPath(LPCWSTR,LPWSTR,int);
-bool PathIsLnkToDirectory(LPCWSTR,LPWSTR,int);
+bool PathGetLnkPath(LPCWSTR,std::wstring&);
+bool PathIsLnkToDirectory(LPCWSTR,std::wstring&);
 bool PathCreateLnk(LPCWSTR,LPCWSTR);
 
 bool TrimStringW(LPWSTR);
-bool ExtractFirstArgument(LPCWSTR, LPWSTR, LPWSTR);
 bool ExtractFirstArgument(LPCWSTR, std::wstring&, std::wstring&);
 
-LPWSTR QuotateFilenameStr(LPWSTR);
 LPWSTR GetFilenameStr(LPWSTR);
 
 void PrepareFilterStr(LPWSTR);

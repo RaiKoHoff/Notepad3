@@ -143,7 +143,7 @@ int FormatLngStringA(LPSTR lpOutput, int nOutput, UINT uIdFormat, ...)
 extern "C" DWORD WINAPI GetModuleFileNameExW(HANDLE,HMODULE,LPTSTR,DWORD);
 extern "C" BOOL WINAPI EnumProcessModules(HANDLE,HMODULE*,DWORD,LPDWORD);
 
-bool ExeNameFromWnd(HWND hwnd,LPWSTR szExeName,int cchExeName)
+bool ExeNameFromWnd(HWND hwnd, std::wstring& exeName)
 {
     //HMODULE hPSAPI;
     DWORD dwProcessId;
@@ -168,9 +168,12 @@ bool ExeNameFromWnd(HWND hwnd,LPWSTR szExeName,int cchExeName)
         return false;
     }
     /*GetProcAddress(hPSAPI,"EnumProcessModules")*/ EnumProcessModules(hProcess,&hModule,sizeof(HMODULE),&cbNeeded);
-    /*GetProcAddress(hPSAPI,"GetModuleFileNameExW")*/ GetModuleFileNameExW(hProcess,hModule,szExeName,cchExeName);
+    std::wstring name(PATHLONG_MAX_CCH, L'\0');
+    /*GetProcAddress(hPSAPI,"GetModuleFileNameExW")*/ DWORD const length = GetModuleFileNameExW(hProcess,hModule,name.data(),PATHLONG_MAX_CCH);
     CloseHandle(hProcess);
     //FreeLibrary(hPSAPI);
+    name.resize(length);
+    exeName.swap(name);
     return true;
     /*}
     else
@@ -347,34 +350,27 @@ bool BitmapGrayScale(HBITMAP hbmp)
 //
 bool SetWindowPathTitle(HWND hwnd,LPCWSTR lpszFile)
 {
-    WCHAR szTitle[MAX_PATH + 120] = { L'\0' };
+    std::wstring title;
 
     if (StrIsNotEmpty(lpszFile)) {
         if (!PathIsRoot(lpszFile)) {
-            SHFILEINFO shfi;
-            ZeroMemory(&shfi, sizeof(SHFILEINFO));
+            SHFILEINFO shfi = {};
             if (SHGetFileInfo(lpszFile, 0, &shfi, sizeof(SHFILEINFO), SHGFI_DISPLAYNAME)) {
-                StringCchCopy(szTitle, COUNTOF(szTitle), shfi.szDisplayName);
+                title = shfi.szDisplayName;
             } else {
-                StringCchCopy(szTitle, COUNTOF(szTitle), PathFindFileName(lpszFile));
+                title = PathFindFileName(lpszFile);
             }
 
-            WCHAR tchPath[MAX_PATH] = { L'\0' };
-            StringCchCopy(tchPath, COUNTOF(tchPath), lpszFile);
-            PathRemoveFileSpec(tchPath);
-            StringCchCat(szTitle, COUNTOF(szTitle), L" - [");
-            StringCchCat(szTitle, COUNTOF(szTitle), tchPath);
-            if (tchPath[0] && (tchPath[wcslen(tchPath)-1] == L'\\')) {
-                StringCchCat(szTitle, COUNTOF(szTitle), L"]");
-            } else {
-                StringCchCat(szTitle, COUNTOF(szTitle), L"\\]");
-            }
+            std::wstring_view const directory = Path_DirectoryViewText(lpszFile);
+            title += L" - [";
+            title += directory;
+            title += directory.ends_with(L'\\') ? L"]" : L"\\]";
         } else {
-            StringCchCopy(szTitle, COUNTOF(szTitle), lpszFile);
+            title = lpszFile;
         }
     }
 
-    return SetWindowText(hwnd, szTitle);
+    return SetWindowText(hwnd, title.c_str());
 }
 
 
@@ -592,40 +588,14 @@ LRESULT SendWMSize(HWND hwnd)
 //
 bool PathIsLnkFile(LPCWSTR pszPath)
 {
-
-    //WCHAR *pszExt;
-
-    WCHAR tchResPath[256];
-
     if (!pszPath || !*pszPath) {
         return false;
     }
-
-    /*pszExt = strrchr(pszPath,L'.');
-
-      if (!pszExt)
-        return FALSE;
-
-      if (!lstrcmpi(pszExt,L".lnk"))
-        return TRUE;
-
-      else
-        return FALSE;*/
-
-    //if (!lstrcmpi(PathFindExtension(pszPath),L".lnk"))
-    //  return TRUE;
-
-    //else
-    //  return FALSE;
-
     if (!StrEqualsOrdinalI(PathFindExtension(pszPath),L".lnk")) {
         return false;
     }
-
-    else {
-        return PathGetLnkPath(pszPath,tchResPath,COUNTOF(tchResPath));
-    }
-
+    std::wstring target;
+    return PathGetLnkPath(pszPath, target);
 }
 
 
@@ -637,47 +607,17 @@ bool PathIsLnkFile(LPCWSTR pszPath)
 //  Purpose: Try to get the path to which a lnk-file is linked
 //
 //
-//  Manipulates: pszResPath
+//  Manipulates: resPath, unchanged on failure
 //
-bool PathGetLnkPath(LPCWSTR pszLnkFile,LPWSTR pszResPath,int cchResPath)
+bool PathGetLnkPath(LPCWSTR pszLnkFile, std::wstring& resPath)
 {
-
-    IShellLink       *psl;
-    WIN32_FIND_DATA  fd;
-    bool             bSucceeded = false;
-
-    if (SUCCEEDED(CoCreateInstance(CLSID_ShellLink,nullptr,
-                                   CLSCTX_INPROC_SERVER,
-                                   IID_IShellLink,reinterpret_cast<void**>(&psl)))) {
-        IPersistFile *ppf;
-
-        if (SUCCEEDED(psl->QueryInterface(IID_IPersistFile,reinterpret_cast<void**>(&ppf)))) {
-            WCHAR wsz[MAX_PATH];
-
-            /*MultiByteToWideChar(CP_ACP,MB_PRECOMPOSED,pszLnkFile,-1,wsz,MAX_PATH);*/
-            StringCchCopy(reinterpret_cast<WCHAR*>(wsz), COUNTOF(wsz), pszLnkFile);
-
-            if (SUCCEEDED(ppf->Load(wsz,STGM_READ))) {
-                if (NOERROR == psl->GetPath(pszResPath,cchResPath,&fd,0)) {
-                    bSucceeded = true;
-                }
-            }
-            ppf->Release();
-        }
-        psl->Release();
+    std::wstring target;
+    if (!Path_GetLnkPathText(pszLnkFile, &target)) {
+        return false;
     }
-
-    // This additional check seems reasonable
-    if (StrIsEmpty(pszResPath)) {
-        bSucceeded = false;
-    }
-
-    if (bSucceeded) {
-        ExpandEnvironmentStringsEx(pszResPath,cchResPath);
-    }
-
-    return(bSucceeded);
-
+    (void)Path_ExpandEnvironment(target); // unexpanded on failure
+    resPath.swap(target);
+    return true;
 }
 
 
@@ -689,37 +629,16 @@ bool PathGetLnkPath(LPCWSTR pszLnkFile,LPWSTR pszResPath,int cchResPath)
 //  Purpose: Determine wheter pszPath is a Windows Shell Link File which
 //           refers to a directory
 //
-//  Manipulates: pszResPath
+//  Manipulates: resPath, unchanged on failure
 //
-bool PathIsLnkToDirectory(LPCWSTR pszPath,LPWSTR pszResPath,int cchResPath)
+bool PathIsLnkToDirectory(LPCWSTR pszPath, std::wstring& resPath)
 {
-
-    WCHAR tchResPath[MAX_PATH];
-
-    if (PathIsLnkFile(pszPath)) {
-
-        if (PathGetLnkPath(pszPath,tchResPath,sizeof(WCHAR)*COUNTOF(tchResPath))) {
-
-            if (PathIsDirectory(tchResPath)) {
-
-                (void)StringCchCopy(pszResPath, cchResPath, tchResPath);
-                return (true);
-            }
-
-            else {
-                return false;
-            }
-        }
-
-        else {
-            return false;
-        }
-    }
-
-    else {
+    std::wstring target;
+    if (!PathIsLnkFile(pszPath) || !PathGetLnkPath(pszPath, target) || !PathIsDirectory(target.c_str())) {
         return false;
     }
-
+    resPath.swap(target);
+    return true;
 }
 
 
@@ -842,34 +761,6 @@ bool ExtractFirstArgument(LPCWSTR lpArgs, std::wstring& arg1, std::wstring& arg2
     arg1.swap(first);
     arg2.swap(rest);
     return found;
-}
-
-// Copies at most MAX_PATH - 1 characters into each argument; lpArg2 may be null and may equal lpArgs.
-bool ExtractFirstArgument(LPCWSTR lpArgs,LPWSTR lpArg1,LPWSTR lpArg2)
-{
-    std::wstring arg1;
-    std::wstring arg2;
-    bool const found = ExtractFirstArgument(lpArgs, arg1, arg2);
-    StringCchCopy(lpArg1, MAX_PATH, arg1.c_str());
-    if (lpArg2) {
-        StringCchCopy(lpArg2, MAX_PATH, arg2.c_str());
-    }
-    return found;
-}
-
-
-//=============================================================================
-//
-//  QuotateFilenameStr()
-//
-LPWSTR QuotateFilenameStr(LPWSTR lpFile)
-{
-    if (StrChr(lpFile,L' ')) {
-        MoveMemory(lpFile + 1,lpFile,sizeof(WCHAR)*(wcslen(lpFile) + 1));
-        *lpFile = '\"';
-        StringCchCat(lpFile, MAX_PATH, L"\"");
-    }
-    return lpFile;
 }
 
 
