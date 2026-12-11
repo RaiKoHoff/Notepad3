@@ -708,6 +708,10 @@ Stage 6 batches in recorded order. Limitations still open are tracked in the [op
   - Heap buffers: `DLDATA` is `new`/`delete`d, the `FormatLngString` format buffers, the UI-language list and the `MsgBoxLastError` text are strings, the file-dialog filter spec a `std::vector`; out of memory there is fatal instead of a checked failure. The `WM_COPYDATA` copy stays a checked `LocalAlloc` (its size comes from another process); the clipboard, `HDROP`, the dialog template and `FormatMessage`'s buffer are Win32 contracts.
   - `Helpers.h` has `#pragma once`. `_SetTargetAppMenuEntry` loses its always-true `!= 0xFB` test and the unreachable "Notepad3" fallback.
   - Release Win32/x64 `ClCompile` of MiniPath, the MiniPath Debug symbol check, `Test-CppIdioms.ps1` (166 runs), `TestMiniPath` x86/x64 and the full sweep (46 passed, 2 skipped), plain and with `-Sanitize`, passed.
+- **MiniPath item 15 closed (continuation item 15; user-approved).**
+  - `DirList_SelectItem` matches a list item to the requested path with `Path_IsSameFileText` (equal text, or one existing file under a short name, a hard link or a mapped drive and its UNC path) instead of converting both to their 8.3 form per item; `_ShortPathOrSelf` and Dlapi's `Win32Buffer.h` include are gone.
+  - `SaveSettings`' relative-path condition (paths relative to MiniPath only when it shares no prefix with Program Files) is recorded as intended: it serves a portable installation on another drive, and the rule in `Path_RelativeToAppText` is shared with Notepad3.
+  - Release Win32/x64 `ClCompile` of MiniPath, the MiniPath Debug symbol check and `Test-CppIdioms.ps1` (166 runs) and the full sweep (46 passed, 2 skipped), plain and with `-Sanitize`, passed; no runner compiles `Dlapi.cpp`.
 ## Completed conversion and integration stages
 
 These are the original stage instructions retained for context; inventory, characterization, and final validation still continue for remaining work in the active plan.

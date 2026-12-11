@@ -221,6 +221,15 @@ Automated on x64 by `minipath\test\test_gui` after the linked build (Win32 and x
 - [ ] Make the INI file read-only, change a setting and exit: the "AcquireWriteFileLock" error box shows the system message (access denied).
 - [ ] A dialog larger than the work area (small screen or high DPI) opens at the parent's position, not off screen.
 
+## MiniPath item 15 closed: `DirList_SelectItem` by file identity (continuation item 15)
+
+Automated on x64 by `minipath\test\test_gui` after the linked build; by hand, each time the item named must be selected and visible in the list:
+
+- [ ] Rename (`F2`) a file, create a folder (`Alt+D`), copy/move (`F6`) a file within the folder, create a link (`Ctrl+K`): the new or renamed item.
+- [ ] History back and forward, and Go To (`Ctrl+G`) with a file path: the file.
+- [ ] Go To with the 8.3 form of a path with a long name (`dir /x` shows it, on a volume with 8.3 names): the file.
+- [ ] Go To through a mapped drive and through its `\\server\share` path to the same file: the file.
+
 ## Manual remainders of the automated GUI tests (`test\test_gui`)
 
 The parts the fixtures report as `MANUAL` are steps in [`test\test_gui\manual-checklist.md`](../test/test_gui/manual-checklist.md), MiniPath's in [`minipath\test\test_gui\manual-checklist.md`](../minipath/test/test_gui/manual-checklist.md).

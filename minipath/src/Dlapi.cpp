@@ -26,7 +26,6 @@
 #include <pathcch.h>
 #include "..\..\src\DarkMode\DarkMode.h"
 #include "..\..\src\PathLib.h"
-#include "..\..\src\Win32Buffer.h"
 #include "helpers.h"
 #include "dlapi.h"
 
@@ -959,18 +958,6 @@ bool DirList_GetLongPathName(HWND hwnd,std::wstring& longPath)
 //
 //  Select specified item in the list
 //
-// The 8.3 form of path, or path itself when it has none.
-static std::wstring _ShortPathOrSelf(LPCWSTR path)
-{
-    std::wstring shortPath;
-    if (ReadRequiredSizeText(shortPath, MAX_PATH, [path](LPWSTR buffer, DWORD capacity) {
-            return GetShortPathNameW(path, buffer, capacity);
-        }) != ERROR_SUCCESS) {
-        return path;
-    }
-    return shortPath;
-}
-
 bool DirList_SelectItem(HWND hwnd,LPCWSTR lpszDisplayName,LPCWSTR lpszFullPath)
 {
 
@@ -986,7 +973,6 @@ bool DirList_SelectItem(HWND hwnd,LPCWSTR lpszDisplayName,LPCWSTR lpszFullPath)
     if (StrIsEmpty(lpszFullPath)) {
         return(false);
     }
-    std::wstring const shortPath = _ShortPathOrSelf(lpszFullPath);
 
     if (StrIsEmpty(lpszDisplayName)) {
         SHGetFileInfo(lpszFullPath,0,&shfi,sizeof(SHFILEINFO),SHGFI_DISPLAYNAME);
@@ -1005,7 +991,7 @@ bool DirList_SelectItem(HWND hwnd,LPCWSTR lpszDisplayName,LPCWSTR lpszFullPath)
             continue;
         }
 
-        if (Path_StrgComparePathText(_ShortPathOrSelf(dli.szFileName.c_str()).c_str(),shortPath.c_str()) == 0) {
+        if (Path_IsSameFileText(dli.szFileName.c_str(),lpszFullPath)) {
             ListView_SetItemState(hwnd,i,LVIS_FLAGS,LVIS_FLAGS);
             ListView_EnsureVisible(hwnd,i,FALSE);
 
