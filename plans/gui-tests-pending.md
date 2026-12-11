@@ -230,6 +230,17 @@ Automated on x64 by `minipath\test\test_gui` after the linked build; by hand, ea
 - [ ] Go To with the 8.3 form of a path with a long name (`dir /x` shows it, on a volume with 8.3 names): the file.
 - [ ] Go To through a mapped drive and through its `\\server\share` path to the same file: the file.
 
+## GUI-test failures characterized: confirm the causes (continuation open point)
+
+No code changed; each check confirms a cause read from the code (`plans\cpp-migration-continuation.md`, "Proposed bug fixes"). On the current build:
+
+- [ ] `customize-schemes-font` with Windows in light mode: both failing checks pass (the failure needs dark mode).
+- [ ] `mark-occurrences-large` with `FileLoadWarningMB=2048` in its `settings.ini` (temporary edit): both mark checks pass.
+- [ ] By hand, default settings: open a file over 4 MB (accept the warning), then a small file; select a word: Mark Occurrences marks it and the status bar follows the caret (the inferred variant of the same bug).
+- [ ] `file-watch-modes` with `FileCheckInterval=200` in its `settings.ini` (temporary edit): `message box - switched to a new document` passes (the save prompt is a race with the 500 ms poll).
+- [ ] `find-statusbar`: unchanged failures (`next 1`, `next wraps`, `previous wraps`, `not found`); the fix comes with the bug-fix batch.
+- [ ] `modelines-encoding` with `DevDebugMode=1` in `[Settings2]` (temporary edit): the large Windows-1252 file shows `ISO-8859-1` as the detected encoding in the title.
+
 ## Manual remainders of the automated GUI tests (`test\test_gui`)
 
 The parts the fixtures report as `MANUAL` are steps in [`test\test_gui\manual-checklist.md`](../test/test_gui/manual-checklist.md), MiniPath's in [`minipath\test\test_gui\manual-checklist.md`](../minipath/test/test_gui/manual-checklist.md).
