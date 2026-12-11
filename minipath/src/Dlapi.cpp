@@ -68,8 +68,7 @@ bool DirList_Init(HWND hwnd,LPCWSTR pszHeader)
     SHFILEINFO shfi = {};
 
     // Allocate DirListData Property
-    auto lpdl = static_cast<LPDLDATA>(GlobalAlloc(GPTR,sizeof(DLDATA)));
-    if (!lpdl) { return false; }
+    auto lpdl = new DLDATA{};
 
     SetProp(hwnd,pDirListProp,reinterpret_cast<HANDLE>(lpdl));
 
@@ -106,14 +105,14 @@ bool DirList_Init(HWND hwnd,LPCWSTR pszHeader)
     lpdl->hExitThread = CreateEvent(nullptr,TRUE,FALSE,nullptr);
     if (!lpdl->hExitThread) {
         RemoveProp(hwnd,pDirListProp);
-        GlobalFree(lpdl);
+        delete lpdl;
         return false;
     }
     lpdl->hTerminatedThread = CreateEvent(nullptr,TRUE,TRUE,nullptr);
     if (!lpdl->hTerminatedThread) {
         CloseHandle(lpdl->hExitThread);
         RemoveProp(hwnd,pDirListProp);
-        GlobalFree(lpdl);
+        delete lpdl;
         return false;
     }
 
@@ -153,7 +152,7 @@ bool DirList_Destroy(HWND hwnd)
 
     // Free DirListData Property
     RemoveProp(hwnd,pDirListProp);
-    GlobalFree(lpdl);
+    delete lpdl;
 
     return false;
 

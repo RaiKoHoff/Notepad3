@@ -955,7 +955,7 @@ void LoadFlags()
 
 #define GET_INT_VALUE_FROM_INISECTION(VARNAME,KEYNAME,DEFAULT,MIN,MAX) \
   Defaults.VARNAME = DEFAULT;                                  \
-  Settings.VARNAME = clampi(IniSectionGetInt(Settings_Section, KEYNAME, Defaults.VARNAME),MIN,MAX)
+  Settings.VARNAME = std::clamp<int>(IniSectionGetInt(Settings_Section, KEYNAME, Defaults.VARNAME),MIN,MAX)
 
 // -----------------------------------------------------------
 
@@ -1095,8 +1095,8 @@ void LoadSettings()
 
 
         const WCHAR* const Settings_Section2 = L"Settings2";
-        Settings2.OpacityLevel = clampi(IniSectionGetInt(Settings_Section2, L"OpacityLevel", 75), 0, 100);
-        Settings2.FocusLostOpacity = clampi(IniSectionGetInt(Settings_Section2, L"FocusLostOpacity", 100), 0, 100);
+        Settings2.OpacityLevel = std::clamp(IniSectionGetInt(Settings_Section2, L"OpacityLevel", 75), 0, 100);
+        Settings2.FocusLostOpacity = std::clamp(IniSectionGetInt(Settings_Section2, L"FocusLostOpacity", 100), 0, 100);
 
     }
 }

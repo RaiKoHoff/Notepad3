@@ -29,6 +29,7 @@
 #include <shobjidl.h>
 #include <strsafe.h>
 #include <pathcch.h>
+#include <algorithm>
 #include "minipath.h"
 #include "dlapi.h"
 #include "config.h"
@@ -2521,7 +2522,7 @@ INT_PTR CALLBACK FindTargetDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lPar
         SetDlgItemText(hwnd,IDC_TARGETPATH,target.c_str());
 
         if (eUseTargetApplication != UseTargetApp::UTA_UNDEFINED) {
-            i = clampi(static_cast<int>(eTargetApplicationMode), static_cast<int>(TargetAppMode::TAM_ALWAYS_RUN), static_cast<int>(TargetAppMode::TAM_SEND_DDE_MSG));
+            i = std::clamp(static_cast<int>(eTargetApplicationMode),static_cast<int>(TargetAppMode::TAM_ALWAYS_RUN), static_cast<int>(TargetAppMode::TAM_SEND_DDE_MSG));
             CheckRadioButton(hwnd,IDC_ALWAYSRUN,IDC_USEDDE,IDC_ALWAYSRUN + i);
         }
 
@@ -2814,7 +2815,7 @@ int ErrorMessage(int iLevel, UINT uIdMsg, ...) {
 
     va_list args;
     va_start(args, uIdMsg);
-    int const t = clampi(vswprintf_s(szTitle, COUNTOF(szTitle), szText, args), 0, 1023);
+    int const t = std::clamp(vswprintf_s(szTitle, COUNTOF(szTitle), szText, args), 0, 1023);
     va_end(args);
     szTitle[t] = L'\0';
 
@@ -2867,20 +2868,16 @@ DWORD MsgBoxLastError(LPCWSTR lpszMessage, DWORD dwErrID)
         // Display the error message and exit the process
         size_t const len = wcslen(static_cast<LPCWSTR>(lpMsgBuf)) + wcslen(lpszMessage) + 80;
 
-        auto lpDisplayBuf = static_cast<LPWSTR>(LocalAlloc(LPTR, len * sizeof(WCHAR)));
+        std::wstring displayBuf(len, L'\0');
+        StringCchPrintf(displayBuf.data(), len, L"Error: '%s' failed with error id %d:\n%s.\n",
+                        lpszMessage, dwErrID, static_cast<LPCWSTR>(lpMsgBuf));
 
-        if (lpDisplayBuf) {
-            StringCchPrintf(lpDisplayBuf, len, L"Error: '%s' failed with error id %d:\n%s.\n",
-                            lpszMessage, dwErrID, static_cast<LPCWSTR>(lpMsgBuf));
+        // center message box to main
+        HWND focus = GetFocus();
+        HWND hwnd = focus ? focus : hwndMain;
 
-            // center message box to main
-            HWND focus = GetFocus();
-            HWND hwnd = focus ? focus : hwndMain;
+        MessageBoxEx(hwnd, displayBuf.c_str(), L"MiniPath - ERROR", MB_ICONERROR, langID);
 
-            MessageBoxEx(hwnd, lpDisplayBuf, L"MiniPath - ERROR", MB_ICONERROR, langID);
-
-            LocalFree(lpDisplayBuf);
-        }
         LocalFree(lpMsgBuf); // LocalAlloc()
     }
     return dwErrID;

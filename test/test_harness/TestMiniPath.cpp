@@ -11,7 +11,7 @@
 #include "Dlapi.h"
 #include "Dialogs.h"
 #include "minipath.h"
-#include "Config.h"  // includes Helpers.h, which has no include guard
+#include "Config.h"
 #include "..\..\src\PathLib.h"
 
 static int failures;

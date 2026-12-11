@@ -209,6 +209,18 @@ Needs `LongPathsEnabled=1` and a linked build. Create a folder over 260 characte
 - [ ] Open the file with the target application, Quick View and Open With (`Alt+L`); drag the file from Explorer onto MiniPath.
 - [ ] An INI file below the long folder (`minipath.exe /f <ini>`) loads and saves; an existing INI from before the change keeps its settings.
 
+## MiniPath code remainder: clamps, heap buffers, target-app menu (continuation item 15)
+
+Automated on x64 by `minipath\test\test_gui` after the linked build (Win32 and x64); by hand:
+
+- [ ] Start MiniPath without a language setting in the INI: the UI uses the Windows display language; the directory list fills with icons; the Open With dialog (`Alt+L`) shows its folder list.
+- [ ] File menu: the default entry reads "Open with <target name>" for a configured target and "Open with ..." when the target is still to be defined, as before the change.
+- [ ] Target Application dialog: the radio button matches the saved mode; an INI with `TargetApplicationMode=9` selects the last button.
+- [ ] Status bar file counts with and without a filter; the Save As dialog (`Ctrl+S` on a file) lists its file types.
+- [ ] With transparent mode on, an INI with `OpacityLevel=200` loads as 100 (opaque); `FocusLostOpacity=-5` loads as 0.
+- [ ] Make the INI file read-only, change a setting and exit: the "AcquireWriteFileLock" error box shows the system message (access denied).
+- [ ] A dialog larger than the work area (small screen or high DPI) opens at the parent's position, not off screen.
+
 ## Manual remainders of the automated GUI tests (`test\test_gui`)
 
 The parts the fixtures report as `MANUAL` are steps in [`test\test_gui\manual-checklist.md`](../test/test_gui/manual-checklist.md), MiniPath's in [`minipath\test\test_gui\manual-checklist.md`](../minipath/test/test_gui/manual-checklist.md).

@@ -13,6 +13,7 @@
 *                                                                             *
 *                                                                             *
 *******************************************************************************/
+#pragma once
 
 #include <VersionHelpers.h>
 #include <string>
@@ -24,8 +25,9 @@ extern UINT16    g_uWinVer;
 #define COUNTOF(ar) ARRAYSIZE(ar)   //#define COUNTOF(ar) (sizeof(ar)/sizeof(ar[0]))
 #define CSTRLEN(s)  (COUNTOF(s)-1)
 
-// clamp
-inline int clampi(int x, int lower, int upper)
+// Clamp for bounds known only at run time: defined for lower > upper (returns lower), unlike std::clamp.
+template <typename T>
+constexpr T ClampAnyBounds(T x, T lower, T upper) noexcept
 {
     return (x < lower) ? lower : ((x > upper) ? upper : x);
 }

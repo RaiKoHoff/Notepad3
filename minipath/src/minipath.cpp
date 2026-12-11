@@ -31,6 +31,7 @@
 #include <pathcch.h>
 #include <muiload.h>
 #include <algorithm>
+#include <vector>
 
 #include "dlapi.h"
 #include "dialogs.h"
@@ -249,16 +250,10 @@ bool GetUserPreferredLanguage(LPWSTR pszPrefLocaleName_out, int cchBuffer)
     DWORD cchLngsBuffer = 0;
     WCHAR wchLngLocalName[LOCALE_NAME_MAX_LENGTH] = { L'\0' };
     if (GetUserPreferredUILanguages(MUI_LANGUAGE_NAME, &numLngs, nullptr, &cchLngsBuffer)) {
-        auto* const pwszLngsBuffer = static_cast<WCHAR*>(LocalAlloc(LPTR, (cchLngsBuffer + 2) * sizeof(WCHAR)));
-        if (pwszLngsBuffer) {
-            if (GetUserPreferredUILanguages(MUI_LANGUAGE_NAME, &numLngs, pwszLngsBuffer, &cchLngsBuffer) && (numLngs > 0)) {
-                // get the first (list ordered by preference)
-                StringCchCopy(wchLngLocalName, COUNTOF(wchLngLocalName), pwszLngsBuffer);
-            }
-            else {
-                numLngs = 0;
-            }
-            LocalFree(pwszLngsBuffer);
+        std::wstring lngsBuffer(cchLngsBuffer + 2, L'\0');
+        if (GetUserPreferredUILanguages(MUI_LANGUAGE_NAME, &numLngs, lngsBuffer.data(), &cchLngsBuffer) && (numLngs > 0)) {
+            // get the first (list ordered by preference)
+            StringCchCopy(wchLngLocalName, COUNTOF(wchLngLocalName), lngsBuffer.c_str());
         }
         else {
             numLngs = 0;
@@ -659,14 +654,9 @@ static void __fastcall _SetTargetAppMenuEntry(HMENU hMenu)
     if (dli.ntype != DLE_DIR) {
         WCHAR wchMenuEntry[MAX_PATH] = { L'\0' };
         WCHAR wchTargetAppName[MAX_PATH] = { L'\0' };
-        if (static_cast<int>(eUseTargetApplication) != 0xFB) {
-            std::wstring_view name(PathFindFileName(szTargetApplication.c_str()));
-            name.remove_suffix(wcslen(PathFindExtension(name.data())));
-            StringCchCopyN(wchTargetAppName, COUNTOF(wchTargetAppName), name.data(), name.size());
-        } else if ((eUseTargetApplication != UseTargetApp::UTA_UNDEFINED) && StrIsEmpty(wchTargetAppName)) {
-            eUseTargetApplication = UseTargetApp::UTA_LAUNCH_TARGET;
-            StringCchCopy(wchTargetAppName, COUNTOF(wchTargetAppName), L"Notepad3");
-        }
+        std::wstring_view name(PathFindFileName(szTargetApplication.c_str()));
+        name.remove_suffix(wcslen(PathFindExtension(name.data())));
+        StringCchCopyN(wchTargetAppName, COUNTOF(wchTargetAppName), name.data(), name.size());
 
         if ((eUseTargetApplication == UseTargetApp::UTA_DEFINE_TARGET) ||
                 ((eUseTargetApplication != UseTargetApp::UTA_UNDEFINED) && StrIsEmpty(wchTargetAppName))) {
@@ -727,21 +717,17 @@ static bool _MiniPathSaveFileDlg(HWND hwnd, std::wstring& file,
             ++count;
         }
         if (count > 0) {
-            auto *spec = static_cast<COMDLG_FILTERSPEC *>(LocalAlloc(LPTR,
-                count * sizeof(COMDLG_FILTERSPEC)));
-            if (spec) {
-                p = lpFilter;
-                int i = 0;
-                while (*p && i < count) {
-                    spec[i].pszName = p;
-                    p += lstrlenW(p) + 1;
-                    spec[i].pszSpec = p;
-                    p += lstrlenW(p) + 1;
-                    ++i;
-                }
-                pfd->SetFileTypes(static_cast<UINT>(count), spec);
-                LocalFree(spec);
+            std::vector<COMDLG_FILTERSPEC> spec(static_cast<size_t>(count));
+            p = lpFilter;
+            size_t i = 0;
+            while (*p && i < spec.size()) {
+                spec[i].pszName = p;
+                p += lstrlenW(p) + 1;
+                spec[i].pszSpec = p;
+                p += lstrlenW(p) + 1;
+                ++i;
             }
+            pfd->SetFileTypes(static_cast<UINT>(count), spec.data());
         }
     }
 

@@ -98,20 +98,15 @@ int LoadLngStringA(UINT uID, LPSTR lpBuffer, int nBufferMax)
 //
 int FormatLngStringW(LPWSTR lpOutput, int nOutput, UINT uIdFormat, ...)
 {
-    auto* pBuffer = static_cast<WCHAR*>(LocalAlloc(LPTR, sizeof(WCHAR)*nOutput));
-    if (pBuffer) {
-        if (LoadLngStringW(uIdFormat, pBuffer, nOutput)) {
-            va_list args;
-            va_start(args, uIdFormat);
-            int const t = vswprintf_s(lpOutput, nOutput, pBuffer, args);
-            va_end(args);
-            lpOutput[t] = L'\0';
-        }
-        LocalFree(pBuffer);
-        return static_cast<int>(wcslen(lpOutput));
-    } else {
-        return 0;
+    std::wstring format(static_cast<size_t>(nOutput), L'\0');
+    if (LoadLngStringW(uIdFormat, format.data(), nOutput)) {
+        va_list args;
+        va_start(args, uIdFormat);
+        int const t = vswprintf_s(lpOutput, nOutput, format.c_str(), args);
+        va_end(args);
+        lpOutput[t] = L'\0';
     }
+    return static_cast<int>(wcslen(lpOutput));
 }
 
 //=============================================================================
@@ -120,20 +115,15 @@ int FormatLngStringW(LPWSTR lpOutput, int nOutput, UINT uIdFormat, ...)
 //
 int FormatLngStringA(LPSTR lpOutput, int nOutput, UINT uIdFormat, ...)
 {
-    CHAR* pBuffer = static_cast<CHAR*>(LocalAlloc(LPTR, sizeof(CHAR)*nOutput));
-    if (pBuffer) {
-        if (LoadLngStringA(uIdFormat, pBuffer, nOutput)) {
-            va_list args;
-            va_start(args, uIdFormat);
-            int const t = vsprintf_s(lpOutput, nOutput, pBuffer, args);
-            va_end(args);
-            lpOutput[t] = '\0';
-        }
-        LocalFree(pBuffer);
-        return static_cast<int>(strlen(lpOutput));
-    } else {
-        return 0;
+    std::string format(static_cast<size_t>(nOutput), '\0');
+    if (LoadLngStringA(uIdFormat, format.data(), nOutput)) {
+        va_list args;
+        va_start(args, uIdFormat);
+        int const t = vsprintf_s(lpOutput, nOutput, format.c_str(), args);
+        va_end(args);
+        lpOutput[t] = '\0';
     }
+    return static_cast<int>(strlen(lpOutput));
 }
 
 
@@ -417,7 +407,7 @@ void CenterDlgInParent(HWND hDlg)
         y = rcParent.top + 60;
     }
 
-    SetWindowPos(hDlg,nullptr, clampi(x, xMin, xMax), clampi(y, yMin, yMax),0,0,SWP_NOZORDER|SWP_NOSIZE);
+    SetWindowPos(hDlg,nullptr, ClampAnyBounds(x, xMin, xMax), ClampAnyBounds(y, yMin, yMax),0,0,SWP_NOZORDER|SWP_NOSIZE);
 
 }
 
